@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+
+const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
+const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
+const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
+const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
+const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+const mkrepo = name => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q'); g(r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
+const note = (s, extra = '') => `---\nsource: src/a.ts:1\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
+
+test('project identity: repo, worktree, non-git', () => {
+  const bank = tmp(), repo = mkrepo('myproj');
+  put(bank, 'rules/myproj/r.md', 'PROJECT RULE\n');
+  put(bank, 'rules/other/r.md', 'OTHER RULE\n');
+  const wt = join(tmp(), 'wt'); g(repo, 'worktree', 'add', '-q', wt, '-b', 'x');
+  for (const cwd of [repo, wt]) assert.match(run(bank, cwd, 'context', 'rules').stdout, /PROJECT RULE/);
+  const plain = tmp(), r = run(bank, plain, 'context', 'rules');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /RULE/);
+});
+
+test('rules output: state, nudge, paths excluded', () => {
+  const bank = tmp(), repo = mkrepo('p1');
+  put(bank, 'rules/p1/a.md', 'PLAIN\n');
+  put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
+  put(bank, 'work/p1/state.md', 'STATE\n');
+  put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /PLAIN/); assert.match(o, /STATE/); assert.doesNotMatch(o, /CONDITIONAL/);
+  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → run \/curate/);
+});
+
+test('paths mirror: atomic dir, read-only, header, exclude once', () => {
+  const bank = tmp(), repo = mkrepo('p2');
+  put(bank, 'rules/p2/b.md', '---\npaths: [src/**, lib/*.ts]\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
+  run(bank, repo, 'context', 'rules'); run(bank, repo, 'context', 'rules');
+  const f = join(repo, '.claude/rules/bank/b.md'), t = readFileSync(f, 'utf8');
+  assert.match(t, /^---\npaths: \[src\/\*\*, lib\/\*\.ts\]/); assert.match(t, /generated from \$MEMORY_BANK/);
+  assert.equal(statSync(f).mode & 0o222, 0);
+  const ex = readFileSync(join(repo, '.git/info/exclude'), 'utf8');
+  assert.equal(ex.split('\n').filter(l => l === '.claude/rules/bank/').length, 1);
+  assert.deepEqual(execFileSync('ls', ['-A', join(repo, '.claude/rules')], { encoding: 'utf8' }).trim().split('\n'), ['bank']);
+  const plain = tmp(); run(bank, plain, 'context', 'rules'); assert.ok(!existsSync(join(plain, '.claude')));
+});
+
+test('index: skips invalid_at, includes global + project only', () => {
+  const bank = tmp(), repo = mkrepo('p3');
+  put(bank, 'knowledge/global/g.md', note('global fact'));
+  put(bank, 'knowledge/p3/old.md', note('stale', 'invalid_at: 2026-02-01\n'));
+  put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
+  put(bank, 'knowledge/zzz/o.md', note('other project'));
+  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
+  assert.equal(o.length, 3); assert.match(o[1], /global fact/);
+  assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
+});
+
+test('index: collapses over 120 lines', () => {
+  const bank = tmp(), repo = mkrepo('p4');
+  for (let i = 0; i < 70; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
+  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  assert.equal(o.length, 3); assert.match(o[1], /knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80));
+  assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
+});
+
+test('check: clean bank passes, state warns only', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'work/p/state.md', 'l\n'.repeat(30));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/state\.md/);
+});
+
+test('check: budget, frontmatter, url source failures', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  put(bank, 'knowledge/p/nofm.md', 'bare\n');
+  put(bank, 'knowledge/p/partial.md', '---\nsource: x\n---\n');
+  put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  for (const re of [/rules\/\{global,.*over budget/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+});
+
+test('output cap: context truncated, check flags it', () => {
+  const bank = tmp(), repo = mkrepo('p5');
+  put(bank, 'work/p5/state.md', 'x'.repeat(15000));
+  const r = run(bank, repo, 'context', 'rules');
+  assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
+  put(bank, 'knowledge/p5/a.md', note('ok'));
+  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): 15001 chars/);
+});
+
+test('project identity: bare repo and submodule', () => {
+  const bank = tmp(), bare = join(tmp(), 'proj.git'); mkdirSync(bare);
+  const src = mkrepo('src'); g(tmp(), 'clone', '-q', '--bare', src, bare);
+  put(bank, 'rules/proj/r.md', 'BARE RULE\n');
+  const wt = join(tmp(), 'wt'); g(bare, 'worktree', 'add', '-q', wt, 'HEAD', '--detach');
+  assert.match(run(bank, wt, 'context', 'rules').stdout, /BARE RULE/);
+  const sub = mkrepo('subsrc'), sup = mkrepo('super'); put(bank, 'rules/subsrc/r.md', 'SUB RULE\n');
+  g(sup, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'mysub');
+  const name = join(sup, 'mysub'); assert.ok(g(name, 'rev-parse', '--git-common-dir').includes('modules/mysub'));
+  put(bank, 'rules/mysub/r.md', 'MYSUB RULE\n');
+  assert.match(run(bank, name, 'context', 'rules').stdout, /MYSUB RULE/);
+});
+
+test('frontmatter: block lists and quoted items', () => {
+  const bank = tmp(), repo = mkrepo('p6');
+  put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(o, /COND/);
+  assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
+});
+
+test('bad file is skipped, rest still printed', () => {
+  const bank = tmp(), repo = mkrepo('p7');
+  put(bank, 'rules/p7/good.md', 'GOOD\n'); mkdirSync(join(bank, 'rules/p7/x.md'));
+  mkdirSync(join(bank, 'knowledge/p7/y.md', '..'), { recursive: true }); mkdirSync(join(bank, 'knowledge/p7/y.md'));
+  const r = run(bank, repo, 'context', 'rules');
+  assert.equal(r.status, 0); assert.match(r.stdout, /GOOD/); assert.match(r.stderr, /bank: skipped .*x\.md/);
+  assert.equal(run(bank, repo, 'context', 'index').status, 0);
+});
+
+test('no mirror dir without paths lessons; CRLF exclude not duplicated', () => {
+  const bank = tmp(), repo = mkrepo('p8');
+  put(bank, 'rules/p8/a.md', 'PLAIN\n');
+  run(bank, repo, 'context', 'rules');
+  assert.ok(!existsSync(join(repo, '.claude/rules')));
+  put(bank, 'rules/p8/b.md', '---\npaths: [a]\nsource: x\n---\nC\n');
+  const ex = join(repo, '.git/info/exclude'); writeFileSync(ex, '.claude/rules/bank/\r\n');
+  run(bank, repo, 'context', 'rules');
+  assert.equal(readFileSync(ex, 'utf8'), '.claude/rules/bank/\r\n');
+});
+
+test('check survives broken symlink; rejects any scheme and www source', () => {
+  const bank = tmp();
+  mkdirSync(join(bank, 'knowledge'), { recursive: true });
+  symlinkSync('/nonexistent-zzz', join(bank, 'knowledge/dangling'));
+  put(bank, 'rules/p/a.md', '---\nsource: ftp://x/y\ncreated: 2026-01-01\n---\nL\n');
+  put(bank, 'rules/p/b.md', '---\nsource: www.x.com/y\ncreated: 2026-01-01\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stderr, /ENOENT|TypeError/);
+  assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
+});
+
+test('cap: under 10000 chars, no split surrogate', () => {
+  const bank = tmp(), repo = mkrepo('p9');
+  put(bank, 'work/p9/state.md', 'x'.repeat(9959) + '😀'.repeat(50));
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
+});
+
+test('opencode: --global adds global rules, --no-mirror, context paths matches globs', () => {
+  const bank = tmp(), repo = mkrepo('p2');
+  put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  put(bank, 'rules/p2/b.md', '---\npaths: [src/**/*.ts]\nsource: x\ncreated: 2026-01-01\n---\nTS LESSON\n');
+  put(bank, 'rules/global/c.md', '---\npaths:\n  - "**/*.go"\nsource: x\ncreated: 2026-01-01\n---\nGO LESSON\n');
+  assert.match(run(bank, repo, 'context', 'rules', '--global', '--no-mirror').stdout, /GLOBAL RULE/);
+  assert.ok(!existsSync(join(repo, '.claude')));
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /GLOBAL RULE/);
+  assert.match(run(bank, repo, 'context', 'paths', join(repo, 'src/a/x.ts')).stdout, /TS LESSON/);
+  assert.match(run(bank, join(repo), 'context', 'paths', 'cmd/main.go').stdout, /GO LESSON/);
+  assert.equal(run(bank, repo, 'context', 'paths', join(repo, 'README.md')).stdout, '');
+  assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
+});

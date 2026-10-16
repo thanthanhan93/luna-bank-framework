@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | check`. Spec: docs/spec/memory/{README,adapters}.md
+import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync } from 'node:fs';
+import { join, basename, dirname, resolve, relative, matchesGlob } from 'node:path';
+import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+
+const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000;
+const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
+const MIRROR = '.claude/rules/bank/';
+
+const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
+const project = () => {
+   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir'); if (!g) return '';
+  if (g.includes('/.git/modules/')) return basename(g); // submodule
+  return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
+};
+const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
+const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
+const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
+// One bad file (dir named x.md, EACCES) is skipped with a stderr line, never fatal.
+const load = file => { try { return parse(file); } catch { console.error(`bank: skipped ${file}`); return null; } };
+
+// ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
+function parse(file) {
+  const t = readFileSync(file, 'utf8'), fm = {};
+  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return { fm: null, body: t, raw: t };
+  const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
+  const ls = m[1].split(/\r?\n/);
+  for (let i = 0; i < ls.length; i++) {
+    const k = ls[i].match(/^([\w-]+):\s*(.*)$/); if (!k) continue;
+    let v = k[2].trim();
+    if (/^\[.*\]$/.test(v)) v = v.slice(1, -1).split(',').map(unq).filter(Boolean);
+    else if (v === '') { // block list
+      const items = [];
+      while (i + 1 < ls.length && /^\s*-\s+/.test(ls[i + 1])) items.push(unq(ls[++i].replace(/^\s*-\s+/, '')));
+      if (items.length) v = items;
+    } else v = unq(v);
+    fm[k[1]] = v;
+  }
+  return { fm, body: t.slice(m[0].length), raw: t };
+}
+const hasPaths = fm => fm && fm.paths && fm.paths.length;
+const cap = s => { // must stay < OUT_MAX chars (check fails at >=)
+  if (s.length < OUT_MAX) return s;
+  let n = OUT_MAX - 40;
+  if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
+  return s.slice(0, n) + '\n[truncated to output cap]\n';
+};
+const lines = t => t.replace(/\n$/, '').split('\n').length;
+
+// project rules files (no paths:) as [path, parsed]
+function rulesOf(scope) {
+  return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
+}
+const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
+
+function logs(proj) {
+  const d = join(BANK, 'work', proj, 'log');
+  return mds(d).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort();
+}
+
+// Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
+function rulesOutput(proj, global = false) {
+  const out = global ? plainRules('global').map(([, p]) => p.body.trim()) : [];
+  if (proj) {
+    for (const [, p] of plainRules(proj)) out.push(p.body.trim());
+    const s = join(BANK, 'work', proj, 'state.md');
+    if (existsSync(s)) try { out.push(readFileSync(s, 'utf8').trim()); } catch { console.error(`bank: skipped ${s}`); }
+    const l = logs(proj);
+    if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run /curate`);
+  }
+  return out.filter(Boolean).join('\n\n') + '\n';
+}
+
+function mirror(proj) {
+  const top = git('rev-parse', '--show-toplevel');
+  if (!proj || !top) return;
+  const files = rulesOf(proj).filter(([, p]) => hasPaths(p.fm));
+  const base = join(top, '.claude', 'rules'), dest = join(base, 'bank'), tmp = join(base, `.bank.tmp-${process.pid}`), old = `${dest}.old-${process.pid}`;
+  if (!files.length && !existsSync(dest)) return; // don't create .claude/rules for nothing
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true });
+  for (const [path, p] of files) {
+    const m = p.raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)[0];
+    const f = join(tmp, basename(path));
+    writeFileSync(f, `${m}<!-- generated from $MEMORY_BANK (${path}); edit there -->\n${p.body}`);
+    chmodSync(f, 0o444);
+  }
+  for (let t = 0; t < 2; t++) { // swap: dest -> old, tmp -> dest, rm old; retry once
+    try {
+      if (existsSync(dest)) renameSync(dest, old);
+      if (files.length) renameSync(tmp, dest);
+      break;
+    } catch (e) { if (t) console.error(`bank: mirror swap failed: ${e.message}`); }
+  }
+  rmSync(old, { recursive: true, force: true }); rmSync(tmp, { recursive: true, force: true });
+  const ex = resolve(process.cwd(), git('rev-parse', '--git-path', 'info/exclude'));
+  const cur = existsSync(ex) ? readFileSync(ex, 'utf8') : '';
+  if (!cur.split(/\r?\n/).includes(MIRROR)) { mkdirSync(dirname(ex), { recursive: true }); appendFileSync(ex, (cur && !cur.endsWith('\n') ? '\n' : '') + MIRROR + '\n'); }
+}
+
+// paths: lessons (global + project) whose globs match `file`, relative to the repo top. For CLIs without native paths: rules.
+function pathsOutput(proj, file) {
+  const top = git('rev-parse', '--show-toplevel'); if (!top || !file) return '';
+  const rel = relative(top, resolve(file)); if (rel.startsWith('..')) return '';
+  const hit = ['global', proj].filter(Boolean).flatMap(rulesOf).filter(([, p]) => hasPaths(p.fm) && [].concat(p.fm.paths).some(g => matchesGlob(rel, g)));
+  return hit.map(([path, p]) => `<!-- ${path} -->\n${p.body.trim()}`).join('\n\n') + (hit.length ? '\n' : '');
+}
+
+const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+function indexOutput(proj) {
+  const groups = [];
+  for (const scope of ['global', proj].filter(Boolean)) {
+    const items = [];
+    for (const f of mds(join(BANK, 'knowledge', scope))) {
+      const p = load(join(BANK, 'knowledge', scope, f)); const fm = p && p.fm;
+      if (!fm || fm.invalid_at || !fm.summary) continue;
+      items.push(clip(`- ${f.slice(0, -3)}: ${fm.summary}`));
+    }
+    if (items.length) groups.push([scope, items]);
+  }
+  let all = groups.flatMap(([, i]) => i);
+  // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
+  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
+  if (!all.length) return '';
+  // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: rg -i <terms> "${BANK}/knowledge")`;
+  return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
+}
+
+function check() {
+  const bad = [], warn = [];
+  const projects = new Set();
+  for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
+  projects.delete('global');
+  const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
+  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope))) {
+    const rel = join(k, scope, f), p = load(join(BANK, rel));
+    if (!p) { bad.push(`${rel}: unreadable`); continue; }
+    const { fm } = p;
+    if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
+    else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
+      need(rel, fm, ['source', 'created']);
+      if (fm.source && /^(\w+:\/\/|www\.)/i.test(String(fm.source).trim())) bad.push(`${rel}: lesson source must be external evidence, not a url`);
+    }
+  }
+  for (const p of projects) {
+    const s = join(BANK, 'work', p, 'state.md');
+    if (existsSync(s) && lines(load2(s)) > STATE_WARN) warn.push(`warn: work/${p}/state.md over ${STATE_WARN} lines`);
+  }
+  for (const p of ['', ...projects]) {
+    const tag = p || 'global';
+    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.raw), 0);
+    if (n > RULES_MAX) bad.push(`rules/{global,${tag}}: ${n} lines over budget ${RULES_MAX}`);
+    const r = rulesOutput(p, true), i = indexOutput(p);
+    if (r.length >= OUT_MAX) bad.push(`context rules (${tag}): ${r.length} chars, limit ${OUT_MAX}`);
+    if (i.length >= OUT_MAX) bad.push(`context index (${tag}): ${i.length} chars, limit ${OUT_MAX}`);
+    if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
+  }
+  for (const l of [...bad, ...warn]) console.log(l);
+  return bad.length ? 1 : 0;
+}
+
+const [cmd, sub, ...rest] = process.argv.slice(2);
+if (cmd === 'check') process.exit(check());
+if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
+  try {
+    const p = project();
+    if (sub === 'rules') {
+      if (!rest.includes('--no-mirror')) try { mirror(p); } catch (e) { console.error(`bank: mirror failed: ${e.message}`); }
+      process.stdout.write(cap(rulesOutput(p, rest.includes('--global'))));
+    } else if (sub === 'paths') process.stdout.write(cap(pathsOutput(p, rest[0])));
+    else process.stdout.write(cap(indexOutput(p)));
+  } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  process.exit(0);
+}
+console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | check');
+process.exit(cmd === 'context' ? 0 : 2);

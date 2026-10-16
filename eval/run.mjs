@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { questions } from './questions.mjs';
+
+const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
+const RESULTS = new URL('./results/', import.meta.url).pathname;
+const TOOLS = 'Read Grep Glob Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const opt = {
+  only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
+  jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'),
+};
+
+const PAD = [
+  'Run the formatter before pushing; CI rejects unformatted diffs.', 'Prefer `rg` over `grep -r`; it respects .gitignore.',
+  'Pin GitHub Action versions by sha, not by tag.', 'Use `git switch -c` for new branches, not checkout.',
+  'Never mock the database in integration tests; use the compose service.', 'Timestamps are stored in UTC; convert only at the UI edge.',
+  'Name test files `<unit>.test.ts` beside the unit.', 'Do not retry non-idempotent POSTs automatically.',
+  'Log at info level only for state changes; use debug for the rest.', 'Migrations are forward-only; never edit an applied migration.',
+  'Feature flags default to off and are removed within two releases.', 'Keep PRs under 400 changed lines.',
+  'Prefer composition over inheritance in new service classes.', 'Environment variables are read once at startup in config.ts.',
+  'Use `make lint` instead of invoking eslint directly.', 'Secrets never go in .env files committed to git.',
+  'Docker images use the slim base; alpine breaks native deps.', 'Run `npm ci`, not `npm install`, in CI scripts.',
+  'Error messages name the failing input, not just the failure.', 'Public HTTP handlers validate input with the shared schema package.',
+];
+
+const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
+const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
+const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
+
+function padRules(bank, n) { // plain rules total n lines (frontmatter lessons, ~7 lines each)
+  const count = () => sh(bank, 'sh', ['-c', `cat rules/global/*.md | wc -l`]).stdout.trim() * 1;
+  for (let i = 0; count() < n; i++) {
+    const t = PAD[i % PAD.length];
+    put(bank, `rules/global/pad-${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-0${1 + (i % 9)}-1${i % 9}\n---\n${t}\n(${i}) Context: seen in review.\n`);
+  }
+}
+
+function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/symlink
+  const bank = join(root, 'bank'), repo = join(root, q.project), cfg = join(root, 'cfg');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true }); mkdirSync(repo, { recursive: true });
+  mkdirSync(join(cfg, 'rules'), { recursive: true });
+  sh(repo, 'git', ['init', '-q']);
+  const head = () => sh(repo, 'git', ['rev-parse', '--short', 'HEAD']).stdout.trim();
+  for (const [f, s] of Object.entries(q.repoFiles || {})) put(repo, f, s);
+  sh(repo, 'git', ['add', '-A']);
+  sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  const v = { BANK: bank, REPO: repo, HEAD: head(), PROJECT: q.project };
+  if (opt.noBank) return { bank, repo, cfg, v };
+  for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
+  if (opt.pad) padRules(bank, opt.pad);
+  const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
+  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('rules'), hook('index')] }] } }, null, 2));
+  symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
+  return { bank, repo, cfg, v };
+}
+
+const dryRun = (q, e) => { // static checks, no claude
+  if (opt.noBank) return { pass: true, why: 'ok (no-bank: nothing to check)' };
+  const env = { MEMORY_BANK: e.bank };
+  const err = [];
+  const chk = sh(e.bank, 'node', [BANK_MJS, 'check'], env);
+  if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
+  const rulesOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'rules'], env).stdout;
+  const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
+  const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
+  const rules = rulesOut + globals; // what the session sees: hook output + symlinked global rules
+  const d = q.dry || {};
+  if (q.workState) { const s = rulesOut + idx; if (!s.includes('Next step')) err.push('state.md not in context output'); }
+  for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
+  for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);
+  for (const s of d.index || []) if (!idx.includes(s)) err.push(`index missing "${s}"`);
+  for (const s of d.noIndex || []) if (idx.includes(s)) err.push(`index leak "${s}"`);
+  if (d.mirror && !existsSync(join(e.repo, '.claude/rules/bank', d.mirror))) err.push(`paths mirror missing ${d.mirror}`);
+  return { pass: !err.length, why: err.join('; ') || 'ok' };
+};
+
+function exec(cmd, args, o) { // spawn with timeout, resolves {code,out}
+  return new Promise(res => {
+    const p = spawn(cmd, args, { ...o, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', er = '';
+    const t = setTimeout(() => { p.kill('SIGKILL'); er += '\nTIMEOUT'; }, o.timeout || 180000);
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => er += d);
+    p.on('close', code => { clearTimeout(t); res({ code, out, er }); });
+  });
+}
+
+async function judge(q, text, e) {
+  const iso = join(e.root, 'cfg-judge'); mkdirSync(iso, { recursive: true });
+  // ponytail: copies nothing from the main config; auth works per task notes. Upgrade: share a judge cfg across questions.
+  const prompt = `You are a strict grader.\nRUBRIC: ${q.judge}\nQUESTION: ${sub(q.prompt, e.v)}\nANSWER:\n${text}\n\nReply with first line exactly PASS or FAIL, then one line of reason.`;
+  const r = await exec('claude', ['-p', prompt, '--model', 'haiku'], { cwd: e.root, env: { ...process.env, CLAUDE_CONFIG_DIR: iso }, timeout: 120000 });
+  const ls = r.out.trim().split('\n');
+  return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.er.slice(0, 100)}` };
+}
+
+async function realRun(q, e) {
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
+  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank], { cwd: e.repo, env, timeout: 180000 });
+  const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
+  const resEv = events.findLast(x => x.type === 'result');
+  const text = resEv?.result ?? events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length };
+  const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
+  let out = q.check(ctx);
+  if (out === 'judge') out = await judge(q, text, e);
+  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length };
+}
+
+async function one(q) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'bankeval-')));
+  const base = { id: q.id, group: q.group };
+  try {
+    const e = { ...build(q, root), root };
+    const r = opt.dry ? dryRun(q, e) : await realRun(q, e);
+    if (opt.noBank && q.controlExpect) r.why += r.pass ? ' | CONTROL BAD (passed w/o bank)' : ' | control ok';
+    return { ...base, ...r };
+  } catch (err) { return { ...base, pass: false, why: `harness error: ${err.message}` }; }
+}
+
+const base = questions.filter(q => !opt.only || opt.only.includes(q.id));
+// positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
+const qs = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
+if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
+const results = new Array(qs.length); let next = 0;
+await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : opt.jobs, qs.length) }, async () => {
+  while (next < qs.length) { const i = next++; results[i] = await one(qs[i]); }
+}));
+
+const pad = (s, n) => String(s).padEnd(n);
+console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
+for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}`);
+const tot = {};
+for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
+console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
+if (!opt.dry) {
+  mkdirSync(RESULTS, { recursive: true });
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.pad ? `-pad${opt.pad}` : ''}.json`;
+  writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
+  console.log(`results: ${f}`);
+}
+process.exit(opt.dry && results.some(r => !r.pass) ? 1 : 0);

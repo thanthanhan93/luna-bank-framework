@@ -1,0 +1,43 @@
+# Memory: adapters
+
+CLI specifics live in adapters; the logic is in one CLI-neutral script. Any CLI that can run a script at session start can use the bank.
+
+## Script
+
+One script, `$BANK_FRAMEWORK/bin/bank.mjs`. Budgets are constants in it; there is no config file.
+Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`).
+
+| Subcommand | Does | Exit |
+|---|---|---|
+| `context rules` | prints project rules without `paths:`, `state.md`, the nudge; Claude Code: also mirrors project `paths:` lessons ([below](#claude-code)) | always 0; a problem becomes one printed line |
+| `context index` | prints `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` (when ≥1 note) then INDEX computed from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/` (skips `invalid_at`); at most 120 lines of at most 80 chars | always 0 |
+| `check` | lint: line budgets (rules 100, INDEX 120, `state.md` about 20), required frontmatter, lesson `source` rules, each `context` output under 10,000 chars | non-zero on any failure; `state.md` over 20 lines only warns |
+
+`ponytail:` budgets are constants. Add a config file only when a second bank needs different budgets.
+
+## Claude Code
+
+- Global rules load natively: `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global/` (symlink; no size cap, no copy step). Verified 2026-10-16 (Claude Code CLI): plain rules load at start, `paths:` rules load on a matching `Read`, no approval prompt. The docs' symlink limit applies to project `.claude/rules/`.
+- A `SessionStart` hook (matchers `startup`, `resume`, `clear`, `compact`) runs two commands, because each command's stdout has its own 10,000-char cap (verified 2026-10-17: two hooks of about 9.3k chars each both arrived complete):
+  1. `node "$BANK_FRAMEWORK/bin/bank.mjs" context rules`: project rules without `paths:`, `state.md`, the nudge.
+  2. `node "$BANK_FRAMEWORK/bin/bank.mjs" context index`: the INDEX.
+- Command 1 also mirrors project `paths:` lessons into `<repo>/.claude/rules/bank/`:
+  - atomic: write a temp dir, then rename;
+  - files read-only, with header "generated from $MEMORY_BANK; edit there";
+  - the path is added to the exclude file from `git rev-parse --git-path info/exclude`, per worktree;
+  - skipped when not a git repo.
+  - Risk: tools that ignore `.git/info/exclude` (`npm pack`, docker build context) can ship the mirror.
+- Verified 2026-10-17: a `paths:` rule copied during `SessionStart` loads in the same session on a matching `Read`; a plain rule copied the same way loads only next session. That is why plain project rules go through stdout, not the mirror.
+- `bank.mjs check` enforces the line budgets and that each `context` output stays under 10,000 chars.
+- Auto-memory is a second, CLI-specific writer. Turn it off (`autoMemoryEnabled: false` or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) only after the bank is live.
+- `/curate` is the skill `$BANK_FRAMEWORK/skills/curate/SKILL.md`, symlinked to `~/.claude/skills/curate`; it runs the [curator](curator.md).
+
+## opencode
+
+A plugin calls the same script at session start. Details: [roadmap](roadmap.md#opencode-adapter).
+
+## Reference
+
+- Memory docs: https://code.claude.com/docs/en/memory
+- SessionStart hook: https://code.claude.com/docs/en/hooks#sessionstart
+- Env: `BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`), `MEMORY_BANK` (default `~/bank`).

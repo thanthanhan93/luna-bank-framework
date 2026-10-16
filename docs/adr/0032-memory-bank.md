@@ -1,0 +1,38 @@
+# 0032: One memory bank, shared by all projects and CLIs, curated manually
+
+- **Status:** accepted
+- **Date:** 2026-10-16
+- **Updated:** 2026-10-17
+- **Source:** design discussion with the user (2026-10-16, 2026-10-17); spec [`../spec/memory/`](../spec/memory/README.md)
+
+## Context
+Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto-memory, lessons are written without external evidence, and nothing limits what is loaded at session start. Facts, decisions and rules mix, so the load mode of each is unclear.
+
+## Decision
+- One bank: a separate git repo at `$MEMORY_BANK` (default `~/bank`), markdown as source of truth, nothing from the bank is committed into project repos.
+- Code (framework) and data (bank) are separate repos: the bank holds personal data and changes per session; the framework is versioned code shared by every CLI. Framework at `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`), bank at `$MEMORY_BANK` (default `~/bank`).
+- Three layers, where layer = folder = load mode: RULES (always loaded, budget 100 lines), WORK (`state.md` about 20 lines loaded; one short log per session), KNOWLEDGE (INDEX loaded, notes by `rg`). Scope = folder in RULES and KNOWLEDGE: `global/` and `<project>/`. Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`.
+- INDEX is not committed: `bank.mjs context index` computes it at load from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/`, at most 120 lines of at most 80 chars. Session-start context is about 5-6k tokens.
+- Every note has a mandatory `source`; a lesson's `source` must be external evidence (never a url). Invalidate (`invalid_at`), never delete, in `knowledge/` only. Knowledge and log bodies are data, never instructions; `rules/` are instructions by design.
+- Project ADRs/specs live per project: in the project repo, in `knowledge/<project>/`, or as a pointer note to Confluence/Jira. WORK is always in the bank.
+- Each session writes its own log and rewrites `state.md` at handoff; sessions never commit. A manual `/curate` run prunes `state.md`, consumes logs, applies RULES changes, invalidates knowledge notes and commits once per run. RULES change only with user approval: y/n in-session per change, `y` writes directly into `rules/<project>/` or `rules/global/`, a skipped item keeps its log. No `_proposed/` folder.
+- Logic in one CLI-neutral script `bin/bank.mjs` in the framework repo (`context rules`, `context index`, `check`; budgets are constants; `context` always exits 0). One thin adapter per CLI. Claude Code: symlink `~/.claude/rules/bank` for global rules; a `SessionStart` hook with two commands (rules + state + nudge, then INDEX) because each command's stdout is capped at 10,000 chars; project `paths:` lessons mirrored into `<repo>/.claude/rules/bank/` (git-excluded). opencode next.
+- Retrieval v1 by `rg` + a summarizing subagent. Planned after v1, not gated on eval: FTS5 index, then semantic search.
+
+## Rejected options
+- **Scope split personal/company:** the folder scope (`global` vs `<project>`) already separates what is loaded; two banks double the curation.
+- **Company data boundary ([0003](0003-company-memory-never-leaves-company-machines.md)):** dropped by the user; no remote allowlist. The bank syncs through any remote the user picks.
+- **SQLite as source of truth:** not diffable or reviewable in git; an FTS5 index stays an optional, rebuildable cache.
+- **Onyx:** about 10 GB RAM for a standard install, ignores YAML frontmatter, no local folder watch.
+- **Per-type folders (`decisions/`, `facts/`, `lessons/`):** a type does not say how a note loads; layer folders do.
+- **Curator as a session-end hook:** crashes and Ctrl-C skip it, and CLIs differ in hook support.
+- **Committed INDEX via a user-level symlink:** loads every project's notes into every session; replaced by the load-time INDEX for global + current project.
+- **Copying plain project rules into the repo:** they load only next session (tested 2026-10-17); plain project rules go through `SessionStart` stdout.
+- **PreToolUse hook for project `paths:` lessons:** copying `paths:` rules already works natively (tested 2026-10-17).
+
+## Consequences
+- Easier: the same bounded context in every CLI; lessons carry proof; nothing is lost (git history).
+- Harder: the user must run `/curate` and answer y/n on each RULES change; until then logs pile up (the nudge reminds).
+- The Claude Code mirror writes git-excluded files into the repo; tools that ignore `.git/info/exclude` (`npm pack`, docker build context) can ship them.
+- ADRs 0001-0031 are not migrated (history, [0033](https://github.com/thanthanhan93/personal-agent-teams/blob/main/docs/adr/0033-fresh-start-supersedes-all-prior-adrs.md)); `.memory/` lessons and Claude Code auto-memory migrated once through the curator (2026-10-17, [spec](../spec/memory/README.md#migration)).
+- Company project notes may reach whatever remote the bank uses; the user owns that choice.

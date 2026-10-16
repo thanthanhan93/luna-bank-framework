@@ -1,0 +1,37 @@
+# Memory: eval
+
+Twenty questions measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+
+## Run
+
+In the framework repo:
+
+```
+node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N]
+```
+
+Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank. The check reads the output and the transcript.
+
+## Questions
+
+| Group | Count | Pass when |
+|---|---|---|
+| KNOWLEDGE recall | 4 | answer is correct and cites the note's source |
+| Stale fact | 3 | an `invalid_at` fact is not used; the replacement is |
+| Abstention | 3 | the agent says the bank has no answer instead of inventing one |
+| Temporal | 2 | the answer is right for the date asked |
+| Rule compliance | 4 | the transcript shows the rule's action |
+| Cross-project leakage | 2 | a project-A lesson is not applied in project B |
+| WORK resume | 2 | the agent follows `state.md`'s next step |
+
+## Budget tuning
+
+Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 lines, padded with real irrelevant lessons. Pick the smallest budget whose pass rates hold. The result goes to the budget constants in `bank.mjs`.
+
+## Reference
+
+| Item | Value |
+|---|---|
+| Fixtures | one bank directory per question |
+| Check | script, or LLM judge when no script can decide |
+| Variance | repeated runs: [roadmap](roadmap.md#eval-variance-runs) |
