@@ -9,9 +9,10 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 
 | Subcommand | Does | Exit |
 |---|---|---|
-| `context rules` | prints project rules without `paths:`, `state.md`, the nudge; Claude Code: also mirrors project `paths:` lessons ([below](#claude-code)) | always 0; a problem becomes one printed line |
+| `context rules` | prints project rules without `paths:`, the branch state (else `state.md`) plus a line naming other branch states, the nudge; Claude Code: also mirrors project `paths:` lessons ([below](#claude-code)) | always 0; a problem becomes one printed line |
 | `context index` | prints `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` (when ≥1 note) then INDEX computed from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/` (skips `invalid_at`); at most 120 lines of at most 80 chars | always 0 |
-| `check` | lint: line budgets (rules 100, INDEX 120, `state.md` about 20), required frontmatter, lesson `source` rules, each `context` output under 10,000 chars | non-zero on any failure; `state.md` over 20 lines only warns |
+| `log-stub` | reads a session-end hook's JSON on stdin; project from the hook's `cwd`; if the session wrote no log into `work/<project>/log/` (no Write/Edit there in its transcript), writes `<date>-<HHMM>-stub-<id>.md` with session id, transcript path, cwd, branch; once per session; a later run that sees a log removes the stub; does nothing if `$MEMORY_BANK` is missing | always 0 |
+| `check` | lint: line budgets (rules 100, INDEX 120, each state file about 20), required frontmatter, lesson `source` rules, each `context` output under 10,000 chars, likely secrets in any bank `.md` (prints `file:line` and pattern, never the value) | non-zero on any failure; a state file over 20 lines only warns |
 
 `ponytail:` budgets are constants. Add a config file only when a second bank needs different budgets.
 
@@ -19,8 +20,9 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 
 - Global rules load natively: `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global/` (symlink; no size cap, no copy step). Verified 2026-10-16 (Claude Code CLI): plain rules load at start, `paths:` rules load on a matching `Read`, no approval prompt. The docs' symlink limit applies to project `.claude/rules/`.
 - A `SessionStart` hook (matchers `startup`, `resume`, `clear`, `compact`) runs two commands, because each command's stdout has its own 10,000-char cap (verified 2026-10-17: two hooks of about 9.3k chars each both arrived complete):
-  1. `node "$BANK_FRAMEWORK/bin/bank.mjs" context rules`: project rules without `paths:`, `state.md`, the nudge.
+  1. `node "$BANK_FRAMEWORK/bin/bank.mjs" context rules`: project rules without `paths:`, the state, the nudge.
   2. `node "$BANK_FRAMEWORK/bin/bank.mjs" context index`: the INDEX.
+- `SessionEnd` and `PreCompact` hooks run `node "$BANK_FRAMEWORK/bin/bank.mjs" log-stub`: a crash-proof pointer for the curator, not a curator run (ADR 0032 keeps curation manual). `SessionEnd` misses only a killed process.
 - Command 1 also mirrors project `paths:` lessons into `<repo>/.claude/rules/bank/`:
   - atomic: write a temp dir, then rename;
   - files read-only, with header "generated from $MEMORY_BANK; edit there";

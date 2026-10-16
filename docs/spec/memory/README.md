@@ -22,10 +22,10 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | check
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check
 skills/curate/SKILL.md                    # /curate; symlinked to ~/.claude/skills/curate
 adapters/                                 # per-CLI adapters
-eval/                                     # harness + 20 questions
+eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
 ```
 
@@ -34,6 +34,7 @@ Bank (`$MEMORY_BANK`, default `~/bank`):
 rules/global/<slug>.md                    # always loaded
 rules/<project>/<slug>.md                 # loaded only in that project
 work/<project>/state.md                   # <=~20 lines: intent, next step, blockers; stamped with project HEAD sha
+work/<project>/state/<branch>.md          # same, per branch (`feat/x` -> state/feat/x.md); wins over state.md on that branch
 work/<project>/log/<date>-<session>.md    # one short file per session; consumed by the curator
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
@@ -71,7 +72,7 @@ A lesson (a note under `rules/`) uses the same fields, with:
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 lines in total, script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. `work/<project>/state.md`, about 20 lines.
+3. `work/<project>/state/<branch>.md` if it exists, else `work/<project>/state.md`, about 20 lines; then one line naming the other branch states.
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD) → run /curate`.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero.
@@ -80,12 +81,13 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; rewrite `state.md` at handoff; write `knowledge/` notes with a mandatory `source`; never commit |
+| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; rewrite its branch state `state/<branch>.md` at handoff (`state.md` on detached HEAD), so parallel worktrees never overwrite each other; write `knowledge/` notes with a mandatory `source`; never commit |
 | User | answer y/n on every RULES change |
 | [Curator](curator.md) | prune `state.md`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes, commit once per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
+| `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log; no LLM |
 
-The CLI transcript is read only as a fallback when a session log is missing.
+The CLI transcript is read only as a fallback when a session log is missing; the log stub says where it is.
 
 ## Project docs
 
@@ -97,9 +99,9 @@ Where a project's ADRs and specs live is per project or company. WORK is always 
 
 ## Retrieval
 
-v1: `rg` over `knowledge/` (and the project repo's `docs/`); when there are many hits a summarizing subagent reads them and returns the answer with sources.
+v1: `rg` over `knowledge/` (and the project repo's `docs/`); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English before `rg` (the INDEX header says so).
 
-`ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Planned after v1 ships, not gated on eval: a `node:sqlite` FTS5 index (gitignored, rebuildable), then semantic search.
+`ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first ([roadmap](roadmap.md#fts5-index)); then semantic search on the same trigger.
 
 ## Lesson lifecycle
 
@@ -116,7 +118,7 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 |---|---|
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
-| [`eval.md`](eval.md) | the 20-question eval and budget tuning |
+| [`eval.md`](eval.md) | the 21-question eval and budget tuning |
 
 ## Migration
 

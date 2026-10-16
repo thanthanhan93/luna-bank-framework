@@ -31,9 +31,9 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 
 ## Steps
 
-1. **Find logs**: Scan `$MEMORY_BANK/work/*/log/*.md`. Skip current session's log and logs modified `< 1h` ago. Fallback when session left no log: read its CLI transcript.
-2. **Prune state**: In `work/<project>/state.md`, prune to ≤~20 lines (intent, next step, blockers) and stamp `HEAD: <sha>`: `git rev-parse --short HEAD` when cwd is that project's repo, else keep the existing stamp.
-3. **Update knowledge**: Write or invalidate `knowledge/` notes using template. Mandatory `source`. Set `invalid_at: YYYY-MM-DD` when obsolete; never delete knowledge files.
+1. **Find logs**: Scan `$MEMORY_BANK/work/*/log/*.md`. Skip current session's log and logs modified `< 1h` ago. Fallback when session left no log: read its CLI transcript; a `*-stub-<id>.md` log holds its path. Delete the stub once read.
+2. **Prune state**: In `work/<project>/state.md` and each `state/<branch>.md`, prune to ≤~20 lines (intent, next step, blockers) and stamp `HEAD: <sha>`: `git rev-parse --short HEAD` when cwd is that project's repo, else keep the existing stamp. Branch merged or gone (`git branch --list <b>` empty): fold open items into `state.md`, delete the branch file.
+3. **Update knowledge**: First `rg -i` the fact's key terms (in English) in `knowledge/`: same fact → update or skip; changed fact → set `invalid_at` on the old note and write the new one; else write new. Write or invalidate `knowledge/` notes using template. Mandatory `source`. Set `invalid_at: YYYY-MM-DD` when obsolete; never delete knowledge files.
 4. **Approve rules**: For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt user in-session:
    ```
    [<step>/<total>] <NEW|PROMOTE|EDIT|DEMOTE> rules/<scope>/<slug>.md
@@ -45,7 +45,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - Migrated logs (`# Migration log`): on `y`, use the approval as source: `user <today> "approved migrated lesson <slug>"`.
    - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) before next prompt.
    - On `n`: write nothing; retain source log for next run.
-5. **Check budget**: Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" check`. If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
+5. **Check budget**: Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" check`. A `possible secret` line: remove or redact the value in that file first (ask the user if it is a false positive; never commit it). If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
    1. Replace with mechanical check (lint, test, hook) and remove rule.
    2. Narrow to conditional load via `paths:`.
    3. Merge related lessons.

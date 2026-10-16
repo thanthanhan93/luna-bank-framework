@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | check`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | check`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
@@ -16,6 +16,10 @@ const project = () => {
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
 const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
+const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : [];
+// Branch states live at work/<project>/state/<branch>.md (branch slashes = subdirs). Detached HEAD or none: shared state.md.
+const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
+const statePath = proj => { const b = branch(), f = b && join(BANK, 'work', proj, 'state', `${b}.md`); return f && existsSync(f) ? f : join(BANK, 'work', proj, 'state.md'); };
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 // One bad file (dir named x.md, EACCES) is skipped with a stderr line, never fatal.
@@ -66,8 +70,10 @@ function rulesOutput(proj, global = false) {
   const out = global ? plainRules('global').map(([, p]) => p.body.trim()) : [];
   if (proj) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
-    const s = join(BANK, 'work', proj, 'state.md');
+    const s = statePath(proj);
     if (existsSync(s)) try { out.push(readFileSync(s, 'utf8').trim()); } catch { console.error(`bank: skipped ${s}`); }
+    const others = mdsDeep(join(BANK, 'work', proj, 'state')).map(f => f.slice(0, -3)).filter(b => b !== branch());
+    if (others.length) out.push(clip(`Other branch states (work/${proj}/state/): ${others.join(', ')}`, 200));
     const l = logs(proj);
     if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run /curate`);
   }
@@ -131,8 +137,37 @@ function indexOutput(proj) {
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: rg -i <terms> "${BANK}/knowledge")`;
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: rg -i <terms> "${BANK}/knowledge"; notes are English: translate terms first)`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
+}
+
+// ponytail: known token shapes + `key: <long value>`; misses free-form secrets. Upgrade: gitleaks in a pre-push hook.
+const SECRETS = [
+  ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
+  ['api key sk-', /\bsk-[A-Za-z0-9_-]{20,}/], ['slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
+  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['jwt', /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/],
+  // value must look literal: not $VAR, ${..}, process.env, <placeholder>
+  ['assignment', /\b(api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)[^\s"'<>]{12,}/i],
+];
+
+// SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript
+// so the curator can use the transcript fallback. No LLM, never fails. A stub from PreCompact is removed if a log appears later.
+function logStub(input) {
+  let h; try { h = JSON.parse(input); } catch { return; }
+  if (!isDir(BANK)) return; // never create a bank at a mistyped path
+  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
+  const proj = project(), sid = String(h.session_id || '');
+  if (!proj || !/^[\w-]{8,}$/.test(sid)) return;
+  const dir = join(BANK, 'work', proj, 'log'), id = sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
+  // ponytail: "wrote a log" = a Write/Edit tool call on a file in this log dir, matched on Claude Code transcript JSON (`"name":"Write","input":{"file_path":...`, bank path as given, not realpath); a format change only yields extra stubs; a log written via Bash gets a stub, the curator drops it. Transcript read whole.
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wrote = h.transcript_path && new RegExp(`"name":"(Write|Edit)","input":\\{"file_path":${esc(JSON.stringify(dir + '/').slice(0, -1))}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)`).test(load2(h.transcript_path));
+  if (wrote) { if (stub) rmSync(join(dir, stub), { force: true }); return; }
+  if (stub) return;
+  const d = new Date(), p = n => String(n).padStart(2, '0'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
+  const name = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): session left no log\n\nsession: ${sid}\ntranscript: ${one(h.transcript_path || '?')}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n\nCurator: read the transcript (fallback), then delete this stub.\n`);
 }
 
 function check() {
@@ -152,8 +187,14 @@ function check() {
     }
   }
   for (const p of projects) {
-    const s = join(BANK, 'work', p, 'state.md');
-    if (existsSync(s) && lines(load2(s)) > STATE_WARN) warn.push(`warn: work/${p}/state.md over ${STATE_WARN} lines`);
+    for (const s of ['state.md', ...mdsDeep(join(BANK, 'work', p, 'state')).map(f => join('state', f))]) {
+      const f = join(BANK, 'work', p, s);
+      if (existsSync(f) && lines(load2(f)) > STATE_WARN) warn.push(`warn: work/${p}/${s} over ${STATE_WARN} lines`);
+    }
+  }
+  // Secrets: the bank may be pushed to a remote. Prints file:line and pattern name, never the match.
+  for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
+    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name})`); });
   }
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
@@ -170,6 +211,7 @@ function check() {
 
 const [cmd, sub, ...rest] = process.argv.slice(2);
 if (cmd === 'check') process.exit(check());
+if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   try {
     const p = project();
@@ -181,5 +223,5 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }
-console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | check');
+console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | check');
 process.exit(cmd === 'context' ? 0 : 2);

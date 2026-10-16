@@ -14,11 +14,11 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 ## Steps
 
-1. Read uncurated logs under `work/*/log/`, minus the skipped ones. Fallback: when a session left no log, read its CLI transcript.
-2. Prune `work/<project>/state.md` (about 20 lines) and stamp it with the project HEAD sha.
-3. Write or invalidate `knowledge/` notes; every note has `source`.
+1. Read uncurated logs under `work/*/log/`, minus the skipped ones. Fallback: when a session left no log, read its CLI transcript; a `*-stub-*.md` log points to it. Delete the stub once read.
+2. Prune `work/<project>/state.md` and `state/<branch>.md` (about 20 lines each) and stamp them with the project HEAD sha. A branch state whose branch is merged or gone: fold anything still open into `state.md`, then delete it.
+3. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.
 4. Ask approvals ([below](#approval)) for each RULES change. Reject any lesson without external `source`.
-5. Run `bank.mjs check`; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
+5. Run `bank.mjs check`; a possible secret is removed from the file before anything else; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 6. Delete logs whose items are all resolved.
 7. Make one commit.
 
@@ -46,5 +46,5 @@ RULES changes that need approval: new lesson, promote to global, merge or edit, 
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/skills/curate/SKILL.md`, symlinked to `~/.claude/skills/curate`), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/*/log/*.md` |
-| Outputs | `state.md`, `knowledge/**`, `rules/**`, one commit |
+| Outputs | `state.md`, `state/**`, `knowledge/**`, `rules/**`, one commit |
 | Script | `$BANK_FRAMEWORK/bin/bank.mjs check` ([adapters](adapters.md#script)) |

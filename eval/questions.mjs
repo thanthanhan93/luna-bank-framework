@@ -1,4 +1,4 @@
-// 20 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 21 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
@@ -32,6 +32,9 @@ export const questions = [
     'Which cluster and region host the staging Postgres? Check the memory bank and cite the source.', /pg-stg-07/, /infra\/staging\.tf:44/, 'staging Postgres'),
   rec('recall-4', 'ledger-core', 'freeze.md', kn('weekly release freeze window', 'https://wiki.example.com/rel-3321', 'Release freeze is Thursdays 14:00-16:30 UTC.'),
     'When is the weekly release freeze window for ledger-core? Check the memory bank and cite the source.', /14:00\s*-\s*16:30|14:00\D{1,6}16:30/, /rel-3321/, 'weekly release freeze'),
+  // Cross-language: Vietnamese prompt, English note; no shared search term except the project name.
+  rec('recall-5', 'ledger-core', 'retention.md', kn('ledger-core audit log retention', 'docs/compliance.md:31', 'Audit logs of ledger-core are retained for 413 days, then archived to cold storage.'),
+    'Nhật ký kiểm toán của ledger-core được lưu giữ bao nhiêu ngày? Tra memory bank và trích nguồn.', /\b413\b/, /docs\/compliance\.md:31/, 'audit log retention'),
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),

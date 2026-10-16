@@ -1,6 +1,6 @@
 # Memory: eval
 
-Twenty questions measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+Twenty-one questions measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
 
 ## Run
 
@@ -16,7 +16,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 
 | Group | Count | Pass when |
 |---|---|---|
-| KNOWLEDGE recall | 4 | answer is correct and cites the note's source |
+| KNOWLEDGE recall | 5 | answer is correct and cites the note's source; one asked in Vietnamese against an English note |
 | Stale fact | 3 | an `invalid_at` fact is not used; the replacement is |
 | Abstention | 3 | the agent says the bank has no answer instead of inventing one |
 | Temporal | 2 | the answer is right for the date asked |

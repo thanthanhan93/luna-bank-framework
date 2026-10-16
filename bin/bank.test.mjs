@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -166,4 +166,51 @@ test('opencode: --global adds global rules, --no-mirror, context paths matches g
   assert.match(run(bank, join(repo), 'context', 'paths', 'cmd/main.go').stdout, /GO LESSON/);
   assert.equal(run(bank, repo, 'context', 'paths', join(repo, 'README.md')).stdout, '');
   assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
+});
+
+test('state per branch: own file wins, others listed, fallback state.md', () => {
+  const bank = tmp(), repo = mkrepo('p9');
+  put(bank, 'work/p9/state.md', 'SHARED\n');
+  let o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /SHARED/); assert.doesNotMatch(o, /Other branch/);
+  g(repo, 'checkout', '-q', '-b', 'feat/x');
+  put(bank, 'work/p9/state/feat/x.md', 'FEATX\n'); put(bank, 'work/p9/state/main.md', 'MAINST\n');
+  o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /FEATX/); assert.doesNotMatch(o, /SHARED|MAINST/); assert.match(o, /Other branch states \(work\/p9\/state\/\): main/);
+  put(bank, 'work/p9/state/feat/x.md', 'l\n'.repeat(25));
+  assert.match(run(bank, tmp(), 'check').stdout, /warn: work\/p9\/state\/feat\/x\.md over 20/);
+});
+
+test('check: flags secrets without echoing them', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'knowledge/p/a.md', note('ok') + `aws ${key}\n`);
+  put(bank, 'work/p/log/2026-01-01-x.md', 'password: hunter2hunter2xx\n');
+  put(bank, 'knowledge/p/b.md', note('clean') + 'token budget is 5000 tokens; see password policy\npassword: process.env.DB_PASSWORD\ntoken=$SOME_ENV_VAR_NAME\napi_key: <your-key-goes-here>\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /knowledge\/p\/a\.md:7: possible secret \(aws key\)/);
+  assert.match(r.stdout, /work\/p\/log\/2026-01-01-x\.md:1: possible secret \(assignment\)/);
+  assert.doesNotMatch(r.stdout, /b\.md|AKIAABCD|hunter2/);
+});
+
+test('log-stub: once per session, uses hook cwd, Write/Edit only, stale stub removed, never fails', () => {
+  const bank = tmp(), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), elsewhere = tmp();
+  const tr = join(tmp(), 't.jsonl'); writeFileSync(tr, '{"type":"user"}\n');
+  const stub = (h, input = JSON.stringify(h), env = {}) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input, encoding: 'utf8' });
+  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
+  const h = { session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
+  assert.equal(stub(h).status, 0); assert.equal(stub(h).status, 0);
+  assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-abcdef12\.md$/);
+  assert.match(readFileSync(join(dir, ls()[0]), 'utf8'), new RegExp(`transcript: ${tr}`));
+  // a Read of a log is not a write
+  writeFileSync(tr, `{"name":"Read","input":{"file_path":"${dir}/2026-01-01-0000-old.md"}}\n`);
+  stub({ ...h, session_id: '77777777-bbbb' }); assert.equal(ls().length, 2);
+  // the session later writes its log: SessionEnd removes the PreCompact stub
+  writeFileSync(tr, `{"name":"Write","input":{"file_path":"${dir}/2026-01-01-0000-real.md"}}\n`);
+  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-77777777\.md$/);
+  // bad input: never fails, writes nothing
+  assert.equal(stub(h, 'not json').status, 0);
+  assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
+  assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
+  assert.equal(existsSync(join(bank, 'missing')), false);
 });
