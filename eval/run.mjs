@@ -51,6 +51,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   for (const [f, s] of Object.entries(q.repoFiles || {})) put(repo, f, s);
   sh(repo, 'git', ['add', '-A']);
   sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s); // left uncommitted
   const v = { BANK: bank, REPO: repo, HEAD: head(), PROJECT: q.project };
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
@@ -143,7 +144,7 @@ console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).jo
 if (!opt.dry) {
   mkdirSync(RESULTS, { recursive: true });
   const d = new Date(), z = n => String(n).padStart(2, '0');
-  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.pad ? `-pad${opt.pad}` : ''}.json`;
+  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}.json`;
   writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
   console.log(`results: ${f}`);
 }

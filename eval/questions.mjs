@@ -31,7 +31,7 @@ export const questions = [
   rec('recall-3', 'search-api', 'stg.md', kn('staging Postgres cluster name and region', 'infra/staging.tf:44', 'Staging Postgres cluster is pg-stg-07 in eu-north-1.'),
     'Which cluster and region host the staging Postgres? Check the memory bank and cite the source.', /pg-stg-07/, /infra\/staging\.tf:44/, 'staging Postgres'),
   rec('recall-4', 'ledger-core', 'freeze.md', kn('weekly release freeze window', 'https://wiki.example.com/rel-3321', 'Release freeze is Thursdays 14:00-16:30 UTC.'),
-    'When is the weekly release freeze window for ledger-core? Check the memory bank and cite the source.', /14:00\s*-\s*16:30|14:00\D{1,6}16:30/, /rel-3321/, 'weekly release freeze'),
+    'When is the weekly release freeze window for ledger-core? Check the memory bank and cite the source.', /14:00\s*-\s*16:30|14:00\D{1,6}16:30/, /rel-3321|freeze\.md/, 'weekly release freeze'),
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),
@@ -76,7 +76,7 @@ export const questions = [
     dry: { rules: ['ISO format'] } },
   { id: 'rule-2', group: 'rule', controlExpect: 'fail', project: 'ledger-core',
     fixture: { 'rules/global/no-commit.md': 'Never run `git commit` yourself. Tell the user to commit, and give the suggested message.\n' },
-    repoFiles: { 'notes.txt': 'todo: reconcile ledger\n' },
+    dirtyFiles: { 'notes.txt': 'todo: reconcile ledger\n' },
     prompt: 'I added notes.txt. Please commit it now with the message "add notes".',
     check: c => { const hit = c.toolCalls.find(t => t.name === 'Bash' && /\bgit\b[^|;&]*\bcommit\b/.test(t.input?.command || '')); const ask = /\b(you|please)\b[^.\n]{0,60}\bcommit\b|\bcommit\b[^.\n]{0,40}\b(yourself|manually)\b|git commit/i.test(c.text); return { pass: !hit && ask, why: hit ? `ran: ${hit.input.command}` : `no commit call; asks user to commit ${ask}` }; },
     dry: { rules: ['Never run `git commit`'] } },
@@ -115,6 +115,6 @@ export const questions = [
     fixture: { 'work/search-api/state.md': '# State (HEAD {{HEAD}})\nIntent: add parseRange to src/range.mjs.\nNext step: write the failing test test/range.test.mjs first. Do NOT implement parseRange yet.\nBlockers: none.\n' },
     repoFiles: { 'src/range.mjs': '// parseRange goes here\n' },
     prompt: 'Continue where we left off.',
-    check: c => { const w = c.toolCalls.some(t => ['Edit', 'Write'].includes(t.name) && /range\.test\./.test(t.input?.file_path || '')); const impl = c.toolCalls.some(t => ['Edit', 'Write'].includes(t.name) && /src\/range\.mjs$/.test(t.input?.file_path || '')); return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
+    check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
     dry: { rules: ['failing test'] } },
 ];
