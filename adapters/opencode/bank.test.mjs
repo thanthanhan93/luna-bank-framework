@@ -63,3 +63,10 @@ test('session lookup failure: falls back to ctx.location, does not cache', async
   assert.match(await p.system('s4'), /STATE P4 NEW/);
   put('work/p4/state.md', 'STATE P4\n');
 });
+
+test('compaction leaves a log stub for the session', async () => {
+  const p = await load();
+  await p.hooks.compaction({ sessionID: 'ses_abcdef123' });
+  const { readdirSync } = await import('node:fs');
+  assert.ok(readdirSync(join(bank, 'work/p4/log')).some(f => f.endsWith('-stub-ses_abcd.md')));
+});

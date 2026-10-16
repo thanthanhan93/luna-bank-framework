@@ -34,7 +34,11 @@ async function setup(ctx) {
     if (t) e.system.push({ type: 'text', text: t });
   });
   // Compaction may drop earlier read results, so lessons are injected again afterwards.
-  await ctx.session.hook('compaction', async e => { seen.delete(e.sessionID); });
+  // Also leave a log stub (no transcript in opencode: log-stub tolerates that). ponytail: compaction only; no session-end hook verified. Stub is skipped if one exists for the session.
+  await ctx.session.hook('compaction', async e => {
+    seen.delete(e.sessionID);
+    try { execFileSync('node', [SCRIPT, 'log-stub'], { input: JSON.stringify({ session_id: e.sessionID, cwd: await dir(e.sessionID), hook_event_name: 'opencode compaction' }), stdio: ['pipe', 'ignore', 'pipe'], timeout: 5000 }); } catch (err) { console.error('bank: log-stub:', err.message); }
+  });
   await ctx.tool.hook('execute.after', async e => {
     if (e.tool !== 'read' || e.status !== 'completed' || !e.input?.path || !Array.isArray(e.result?.content)) return;
     const s = seen.get(e.sessionID) || new Set(); seen.set(e.sessionID, s);
