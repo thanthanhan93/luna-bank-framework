@@ -45,11 +45,11 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - Migrated logs (`# Migration log`): on `y`, use the approval as source: `user <today> "approved migrated lesson <slug>"`.
    - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) before next prompt.
    - On `n`: write nothing; retain source log for next run.
-5. **Check budget**: Run `node "${MEMORY_BANK:-$HOME/bank}/bin/bank.mjs" check`. If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
+5. **Check budget**: Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" check`. If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
    1. Replace with mechanical check (lint, test, hook) and remove rule.
    2. Narrow to conditional load via `paths:`.
    3. Merge related lessons.
    4. Demote lesson to `knowledge/`.
    Repeat check until exit 0.
 6. **Clean logs**: Delete logs whose items are all resolved. Retain logs with unapproved (`n`) or unresolved items.
-7. **Commit**: Create exactly one git commit in the bank repo covering all changes.
+7. **Commit**: Create exactly one git commit in the bank repo (`$MEMORY_BANK`, data only) covering all changes, then `git push`.
