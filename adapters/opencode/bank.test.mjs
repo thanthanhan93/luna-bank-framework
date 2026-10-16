@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const t = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-oc-')));
+const bank = t();
+const put = (rel, s) => { const f = join(bank, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
+const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
+put('rules/global/g.md', 'GLOBAL RULE\n');
+put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
+put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
+put('rules/p4/dd.md', lesson('["..foo/**"]', 'DOTDOT LESSON'));
+put('work/p4/state.md', 'STATE P4\n');
+put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
+process.env.MEMORY_BANK = bank;
+const repo = join(t(), 'p4'); mkdirSync(repo); execFileSync('git', ['init', '-q'], { cwd: repo });
+
+// Fake opencode v2 ctx: records hooks; `get` returns the session dir unless told to fail.
+async function load(opt = { getFails: false }) {
+  const { default: plugin } = await import('./bank.js');
+  const hooks = {};
+  const hook = (n, f) => { hooks[n] = f; };
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook } });
+  const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+  const read = async (sid, file) => {
+    const e = { tool: 'read', status: 'completed', sessionID: sid, input: { path: join(repo, file) }, result: { content: [{ type: 'text', text: 'FILE' }] } };
+    await hooks['execute.after'](e); return e.result.content.slice(1).map(x => x.text).join('');
+  };
+  return { hooks, system, read, opt };
+}
+
+test('v2 default export: id + setup only', async () => {
+  const { default: plugin } = await import('./bank.js');
+  assert.deepEqual(Object.keys(plugin).sort(), ['id', 'setup']);
+});
+
+test('system prompt: global rules, state, INDEX from the session dir', async () => {
+  const p = await load();
+  assert.match(await p.system('s1'), /GLOBAL RULE[\s\S]*STATE P4[\s\S]*NOTE SUMMARY/);
+});
+
+test('paths lessons: match, once per session, again after compaction', async () => {
+  const p = await load();
+  assert.match(await p.read('s2', 'src/a.ts'), /SRC LESSON/);
+  assert.equal(await p.read('s2', 'src/b.ts'), '');
+  assert.match(await p.read('s2', 'main.go'), /GO LESSON/); // root-level file matches **/*.go
+  assert.equal(await p.read('s2', 'README.md'), '');
+  assert.match(await p.read('s2', '..foo/x.ts'), /DOTDOT LESSON/); // a dir named ..foo is inside the repo
+  assert.equal(await p.read('s2', '../outside.go'), ''); // outside the repo: no lesson even though **/*.go would match
+  assert.match(await p.read('s3', 'src/a.ts'), /SRC LESSON/); // other session
+  await p.hooks.compaction({ sessionID: 's2' });
+  assert.match(await p.read('s2', 'src/a.ts'), /SRC LESSON/);
+});
+
+test('session lookup failure: falls back to ctx.location, does not cache', async () => {
+  const p = await load({ getFails: true });
+  assert.match(await p.system('s4'), /STATE P4/);
+  put('work/p4/state.md', 'STATE P4 NEW\n'); p.opt.getFails = false;
+  assert.match(await p.system('s4'), /STATE P4 NEW/); // failed lookup was not cached
+  assert.match(await p.system('s4'), /STATE P4 NEW/);
+  put('work/p4/state.md', 'STATE P4\n');
+});

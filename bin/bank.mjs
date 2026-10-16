@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | check`. Spec: docs/spec/memory/{README,adapters}.md
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync } from 'node:fs';
-import { join, basename, dirname, resolve, relative, matchesGlob } from 'node:path';
+import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
+import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
@@ -102,9 +102,12 @@ function mirror(proj) {
 }
 
 // paths: lessons (global + project) whose globs match `file`, relative to the repo top. For CLIs without native paths: rules.
+// A file outside the repo matches nothing (lessons belong to the session's project).
+// ponytail: globs use node:path matchesGlob (experimental in Node 22-26), not Claude Code's matcher; upgrade: own matcher if they diverge.
 function pathsOutput(proj, file) {
   const top = git('rev-parse', '--show-toplevel'); if (!top || !file) return '';
-  const rel = relative(top, resolve(file)); if (rel.startsWith('..')) return '';
+  let abs = resolve(file); try { abs = realpathSync(abs); } catch {} // git prints the real path (/private/tmp on macOS)
+  const rel = relative(top, abs); if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return '';
   const hit = ['global', proj].filter(Boolean).flatMap(rulesOf).filter(([, p]) => hasPaths(p.fm) && [].concat(p.fm.paths).some(g => matchesGlob(rel, g)));
   return hit.map(([path, p]) => `<!-- ${path} -->\n${p.body.trim()}`).join('\n\n') + (hit.length ? '\n' : '');
 }
