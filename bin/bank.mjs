@@ -5,7 +5,7 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
-const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000;
+const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000, CURATE_AT = 5;
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -75,7 +75,8 @@ function rulesOutput(proj, global = false) {
     const others = mdsDeep(join(BANK, 'work', proj, 'state')).map(f => f.slice(0, -3)).filter(b => b !== branch());
     if (others.length) out.push(clip(`Other branch states (work/${proj}/state/): ${others.join(', ')}`, 200));
     const l = logs(proj);
-    if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run /curate`);
+    if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run /curate` +
+      (l.length >= CURATE_AT ? ' NOW: before other work, ask the user "Run /curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   return out.filter(Boolean).join('\n\n') + '\n';
 }
