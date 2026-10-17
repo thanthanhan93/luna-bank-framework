@@ -1,6 +1,6 @@
 # Memory-bank eval
 
-21 questions (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
+21 questions, 23 runs with leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]`
