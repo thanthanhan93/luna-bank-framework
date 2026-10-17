@@ -33,7 +33,7 @@ Bank (`$MEMORY_BANK`, default `~/bank`):
 ```
 rules/global/<slug>.md                    # always loaded
 rules/<project>/<slug>.md                 # loaded only in that project
-work/<project>/state.md                   # <=~20 lines: intent, next step, blockers; stamped with project HEAD sha
+work/<project>/state.md                   # <=~20 lines, format below; stamped with project HEAD sha
 work/<project>/state/<branch>.md          # same, per branch (`feat/x` -> state/feat/x.md); wins over state.md on that branch
 work/<project>/log/<date>-<session>.md    # one short file per session; consumed by the curator
 knowledge/global/<slug>.md                # facts, decisions for all projects
@@ -67,12 +67,27 @@ A lesson (a note under `rules/`) uses the same fields, with:
 - `source` must be external evidence: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts.
 - `paths: [globs]` optional. The lesson loads only when the agent touches a matching file; it is not counted in the budget.
 
+## State format
+
+```
+<item taken>                              # line 1, branch state only
+HEAD: <sha>
+Intent: <goal, one line; no merge history>
+Todo:
+- [ ] next action                         # first `- [ ]` = next
+- [ ] X (blocked: Y)
+- [ ] <action> when <trigger>             # parked, last
+Handoff: <repo doc path>                  # optional
+```
+
+One status, `- [ ]`. Done = delete the line (git keeps history). No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+
 ## Session start
 
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 lines in total, script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. `work/<project>/state/<branch>.md` if it exists, else `work/<project>/state.md`, about 20 lines; then one line naming the other branch states.
+3. `work/<project>/state/<branch>.md` if it exists, else `work/<project>/state.md`, about 20 lines; then one line per other branch state: its name and line 1 (the item that branch took).
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → run the curate skill`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero.
