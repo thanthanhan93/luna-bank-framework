@@ -237,3 +237,18 @@ test('curate prompt only at threshold', () => {
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run \/curate now\? \(y\/n\)/);
 });
+
+test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
+  const d = tmp(), f = join(d, 't.jsonl');
+  const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input, encoding: 'utf8' });
+  const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
+  assert.match(JSON.parse(guard([a(40000), a(160000)])).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.equal(guard([a(160000), a(40000)]), '');
+  assert.equal(guard([a(40000), a(160000, true), '{bad']), '', 'sidechain and junk ignored');
+  assert.equal(guard([a(160000)], { hook_event_name: 'Stop' }), '', 'Stop outside a hook loop would force a continue');
+  const sid = `loop${process.pid}`;
+  assert.equal(JSON.parse(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid })).hookSpecificOutput.hookEventName, 'Stop');
+  assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
+  assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
+});
