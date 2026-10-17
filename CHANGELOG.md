@@ -1,7 +1,33 @@
 # Changelog
-<!-- covered through: 2ea2830 -->
+<!-- covered through: ba1e978 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-10-17 · handoff skill
+### Added
+- repo: `/handoff` skill: writes the handoff doc to bank `work/<project>/handoff/<branch>.md` and a `Handoff:` line in the branch state (a40fb20)
+
+## 2026-10-17 · curate commit body
+### Changed
+- curate: commit body is the ledger, one line per candidate with its outcome (06ffc27)
+
+## 2026-10-17 · curate skill rewrite
+### Changed
+- curate: ledger lists every candidate once with an outcome; no logs → stop, no commits; stubs deleted only at the clean step; push only when a remote exists (f0e325a, 91be7ad)
+- curate: nudge reads as a question, not an order (f0e325a)
+
+## 2026-10-17 · state format
+### Changed
+- context: "Other branch states" shows line 1 of each branch state (the item that branch took) (f003fe8)
+- spec: branch state Todo holds `- [ ]` lines only (f003fe8)
+
+## 2026-10-17 · features grouping
+### Changed
+- docs: README Features grouped by session lifecycle (4a09e59)
+
+## 2026-10-17 · bank ui
+### Added
+- bank: `bank.mjs ui` localhost page to browse, read and delete bank files (trash + restore, refs, dark mode, keyboard); never commits (7655314, 4351d15, 13696b4, 0b191fc)
 
 ## 2026-10-17 · curate nudge
 ### Changed

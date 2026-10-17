@@ -6,7 +6,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 - Manual only: the user runs `/curate`, or runs it at handoff. There is no session-end hook: crashes and Ctrl-C skip it and CLIs differ.
 - Runs in a fresh context.
-- Idempotent: running twice with no new logs changes nothing.
+- Idempotent: running twice with no new logs changes nothing. A run with no logs also skips the state prune (step 3); stale state waits for the next run with logs.
 - Consumes processed logs: commits them first (`logs: snapshot`), then deletes them after their items are resolved; git keeps them.
 - Skips its own session's log, any log modified in the last 5 minutes (half-written), and a plain stub whose transcript was modified in the last hour (live session; no transcript: the stub's mtime). Session end is not detectable (crash, `--resume`), so re-reading a log is made harmless instead (step 5).
 - Edits are small itemized diffs, never whole-file rewrites (avoids context collapse).
