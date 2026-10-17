@@ -24,6 +24,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context rules | context index | context paths | log-stub | check
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
+agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
@@ -36,6 +37,7 @@ rules/<project>/<slug>.md                 # loaded only in that project
 work/<project>/state.md                   # <=~20 lines, format below; stamped with project HEAD sha
 work/<project>/state/<branch>.md          # same, per branch (`feat/x` -> state/feat/x.md); wins over state.md on that branch
 work/<project>/log/<date>-<session>.md    # one short file per session; consumed by the curator
+work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; deleted with its branch state
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
@@ -77,7 +79,7 @@ Todo:
 - [ ] next action                         # first `- [ ]` = next
 - [ ] X (blocked: Y)
 - [ ] <action> when <trigger>             # parked, last
-Handoff: <repo doc path>                  # optional
+Handoff: <path>                           # optional: work/<project>/handoff/<branch>.md or a repo doc
 ```
 
 One status, `- [ ]`. Done = delete the line (git keeps history). No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
