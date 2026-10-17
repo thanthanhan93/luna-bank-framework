@@ -202,9 +202,10 @@ test('check: flags secrets without echoing them', () => {
 
 test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub removed, signals, never fails', () => {
   const bank = tmp(), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), elsewhere = tmp();
-  const tr = join(tmp(), 't.jsonl'); writeFileSync(tr, '{"type":"user"}\n');
+  const tr = join(tmp(), 't.jsonl'), say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  writeFileSync(tr, say);
   const stub = (h, input = JSON.stringify(h), env = {}) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input, encoding: 'utf8' });
-  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
+  const ls = () => existsSync(dir) ? readdirSync(dir) : [], isStubF = f => /-stub-/.test(f);
   const h = { session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
   assert.equal(stub(h).status, 0); assert.equal(stub(h).status, 0);
   assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-abcdef12\.md$/);
@@ -213,19 +214,30 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
   const res = (id, min, text) => JSON.stringify({ timestamp: `2026-01-01T00:0${min}:00Z`, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
   // a Read of a log is not a write
-  writeFileSync(tr, use('Read', { file_path: `${dir}/2026-01-01-0000-old.md` }) + '\n');
+  writeFileSync(tr, say + use('Read', { file_path: `${dir}/2026-01-01-0000-old.md` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb' }); assert.equal(ls().length, 2);
   // the session later writes its log: SessionEnd removes the PreCompact stub
-  writeFileSync(tr, use('Write', { file_path: `${dir}/2026-01-01-0000-real.md` }) + '\n');
+  writeFileSync(tr, say + use('Write', { file_path: `${dir}/2026-01-01-0000-real.md` }) + '\n');
   stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-77777777\.md$/);
   // a Bash read with a redirect elsewhere is not a write; a log written via Bash counts as a log
-  writeFileSync(tr, use('Bash', { command: `cat ${dir}/2026-01-01-0000-old.md 2>/dev/null > /tmp/x.md` }) + '\n');
+  writeFileSync(tr, say + use('Bash', { command: `cat ${dir}/2026-01-01-0000-old.md 2>/dev/null > /tmp/x.md` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
-  writeFileSync(tr, use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
+  writeFileSync(tr, say + use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 0);
+  // no user text or missing transcript (empty / /clear session): no stub
+  writeFileSync(tr, use('Read', { file_path: '/x' }) + '\n');
+  stub({ ...h, session_id: '99999999-dddd' }); stub({ ...h, session_id: '99999999-eeee', transcript_path: join(dir, 'gone.jsonl') });
+  assert.equal(ls().length, 0);
+  // log written via a variable path + $(date): matched by its heading line in the command; another log only read is not
+  put(bank, 'work/p10/log/2026-01-01-0000-v.md', '# vlog heading\n- done\n');
+  writeFileSync(tr, say + use('Bash', { command: `cat ${dir}/2026-01-01-0000-v.md` }) + '\n');
+  stub({ ...h, session_id: '99999999-ffff' }); assert.equal(ls().filter(isStubF).length, 1);
+  writeFileSync(tr, say + use('Bash', { command: `B=~/bank/work/p10; cat > $B/log/2026-01-01-$(date +%H%M)-v.md <<'EOF'\n# vlog heading\n- done\nEOF` }) + '\n');
+  stub({ ...h, session_id: '99999999-ffff', hook_event_name: 'SessionEnd' }); assert.equal(ls().filter(isStubF).length, 0);
+  rmSync(join(dir, '2026-01-01-0000-v.md'));
   // signals over threshold at SessionEnd only: stub kept next to the log, header says signals only
   const deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
-  writeFileSync(tr, [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), ...[1, 2, 3].flatMap(i => [use('Bash', { command: 'git status' }, `g${i}`), res(`g${i}`, i, deny)])].join('\n') + '\n');
+  writeFileSync(tr, say + [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), ...[1, 2, 3].flatMap(i => [use('Bash', { command: 'git status' }, `g${i}`), res(`g${i}`, i, deny)])].join('\n') + '\n');
   stub(h); assert.equal(ls().length, 0);
   stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
   const sigs = readFileSync(join(dir, ls()[0]), 'utf8');
@@ -247,6 +259,10 @@ test('curate prompt only at threshold', () => {
   const bank = tmp(), repo = mkrepo('p2');
   for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
   assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /Run curate now/);
+  // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
+  for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
 });

@@ -7,6 +7,26 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 
 How it works: at session start the agent gets the bank's rules, the branch state and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
+## Features
+
+History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memory/adapters.md).
+
+| Feature | Does | Claude Code | opencode |
+|---|---|---|---|
+| `context rules` | session start: global + project rules, branch state, other branch states, curate nudge | SessionStart hook | `context` hook |
+| `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
+| `paths:` lessons | file-scoped rules load when the file is read | mirror + native load | `context paths` on `read` |
+| `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction, `session.deleted` |
+| stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | no (no transcript) |
+| per-branch state | `state/<branch>.md` per worktree, `state.md` on main | yes | yes |
+| curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
+| `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |
+| `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
+| `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
+| plugin | one install for hooks; warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
+| `critic` agent | shared reviewer subagent | `agents/critic.md` (copy in `~/.claude/agents`) | symlink `agents/critic.md` |
+| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | — | — |
+
 ## 1. Setup
 
 Needs Node 22+ and git.

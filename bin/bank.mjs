@@ -62,9 +62,11 @@ function rulesOf(scope) {
 }
 const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
+// Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
+const isStub = f => /-stub-[\w-]+\.md$/.test(f);
 function logs(proj) {
-  const d = join(BANK, 'work', proj, 'log');
-  return mds(d).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort();
+  const all = mds(join(BANK, 'work', proj, 'log'));
+  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
 // Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
@@ -76,9 +78,9 @@ function rulesOutput(proj, global = false) {
     if (existsSync(s)) try { out.push(readFileSync(s, 'utf8').trim()); } catch { console.error(`bank: skipped ${s}`); }
     const others = mdsDeep(join(BANK, 'work', proj, 'state')).map(f => f.slice(0, -3)).filter(b => b !== branch());
     if (others.length) out.push(clip(`Other branch states (work/${proj}/state/): ${others.join(', ')}`, 200));
-    const l = logs(proj);
-    if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run the curate skill` +
-      (l.length >= CURATE_AT ? ' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+    const { real, stubs } = logs(proj);
+    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → run the curate skill` +
+      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   return out.filter(Boolean).join('\n\n') + '\n';
 }
@@ -162,27 +164,37 @@ function logStub(input) {
   const proj = project(), sid = String(h.session_id || '');
   if (!proj || !/^[\w-]{8,}$/.test(sid)) return;
   const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
-  // ponytail: "wrote a log" = Write/Edit on a file in this log dir, or a Bash command redirecting (`>`/tee) to one; bank path as given, not realpath
-  // (`~/bank` or $MEMORY_BANK in a command is missed: extra stub, the curator drops it). Claude Code transcript JSONL, read whole.
+  // "wrote a log" = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
+  // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
   const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${logPath}`);
-  const runs = {}, ts = {}; let wrote = false, deny = 0, intr = 0, wait = 0;
-  for (const l of h.transcript_path ? load2(h.transcript_path).split('\n') : []) {
+  const lines = h.transcript_path ? load2(h.transcript_path).split('\n') : [], inputs = [];
+  const runs = {}, ts = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0;
+  for (const l of lines) {
     let o; try { o = JSON.parse(l); } catch { continue; }
     const c = o.message?.content, t = Date.parse(o.timestamp);
+    if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
-      if (o.type === 'user' && x.type === 'text' && String(x.text).startsWith('[Request interrupted')) intr++;
+      if (o.type === 'user' && x.type === 'text') { user = true; if (String(x.text).startsWith('[Request interrupted')) intr++; }
       if (x.type === 'tool_use') {
         const i = x.input || {}; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
         if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) wrote = true;
-        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; if (bashLogRe.test(i.command)) wrote = true; }
+        if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
+        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashLogRe.test(i.command)) wrote = true; }
       }
       if (x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
         if (x.is_error && JSON.stringify(x.content).includes('denied by the Claude Code auto mode classifier')) deny++;
       }
     }
+  }
+  // Claude session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
+  if (!h.transcript_path ? !sid.startsWith('ses_') : !user) return;
+  if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) {
+    try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
+    const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
+    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; break; }
   }
   // Signals (SessionEnd only): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
