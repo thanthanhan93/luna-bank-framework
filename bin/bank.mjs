@@ -161,7 +161,7 @@ function logStub(input) {
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
   const proj = project(), sid = String(h.session_id || '');
   if (!proj || !/^[\w-]{8,}$/.test(sid)) return;
-  const dir = join(BANK, 'work', proj, 'log'), id = sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
+  const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
   // ponytail: "wrote a log" = Write/Edit on a file in this log dir, or a Bash command redirecting (`>`/tee) to one; bank path as given, not realpath
   // (`~/bank` or $MEMORY_BANK in a command is missed: extra stub, the curator drops it). Claude Code transcript JSONL, read whole.
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -193,15 +193,24 @@ function logStub(input) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${one(h.transcript_path || '?')}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
+  const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
+  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
 }
 
 // UserPromptSubmit / Stop hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
 // On Stop, additionalContext makes Claude continue, so warn there only inside a stop-hook loop (/goal, where UserPromptSubmit never fires), once per session.
 function contextGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
-  const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id).replace(/\W/g, '')}`);
-  if (!h.transcript_path || !h.session_id || (stop && (!h.stop_hook_active || existsSync(mark)))) return;
+  const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id || '').replace(/\W/g, '')}`);
+  const hasTok = typeof h.tokens === 'number';
+  if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
+  const warn = t => {
+    if (t < CTX_WARN) return;
+    if (stop) writeFileSync(mark, '');
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
+      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and state handoff now, then tell the user to /clear before auto-compact.` } }));
+  };
+  if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   for (const l of buf.toString('utf8').split('\n').reverse()) {
@@ -209,11 +218,7 @@ function contextGuard(input) {
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
     if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
-    if (t < CTX_WARN) return;
-    if (stop) writeFileSync(mark, '');
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
-      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and state handoff now, then tell the user to /clear before auto-compact.` } }));
-    return;
+    return warn(t);
   }
 }
 

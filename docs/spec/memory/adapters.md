@@ -12,6 +12,7 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 | `context rules` | prints project rules without `paths:`, the branch state (else `state.md`) plus a line naming other branch states, the nudge; Claude Code: also mirrors project `paths:` lessons ([below](#claude-code)) | always 0; a problem becomes one printed line |
 | `context index` | prints `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` (when ≥1 note) then INDEX computed from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/` (skips `invalid_at`); at most 120 lines of at most 80 chars | always 0 |
 | `log-stub` | reads a session-end hook's JSON on stdin; project from the hook's `cwd`; if the session wrote no log into `work/<project>/log/` (Write/Edit or Bash write there in its transcript), writes `<date>-<HHMM>-stub-<id>.md` with session id, transcript path, cwd, branch; once per session (rewritten at `SessionEnd` when it has signals); a later run that sees a log removes the stub; at `SessionEnd` only it also counts signals from the transcript (same Bash command string run ≥3 times, auto-mode denials ≥3, interrupts ≥3, longest Bash wait ≥120s incl. approval wait; constants in `bin/bank.mjs`) and, over threshold, writes a `signals:` section into the stub, kept even when the session wrote a log (header: transcript is for signals only); `PreCompact` unchanged; Claude Code only (opencode has no transcript); does nothing if `$MEMORY_BANK` is missing | always 0 |
+| `context-guard` | reads hook JSON on stdin (Claude UserPromptSubmit/Stop transcript tail, or `tokens` from opencode); warns when tokens reach CTX_WARN (Stop: once per session in hook loop); output in `hookSpecificOutput.additionalContext` | always 0 |
 | `check` | lint: line budgets (rules 100, INDEX 120, each state file about 20), required frontmatter, lesson `source` rules, each `context` output under 10,000 chars, likely secrets in any bank `.md` (prints `file:line` and pattern, never the value) | non-zero on any failure; a state file over 20 lines only warns |
 
 `ponytail:` budgets are constants. Add a config file only when a second bank needs different budgets.
@@ -36,7 +37,20 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 
 ## opencode
 
-A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`, no transcript) on compaction and on the events `session.execution.succeeded` (turn end; v2 has no `session.idle`) and `session.deleted`, read via `ctx.event.subscribe()`. Stubs are once per session and not removed when a log is written (no transcript to check); the curator drops them. Details: [roadmap](roadmap.md#opencode-adapter).
+Parity (opencode 2.0.26; facts: bank `knowledge/luna-bank-framework/opencode-v2.md`):
+
+| Claude Code | opencode | Status |
+|---|---|---|
+| global rules (`~/.claude/rules/bank`) + `context rules`/`index` at SessionStart | `context` hook: `context rules --global --no-mirror` + `context index` into the system prompt, once per session | done |
+| `paths:` lessons via mirror + native load on `Read` | `execute.after` on `read`: `context paths <file>` appended to the result, once per session, again after compaction | done |
+| `log-stub` at SessionEnd/PreCompact | `log-stub` at turn end, `session.deleted`, compaction; main sessions only | done |
+| log-stub `signals:` (transcript) | none; source would be `opencode session export` | open |
+| `context-guard` at UserPromptSubmit/Stop | last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory) | done |
+| `/curate` skill (`~/.claude/skills/curate`) | same dir is read by opencode | done |
+| subagents `~/.claude/agents/*.md` | `agents/*.md` in this repo, dual frontmatter; link into both dirs | file done, links open |
+| auto-memory off | npm plugin `opencode-agent-memory` loaded: second writer | open |
+
+A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`) via detached spawn on compaction and on the events `session.execution.succeeded` (turn end; v2 has no `session.idle`) and `session.deleted`, read via `ctx.event.subscribe()`. Stubs skip subagent sessions (`parentID` set), are once per session, and write `transcript: opencode session export <id>` (no transcript file to check; curator drops them). Context guard: the adapter keeps the last `session.step.ended` tokens (input + cache read + cache write) and, at turn end, runs `context-guard` with `{tokens}`; a warning stays in the system prompt until compaction. Verified 2026-10-17 (2.0.26, threshold lowered in a copy). Shared agents: `agents/*.md` carry both formats (Claude `name`/`disallowedTools`, opencode `mode: subagent`/`permission`); opencode drops an agent whose frontmatter has `tools:` as a list string or lacks `mode` (probed 2026-10-17). Details: [roadmap](roadmap.md#opencode-adapter).
 
 ## Reference
 

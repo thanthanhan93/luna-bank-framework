@@ -23,7 +23,7 @@ async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
   const hook = (n, f) => { hooks[n] = f; };
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook } });
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook }, event: { subscribe: async function* () {} } });
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   const read = async (sid, file) => {
     const e = { tool: 'read', status: 'completed', sessionID: sid, input: { path: join(repo, file) }, result: { content: [{ type: 'text', text: 'FILE' }] } };
@@ -69,12 +69,13 @@ async function stubEnv() {
   const b = t(), r = join(t(), 'px'); mkdirSync(r); execFileSync('git', ['init', '-q'], { cwd: r });
   process.env.MEMORY_BANK = b;
   const { default: plugin } = await import('./bank.js');
-  const hooks = {}, q = []; let wake;
+  const hooks = {}, q = [], children = new Set(); let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const stubs = async (n = 1) => { for (let i = 0; i < 100; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
-  return { hooks, emit, stubs, r };
+  const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+  return { hooks, emit, stubs, r, children, system };
 }
 
 test('compaction leaves one stub with session id and cwd; repeat does not duplicate', async () => {
@@ -94,4 +95,34 @@ test('session end events leave a stub', async () => {
     const all = await p.stubs();
     assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes(type));
   }
+});
+
+test('child session: end events and compaction leave no stub', async () => {
+  const p = await stubEnv();
+  p.children.add('ses_child1');
+  p.emit({ type: 'session.execution.succeeded', properties: { sessionID: 'ses_child1' } });
+  await p.hooks.compaction({ sessionID: 'ses_child1' });
+  await new Promise(f => setTimeout(f, 300));
+  assert.equal((await p.stubs(0)).length, 0);
+});
+
+test('context-guard: checked at turn end from the last step tokens; >= 150k warns in later context calls, cleared by compaction', async () => {
+  const p = await stubEnv();
+  // below threshold: nothing
+  p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 40000, cache: { read: 10000 } } } });
+  p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
+  await new Promise(f => setTimeout(f, 200));
+  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
+  // at or above threshold: next context call contains context-guard
+  p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
+  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
+  p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
+  for (let i = 0; i < 20; i++) {
+    if ((await p.system('ses_main1')).includes('context-guard')) break;
+    await new Promise(f => setTimeout(f, 50));
+  }
+  assert.match(await p.system('ses_main1'), /context-guard/);
+  // after compaction: gone
+  await p.hooks.compaction({ sessionID: 'ses_main1' });
+  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
 });
