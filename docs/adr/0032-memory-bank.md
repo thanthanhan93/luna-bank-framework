@@ -17,7 +17,7 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - Project ADRs/specs live per project: in the project repo, in `knowledge/<project>/`, or as a pointer note to Confluence/Jira. WORK is always in the bank.
 - Each session writes its own log and rewrites `state.md` at handoff; sessions never commit. A manual `/curate` run prunes `state.md`, consumes logs, applies RULES changes, invalidates knowledge notes and commits once per run. RULES change only with user approval: y/n in-session per change, `y` writes directly into `rules/<project>/` or `rules/global/`, a skipped item keeps its log. No `_proposed/` folder.
 - Logic in one CLI-neutral script `bin/bank.mjs` in the framework repo (`context rules`, `context index`, `check`; budgets are constants; `context` always exits 0). One thin adapter per CLI. Claude Code: symlink `~/.claude/rules/bank` for global rules; a `SessionStart` hook with two commands (rules + state + nudge, then INDEX) because each command's stdout is capped at 10,000 chars; project `paths:` lessons mirrored into `<repo>/.claude/rules/bank/` (git-excluded). opencode next.
-- Retrieval v1 by `rg` + a summarizing subagent. Planned after v1, not gated on eval: FTS5 index, then semantic search.
+- Retrieval v1 by `rg` + a summarizing subagent. Next, gated on eval recall failing on real data or about 1000 notes: FTS5 index, then semantic search ([roadmap](../spec/memory/roadmap.md#fts5-index)).
 
 ## Rejected options
 - **Scope split personal/company:** the folder scope (`global` vs `<project>`) already separates what is loaded; two banks double the curation.
