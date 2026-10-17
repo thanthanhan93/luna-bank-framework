@@ -42,9 +42,12 @@ async function setup(ctx) {
   };
   await ctx.session.hook('compaction', async e => { seen.delete(e.sessionID); await stub(e.sessionID, 'opencode compaction'); });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
+  const stubbed = new Set(); // log-stub is once per session anyway; skip the per-turn spawn
   (async () => { for await (const e of ctx.event.subscribe()) {
     const sid = e.properties?.sessionID || e.data?.sessionID;
-    if (sid && ['session.execution.succeeded', 'session.deleted'].includes(e.type)) await stub(sid, 'opencode ' + e.type);
+    if (!sid || stubbed.has(sid) || !['session.execution.succeeded', 'session.deleted'].includes(e.type)) continue;
+    stubbed.add(sid);
+    try { await stub(sid, 'opencode ' + e.type); } catch (err) { console.error('bank: log-stub:', err.message); }
   } })().catch(err => console.error('bank: events:', err.message));
   await ctx.tool.hook('execute.after', async e => {
     if (e.tool !== 'read' || e.status !== 'completed' || !e.input?.path || !Array.isArray(e.result?.content)) return;
