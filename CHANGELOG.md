@@ -1,0 +1,52 @@
+# Changelog
+<!-- covered through: d43ac4b -->
+
+User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-10-17 · opencode parity
+### Added
+- opencode: `context-guard` warns at 150k tokens from turn-end token counts (44574f9)
+- agents: shared `critic` reviewer agent, linked into opencode (44574f9)
+- adapters: Claude Code / opencode parity table in `adapters.md` (fbe1446)
+- opencode: `probe.js` dev probe for the runtime API (ab4d4be)
+- docs: README setup guide for humans, Claude Code + opencode (3be7e28)
+- curate: falls back to `opencode export` when a stub has no transcript (44574f9)
+### Fixed
+- opencode: log-stub runs detached so it survives `opencode run` shutdown; skips subagent sessions (44574f9)
+
+## 2026-10-17 · curate quality + plugin
+### Added
+- curate: candidate trace, log snapshot, cross-run patterns, clean commit (ADR 0033, 8b36347)
+- log-stub: `signals:` section on SessionEnd (repeated Bash, auto-mode denials, interrupts, long waits), Claude Code only (8b36347)
+- context-guard: warns at 150k main-thread tokens, UserPromptSubmit + Stop in `/goal` loops (11a78e4)
+- plugin: `luna-bank` Claude Code plugin + marketplace ships the hooks; warns when the bank is missing (b22a4e2, 633b0e7)
+### Changed
+- curate: standalone skill in `agent-skills/curate`, read by both CLIs; plugin ships hooks only; nudge is CLI-neutral (c2a72f7)
+- curate: re-runs are harmless: trace dedupe, stub skip by transcript mtime, logs <5 min old skipped (45b5293)
+### Fixed
+- context-guard: skips zero-usage messages, needs `session_id` (d3faf0f)
+
+## 2026-10-17 · backlog spikes
+### Added
+- docs: backlog tool options (file, GitHub Issues, Jira) and spike results; code stays on `spike-backlog-*`, decision open (ea526f0)
+
+## 2026-10-17 · rules and scope
+### Added
+- spec: project overview notes `knowledge/<project>/overview.md` for cross-project lookup (da9c0a3)
+### Changed
+- search: FTS5 index gated on eval recall failure or ~1000 notes (049e885)
+- repo: one worktree per plan, never work on `main` (5661b0e)
+
+## 2026-10-17 · bootstrap
+### Added
+- bank: `bank.mjs` with `context rules`, `context index`, `check`; `/curate` skill; eval harness; spec + ADR 0032, moved from `~/bank` and an-agent-teams-setup (d6d95ea)
+- opencode: adapter plugin; `context rules --global/--no-mirror`, `context paths` for `paths:` lessons (ae7d0e0)
+- bank: `log-stub` hook, secret lint in `check`, per-branch state files, cross-language retrieval (f72d287)
+- context: asks the user to run `/curate` at ≥5 uncurated logs, never unattended (fb1e5cc)
+- opencode: log-stub on compaction, turn end, `session.deleted` (45d3e35, dd57fac)
+- eval: `--repeat N` for variance (k/N, mean±sd, flaky) (f98f286)
+### Changed
+- curate: nudge asks "at a natural pause" (201210f)
+### Fixed
+- eval: control run can fail (rule-2), note path counts as source (recall-2, recall-4), work-2 checks files not tool calls (bb48f82, 7f15a29)
+- opencode: per-event try/catch, stub once per session (32d49ae)
