@@ -36,7 +36,7 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 
 ## opencode
 
-A plugin calls the same script at session start. Details: [roadmap](roadmap.md#opencode-adapter).
+A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`, no transcript) on compaction and on the events `session.execution.succeeded` (turn end; v2 has no `session.idle`) and `session.deleted`, read via `ctx.event.subscribe()`. Stubs are once per session and not removed when a log is written (no transcript to check); the curator drops them. Details: [roadmap](roadmap.md#opencode-adapter).
 
 ## Reference
 

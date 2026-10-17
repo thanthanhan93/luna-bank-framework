@@ -1,7 +1,7 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Same script as Claude Code: rules (incl. global) + state + nudge + INDEX go into the system prompt;
 // `paths:` lessons are appended to the result of a matching `read`, once per session (again after compaction).
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -34,11 +34,18 @@ async function setup(ctx) {
     if (t) e.system.push({ type: 'text', text: t });
   });
   // Compaction may drop earlier read results, so lessons are injected again afterwards.
-  // Also leave a log stub (no transcript in opencode: log-stub tolerates that). ponytail: compaction only; no session-end hook verified. Stub is skipped if one exists for the session.
-  await ctx.session.hook('compaction', async e => {
-    seen.delete(e.sessionID);
-    try { execFileSync('node', [SCRIPT, 'log-stub'], { input: JSON.stringify({ session_id: e.sessionID, cwd: await dir(e.sessionID), hook_event_name: 'opencode compaction' }), stdio: ['pipe', 'ignore', 'pipe'], timeout: 5000 }); } catch (err) { console.error('bank: log-stub:', err.message); }
-  });
+  // Log stub (pointer for the curator; no transcript in opencode). Fire and forget; log-stub is once per session, so repeats are no-ops.
+  // ponytail: no transcript, so a stub is never removed when the agent did write a log (curator drops it). v2 has no session.idle; turn end = session.execution.succeeded.
+  const stub = async (sid, ev) => {
+    const c = execFile('node', [SCRIPT, 'log-stub'], { timeout: 5000 }, err => err && console.error('bank: log-stub:', err.message));
+    c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify({ session_id: sid, cwd: await dir(sid), hook_event_name: ev }));
+  };
+  await ctx.session.hook('compaction', async e => { seen.delete(e.sessionID); await stub(e.sessionID, 'opencode compaction'); });
+  // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
+  (async () => { for await (const e of ctx.event.subscribe()) {
+    const sid = e.properties?.sessionID || e.data?.sessionID;
+    if (sid && ['session.execution.succeeded', 'session.deleted'].includes(e.type)) await stub(sid, 'opencode ' + e.type);
+  } })().catch(err => console.error('bank: events:', err.message));
   await ctx.tool.hook('execute.after', async e => {
     if (e.tool !== 'read' || e.status !== 'completed' || !e.input?.path || !Array.isArray(e.result?.content)) return;
     const s = seen.get(e.sessionID) || new Set(); seen.set(e.sessionID, s);

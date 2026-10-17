@@ -7,7 +7,7 @@ Everything: `bin/bank.mjs`, the SessionStart hook, `/curate`, and the [eval](eva
 ## Then
 
 ### opencode adapter
-Plugin that runs `bank.mjs context rules` and `context index` at session start and exposes the curator. Missing: `log-stub` on session end / compaction.
+Plugin that runs `bank.mjs context rules` and `context index` at session start and exposes the curator.
 
 ### Auto-run curator
 Run the curator automatically when uncurated logs exceed N.

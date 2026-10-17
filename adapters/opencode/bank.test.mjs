@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -64,9 +64,34 @@ test('session lookup failure: falls back to ctx.location, does not cache', async
   put('work/p4/state.md', 'STATE P4\n');
 });
 
-test('compaction leaves a log stub for the session', async () => {
-  const p = await load();
+// Stub tests: own bank + repo per test; fake ctx with a pushable event stream.
+async function stubEnv() {
+  const b = t(), r = join(t(), 'px'); mkdirSync(r); execFileSync('git', ['init', '-q'], { cwd: r });
+  process.env.MEMORY_BANK = b;
+  const { default: plugin } = await import('./bank.js');
+  const hooks = {}, q = []; let wake;
+  const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
+  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  const emit = e => { q.push(e); wake?.(); };
+  const stubs = async (n = 1) => { for (let i = 0; i < 100; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
+  return { hooks, emit, stubs, r };
+}
+
+test('compaction leaves one stub with session id and cwd; repeat does not duplicate', async () => {
+  const p = await stubEnv();
   await p.hooks.compaction({ sessionID: 'ses_abcdef123' });
-  const { readdirSync } = await import('node:fs');
-  assert.ok(readdirSync(join(bank, 'work/p4/log')).some(f => f.endsWith('-stub-ses_abcd.md')));
+  const [s] = await p.stubs();
+  assert.match(s, /session: ses_abcdef123/); assert.ok(s.includes(`cwd: ${p.r}`));
+  await p.hooks.compaction({ sessionID: 'ses_abcdef123' }); await new Promise(f => setTimeout(f, 500));
+  assert.equal((await p.stubs()).length, 1);
+});
+
+test('session end events leave a stub', async () => {
+  for (const type of ['session.execution.succeeded', 'session.deleted']) {
+    const p = await stubEnv();
+    p.emit({ type: 'session.step.started', properties: { sessionID: 'ses_other0001' } }); // ignored
+    p.emit({ type, properties: { sessionID: 'ses_end123456' } });
+    const all = await p.stubs();
+    assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes(type));
+  }
 });
