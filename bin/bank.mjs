@@ -82,7 +82,7 @@ function rulesOutput(proj, global = false) {
     if (others.length) out.push(`Other branch states (work/${proj}/state/), line 1 = item taken:\n` +
       others.map(b => { const l = load2(join(sd, `${b}.md`)).split('\n')[0]; return clip(`- ${l.startsWith(`${b}:`) ? l : `${b}: ${l}`}`); }).join('\n'));
     const { real, stubs } = logs(proj);
-    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → run the curate skill` +
+    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   return out.filter(Boolean).join('\n\n') + '\n';
