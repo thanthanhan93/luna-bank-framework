@@ -235,6 +235,12 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
   assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
   assert.equal(existsSync(join(bank, 'missing')), false);
+  // ses_ id: stub file ends with last 8 chars, transcript is opencode session export command
+  const sesId = 'ses_123456789012abcdefgh';
+  stub({ session_id: sesId, cwd: repo, hook_event_name: 'opencode' });
+  const sesStub = ls().find(f => f.endsWith('-stub-abcdefgh.md'));
+  assert.ok(sesStub);
+  assert.match(readFileSync(join(dir, sesStub), 'utf8'), new RegExp(`transcript: opencode session export ${sesId}`));
 });
 
 test('curate prompt only at threshold', () => {
@@ -259,5 +265,7 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
   rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`));
   assert.match(guard([a(160000), a(0)]), /160k/, 'zero-usage synthetic message skipped');
+  assert.match(JSON.parse(cg(JSON.stringify({ tokens: 160000 })).stdout).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.equal(cg(JSON.stringify({ tokens: 1000 })).stdout, '');
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
