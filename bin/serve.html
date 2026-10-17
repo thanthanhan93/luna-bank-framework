@@ -183,8 +183,9 @@ function draw() {
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
   cur = p; opened.add(f.dir);
-  if (location.hash !== '#' + qp(p)) location.hash = '#' + qp(p);
-  draw();
+  if (location.hash !== '#' + encodeURI(p)) location.hash = '#' + encodeURI(p);
+  const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
+  draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
   const r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn');
   tog.onclick = () => { raw = !raw; show(p); };
@@ -197,7 +198,7 @@ async function show(p) {
     r.replaceChildren(msg); load();
   };
   const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm doc-refs');
-  f.refs.forEach((x, i) => { const a = el('a', x); a.onclick = () => show(x); refs.append(i ? ', ' : '', a); });
+  f.refs.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
   const body = el('div', null, 'doc-body'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
   const bar = el('div', null, 'doc-bar'); bar.append(del, tog);
   const doc = el('article', null, 'doc');
@@ -206,7 +207,7 @@ async function show(p) {
 }
 
 function hashFile() {
-  const p = decodeURIComponent(location.hash.slice(1));
+  let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
   else if (!p && cur) { cur = null; draw(); const msg = el('div', null, 'empty'); msg.append(el('p', 'Pick a file on the left to read it.', 'm')); $('r').replaceChildren(msg); }
 }

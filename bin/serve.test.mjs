@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -55,5 +55,8 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     assert.equal((await call('/api/file?p=knowledge/p/note-a.md')).status, 200);
     assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 404);
     assert.equal((await st()).trash.length, 1); // the empty file deleted above stays in trash
+    const id2 = (await st()).trash[0].id;
+    rmSync(join(bank, 'knowledge/p/note-a.md')); symlinkSync(join(tmp(), 'gone.md'), join(bank, 'knowledge/p/note-a.md')); // dangling symlink at the restore target
+    assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
   } finally { srv.kill(); }
 });

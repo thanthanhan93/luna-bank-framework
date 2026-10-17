@@ -17,7 +17,7 @@ const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { e
 const field = (t, k) => ((t.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || '').match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1] || '').trim().replace(/^(["'])(.*)\1$/, '$2');
 const firstLine = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').split('\n').find(l => l.trim())?.trim() || '';
 const walk = d => { try { return readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')); } catch { return []; } };
-const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; copyFileSync(a, b); rmSync(a); } };
+const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
 
 function state() {
   const tracked = new Set(git('ls-files').split('\n')), files = [];
@@ -37,13 +37,14 @@ function state() {
 }
 
 // rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
-const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) ? r : null; } catch { return null; } };
+const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
+const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
 
 function restore(id, p) {
   if (!/^\d+$/.test(id || '') || !/^(rules|knowledge|work)\/.+\.md$/.test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
   const src = join(TRASH, id, p), dst = join(BANK, p);
   if (!existsSync(src)) return [404, 'not in trash'];
-  if (existsSync(dst)) return [409, `${p} exists again; delete or rename it first`];
+  if (taken(dst)) return [409, `${p} exists again; delete or rename it first`];
   let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
   move(src, dst);
   if (!walk(join(TRASH, id)).length) rmSync(join(TRASH, id), { recursive: true, force: true });
@@ -52,7 +53,7 @@ function restore(id, p) {
 
 const server = createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
-  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type }); res.end(body); };
+  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); /* no clickjacked Delete */ res.end(body); };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host'); // DNS rebinding
   // Mutations need a custom header, so a cross-origin page must pass a CORS preflight we never grant.
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
