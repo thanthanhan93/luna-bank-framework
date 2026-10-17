@@ -32,7 +32,7 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 - Verified 2026-10-17: a `paths:` rule copied during `SessionStart` loads in the same session on a matching `Read`; a plain rule copied the same way loads only next session. That is why plain project rules go through stdout, not the mirror.
 - `bank.mjs check` enforces the line budgets and that each `context` output stays under 10,000 chars.
 - Auto-memory is a second, CLI-specific writer. Turn it off (`autoMemoryEnabled: false` or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) only after the bank is live.
-- `/curate` is the skill `$BANK_FRAMEWORK/skills/curate/SKILL.md`, shipped by the `luna-bank` plugin as `/luna-bank:curate`; bare `/curate` is `Unknown command` without the old `~/.claude/skills/curate` symlink (verified 2026-10-17); it runs the [curator](curator.md).
+- `/curate` is the standalone skill `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked to `~/.claude/skills/curate` (Claude Code; opencode also reads that dir). Not in the plugin: plugin skills are namespaced (`/luna-bank:curate`) and Claude Code-only; `agent-skills/` is outside the plugin's auto-scanned `skills/`. pi reads `~/.agents/skills` (link there when adopted). It runs the [curator](curator.md).
 
 ## opencode
 

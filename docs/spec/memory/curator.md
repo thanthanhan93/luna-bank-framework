@@ -44,7 +44,7 @@ RULES changes that need approval: new lesson, promote to global, merge or edit, 
 
 | Item | Value |
 |---|---|
-| Trigger | `/luna-bank:curate` (skill at `$BANK_FRAMEWORK/skills/curate/SKILL.md`, via the `luna-bank` plugin, see README), or a manual call in another CLI |
+| Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/*/log/*.md` |
 | Outputs | `state.md`, `state/**`, `knowledge/**`, `rules/**`, a `logs: snapshot` commit and a `curate:` commit |
 | Script | `$BANK_FRAMEWORK/bin/bank.mjs check` ([adapters](adapters.md#script)) |

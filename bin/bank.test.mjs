@@ -38,7 +38,7 @@ test('rules output: state, nudge, paths excluded', () => {
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /STATE/); assert.doesNotMatch(o, /CONDITIONAL/);
-  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → run the curate skill \(Claude Code: \/luna-bank:curate\)/);
+  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → run the curate skill/);
 });
 
 test('paths mirror: atomic dir, read-only, header, exclude once', () => {
