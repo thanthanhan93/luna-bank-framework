@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000, CURATE_AT = 5;
+const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -152,7 +153,7 @@ const SECRETS = [
 ];
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript
-// so the curator can use the transcript fallback. No LLM, never fails. A stub from PreCompact is removed if a log appears later.
+// so the curator can use the transcript fallback. No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -160,15 +161,38 @@ function logStub(input) {
   const proj = project(), sid = String(h.session_id || '');
   if (!proj || !/^[\w-]{8,}$/.test(sid)) return;
   const dir = join(BANK, 'work', proj, 'log'), id = sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
-  // ponytail: "wrote a log" = a Write/Edit tool call on a file in this log dir, matched on Claude Code transcript JSON (`"name":"Write","input":{"file_path":...`, bank path as given, not realpath); a format change only yields extra stubs; a log written via Bash gets a stub, the curator drops it. Transcript read whole.
+  // ponytail: "wrote a log" = Write/Edit on a file in this log dir, or a Bash command redirecting (`>`/tee) to one; bank path as given, not realpath
+  // (`~/bank` or $MEMORY_BANK in a command is missed: extra stub, the curator drops it). Claude Code transcript JSONL, read whole.
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const wrote = h.transcript_path && new RegExp(`"name":"(Write|Edit)","input":\\{"file_path":${esc(JSON.stringify(dir + '/').slice(0, -1))}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)`).test(load2(h.transcript_path));
-  if (wrote) { if (stub) rmSync(join(dir, stub), { force: true }); return; }
-  if (stub) return;
-  const d = new Date(), p = n => String(n).padStart(2, '0'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-  const name = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
+  const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
+  const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${logPath}`);
+  const runs = {}, ts = {}; let wrote = false, deny = 0, intr = 0, wait = 0;
+  for (const l of h.transcript_path ? load2(h.transcript_path).split('\n') : []) {
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const c = o.message?.content, t = Date.parse(o.timestamp);
+    for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
+      if (o.type === 'user' && x.type === 'text' && String(x.text).startsWith('[Request interrupted')) intr++;
+      if (x.type === 'tool_use') {
+        const i = x.input || {}; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
+        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) wrote = true;
+        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; if (bashLogRe.test(i.command)) wrote = true; }
+      }
+      if (x.type === 'tool_result') {
+        if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
+        if (x.is_error && JSON.stringify(x.content).includes('denied by the Claude Code auto mode classifier')) deny++;
+      }
+    }
+  }
+  // Signals (SessionEnd only): mechanical friction the agent rarely logs itself; ADR 0033.
+  const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
+  const one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
+  const sig = h.hook_event_name === 'SessionEnd' && (reps.length || deny >= DENY_AT || intr >= INTERRUPT_AT || wait >= WAIT_AT)
+    ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- auto-mode denials: ${deny}\n- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
+  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): session left no log\n\nsession: ${sid}\ntranscript: ${one(h.transcript_path || '?')}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${one(h.transcript_path || '?')}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
 }
 
 function check() {

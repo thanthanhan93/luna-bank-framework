@@ -31,10 +31,10 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 
 ## Steps
 
-1. **Find logs**: Scan `$MEMORY_BANK/work/*/log/*.md`. Skip current session's log and logs modified `< 1h` ago. Fallback when session left no log: read its CLI transcript; a `*-stub-<id>.md` log holds its path. Delete the stub once read.
+1. **Find logs**: Scan `$MEMORY_BANK/work/*/log/*.md`. Skip current session's log and logs modified `< 1h` ago. Commit the listed logs as `logs: snapshot` in the bank (stage those paths only) BEFORE reading. Stubs (`*-stub-<id>.md`): with a `signals:` section and header "transcript for signals only" → read the signals only, no transcript fallback, no re-curation of that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates. A plain stub → read its CLI transcript (path in the stub) as fallback. Delete stubs once read.
 2. **Prune state**: In `work/<project>/state.md` and each `state/<branch>.md`, prune to ≤~20 lines (intent, next step, blockers) and stamp `HEAD: <sha>`: `git rev-parse --short HEAD` when cwd is that project's repo, else keep the existing stamp. Branch merged or gone (`git branch --list <b>` empty): fold open items into `state.md`, delete the branch file.
 3. **Update knowledge**: First `rg -i` the fact's key terms (in English) in `knowledge/`: same fact → update or skip; changed fact → set `invalid_at` on the old note and write the new one; else write new. Write or invalidate `knowledge/` notes using template. Mandatory `source`. Set `invalid_at: YYYY-MM-DD` when obsolete; never delete knowledge files.
-4. **Approve rules**: For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt user in-session:
+4. **Approve rules**: First read bodies of the last 20 `curate:` commits (`git -C $MEMORY_BANK log --grep='^curate:' -20 --format=%B`). A candidate sharing root cause with an earlier candidate or an existing rule becomes an EDIT widening that rule, citing both sources; prefer it over NEW. No keyword grep; judge root cause. For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt user in-session:
    ```
    [<step>/<total>] <NEW|PROMOTE|EDIT|DEMOTE> rules/<scope>/<slug>.md
      "<one line summary>"
@@ -44,12 +44,12 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - A candidate lacking external `source` is not offered as a lesson; keep it as a knowledge note if it is a fact, else drop it. Either way the item is resolved.
    - Migrated logs (`# Migration log`): on `y`, use the approval as source: `user <today> "approved migrated lesson <slug>"`.
    - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) before next prompt.
-   - On `n`: write nothing; retain source log for next run.
+   - `n` = rejected: write nothing, item resolved, recorded in the trace.
 5. **Check budget**: Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" check`. A `possible secret` line: remove or redact the value in that file first (ask the user if it is a false positive; never commit it). If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
    1. Replace with mechanical check (lint, test, hook) and remove rule.
    2. Narrow to conditional load via `paths:`.
    3. Merge related lessons.
    4. Demote lesson to `knowledge/`.
    Repeat check until exit 0.
-6. **Clean logs**: Delete logs whose items are all resolved. Retain logs with unapproved (`n`) or unresolved items.
-7. **Commit**: Create exactly one git commit in the bank repo (`$MEMORY_BANK`, data only) covering all changes, then `git push`.
+6. **Clean logs**: Delete logs whose items are all resolved. Resolved = approved, rejected, dup, knowledge, dropped. Retain logs with unresolved items.
+7. **Commit**: After the step-1 snapshot, create exactly one `curate:` git commit in the bank repo (`$MEMORY_BANK`, data only) staging only the paths touched (incl. deleted logs; never `git add -A`), message `curate: <summary>`. Body lists every candidate, one line each with source log: `- <candidate> → approved | rejected | dup-of:<rule> | knowledge:<slug> | dropped:<reason>`. Then `GIT_TERMINAL_PROMPT=0 git push`; on failure report it, do not retry.

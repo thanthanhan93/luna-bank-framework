@@ -83,9 +83,9 @@ Context is about 5-6k tokens:
 |---|---|
 | Any session | write its own short log `work/<project>/log/<date>-<session>.md`; rewrite its branch state `state/<branch>.md` at handoff (`state.md` on detached HEAD), so parallel worktrees never overwrite each other; write `knowledge/` notes with a mandatory `source`; never commit |
 | User | answer y/n on every RULES change |
-| [Curator](curator.md) | prune `state.md`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes, commit once per run |
+| [Curator](curator.md) | prune `state.md`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
-| `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log; no LLM |
+| `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 
 The CLI transcript is read only as a fallback when a session log is missing; the log stub says where it is.
 
