@@ -63,6 +63,8 @@ claude plugin list | grep luna-bank                         # Claude: plugin ena
 
 In a git repo, start a session in either CLI and ask "what memory bank rules do you have?". It should quote your `rules/global` files.
 
+Browse/delete bank files: `node "$BANK_FRAMEWORK/bin/serve.mjs"` → http://127.0.0.1:4777 (localhost only). Run `bank.mjs check` after deleting.
+
 ## 5. Daily use
 
 - Work as usual. Rules, state and the knowledge index load by themselves.
