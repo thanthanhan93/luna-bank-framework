@@ -1,98 +1,77 @@
 #!/usr/bin/env node
-// Bank browser: `node bin/serve.mjs [port]` → http://127.0.0.1:4777. List, read, delete .md under rules/ knowledge/ work/. Localhost only.
+// Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
+// Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Never commits: the page shows the uncommitted count. Localhost only. Page: bin/serve.html (re-read per request).
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync, rmSync, realpathSync } from 'node:fs';
-import { join, dirname, sep } from 'node:path';
+import { readFileSync, readdirSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execFile } from 'node:child_process';
 
 const BANK = realpathSync(process.env.MEMORY_BANK || join(homedir(), 'bank'));
+// ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
+const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
 const KINDS = ['rules', 'knowledge', 'work'];
+const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
-const tracked = () => { try { return new Set(execFileSync('git', ['-C', BANK, 'ls-files'], { encoding: 'utf8' }).split('\n')); } catch { return new Set(); } };
+const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
 const field = (t, k) => ((t.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || '').match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1] || '').trim().replace(/^(["'])(.*)\1$/, '$2');
 const firstLine = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').split('\n').find(l => l.trim())?.trim() || '';
+const walk = d => { try { return readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')); } catch { return []; } };
+const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; copyFileSync(a, b); rmSync(a); } };
 
-function list() {
-  const git = tracked(), out = [];
-  for (const k of KINDS) {
-    let fs = []; try { fs = readdirSync(join(BANK, k), { recursive: true }); } catch {}
-    for (const f of fs.filter(f => f.endsWith('.md')).sort()) {
-      const p = join(k, f); let t = ''; try { t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
-      out.push({ p, dir: dirname(p), summary: field(t, 'summary') || firstLine(t).slice(0, 120), created: field(t, 'created'), lines: t.split('\n').length, tracked: git.has(p) });
-    }
+function state() {
+  const tracked = new Set(git('ls-files').split('\n')), files = [];
+  for (const k of KINDS) for (const f of walk(join(BANK, k)).sort()) {
+    const p = join(k, f); let t, st;
+    try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
+    files.push({ p, dir: dirname(p), t, summary: field(t, 'summary') || firstLine(t).slice(0, 120), created: field(t, 'created'), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) });
   }
-  return out;
+  // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
+  for (const f of files) {
+    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
+    f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
+  }
+  for (const f of files) delete f.t;
+  const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
+  return { bank: BANK, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
 }
 
-// rel path → absolute file inside BANK/<kind>/, .md only; symlinks resolved so nothing outside the bank is read or deleted.
-const safe = rel => {
-  try {
-    const f = realpathSync(join(BANK, rel || ''));
-    return f.endsWith('.md') && KINDS.some(k => f.startsWith(join(BANK, k) + sep)) ? f : null;
-  } catch { return null; }
-};
+// rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
+const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) ? r : null; } catch { return null; } };
+
+function restore(id, p) {
+  if (!/^\d+$/.test(id || '') || !/^(rules|knowledge|work)\/.+\.md$/.test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
+  const src = join(TRASH, id, p), dst = join(BANK, p);
+  if (!existsSync(src)) return [404, 'not in trash'];
+  if (existsSync(dst)) return [409, `${p} exists again; delete or rename it first`];
+  let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
+  move(src, dst);
+  if (!walk(join(TRASH, id)).length) rmSync(join(TRASH, id), { recursive: true, force: true });
+  return [204, ''];
+}
 
 const server = createServer((req, res) => {
-  const { port } = server.address(), u = new URL(req.url, 'http://x');
+  const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
   const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type }); res.end(body); };
-  // DNS rebinding guard; DELETE is non-simple so cross-origin pages get a preflight we never answer.
-  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
-  if (u.pathname === '/' && req.method === 'GET') return send(200, PAGE, 'text/html; charset=utf-8');
-  if (u.pathname === '/api/list' && req.method === 'GET') return send(200, JSON.stringify(list()), 'application/json');
-  if (u.pathname === '/api/file') {
-    const f = safe(u.searchParams.get('p')); if (!f) return send(404, 'not found');
-    if (req.method === 'GET') return send(200, readFileSync(f, 'utf8'));
-    if (req.method === 'DELETE') { rmSync(f); console.log(`deleted ${f}`); return send(204); }
-  }
-  send(404, 'not found');
-});
-server.listen(+(process.argv[2] ?? 4777), '127.0.0.1', () => console.log(`bank ui: http://127.0.0.1:${server.address().port} (bank ${BANK})`));
-
-// ponytail: raw text view, no markdown render, no edit. Upgrade: render/edit when reading raw gets painful.
-const PAGE = `<!doctype html><meta charset=utf-8><title>bank</title>
-<style>
-body{margin:0;display:flex;height:100vh;font:13px system-ui}
-#l{width:45%;overflow:auto;border-right:1px solid #ccc;padding:8px}
-#r{flex:1;overflow:auto;padding:8px}
-input{width:100%;padding:6px;box-sizing:border-box}
-summary{font-weight:600;cursor:pointer;margin-top:6px}
-.f{display:flex;gap:6px;padding:2px 4px;cursor:pointer}.f:hover,.f.on{background:#eef}
-.n{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.m{color:#888}
-pre{white-space:pre-wrap}button{cursor:pointer}
-</style>
-<div id=l><input id=q placeholder="filter path/summary" autofocus><div id=t></div></div>
-<div id=r><p class=m>Select a file.</p></div>
-<script>
-let all = [], cur = null;
-const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
-async function load() { all = await (await fetch('/api/list')).json(); draw(); }
-function draw() {
-  const q = document.getElementById('q').value.toLowerCase(), t = document.getElementById('t'), groups = {};
-  t.replaceChildren();
-  for (const f of all) if ((f.p + ' ' + f.summary).toLowerCase().includes(q)) (groups[f.dir] ||= []).push(f);
-  for (const [dir, fs] of Object.entries(groups)) {
-    const d = el('details'); d.open = true; d.append(el('summary', dir + ' (' + fs.length + ')'));
-    for (const f of fs) {
-      const r = el('div', null, 'f' + (f.p === cur ? ' on' : '')); r.title = f.p;
-      r.append(el('span', f.p.split('/').pop().replace(/\\.md$/, ''), ''), el('span', f.summary, 'n m'), el('span', f.created, 'm'));
-      r.onclick = () => show(f); d.append(r);
+  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host'); // DNS rebinding
+  // Mutations need a custom header, so a cross-origin page must pass a CORS preflight we never grant.
+  if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
+  try {
+    switch (`${req.method} ${u.pathname}`) {
+      case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
+      case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
+      case 'DELETE /api/file': {
+        const f = safe(q('p')); if (!f) return send(404, 'not found');
+        move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
+      }
+      case 'POST /api/restore': return send(...restore(q('id'), q('p')));
     }
-    t.append(d);
-  }
-}
-async function show(f) {
-  cur = f.p; draw();
-  const r = document.getElementById('r'), del = el('button', 'Delete');
-  del.onclick = async () => {
-    if (!confirm('Delete ' + f.p + '?' + (f.tracked ? '\\n(git-tracked: restore with git restore)' : '\\n(NOT tracked by git: gone for good)'))) return;
-    const res = await fetch('/api/file?p=' + encodeURIComponent(f.p), { method: 'DELETE' });
-    if (!res.ok) return alert('delete failed: ' + res.status);
-    cur = null; r.replaceChildren(el('p', 'Deleted ' + f.p + '. Run: node bin/bank.mjs check', 'm')); load();
-  };
-  r.replaceChildren(el('h3', f.p), el('p', f.lines + ' lines, ' + (f.tracked ? 'tracked' : 'untracked'), 'm'), del,
-    el('pre', await (await fetch('/api/file?p=' + encodeURIComponent(f.p))).text()));
-}
-document.getElementById('q').oninput = draw;
-load();
-</script>`;
+    send(404, 'not found');
+  } catch (e) { send(500, e.message); }
+});
+
+const url = () => `http://127.0.0.1:${server.address()?.port ?? PORT}`;
+const open = u => args.includes('--no-open') || execFile({ darwin: 'open', win32: 'explorer' }[process.platform] || 'xdg-open', [u], () => {});
+server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`bank ui: port ${PORT} busy, assuming it is already running: ${url()}`); open(url()); });
+server.listen(PORT, '127.0.0.1', () => { console.log(`bank ui: ${url()} (bank ${BANK})`); open(url()); });

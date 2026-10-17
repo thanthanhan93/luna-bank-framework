@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check | ui`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -263,6 +263,7 @@ function check() {
 
 const [cmd, sub, ...rest] = process.argv.slice(2);
 if (cmd === 'check') process.exit(check());
+if (cmd === 'ui') await import('./serve.mjs'); // browse/delete UI; keeps running
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
@@ -277,5 +278,7 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }
-console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check');
-process.exit(cmd === 'context' ? 0 : 2);
+if (cmd !== 'ui') {
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | ui [port] [--no-open]');
+  process.exit(cmd === 'context' ? 0 : 2);
+}

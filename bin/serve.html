@@ -1,0 +1,124 @@
+<!doctype html><meta charset=utf-8><title>bank</title>
+<!-- Bank browser page, served by bin/serve.mjs (re-read per request: edit and reload). -->
+<style>
+body{margin:0;display:flex;height:100vh;font:13px system-ui;color:#222}
+#l{width:42%;display:flex;flex-direction:column;border-right:1px solid #ccc}
+#bar{padding:8px;display:flex;gap:6px;border-bottom:1px solid #eee}
+#q{flex:1;padding:6px}
+#warn{background:#fff4d6;padding:6px 8px;display:none}
+#t{overflow:auto;flex:1;padding:4px 8px}
+#r{flex:1;overflow:auto;padding:8px 16px}
+summary{font-weight:600;cursor:pointer;padding:3px 0}
+.f{display:flex;gap:8px;padding:2px 4px;cursor:pointer;border-radius:3px}.f:hover{background:#f2f2ff}.f.on{background:#dde}
+.n{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.m{color:#888}
+table.fm{border-collapse:collapse;margin:8px 0}table.fm td{border:1px solid #ddd;padding:3px 6px;vertical-align:top}
+pre{background:#f6f6f6;padding:8px;white-space:pre-wrap}code{background:#f0f0f0;padding:0 3px}p{margin:4px 0}
+button{cursor:pointer}a{color:#36c;cursor:pointer}
+</style>
+<div id=l>
+  <div id=bar>
+    <input id=q placeholder="filter path / summary" autofocus>
+    <select id=k><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
+    <select id=s><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
+  </div>
+  <div id=warn></div>
+  <div id=t></div>
+</div>
+<div id=r><p class=m>Select a file.</p></div>
+<script>
+const $ = id => document.getElementById(id), qp = encodeURIComponent;
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
+let S = { files: [], trash: [] }, cur = null, raw = false;
+const opened = new Set();
+
+async function load() {
+  S = await (await api('/api/state')).json();
+  $('warn').style.display = S.dirty ? 'block' : 'none';
+  $('warn').textContent = `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`;
+  draw();
+}
+
+function group(title, rows, key, filtering) {
+  const d = el('details'); d.open = filtering || opened.has(key);
+  d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
+  d.append(el('summary', `${title} (${rows.length})`), ...rows);
+  return d;
+}
+
+function row(f, flat) {
+  const s = $('s').value, r = el('div', null, 'f' + (f.p === cur ? ' on' : '')); r.title = f.p;
+  const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
+  r.append(el('span', name), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm'));
+  if (f.refs.length) r.append(el('span', '↩' + f.refs.length, 'm'));
+  r.onclick = () => show(f.p);
+  return r;
+}
+
+function trashRow(x) {
+  const r = el('div', null, 'f'), b = el('button', 'Restore');
+  b.onclick = async () => { const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST'); if (!res.ok) alert('restore failed: ' + await res.text()); load(); };
+  r.append(el('span', x.p, 'n'), el('span', new Date(+x.id).toLocaleString(), 'm'), b);
+  return r;
+}
+
+function draw() {
+  const q = $('q').value.toLowerCase(), k = $('k').value, s = $('s').value, filtering = !!q, t = $('t');
+  const fs = S.files.filter(f => (!k || f.p.startsWith(k + '/')) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+  t.replaceChildren();
+  if (s === 'path') {
+    const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
+    for (const [dir, xs] of Object.entries(g)) t.append(group(dir, xs.map(f => row(f, false)), dir, filtering));
+  } else {
+    const key = f => (s === 'created' ? f.created : f.mtime) || '9999'; // no date: last
+    t.append(...fs.sort((a, b) => key(a).localeCompare(key(b))).map(f => row(f, true)));
+  }
+  if (!fs.length) t.append(el('p', 'No match.', 'm'));
+  if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
+}
+
+async function show(p) {
+  const f = S.files.find(x => x.p === p); if (!f) return;
+  cur = p; draw();
+  const text = await (await api('/api/file?p=' + qp(p))).text();
+  const r = $('r'), del = el('button', 'Delete'), tog = el('button', raw ? 'Rendered' : 'Raw');
+  tog.onclick = () => { raw = !raw; show(p); };
+  del.onclick = async () => {
+    if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
+    const res = await api('/api/file?p=' + qp(p), 'DELETE');
+    if (!res.ok) return alert('delete failed: ' + await res.text());
+    cur = null; r.replaceChildren(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm')); load();
+  };
+  const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm');
+  f.refs.forEach((x, i) => { const a = el('a', x); a.onclick = () => show(x); refs.append(i ? ', ' : '', a); });
+  const body = el('div'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
+  r.replaceChildren(el('h3', p), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm'), refs, del, ' ', tog, body);
+}
+
+// Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
+// ponytail: no tables/nesting/emphasis; upgrade: a real renderer if notes need it.
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target=_blank rel=noopener>$1</a>');
+function render(t) {
+  let out = '', code = null, list = false;
+  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (m) {
+    out += '<table class=fm>' + m[1].split('\n').map(l => { const k = l.match(/^([\w-]+):\s*(.*)$/); return `<tr><td>${k ? esc(k[1]) : ''}</td><td>${inline(k ? k[2] : l)}</td></tr>`; }).join('') + '</table>';
+    t = t.slice(m[0].length);
+  }
+  for (const l of t.split('\n')) {
+    if (code !== null) { if (/^```/.test(l)) { out += `<pre>${esc(code)}</pre>`; code = null; } else code += l + '\n'; continue; }
+    const li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/), h = l.match(/^(#{1,6})\s+(.*)/);
+    if (list && !li) { out += '</ul>'; list = false; }
+    if (/^```/.test(l)) code = '';
+    else if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(li[1])}</li>`; }
+    else if (h) { const n = Math.min(h[1].length + 1, 6); out += `<h${n}>${inline(h[2])}</h${n}>`; }
+    else if (l.trim()) out += `<p>${inline(l)}</p>`;
+  }
+  return out + (code !== null ? `<pre>${esc(code)}</pre>` : '') + (list ? '</ul>' : '');
+}
+
+for (const id of ['q', 'k', 's']) $(id).oninput = draw;
+load();
+</script>

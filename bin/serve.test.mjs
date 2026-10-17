@@ -12,27 +12,48 @@ const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-')));
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
-test('serve: list, read, delete; refuses traversal, symlink escape, non-md, foreign Host', async () => {
-  const bank = tmp(), out = join(tmp(), 'outside.md');
+test('serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash'), out = join(tmp(), 'outside.md');
   writeFileSync(out, 'SECRET');
-  put(bank, 'knowledge/p/a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
-  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
+  put(bank, 'rules/global/r.md', 'RULE ONE, see note-a\n');
   put(bank, 'work/p/state.md', 'state\n');
   symlinkSync(out, join(bank, 'rules/global/link.md'));
-  const srv = spawn('node', [SCRIPT, '0'], { env: { ...process.env, MEMORY_BANK: bank } });
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
   try {
     const [line] = await once(srv.stdout, 'data');
     const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const list = await (await fetch(`${base}/api/list`)).json();
-    assert.deepEqual(list.map(f => f.p).sort(), ['knowledge/p/a.md', 'rules/global/link.md', 'rules/global/r.md', 'work/p/state.md']);
-    assert.equal(list.find(f => f.p === 'knowledge/p/a.md').summary, 'note A');
-    assert.equal(list.find(f => f.p === 'rules/global/r.md').summary, 'RULE ONE');
-    assert.equal(await (await fetch(`${base}/api/file?p=rules/global/r.md`)).text(), 'RULE ONE\n');
+    const call = (path, method = 'GET', h = { 'x-bank': '1' }) => fetch(base + path, { method, headers: h });
+    const st = async () => (await call('/api/state')).json();
+
+    let s = await st();
+    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/note-a.md', 'rules/global/r.md', 'work/p/state.md']); // symlink not listed
+    const a = s.files.find(f => f.p === 'knowledge/p/note-a.md');
+    assert.equal(a.summary, 'note A'); assert.deepEqual(a.refs, ['rules/global/r.md']);
+    assert.equal(s.files.find(f => f.p === 'rules/global/r.md').summary, 'RULE ONE, see note-a');
+    assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
+    assert.equal((await call('/')).status, 200);
+
     for (const p of ['../outside.md', 'rules/global/link.md', 'rules/global', 'x.md', '/etc/hosts'])
-      assert.equal((await fetch(`${base}/api/file?p=${encodeURIComponent(p)}`, { method: 'DELETE' })).status, 404, p);
+      assert.equal((await call(`/api/file?p=${encodeURIComponent(p)}`, 'DELETE')).status, 404, p);
     assert.ok(existsSync(out));
-    assert.equal(await raw(port, '/api/list', 'evil.com'), 403);
-    assert.equal((await fetch(`${base}/api/file?p=knowledge/p/a.md`, { method: 'DELETE' })).status, 204);
-    assert.ok(!existsSync(join(bank, 'knowledge/p/a.md')));
+    assert.equal(await raw(port, '/api/state', 'evil.com'), 403);
+    assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE', {})).status, 403); // no x-bank header
+    assert.ok(existsSync(join(bank, 'knowledge/p/note-a.md')));
+
+    assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE')).status, 204);
+    assert.ok(!existsSync(join(bank, 'knowledge/p/note-a.md')));
+    s = await st();
+    assert.deepEqual(s.trash.map(x => x.p), ['knowledge/p/note-a.md']);
+    const { id } = s.trash[0];
+
+    assert.equal((await call(`/api/restore?id=${id}&p=../outside.md`, 'POST')).status, 400);
+    put(bank, 'knowledge/p/note-a.md', 'new\n'); // late claimant: same path recreated after delete
+    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
+    put(bank, 'knowledge/p/note-a.md', ''); await call('/api/file?p=knowledge/p/note-a.md', 'DELETE');
+    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 204);
+    assert.equal((await call('/api/file?p=knowledge/p/note-a.md')).status, 200);
+    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 404);
+    assert.equal((await st()).trash.length, 1); // the empty file deleted above stays in trash
   } finally { srv.kill(); }
 });
