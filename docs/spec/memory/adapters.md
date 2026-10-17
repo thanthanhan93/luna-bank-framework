@@ -37,6 +37,19 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 
 ## opencode
 
+Parity (opencode 2.0.26; facts: bank `knowledge/luna-bank-framework/opencode-v2.md`):
+
+| Claude Code | opencode | Status |
+|---|---|---|
+| global rules (`~/.claude/rules/bank`) + `context rules`/`index` at SessionStart | `context` hook: `context rules --global --no-mirror` + `context index` into the system prompt, once per session | done |
+| `paths:` lessons via mirror + native load on `Read` | `execute.after` on `read`: `context paths <file>` appended to the result, once per session, again after compaction | done |
+| `log-stub` at SessionEnd/PreCompact | `log-stub` at turn end, `session.deleted`, compaction; main sessions only | done |
+| log-stub `signals:` (transcript) | none; source would be `opencode session export` | open |
+| `context-guard` at UserPromptSubmit/Stop | last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory) | done |
+| `/curate` skill (`~/.claude/skills/curate`) | same dir is read by opencode | done |
+| subagents `~/.claude/agents/*.md` | `agents/*.md` in this repo, dual frontmatter; link into both dirs | file done, links open |
+| auto-memory off | npm plugin `opencode-agent-memory` loaded: second writer | open |
+
 A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`) via detached spawn on compaction and on the events `session.execution.succeeded` (turn end; v2 has no `session.idle`) and `session.deleted`, read via `ctx.event.subscribe()`. Stubs skip subagent sessions (`parentID` set), are once per session, and write `transcript: opencode session export <id>` (no transcript file to check; curator drops them). Context guard: the adapter keeps the last `session.step.ended` tokens (input + cache read + cache write) and, at turn end, runs `context-guard` with `{tokens}`; a warning stays in the system prompt until compaction. Verified 2026-10-17 (2.0.26, threshold lowered in a copy). Shared agents: `agents/*.md` carry both formats (Claude `name`/`disallowedTools`, opencode `mode: subagent`/`permission`); opencode drops an agent whose frontmatter has `tools:` as a list string or lacks `mode` (probed 2026-10-17). Details: [roadmap](roadmap.md#opencode-adapter).
 
 ## Reference
