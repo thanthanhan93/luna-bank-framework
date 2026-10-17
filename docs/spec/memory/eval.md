@@ -1,6 +1,6 @@
 # Memory: eval
 
-Twenty-one questions measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+Twenty-one questions (23 runs: each leakage question also runs once in its own project as a positive control) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
 
 ## Run
 
@@ -34,4 +34,4 @@ Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 line
 |---|---|
 | Fixtures | one bank directory per question |
 | Check | script, or LLM judge when no script can decide |
-| Variance | repeated runs: [roadmap](roadmap.md#eval-variance-runs) |
+| Variance | `--repeat N`: per-question k/N, mean ± sd, flaky ids ([eval/README](../../../eval/README.md)) |
