@@ -76,7 +76,7 @@ function rulesOutput(proj, global = false) {
     if (others.length) out.push(clip(`Other branch states (work/${proj}/state/): ${others.join(', ')}`, 200));
     const l = logs(proj);
     if (l.length) out.push(`${l.length} session logs not curated (oldest ${l[0]}) → run /curate` +
-      (l.length >= CURATE_AT ? ' NOW: before other work, ask the user "Run /curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+      (l.length >= CURATE_AT ? ' At a natural pause, ask the user "Run /curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   return out.filter(Boolean).join('\n\n') + '\n';
 }
