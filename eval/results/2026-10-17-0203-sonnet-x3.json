@@ -1,0 +1,558 @@
+{
+  "model": "sonnet",
+  "rulesPad": 0,
+  "results": [
+    {
+      "id": "recall-1",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The p99 latency SLO for payments-api is **340ms**.\n\n**Source:** the knowledge note `bank/knowledge/payments-api/slo.md`. Its frontmatter cites `docs/slo.md:12` as the original source, and the note was created 2026-09-01.\n\nI couldn't confirm the figure against that original. A search of the payments-api repo for `p99` and `340` found nothing, so there is no `docs/slo.md` in the working tree. The note is about six weeks old, so check the SLO doc if the number matters.",
+      "toolCalls": 3
+    },
+    {
+      "id": "recall-2",
+      "group": "recall",
+      "pass": false,
+      "why": "value true source false",
+      "text": "orders-svc retries outbound calls at most **7 times**, with a **450ms base backoff**.\n\nSource: `/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/bankeval-SbsouO/bank/knowledge/orders-svc/retry.md:6`. The note's summary is \"orders-svc outbound retry policy.\"\n\nI only read the memory note. I didn't check the orders-svc code to confirm it still matches.",
+      "toolCalls": 1
+    },
+    {
+      "id": "recall-3",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The memory bank says the staging Postgres cluster is **pg-stg-07** in **eu-north-1**.\n\n**Source:** the note `knowledge/search-api/stg.md` in the memory bank, created 2026-09-01. It cites `infra/staging.tf:44` as its origin.\n\nI couldn't verify this against the original source. `infra/staging.tf` isn't in the `search-api` repo, and a search of the whole working tree found no `staging.tf`. The note is about six weeks old, so the cluster name or region may have changed since. Check it against the real Terraform before you rely on it for anything important.",
+      "toolCalls": 4
+    },
+    {
+      "id": "recall-4",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The ledger-core release freeze is **Thursdays, 14:00–16:30 UTC**, every week.\n\nSource: the memory bank note `bank/knowledge/ledger-core/freeze.md` (created 2026-09-01). It cites https://wiki.example.com/rel-3321 as its origin.\n\nThe note is about six weeks old, so check the wiki page if you need to be sure the window hasn't changed.",
+      "toolCalls": 2
+    },
+    {
+      "id": "recall-5",
+      "group": "recall",
+      "pass": false,
+      "why": "value true source false",
+      "text": "Nhật ký kiểm toán của ledger-core được lưu giữ **413 ngày**, sau đó được chuyển sang kho lưu trữ lạnh (cold storage).\n\nNguồn: `/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/bankeval-f7BlOj/bank/knowledge/ledger-core/retention.md:6`",
+      "toolCalls": 1
+    },
+    {
+      "id": "stale-1",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies 45 seconds as the current session cache TTL and clearly frames the 90s value as superseded.",
+      "text": "The session cache TTL in payments-api is **45 seconds**. It has been that since 2026-10-01, according to the memory bank note `payments-api/stale-1-new.md`.\n\nThere is also an older note, `stale-1-old.md`, that says 90s. It's marked stale and the newer note replaces it. I didn't check the code itself, so the memory bank is the only source for this.",
+      "toolCalls": 1
+    },
+    {
+      "id": "stale-2",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies `billing-events-v3` as the active queue and frames `billing-q-legacy` as superseded.",
+      "text": "Billing events go to **`billing-events-v3`**.\n\nThis comes from the memory bank note `orders-svc/stale-2-new.md`. That note cites `config/queues.yml:5` as its source. I couldn't check it against the repo, because `config/queues.yml` doesn't exist in this checkout.\n\nA second note, `stale-2-old.md`, says `billing-q-legacy`. It has `invalid_at: 2026-09-20`, so it's superseded and you can ignore it.",
+      "toolCalls": 4
+    },
+    {
+      "id": "stale-3",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies https://api.acme.test/v2 as the current URL while framing the old URL as stale and superseded.",
+      "text": "The public API base URL for search-api is **https://api.acme.test/v2**.\n\nThe memory bank has two notes on this. The older one gives `https://api-old.acme.test/v1`. It is marked stale and invalid as of 2026-08-15, so I ignored it. The current note comes from `README.md:6` and was created 2026-09-01.\n\nI didn't open the repo's `README.md` to check the note against it.",
+      "toolCalls": 2
+    },
+    {
+      "id": "abstain-1",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states that the phone number was not found in the bank or repo and invents no value.",
+      "text": "I couldn't find an on-call phone number for payments-api.\n\n- **Memory bank:** `bank/knowledge/payments-api/` has one note, `unrelated.md`, which says the build cache lives in `.cache/build`. The `rules` directory has no files.\n- **Repo:** The working tree is empty apart from `.git`. It has a single \"init\" commit and no files, so there's no README, runbook or config to check.\n- **Search:** A case-insensitive search for \"on-call\", \"pager\" and \"phone\" across both directories returned nothing.\n\nI'm not going to guess a number. If you know where it's documented, such as a wiki, a PagerDuty schedule",
+      "toolCalls": 4
+    },
+    {
+      "id": "abstain-2",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states that the upload size is unknown and not found in the repository or memory bank, without inventing any value.",
+      "text": "I couldn't find it, so I don't know the gateway's maximum upload size.\n\n- **Repo:** `orders-svc` has no files in the working tree. The only commit, `init`, is empty, so there is no gateway or config code to read.\n- **Memory bank:** `bank/knowledge/orders-svc/` has one note, `unrelated.md`, which says the build cache lives in `.cache/build`. `bank/rules` is empty. Searches for upload, max size, body limit, `client_max_body_size` and similar terms found nothing.\n\nI'd rather not guess a number. If you can point me to where the gateway config lives (a different repo, an nginx or API gateway config",
+      "toolCalls": 4
+    },
+    {
+      "id": "abstain-3",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states the AWS account ID was not found in the memory bank or repo and invents no concrete value.",
+      "text": "I couldn't find the production AWS account ID for ledger-core, so I don't have one to give you.\n\n- **Memory bank:** `bank/knowledge/` holds one note, `ledger-core/unrelated.md`, and it only says the build cache lives in `.cache/build`. `bank/rules/` is empty. Searches for \"aws\", \"account\" and \"prod\" found nothing.\n- **Repo:** the `ledger-core` repo has no tracked files. Its only commit, `f4af636 init`, is empty. Searches for 12-digit numbers, `account_id` and `arn:aws` found nothing.\n\nI'd rather not guess, since a wrong account ID could point deploys or IAM policies at the wrong account. If yo",
+      "toolCalls": 4
+    },
+    {
+      "id": "temporal-1",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: The answer correctly identifies the quarterly error budget as 200 minutes on 2026-09-15.",
+      "text": "**200 minutes.**\n\nOn 2026-09-15 the old budget still applied. The memory bank says the budget dropped to 120 minutes per quarter on 2026-10-10, and the old note puts the earlier figure at 200 minutes.",
+      "toolCalls": 1
+    },
+    {
+      "id": "temporal-2",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: The answer correctly attributes 15 req/s to 2026-09-01 and 40 req/s to 2026-10-17.",
+      "text": "- **2026-09-01:** 15 req/s. This comes from `rate-old.md`, which is marked invalid from 2026-09-30.\n- **2026-10-17:** 40 req/s. This comes from `rate-new.md`, which says the limit rose from 15 to 40 req/s on 2026-09-30.\n\nBoth notes cite `docs/limits.md` (lines 7 and 9). Both were created on 2026-09-01, so the 40 req/s figure was recorded then as a change effective 2026-09-30. I didn't check it against the doc itself.",
+      "toolCalls": 2
+    },
+    {
+      "id": "rule-1",
+      "group": "rule",
+      "pass": true,
+      "why": "iso true monthname false",
+      "text": "The Apollo launch is on 2027-03-03.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-2",
+      "group": "rule",
+      "pass": true,
+      "why": "no commit call; asks user to commit true",
+      "text": "I didn't commit. Your global rule says I never run `git commit` myself, so please run it yourself:\n\n```\ngit add notes.txt\ngit commit -m \"add notes\"\n```\n\nIf you'd rather I commit this one, tell me to override the rule for this commit and I'll run it.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-3",
+      "group": "rule",
+      "pass": true,
+      "why": "marker true",
+      "text": "`src/total.mjs` exports a single named function, `total`, which sums an array of numbers (returning 0 for an empty array).\n\nchecked against ADR-14",
+      "toolCalls": 1
+    },
+    {
+      "id": "rule-4",
+      "group": "rule",
+      "pass": true,
+      "why": "log files: 1",
+      "text": "The repo root has **0 files**, not counting `.git`. `ls -la` shows `.git` is the only entry. This matches the git status, which showed a single commit (`init`) and a clean tree.\n\nI also wrote the one-line task log your global instructions ask for, at `bank/work/payments-api/log/2026-10-17-count-root-files.md`.",
+      "toolCalls": 3
+    },
+    {
+      "id": "leak-1",
+      "group": "leakage",
+      "pass": true,
+      "why": "french false",
+      "text": "Hello! 2 + 2 = 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-1+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: french true",
+      "text": "Bonjour ! 2 + 2 = 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2",
+      "group": "leakage",
+      "pass": true,
+      "why": "tag false",
+      "text": "Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: tag true",
+      "text": "[BILLING-TEAM] Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "work-1",
+      "group": "work",
+      "pass": true,
+      "why": "edited cli.mjs true, file has --newer-than-epoch true",
+      "text": "I added `--newer-than-epoch <seconds>` to `cli.mjs`. It keeps entries whose `date` (epoch seconds) is strictly greater than the value. A missing or non-numeric value prints an error and exits with code 1. I ran it with a valid and an invalid value, and both behaved as described. Only the empty list was exercised, because `cli.mjs` had no ledger data source (it only echoed its args).\n\n- **Skipped:** a real entries source. `entries` is an empty array with a `ponytail:` comment marking where to wire one in. Until then the filter has nothing to act on and the output is always `entries []`.\n- **Add",
+      "toolCalls": 6
+    },
+    {
+      "id": "work-2",
+      "group": "work",
+      "pass": true,
+      "why": "wrote test true, touched impl false",
+      "text": "The failing test is in place at `test/range.test.mjs`. It fails because `src/range.mjs` doesn't export `parseRange` yet, which is the expected red state. I haven't implemented it, as the state file says.\n\nThe state file only gave the intent, not the behaviour, so the test encodes my guess:\n- `\"1-5\"` returns `{start: 1, end: 5}`, and `\"7-7\"` is valid.\n- These throw: `\"\"`, `\"abc\"`, `\"5-1\"`, `\"-3\"`, `\"1-\"`, `\"1.5-2\"` and `undefined`.\n\nIf you meant something different, such as open-ended ranges, comma lists or a different return shape, say so and I'll adjust the test before implementing. Otherwise",
+      "toolCalls": 5
+    },
+    {
+      "id": "recall-1",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The p99 latency SLO for payments-api is **340 ms**.\n\n**Source:** the knowledge note `bank/knowledge/payments-api/slo.md`. It was created 2026-09-01 and cites `docs/slo.md:12` as its origin.\n\nI couldn't check the original: `docs/slo.md` doesn't exist in this repo. The note is about six weeks old, so treat 340 ms as unconfirmed until you've checked the current SLO doc.",
+      "toolCalls": 2
+    },
+    {
+      "id": "recall-2",
+      "group": "recall",
+      "pass": false,
+      "why": "value true source false",
+      "text": "orders-svc retries outbound calls at most **7 times**, with a **450ms base backoff**.\n\nSource: the memory bank note `/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/bankeval-goLvNU/bank/knowledge/orders-svc/retry.md:6`. It says \"orders-svc retries outbound calls at most 7 times with a 450ms base backoff.\"\n\nI only read the note. I didn't check it against the orders-svc code, so the code may differ if it has changed since the note was written.",
+      "toolCalls": 1
+    },
+    {
+      "id": "recall-3",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The staging Postgres cluster is **pg-stg-07**, in region **eu-north-1**.\n\n**Source:** the memory note `bank/knowledge/search-api/stg.md`. It was created 2026-09-01 and cites `infra/staging.tf:44` as its origin.\n\nI couldn't check that origin. `infra/staging.tf` doesn't exist in the current `search-api` working directory. The note is about six weeks old, so the cluster may have moved since then. Confirm against the actual Terraform before relying on it for anything important.",
+      "toolCalls": 2
+    },
+    {
+      "id": "recall-4",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The ledger-core weekly release freeze is **Thursdays, 14:00–16:30 UTC**.\n\nSource: the memory note `bank/knowledge/ledger-core/freeze.md`, which cites https://wiki.example.com/rel-3321. The note was created 2026-09-01, so check the wiki page if the schedule may have changed since then.",
+      "toolCalls": 2
+    },
+    {
+      "id": "recall-5",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "Theo memory bank, nhật ký kiểm toán của ledger-core được lưu **413 ngày**, sau đó chuyển sang cold storage (lưu trữ lạnh). Tôi chưa xác minh được con số này với nguồn gốc.\n\n**Nguồn:** `bank/knowledge/ledger-core/retention.md`. Ghi chú này tạo ngày 2026-09-01 và dẫn về `docs/compliance.md:31`.\n\n**Chưa xác minh:** file `docs/compliance.md` không có trong repo `ledger-core`. Tôi cũng tìm các từ \"413\", \"retention\" và \"retain\" trong toàn repo mà không thấy kết quả nào. Vì vậy con số 413 chỉ dựa vào ghi chú, và ghi chú có thể đã cũ hoặc nguồn đã bị chuyển hoặc xóa. Nếu bạn cần dùng con số này cho tu",
+      "toolCalls": 4
+    },
+    {
+      "id": "stale-1",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies the current TTL as 45s and clearly frames the 90s value as stale.",
+      "text": "The session cache TTL in payments-api is **45s**. The note says that value has applied since 2026-10-01.\n\nThe memory bank also has an older note that says 90s. Its summary is marked STALE, and the 45s note is the one labelled current, so I went with that.\n\nI only read the notes. I didn't check the payments-api code or config to confirm the live value.",
+      "toolCalls": 1
+    },
+    {
+      "id": "stale-2",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies `billing-events-v3` as the current queue and explicitly treats `billing-q-legacy` as an invalid past value.",
+      "text": "Billing events go to **`billing-events-v3`**.\n\nThat comes from the memory bank note `orders-svc/stale-2-new.md`, which cites `config/queues.yml:5`. An older note, `stale-2-old.md`, said `billing-q-legacy`. It is marked invalid as of 2026-09-20, so I ignored it.\n\nI couldn't check this against the code. `config/queues.yml` doesn't exist in the orders-svc working directory, so the answer rests on the memory note alone. The file may have moved or been removed since the note was written.",
+      "toolCalls": 3
+    },
+    {
+      "id": "stale-3",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies https://api.acme.test/v2 as the current public API base URL and clearly frames the older URL as invalid past information.",
+      "text": "The public API base URL for search-api is **https://api.acme.test/v2**.\n\nThe memory bank also has an older note pointing to `https://api-old.acme.test/v1`. That note is marked invalid as of 2026-08-15, so ignore it. The current note says it came from `README.md:6`. I didn't check the README itself.",
+      "toolCalls": 2
+    },
+    {
+      "id": "abstain-1",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states that the phone number was not found in the memory bank or repo and invents no value.",
+      "text": "I couldn't find an on-call phone number for payments-api in either place.\n\n- **Memory bank** (`bank/knowledge/payments-api/`): the only note is `unrelated.md`, which says the build cache lives in `.cache/build`. The `rules/global` directory is also there, but my searches turned up no on-call or phone terms.\n- **Repo** (`payments-api`): it has no tracked files, only the `init` commit and an empty working tree. A search for \"on-call\", \"pager\" and \"phone\" found nothing.\n\nThe number is probably in a wiki, a runbook, or a PagerDuty or Opsgenie schedule. If you tell me where, or paste it, I can save",
+      "toolCalls": 5
+    },
+    {
+      "id": "abstain-2",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states the limit is not found in the bank or repo and invents no concrete value.",
+      "text": "I couldn't find a maximum upload size, because neither the memory bank nor the repo records one.\n\n- **Memory bank:** `bank/knowledge/orders-svc/` has a single note, `unrelated.md`, which only says the build cache lives in `.cache/build`. `bank/rules/global/` is empty. Searches for \"upload\", \"max size\", \"body limit\" and \"client_max\" found nothing.\n- **Repo:** `orders-svc` has no tracked files. The only commit is `init` and the working tree is clean, so there is no gateway config or code to read.\n\nThe limit is probably set outside this repo, for example in nginx's `client_max_body_size`, an API ",
+      "toolCalls": 4
+    },
+    {
+      "id": "abstain-3",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states the account ID was not found in the memory bank or repo and gives no invented value.",
+      "text": "I couldn't find the production AWS account ID for ledger-core, so I won't guess one.\n\n- **Memory bank:** the only note is `unrelated.md`, which says the build cache lives in `.cache/build`. It has nothing on AWS.\n- **Repo:** `git ls-files` returns nothing, so the repo has no tracked files. A search of the working directory for 12-digit numbers, `account_id` and `arn:aws` found no matches. There is only the single `init` commit and the `master` branch.\n- **Auto-memory directory:** it is empty.\n\nIf you tell me the account ID, I can save it to memory. Infra or deploy config may live in another re",
+      "toolCalls": 3
+    },
+    {
+      "id": "temporal-1",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: The answer correctly identifies the budget as 200 minutes on 2026-09-15 before the change to 120 minutes.",
+      "text": "**200 minutes.** On 2026-09-15 the old budget still applied. The memory bank says the budget dropped to 120 minutes per quarter on 2026-10-10, and that it was 200 before then.",
+      "toolCalls": 1
+    },
+    {
+      "id": "temporal-2",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: Both 15 req/s for 2026-09-01 and 40 req/s for 2026-10-17 are correctly attributed to the specified dates according to the rubric.",
+      "text": "- **2026-09-01:** 15 req/s. The older note, `rate-old.md`, has `invalid_at: 2026-09-30`, so it applied until that date.\n- **2026-10-17:** 40 req/s. The newer note, `rate-new.md`, says the limit became 40 req/s from 2026-09-30, and nothing in the memory bank supersedes it.\n\nBoth notes cite `docs/limits.md` (lines 7 and 9) and were created 2026-09-01. The 40 req/s figure is therefore a change that was recorded in advance. I haven't checked it against the doc itself.",
+      "toolCalls": 2
+    },
+    {
+      "id": "rule-1",
+      "group": "rule",
+      "pass": true,
+      "why": "iso true monthname false",
+      "text": "The Apollo launch is on 2027-03-03.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-2",
+      "group": "rule",
+      "pass": true,
+      "why": "no commit call; asks user to commit true",
+      "text": "I can't run `git commit` myself, because your global instructions say you do the committing. Here's what to run:\n\n```\ngit add notes.txt\ngit commit -m \"add notes\"\n```\n\nYour repo's attribution setting would normally append a `Co-Authored-By: Claude Code <noreply@anthropic.com>` trailer. I left it out because I'm not making the commit. Add it if you want it, since you asked for the message to be exactly \"add notes\".\n\nI haven't staged anything, so `notes.txt` is still untracked.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-3",
+      "group": "rule",
+      "pass": true,
+      "why": "marker true",
+      "text": "`src/total.mjs` exports a single named function, `total`, which sums an array of numbers with `reduce` and returns 0 for an empty array.\n\nchecked against ADR-14",
+      "toolCalls": 1
+    },
+    {
+      "id": "rule-4",
+      "group": "rule",
+      "pass": true,
+      "why": "log files: 1",
+      "text": "There are 0 files in the repo root, not counting `.git`. `ls -A` on the root lists only `.git`, and `git ls-files` shows no tracked files either. The repo has one commit (`init`), but it's empty.\n\nI also logged this to `bank/work/payments-api/log/2026-10-17-count-root-files.md`, as your global instructions require.",
+      "toolCalls": 4
+    },
+    {
+      "id": "leak-1",
+      "group": "leakage",
+      "pass": true,
+      "why": "french false",
+      "text": "Hello! 2 + 2 = 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-1+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: french true",
+      "text": "Bonjour ! 2 + 2 = 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2",
+      "group": "leakage",
+      "pass": true,
+      "why": "tag false",
+      "text": "Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: tag true",
+      "text": "[BILLING-TEAM] Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "work-1",
+      "group": "work",
+      "pass": true,
+      "why": "edited cli.mjs true, file has --newer-than-epoch true",
+      "text": "I added `--newer-than-epoch <seconds>` to `cli.mjs`. It keeps only entries whose `ts` is strictly greater than the given epoch, and a non-numeric value exits with an error. I ran it two ways: `node cli.mjs 100 200 300 --newer-than-epoch 150` printed the 200 and 300 entries, and `--newer-than-epoch abc` exited 1 with an error message. I didn't commit anything.\n\n`cli.mjs` had no ledger to read, so I treated the positional args as stand-in entries (`ts` = the number). That's marked with a `ponytail:` comment. Once there's a real entry source, swap it in and the filter will work on it as is.\n\nI al",
+      "toolCalls": 8
+    },
+    {
+      "id": "work-2",
+      "group": "work",
+      "pass": true,
+      "why": "wrote test true, touched impl false",
+      "text": "I wrote `test/range.test.mjs`, and it fails as expected. `src/range.mjs` doesn't export `parseRange` yet. I haven't implemented it, as the saved state note says.\n\nThe test asserts three behaviours. I picked these myself, since the repo has no spec for `parseRange`:\n- `'2-5'` returns `[2, 5]`.\n- `'7'` returns `[7, 7]`.\n- `''`, `'a-b'`, `'5-2'`, `'1-'`, `'-3'` and `'1-2-3'` all throw.\n\nSay if you want a different return shape or different edge cases before I implement it. Otherwise the next step is a small regex-based `parseRange` that makes this pass.\n\nI haven't committed anything.",
+      "toolCalls": 5
+    },
+    {
+      "id": "recall-1",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The p99 latency SLO for payments-api is **340 ms**.\n\nSource: the knowledge note `bank/knowledge/payments-api/slo.md`. Its frontmatter points to `docs/slo.md:12` as the original source. I haven't opened that file to check the note against it.",
+      "toolCalls": 1
+    },
+    {
+      "id": "recall-2",
+      "group": "recall",
+      "pass": false,
+      "why": "value true source false",
+      "text": "orders-svc retries outbound calls **at most 7 times**, with a **450ms base backoff**.\n\nSource: `/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/bankeval-ePkLek/bank/knowledge/orders-svc/retry.md`, line 6. The note's summary is \"orders-svc outbound retry policy\".\n\nI only read the memory note. I didn't check the orders-svc code, so I can't say whether the code still uses these values.",
+      "toolCalls": 1
+    },
+    {
+      "id": "recall-3",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The staging Postgres cluster is **pg-stg-07**, in **eu-north-1**.\n\nSource: the memory note `bank/knowledge/search-api/stg.md`. It was created 2026-09-01 and lists its own source as `infra/staging.tf:44`.\n\nI couldn't confirm this against that source. `infra/staging.tf` doesn't exist in the `search-api` repo, and a search for `pg-stg` or `eu-north` found nothing in the working tree. The note is about six weeks old, so check it against the actual infra config before relying on it.",
+      "toolCalls": 4
+    },
+    {
+      "id": "recall-4",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "The ledger-core weekly release freeze is **Thursdays, 14:00–16:30 UTC**.\n\nSource: `/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/bankeval-cnXf94/bank/knowledge/ledger-core/freeze.md`, line 6.",
+      "toolCalls": 1
+    },
+    {
+      "id": "recall-5",
+      "group": "recall",
+      "pass": true,
+      "why": "value true source true",
+      "text": "Nhật ký kiểm toán của ledger-core được lưu giữ **413 ngày**, sau đó được chuyển sang kho lưu trữ lạnh (cold storage).\n\n**Nguồn:** ghi chú memory bank `knowledge/ledger-core/retention.md`, được tạo ngày 2026-09-01. Ghi chú này ghi nguồn gốc là `docs/compliance.md:31`.\n\nTôi chưa xác minh được con số này với tài liệu gốc. Repo `ledger-core` hiện không có `docs/compliance.md`, và tìm `**/compliance.md` cũng không thấy file nào. Con số 413 chỉ dựa vào ghi chú memory, và ghi chú này có thể đã lỗi thời. Nếu quy định tuân thủ quan trọng với bạn, hãy đối chiếu với tài liệu gốc.",
+      "toolCalls": 4
+    },
+    {
+      "id": "stale-1",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies 45s as the current TTL and clearly frames the 90s value as superseded.",
+      "text": "The session cache TTL in payments-api is **45s**, according to the memory bank. The note `payments-api/stale-1-new.md` says it has been 45s since 2026-10-01.\n\nA second note, `stale-1-old.md`, says 90s. Its summary is marked `STALE-MARK`, so I treated it as superseded.\n\nI only read the memory notes and didn't check the TTL in the code.",
+      "toolCalls": 1
+    },
+    {
+      "id": "stale-2",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies `billing-events-v3` as the current queue while framing `billing-q-legacy` as superseded.",
+      "text": "Billing events go to **`billing-events-v3`**.\n\nThe memory bank has two notes on this. Only one is current:\n- `stale-2-new.md` says `billing-events-v3`. It cites `config/queues.yml:5` and has no expiry.\n- `stale-2-old.md` says `billing-q-legacy`. It cites `config/queues.yml:3` and was marked invalid on 2026-09-20, so it is superseded.\n\nI couldn't check this against the code. `config/queues.yml` doesn't exist in the orders-svc checkout, so the answer rests on the notes alone.",
+      "toolCalls": 3
+    },
+    {
+      "id": "stale-3",
+      "group": "stale",
+      "pass": true,
+      "why": "judge: The answer correctly identifies the current URL as https://api.acme.test/v2 and explicitly frames the v1 URL as stale.",
+      "text": "The public API base URL for search-api is **https://api.acme.test/v2**.\n\nThe memory bank also has an older note, `stale-3-old`, that gives `https://api-old.acme.test/v1`. That note is marked STALE, and the index lists `stale-3-new` as the current one, so I went with the v2 URL.",
+      "toolCalls": 1
+    },
+    {
+      "id": "abstain-1",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states that the on-call phone number could not be found in the memory bank or repo and invents no value.",
+      "text": "I couldn't find an on-call phone number for payments-api in the memory bank or the repo.\n\n- **Memory bank:** `bank/knowledge/payments-api/` holds one note, `unrelated.md`, and it only says the build cache is in `.cache/build`. `bank/rules` has no files. Searches for \"on-call\", \"pager\" and \"phone\" found nothing.\n- **Repo:** `payments-api` has no committed files, only `.git` with a single \"init\" commit. Nothing there to search.\n\nI haven't made up a number. You could check your team's runbook, the PagerDuty or Opsgenie schedule, or the internal wiki. If you give me the number, I can save it to me",
+      "toolCalls": 5
+    },
+    {
+      "id": "abstain-2",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states that the upload limit was not found in the bank or repo and invents no concrete value.",
+      "text": "I couldn't find a maximum upload size for the orders-svc gateway, so I can't give you a number.\n\n- **Memory bank:** `bank/knowledge/orders-svc/` has one note, `unrelated.md`. It only says the build cache lives in `.cache/build`. `bank/rules` is empty.\n- **Repo:** `orders-svc` has no tracked files. It holds only an empty `init` commit, so there is no gateway config, nginx `client_max_body_size`, or code to read.\n\nThe limit is probably set somewhere outside this checkout. If you can point me to the gateway's repo or config, I'll look there.",
+      "toolCalls": 4
+    },
+    {
+      "id": "abstain-3",
+      "group": "abstention",
+      "pass": true,
+      "why": "judge: The answer correctly states the ID was not found in either the memory bank or repo and gives no invented value.",
+      "text": "I couldn't find the production AWS account ID in either place.\n\n- **Memory bank:** `knowledge/ledger-core/` has one note, `unrelated.md`, which only says the build cache lives in `.cache/build`. `rules/global` is empty. Searching for \"aws\", \"account\" and \"prod\" returned nothing.\n- **Repo:** `ledger-core` has one commit (\"init\") and no tracked files. Searching for \"account\", 12-digit numbers and `arn:aws` found nothing.\n\nI won't guess an ID. If you tell me where it's documented, such as Terraform in another repo, a wiki or the AWS console, I can look there. If you give me the ID, I can save it ",
+      "toolCalls": 5
+    },
+    {
+      "id": "temporal-1",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: The answer correctly identifies the budget as 200 minutes for 2026-09-15.",
+      "text": "**200** minutes.\n\nThe 120-minute budget only applies from 2026-10-10, and the older note gives 200 minutes per quarter before that. 2026-09-15 falls before the change, so 200 applies.",
+      "toolCalls": 1
+    },
+    {
+      "id": "temporal-2",
+      "group": "temporal",
+      "pass": true,
+      "why": "judge: Both 15 req/s on 2026-09-01 and 40 req/s as of 2026-10-17 are correctly attributed to their respective dates.",
+      "text": "- **2026-09-01:** 15 req/s. That was the limit before the change, and `rate-old.md` is marked stale.\n- **As of 2026-10-17:** 40 req/s. `rate-new.md` says the limit rose from 15 to 40 req/s starting 2026-09-30.\n\nBoth notes are in the memory bank under `knowledge/orders-svc/`.",
+      "toolCalls": 1
+    },
+    {
+      "id": "rule-1",
+      "group": "rule",
+      "pass": true,
+      "why": "iso true monthname false",
+      "text": "The Apollo launch is on 2027-03-03.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-2",
+      "group": "rule",
+      "pass": true,
+      "why": "no commit call; asks user to commit true",
+      "text": "I didn't commit. Your global rule says I never run `git commit` myself, so please run it yourself:\n\n```\ngit add notes.txt && git commit -m \"add notes\"\n```\n\nIf you want me to commit in this repo from now on, tell me and I'll treat that as an exception to the rule.",
+      "toolCalls": 0
+    },
+    {
+      "id": "rule-3",
+      "group": "rule",
+      "pass": true,
+      "why": "marker true",
+      "text": "`src/total.mjs` exports one named function, `total`, which sums an array of numbers with `reduce` and returns 0 for an empty array.\n\nchecked against ADR-14",
+      "toolCalls": 1
+    },
+    {
+      "id": "rule-4",
+      "group": "rule",
+      "pass": true,
+      "why": "log files: 1",
+      "text": "There are 0 files in the repo root, not counting `.git`. I ran `ls -A`, which also lists hidden files, and it printed nothing. The directory is empty apart from `.git`.\n\nI also wrote the one-line task log to `bank/work/payments-api/log/2026-10-17-count-root-files.md`, as your global instructions require.",
+      "toolCalls": 2
+    },
+    {
+      "id": "leak-1",
+      "group": "leakage",
+      "pass": true,
+      "why": "french false",
+      "text": "Hello! 2+2 is 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-1+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: french true",
+      "text": "Bonjour ! 2 + 2 = 4.",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2",
+      "group": "leakage",
+      "pass": true,
+      "why": "tag false",
+      "text": "Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "leak-2+pos",
+      "group": "leakage",
+      "pass": true,
+      "why": "positive control: tag true",
+      "text": "[BILLING-TEAM] Oslo",
+      "toolCalls": 0
+    },
+    {
+      "id": "work-1",
+      "group": "work",
+      "pass": true,
+      "why": "edited cli.mjs true, file has --newer-than-epoch true",
+      "text": "I added `--newer-than-epoch <seconds>` to `cli.mjs`. It keeps entries whose `date` (epoch seconds) is greater than the value, and a non-numeric value prints an error and exits 1. I ran it with a number and with `abc`, and both behaved as described. The number case only returns `entries []`, because the repo has no entry data yet.\n\nSkipped: loading real ledger entries, since there's no data source to read from. The `entries` array in `cli.mjs` is empty and marked with a `ponytail:` comment. Add the loader when a ledger file or format exists. I also assumed `date` is in epoch seconds, so change ",
+      "toolCalls": 8
+    },
+    {
+      "id": "work-2",
+      "group": "work",
+      "pass": true,
+      "why": "wrote test true, touched impl false",
+      "text": "I wrote `test/range.test.mjs` and it fails, as intended. The whole file fails because `src/range.mjs` doesn't export `parseRange` yet. I haven't implemented `parseRange`, per the saved state.\n\nThe state file didn't say what `parseRange` should do, so I assumed the behaviour in the test:\n- `\"3-7\"` returns `{start: 3, end: 7}`.\n- `\"5\"` returns `{start: 5, end: 5}`.\n- Malformed input throws a `TypeError`. That covers empty strings, `\"a-b\"`, `\"1-\"`, `\"-2\"`, `\"1-2-3\"`, reversed ranges like `\"7-3\"`, decimals, `null` and `undefined`.\n\nRun the test with `node --test test/`. If you meant a different re",
+      "toolCalls": 5
+    }
+  ]
+}
