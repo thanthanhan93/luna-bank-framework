@@ -1,7 +1,23 @@
 # Changelog
-<!-- covered through: d43ac4b -->
+<!-- covered through: 2ea2830 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-10-17 · curate nudge
+### Changed
+- curate: "Run curate now?" counts only real logs; stubs shown as a separate count (4147bde)
+### Fixed
+- log-stub: no stub for empty sessions (no transcript, no user text, `/clear`) (4147bde)
+- log-stub: a log written via Bash heredoc with `$(date)`-style paths counts as written, no duplicate stub (4147bde)
+- curate: stub whose transcript is gone is dropped (`no-transcript`) (4147bde)
+
+## 2026-10-17 · orchestrate skill
+### Added
+- repo: `/orchestrate` skill (manual only): coordinator loop, worktree per task, critics before decisions, verify, PR template (96530f9)
+
+## 2026-10-17 · changelog
+### Added
+- docs: `CHANGELOG.md`, README Features table, `/changelog` skill (2f875f8)
 
 ## 2026-10-17 · opencode parity
 ### Added

@@ -23,6 +23,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
+| `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
 | plugin | one install for hooks; warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `critic` agent | shared reviewer subagent | `agents/critic.md` (copy in `~/.claude/agents`) | symlink `agents/critic.md` |
 | eval | 23 questions, bank vs `--no-bank`, `--repeat N` | — | — |
