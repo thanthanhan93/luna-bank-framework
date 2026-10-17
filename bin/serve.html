@@ -1,30 +1,115 @@
-<!doctype html><meta charset=utf-8><title>bank</title>
+<!doctype html><meta charset=utf-8><title>Memory bank</title>
 <!-- Bank browser page, served by bin/serve.mjs (re-read per request: edit and reload). -->
 <style>
-body{margin:0;display:flex;height:100vh;font:13px system-ui;color:#222}
-#l{width:42%;display:flex;flex-direction:column;border-right:1px solid #ccc}
-#bar{padding:8px;display:flex;gap:6px;border-bottom:1px solid #eee}
-#q{flex:1;padding:6px}
-#warn{background:#fff4d6;padding:6px 8px;display:none}
-#t{overflow:auto;flex:1;padding:4px 8px}
-#r{flex:1;overflow:auto;padding:8px 16px}
-summary{font-weight:600;cursor:pointer;padding:3px 0}
-.f{display:flex;gap:8px;padding:2px 4px;cursor:pointer;border-radius:3px}.f:hover{background:#f2f2ff}.f.on{background:#dde}
-.n{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.m{color:#888}
-table.fm{border-collapse:collapse;margin:8px 0}table.fm td{border:1px solid #ddd;padding:3px 6px;vertical-align:top}
-pre{background:#f6f6f6;padding:8px;white-space:pre-wrap}code{background:#f0f0f0;padding:0 3px}p{margin:4px 0}
-button{cursor:pointer}a{color:#36c;cursor:pointer}
+*, *:before, *:after { box-sizing: border-box; }
+:root {
+  --bg: #ffffff; --bg-subtle: #f6f8fa; --side-bg: #f8f9fb; --card-bg: #ffffff; --border: #d0d7de;
+  --text: #1f2328; --text-muted: #656d76; --primary: #0969da; --primary-light: #ddf4ff;
+  --hover: #eef2f6; --selected: #ddf4ff; --focus: #0969da;
+  --danger: #cf222e; --danger-bg: #ffebe9; --danger-border: #ff8182;
+  --warn-bg: #fff8c5; --warn-border: #d4a72c; --warn-text: #5e3b00;
+  --pill-rules-bg: #ffebe9; --pill-rules-text: #cf222e;
+  --pill-knowledge-bg: #ddf4ff; --pill-knowledge-text: #0969da;
+  --pill-work-bg: #dafbe1; --pill-work-text: #1a7f37;
+  --code-bg: #f6f8fa;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --bg-subtle: #161b22; --side-bg: #090d13; --card-bg: #161b22; --border: #30363d;
+    --text: #e6edf3; --text-muted: #8b949e; --primary: #4493f8; --primary-light: #122840;
+    --hover: #1c2128; --selected: #1f2a3c; --focus: #4493f8;
+    --danger: #f85149; --danger-bg: #3d171a; --danger-border: #f85149;
+    --warn-bg: #272115; --warn-border: #74510b; --warn-text: #f0b72f;
+    --pill-rules-bg: #3d171a; --pill-rules-text: #ff7b72;
+    --pill-knowledge-bg: #122840; --pill-knowledge-text: #79c0ff;
+    --pill-work-bg: #132d1b; --pill-work-text: #7ee787;
+    --code-bg: #161b22;
+  }
+}
+body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+#hdr { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
+.brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.brand h1 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+#bpath { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50vw; font-family: ui-monospace, SFMono-Regular, monospace; }
+#app { display: flex; flex: 1; overflow: hidden; }
+#l { width: 42%; min-width: 320px; max-width: 480px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--side-bg); }
+#bar { position: sticky; top: 0; display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--side-bg); z-index: 1; }
+input, select { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+#q { flex: 1; min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+#warn { display: none; align-items: flex-start; gap: 8px; padding: 8px 12px; margin: 8px; border-radius: 6px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 12px; }
+#t { overflow-y: auto; flex: 1; padding: 6px 8px; }
+#r { flex: 1; overflow-y: auto; padding: 24px 32px; background: var(--bg); }
+summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-weight: 600; cursor: pointer; user-select: none; border-radius: 6px; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: '›'; display: inline-block; font-size: 13px; font-weight: bold; color: var(--text-muted); transition: transform 0.15s ease; line-height: 1; }
+details[open] > summary::before { transform: rotate(90deg); }
+summary:hover { background: var(--hover); }
+summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.g-title { flex: 1; font-size: 12px; }
+details > .f { margin-left: 10px; }
+.f { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; border-radius: 6px; user-select: none; }
+.f:hover { background: var(--hover); }
+.f.on { background: var(--selected); }
+.f:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.f-name { font-weight: 500; flex-shrink: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.m { color: var(--text-muted); font-size: 12px; }
+.f-date { font-size: 11px; flex-shrink: 0; white-space: nowrap; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border); font-weight: 500; line-height: 1.4; flex-shrink: 0; }
+.ref-badge { color: var(--primary); background: var(--primary-light); border-color: transparent; }
+.pill { font-size: 10px; line-height: 1.2; padding: 1px 6px; border-radius: 999px; font-weight: 600; flex-shrink: 0; }
+.pill-rules { background: var(--pill-rules-bg); color: var(--pill-rules-text); }
+.pill-knowledge { background: var(--pill-knowledge-bg); color: var(--pill-knowledge-text); }
+.pill-work { background: var(--pill-work-bg); color: var(--pill-work-text); }
+.btn { font: inherit; font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); cursor: pointer; }
+.btn:hover { background: var(--hover); }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.btn-danger { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+.btn-danger:hover { background: var(--danger); color: #fff; }
+.btn-sm { padding: 2px 8px; font-size: 11px; }
+.empty { display: flex; align-items: center; justify-content: center; height: 60%; color: var(--text-muted); }
+.empty-msg { padding: 16px; text-align: center; }
+.doc { max-width: 800px; line-height: 1.6; }
+.doc-path { margin: 0 0 6px; font-size: 20px; font-weight: 600; word-break: break-all; }
+.doc-meta { margin: 0 0 8px; }
+.doc-refs { margin: 0 0 12px; }
+.doc-refs a { color: var(--primary); text-decoration: none; cursor: pointer; }
+.doc-refs a:hover { text-decoration: underline; }
+.doc-bar { display: flex; gap: 8px; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4 { color: var(--text); margin: 1.4em 0 0.5em; font-weight: 600; line-height: 1.3; }
+.doc-body h1 { font-size: 20px; } .doc-body h2 { font-size: 17px; } .doc-body h3 { font-size: 15px; }
+.doc-body p { margin: 0.6em 0; }
+.doc-body ul { padding-left: 20px; margin: 0.6em 0; }
+.doc-body li { margin: 0.25em 0; }
+.doc-body pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+.doc-body code { background: var(--code-bg); padding: 2px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 85%; }
+.doc-body pre code { background: none; padding: 0; }
+.doc-body a { color: var(--primary); text-decoration: none; }
+.doc-body a:hover { text-decoration: underline; }
+table.fm { border-collapse: collapse; margin: 12px 0 16px; font-size: 12px; width: 100%; }
+table.fm td { border: 1px solid var(--border); padding: 5px 10px; vertical-align: top; }
+table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120px; background: var(--bg-subtle); }
 </style>
-<div id=l>
-  <div id=bar>
-    <input id=q placeholder="filter path / summary" autofocus>
-    <select id=k><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
-    <select id=s><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
+<header id=hdr>
+  <div class=brand>
+    <h1>Memory bank</h1>
+    <span id=bpath></span>
   </div>
-  <div id=warn></div>
-  <div id=t></div>
+  <span id=cnt class=badge></span>
+</header>
+<div id=app>
+  <aside id=l>
+    <div id=bar>
+      <input id=q placeholder="filter path / summary" autofocus aria-label="Filter path or summary">
+      <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
+      <select id=s aria-label="Sort files"><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
+    </div>
+    <div id=warn role=status></div>
+    <div id=t></div>
+  </aside>
+  <main id=r><div class=empty><p class=m>Pick a file on the left to read it.</p></div></main>
 </div>
-<div id=r><p class=m>Select a file.</p></div>
 <script>
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
@@ -34,31 +119,48 @@ const opened = new Set();
 
 async function load() {
   S = await (await api('/api/state')).json();
-  $('warn').style.display = S.dirty ? 'block' : 'none';
-  $('warn').textContent = `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`;
+  $('bpath').textContent = S.bank;
+  $('cnt').textContent = `${S.files.length} file${S.files.length === 1 ? '' : 's'}`;
+  $('warn').style.display = S.dirty ? 'flex' : 'none';
+  if (S.dirty) $('warn').replaceChildren(el('span', '⚠️'), el('span', `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`));
   draw();
+  hashFile();
 }
 
 function group(title, rows, key, filtering) {
   const d = el('details'); d.open = filtering || opened.has(key);
   d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
-  d.append(el('summary', `${title} (${rows.length})`), ...rows);
+  const sum = el('summary');
+  sum.append(el('span', title, 'g-title'), el('span', String(rows.length), 'badge'));
+  d.append(sum, ...rows);
   return d;
 }
 
 function row(f, flat) {
-  const s = $('s').value, r = el('div', null, 'f' + (f.p === cur ? ' on' : '')); r.title = f.p;
-  const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
-  r.append(el('span', name), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm'));
-  if (f.refs.length) r.append(el('span', '↩' + f.refs.length, 'm'));
+  const s = $('s').value, r = el('div', null, 'f' + (f.p === cur ? ' on' : ''));
+  r.title = f.p; r.tabIndex = 0; r.setAttribute('role', 'button'); r.setAttribute('aria-label', f.p);
   r.onclick = () => show(f.p);
+  r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+  const kind = f.p.split('/')[0];
+  const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
+  r.append(el('span', kind, 'pill pill-' + kind), el('span', name, 'f-name'), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
+  if (f.refs.length) {
+    const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
+    ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
+    r.append(ref);
+  }
   return r;
 }
 
 function trashRow(x) {
-  const r = el('div', null, 'f'), b = el('button', 'Restore');
-  b.onclick = async () => { const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST'); if (!res.ok) alert('restore failed: ' + await res.text()); load(); };
-  r.append(el('span', x.p, 'n'), el('span', new Date(+x.id).toLocaleString(), 'm'), b);
+  const r = el('div', null, 'f'), b = el('button', 'Restore', 'btn btn-sm');
+  b.onclick = async e => {
+    e.stopPropagation();
+    const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST');
+    if (!res.ok) alert('restore failed: ' + await res.text());
+    load();
+  };
+  r.append(el('span', x.p, 'n'), el('span', new Date(+x.id).toLocaleString(), 'm f-date'), b);
   return r;
 }
 
@@ -70,30 +172,45 @@ function draw() {
     const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
     for (const [dir, xs] of Object.entries(g)) t.append(group(dir, xs.map(f => row(f, false)), dir, filtering));
   } else {
-    const key = f => (s === 'created' ? f.created : f.mtime) || '9999'; // no date: last
+    const key = f => (s === 'created' ? f.created : f.mtime) || '9999';
     t.append(...fs.sort((a, b) => key(a).localeCompare(key(b))).map(f => row(f, true)));
   }
-  if (!fs.length) t.append(el('p', 'No match.', 'm'));
+  if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
+  if (cur) { const on = t.querySelector('.f.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
 }
 
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
-  cur = p; draw();
+  cur = p; opened.add(f.dir);
+  if (location.hash !== '#' + qp(p)) location.hash = '#' + qp(p);
+  draw();
   const text = await (await api('/api/file?p=' + qp(p))).text();
-  const r = $('r'), del = el('button', 'Delete'), tog = el('button', raw ? 'Rendered' : 'Raw');
+  const r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn');
   tog.onclick = () => { raw = !raw; show(p); };
   del.onclick = async () => {
     if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
     const res = await api('/api/file?p=' + qp(p), 'DELETE');
     if (!res.ok) return alert('delete failed: ' + await res.text());
-    cur = null; r.replaceChildren(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm')); load();
+    cur = null; location.hash = '';
+    const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm'));
+    r.replaceChildren(msg); load();
   };
-  const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm');
+  const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm doc-refs');
   f.refs.forEach((x, i) => { const a = el('a', x); a.onclick = () => show(x); refs.append(i ? ', ' : '', a); });
-  const body = el('div'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
-  r.replaceChildren(el('h3', p), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm'), refs, del, ' ', tog, body);
+  const body = el('div', null, 'doc-body'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
+  const bar = el('div', null, 'doc-bar'); bar.append(del, tog);
+  const doc = el('article', null, 'doc');
+  doc.append(el('h2', p, 'doc-path'), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm doc-meta'), refs, bar, body);
+  r.replaceChildren(doc);
 }
+
+function hashFile() {
+  const p = decodeURIComponent(location.hash.slice(1));
+  if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
+  else if (!p && cur) { cur = null; draw(); const msg = el('div', null, 'empty'); msg.append(el('p', 'Pick a file on the left to read it.', 'm')); $('r').replaceChildren(msg); }
+}
+window.onhashchange = hashFile;
 
 // Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
 // ponytail: no tables/nesting/emphasis; upgrade: a real renderer if notes need it.
