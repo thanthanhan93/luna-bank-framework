@@ -76,8 +76,11 @@ function rulesOutput(proj, global = false) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     const s = statePath(proj);
     if (existsSync(s)) try { out.push(readFileSync(s, 'utf8').trim()); } catch { console.error(`bank: skipped ${s}`); }
-    const others = mdsDeep(join(BANK, 'work', proj, 'state')).map(f => f.slice(0, -3)).filter(b => b !== branch());
-    if (others.length) out.push(clip(`Other branch states (work/${proj}/state/): ${others.join(', ')}`, 200));
+    // Line 1 of a branch state is the item that branch took; show it so a later session does not take it again.
+    // ponytail: not atomic (two sessions taking at once both miss each other); upgrade to linkSync claim or a tracker.
+    const sd = join(BANK, 'work', proj, 'state'), others = mdsDeep(sd).map(f => f.slice(0, -3)).filter(b => b !== branch());
+    if (others.length) out.push(`Other branch states (work/${proj}/state/), line 1 = item taken:\n` +
+      others.map(b => { const l = load2(join(sd, `${b}.md`)).split('\n')[0]; return clip(`- ${l.startsWith(`${b}:`) ? l : `${b}: ${l}`}`); }).join('\n'));
     const { real, stubs } = logs(proj);
     if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → run the curate skill` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
