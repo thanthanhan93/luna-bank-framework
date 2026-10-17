@@ -1,5 +1,5 @@
 {
   "name": "luna-bank",
   "owner": { "name": "Than An" },
-  "plugins": [{ "name": "luna-bank", "source": "./", "description": "Memory bank hooks and /curate skill" }]
+  "plugins": [{ "name": "luna-bank", "source": "./", "description": "Memory bank hooks" }]
 }
