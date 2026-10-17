@@ -19,7 +19,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction, `session.deleted` |
 | stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | no (no transcript) |
 | per-branch state | `state/<branch>.md` per worktree, `state.md` on main | yes | yes |
-| curate nudge | ≥5 uncurated logs → agent asks "Run curate now? (y/n)" | yes | yes |
+| curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
