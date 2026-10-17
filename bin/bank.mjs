@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | check`. Spec: docs/spec/memory/{README,adapters}.md
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check`. Spec: docs/spec/memory/{README,adapters}.md
+import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000, CURATE_AT = 5;
 const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
+const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -195,6 +196,27 @@ function logStub(input) {
   writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${one(h.transcript_path || '?')}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
 }
 
+// UserPromptSubmit / Stop hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
+// On Stop, additionalContext makes Claude continue, so warn there only inside a stop-hook loop (/goal, where UserPromptSubmit never fires), once per session.
+function contextGuard(input) {
+  let h; try { h = JSON.parse(input); } catch { return; }
+  const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id).replace(/\W/g, '')}`);
+  if (!h.transcript_path || !h.session_id || (stop && (!h.stop_hook_active || existsSync(mark)))) return;
+  const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
+  try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
+  for (const l of buf.toString('utf8').split('\n').reverse()) {
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
+    const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+    if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
+    if (t < CTX_WARN) return;
+    if (stop) writeFileSync(mark, '');
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
+      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and state handoff now, then tell the user to /clear before auto-compact.` } }));
+    return;
+  }
+}
+
 function check() {
   const bad = [], warn = [];
   const projects = new Set();
@@ -237,6 +259,7 @@ function check() {
 const [cmd, sub, ...rest] = process.argv.slice(2);
 if (cmd === 'check') process.exit(check());
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
+if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   try {
     const p = project();
@@ -248,5 +271,5 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }
-console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | check');
+console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check');
 process.exit(cmd === 'context' ? 0 : 2);
