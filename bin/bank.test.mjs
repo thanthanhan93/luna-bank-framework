@@ -214,3 +214,11 @@ test('log-stub: once per session, uses hook cwd, Write/Edit only, stale stub rem
   assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
   assert.equal(existsSync(join(bank, 'missing')), false);
 });
+
+test('curate prompt only at threshold', () => {
+  const bank = tmp(), repo = mkrepo('p2');
+  for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /Run \/curate now/);
+  put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /Run \/curate now\? \(y\/n\)/);
+});
