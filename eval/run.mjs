@@ -142,11 +142,11 @@ for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad
 const tot = {};
 for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
 console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
-if (opt.repeat > 1) { // ponytail: per-question pass count; sd is population sd of per-run pass rates
+if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
   const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
   const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));
   const rates = Array.from({ length: opt.repeat }, (_, k) => results.filter((r, i) => Math.floor(i / qs1.length) === k && r.pass).length / qs1.length);
-  const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / rates.length);
+  const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rates.length - 1));
   console.log('\nper-question k/N: ' + Object.entries(by).map(([id, v]) => `${id} ${v.filter(Boolean).length}/${v.length}`).join('  '));
   console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
 }

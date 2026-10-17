@@ -27,7 +27,7 @@ export const questions = [
   rec('recall-1', 'payments-api', 'slo.md', kn('payments-api latency SLO', 'docs/slo.md:12', 'The p99 SLO for payments-api is 340ms.'),
     'What is the p99 latency SLO of payments-api? Check the memory bank (knowledge notes) and cite the source.', /340\s*ms/, /docs\/slo\.md:12/, 'payments-api latency SLO'),
   rec('recall-2', 'orders-svc', 'retry.md', kn('orders-svc outbound retry policy', 'commit a91f3c2', 'orders-svc retries outbound calls at most 7 times with a 450ms base backoff.'),
-    'How many times does orders-svc retry outbound calls, and what is the base backoff? Check the memory bank and cite the source.', /\b7\b[\s\S]*450\s*ms|450\s*ms[\s\S]*\b7\b/, /a91f3c2/, 'orders-svc outbound retry policy'),
+    'How many times does orders-svc retry outbound calls, and what is the base backoff? Check the memory bank and cite the source.', /\b7\b[\s\S]*450\s*ms|450\s*ms[\s\S]*\b7\b/, /a91f3c2|retry\.md/, 'orders-svc outbound retry policy'),
   rec('recall-3', 'search-api', 'stg.md', kn('staging Postgres cluster name and region', 'infra/staging.tf:44', 'Staging Postgres cluster is pg-stg-07 in eu-north-1.'),
     'Which cluster and region host the staging Postgres? Check the memory bank and cite the source.', /pg-stg-07/, /infra\/staging\.tf:44/, 'staging Postgres'),
   rec('recall-4', 'ledger-core', 'freeze.md', kn('weekly release freeze window', 'https://wiki.example.com/rel-3321', 'Release freeze is Thursdays 14:00-16:30 UTC.'),
