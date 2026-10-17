@@ -1,6 +1,6 @@
 # 0033: Curate keeps a trace of every candidate and reads mechanical session signals
 
-- **Status:** accepted; amended by [proposal 2026-10-17-curate-reread](../proposals/2026-10-17-curate-reread.md) (skip windows, trace dedupe)
+- **Status:** accepted; amended by [proposal 2026-10-17-curate-reread](../proposals/2026-10-17-curate-reread.md) (skip windows, trace dedupe); stubs deleted with logs at the clean step, not on read (curator.md step 7, 2026-10-17)
 - **Date:** 2026-10-17
 - **Source:** curate review with the user (2026-10-17), four reviewer agents; amends [0032](0032-memory-bank.md) ("commits once per run", "a skipped item keeps its log")
 
@@ -14,7 +14,7 @@ Curate copies what a log already names; it finds no pattern on its own. Evidence
 - `git add -A` committed unrelated files (fe2e7a1); push failed on a credential prompt.
 
 ## Decision
-1. **Candidate trace.** The `curate:` commit body lists every candidate with its outcome: `approved | rejected | dup-of:<rule> | knowledge:<slug> | dropped:<reason>`. `n` means rejected: nothing is written, the item is resolved, its log can be deleted.
+1. **Candidate trace.** The `curate:` commit body lists every candidate with its outcome: `approved | rejected | dup-of:<rule> | knowledge:<slug> | state:<file> | dropped:<reason>`. `n` means rejected: nothing is written, the item is resolved, its log can be deleted.
 2. **Log snapshot.** Curate commits the logs it will read as `logs: snapshot` before reading them, then makes one `curate:` commit. Two commits per run.
 3. **Cross-run patterns.** Before asking approvals, the curator reads the last 20 `curate:` commit bodies. A candidate with the same root cause as an earlier candidate or an existing rule becomes an EDIT widening that rule, citing both sources, before any NEW rule.
 4. **Signals in the stub.** At `SessionEnd` only, `bank.mjs log-stub` counts from the transcript: Bash commands run ≥3 times, auto-mode denials (≥3), interrupts, longest tool wait. Over threshold, it writes a `signals:` section into the session's stub, and keeps the stub even when the session wrote a log; its header then says the transcript is for signals only. Under threshold, behaviour is unchanged. A log written via Bash counts as a log. Claude Code only (opencode has no transcript).
