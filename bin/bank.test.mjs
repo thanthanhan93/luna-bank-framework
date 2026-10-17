@@ -23,6 +23,13 @@ test('project identity: repo, worktree, non-git', () => {
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /RULE/);
 });
 
+test('missing bank: rules warns once, index silent, exit 0', () => {
+  const none = join(tmp(), 'nobank'), cwd = tmp();
+  const r = run(none, cwd, 'context', 'rules'), i = run(none, cwd, 'context', 'index');
+  assert.equal(r.status, 0); assert.match(r.stdout, /no bank at .*nobank/);
+  assert.equal(i.status, 0); assert.equal(i.stdout, '');
+});
+
 test('rules output: state, nudge, paths excluded', () => {
   const bank = tmp(), repo = mkrepo('p1');
   put(bank, 'rules/p1/a.md', 'PLAIN\n');

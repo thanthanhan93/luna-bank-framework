@@ -1,0 +1,5 @@
+{
+  "name": "luna-bank",
+  "description": "Memory bank hooks (context rules/index, log-stub) and the /curate skill. Spec: docs/spec/memory/.",
+  "author": { "name": "Than An" }
+}

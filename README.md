@@ -4,18 +4,23 @@ CLI-neutral memory bank framework. Shared by all coding CLIs; spec: [docs/spec/m
 
 ## Install
 
-1. Clone repos: `luna-bank-framework` to `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`), `luna-knowledge-bank` to `$MEMORY_BANK` (default `~/bank`).
-2. Symlinks: `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global`, `~/.claude/skills/curate` → `$BANK_FRAMEWORK/skills/curate`.
-3. Hook in `~/.claude/settings.json`:
-```json
-{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context rules"},{"type":"command","command":"node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context index"}]}],
- "SessionEnd":[{"hooks":[{"type":"command","command":"node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"}]}],
- "PreCompact":[{"hooks":[{"type":"command","command":"node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"}]}]}}
-```
+Needs Node 22+ (`matchesGlob`) and access to the private `luna-knowledge-bank` repo (`gh auth login`).
+
+1. Clone `luna-bank-framework` to `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`) and `luna-knowledge-bank` to `$MEMORY_BANK` (default `~/bank`). Without the bank, `context rules` prints `bank: no bank at <path>`.
+2. Claude Code plugin (hooks `context rules|index`, `log-stub`; skill `/luna-bank:curate`), loaded in place from the clone:
+   ```sh
+   claude plugin marketplace add "$BANK_FRAMEWORK"
+   claude plugin install luna-bank@luna-bank
+   ```
+3. Global rules (plugins can't ship rules): link `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global`.
+   macOS/Linux: `ln -s "$MEMORY_BANK/rules/global" ~/.claude/rules/bank`. Windows: `mklink /J %USERPROFILE%\.claude\rules\bank %MEMORY_BANK%\rules\global` (junction, no admin).
+4. opencode: link `adapters/opencode/bank.js` into `~/.config/opencode/plugins/memory-bank.js` (a symlink, not a copy: it finds `bin/bank.mjs` via realpath).
+
+Upgrading from the old manual install: delete the `bank.mjs` hooks from `~/.claude/settings.json` and the `~/.claude/skills/curate` symlink, else hooks run twice.
 
 ## Test
 
 ```sh
-node --test bin/
+node --test bin/ adapters/
 node eval/run.mjs --dry
 ```

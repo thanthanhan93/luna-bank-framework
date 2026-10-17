@@ -261,6 +261,7 @@ if (cmd === 'check') process.exit(check());
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
+  if (sub === 'rules' && !existsSync(BANK)) { console.log(`bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`); process.exit(0); }
   try {
     const p = project();
     if (sub === 'rules') {
