@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context rules | context index | context paths | log-stub | check
-skills/curate/SKILL.md                    # /curate; symlinked to ~/.claude/skills/curate
+skills/curate/SKILL.md                    # curate skill; Claude Code: /luna-bank:curate (plugin)
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
@@ -73,7 +73,7 @@ Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 lines in total, script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
 3. `work/<project>/state/<branch>.md` if it exists, else `work/<project>/state.md`, about 20 lines; then one line naming the other branch states.
-4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD) → run /curate`. From `CURATE_AT` (5) logs it adds: ask the user "Run /curate now? (y/n)" at a natural pause, never run unprompted.
+4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD) → run the curate skill (Claude Code: /luna-bank:curate)`. From `CURATE_AT` (5) logs it adds: ask the user "Run /curate now? (y/n)" at a natural pause, never run unprompted.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero.
 

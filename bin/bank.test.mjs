@@ -38,7 +38,7 @@ test('rules output: state, nudge, paths excluded', () => {
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /STATE/); assert.doesNotMatch(o, /CONDITIONAL/);
-  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → run \/curate/);
+  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → run the curate skill \(Claude Code: \/luna-bank:curate\)/);
 });
 
 test('paths mirror: atomic dir, read-only, header, exclude once', () => {
@@ -240,9 +240,9 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
 test('curate prompt only at threshold', () => {
   const bank = tmp(), repo = mkrepo('p2');
   for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /Run \/curate now/);
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /Run curate now/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
-  assert.match(run(bank, repo, 'context', 'rules').stdout, /Run \/curate now\? \(y\/n\)/);
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
 });
 
 test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
