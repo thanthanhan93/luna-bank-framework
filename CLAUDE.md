@@ -10,6 +10,7 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 ## Rules
 - Node.js ESM `.mjs`, zero deps. Reader is an agent: short, dense, no filler.
 - Budgets are constants in `bin/bank.mjs`; `context` always exits 0.
+- One worktree per plan, never work directly on `main` (parallel sessions): `git worktree add .worktrees/<branch> -b <branch>`; merge back via PR/merge, then `git worktree remove`.
 
 ## Commands
 - Tests: `node --test bin/ adapters/`
