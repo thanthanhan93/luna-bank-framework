@@ -11,4 +11,4 @@
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 50 100 200; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
 Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/bank.mjs`. (`bank.mjs check` fails padded banks over 100 lines; the real run does not call it.)
-Variance: repeat runs by hand (roadmap).
+Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pass rates, flaky ids; results file gets `-xN`.

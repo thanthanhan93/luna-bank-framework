@@ -14,7 +14,7 @@ const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
 const opt = {
   only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
-  jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'),
+  jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'), repeat: +flag('repeat', 1),
 };
 
 const PAD = [
@@ -128,7 +128,8 @@ async function one(q) {
 
 const base = questions.filter(q => !opt.only || opt.only.includes(q.id));
 // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
-const qs = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
+const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
+const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
 if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
 const results = new Array(qs.length); let next = 0;
 await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : opt.jobs, qs.length) }, async () => {
@@ -141,10 +142,18 @@ for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad
 const tot = {};
 for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
 console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
+if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
+  const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
+  const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));
+  const rates = Array.from({ length: opt.repeat }, (_, k) => results.filter((r, i) => Math.floor(i / qs1.length) === k && r.pass).length / qs1.length);
+  const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rates.length - 1));
+  console.log('\nper-question k/N: ' + Object.entries(by).map(([id, v]) => `${id} ${v.filter(Boolean).length}/${v.length}`).join('  '));
+  console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
+}
 if (!opt.dry) {
   mkdirSync(RESULTS, { recursive: true });
   const d = new Date(), z = n => String(n).padStart(2, '0');
-  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}.json`;
+  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}${opt.repeat > 1 ? `-x${opt.repeat}` : ''}.json`;
   writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
   console.log(`results: ${f}`);
 }
