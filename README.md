@@ -59,6 +59,7 @@ Shared by both CLIs (opencode also reads `~/.claude/skills`):
 ```sh
 mkdir -p ~/.claude/skills
 ln -s "$BANK_FRAMEWORK/agent-skills/curate" ~/.claude/skills/curate
+ln -s "$BANK_FRAMEWORK/agent-skills/handoff" ~/.claude/skills/handoff
 ```
 
 ## 2. Claude Code
