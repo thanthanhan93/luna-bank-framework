@@ -1,0 +1,10 @@
+#19 a=1 b=0 double=false none=false taken=true | lost: #19 already claimed | won: race-github-b 
+#20 a=0 b=1 double=false none=false taken=true | won: race-github-a | lost: #20 already claimed 
+#21 a=1 b=0 double=false none=false taken=true | lost: #21 already claimed | won: race-github-b 
+#22 a=1 b=0 double=false none=false taken=true | lost: #22 already claimed | won: race-github-b 
+#23 a=1 b=0 double=false none=false taken=true | lost: #23 already claimed | won: race-github-b 
+#24 a=1 b=0 double=false none=false taken=true | lost: #24 already claimed | won: race-github-b 
+#25 a=1 b=0 double=false none=false taken=true | lost: #25 already claimed | won: race-github-b 
+#26 a=1 b=0 double=false none=false taken=true | lost: #26 already claimed | won: race-github-b 
+#27 a=0 b=1 double=false none=false taken=true | won: race-github-a | lost: #27 already claimed 
+#28 a=0 b=1 double=false none=false taken=true | won: race-github-a | lost: #28 already claimed 
