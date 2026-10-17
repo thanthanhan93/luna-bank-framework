@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
+// Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Never commits: the page shows the uncommitted count. Localhost only. Page: bin/serve.html (re-read per request).
+import { createServer } from 'node:http';
+import { readFileSync, readdirSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { join, dirname, sep, basename, relative } from 'node:path';
+import { homedir } from 'node:os';
+import { execFileSync, execFile } from 'node:child_process';
+
+const BANK = realpathSync(process.env.MEMORY_BANK || join(homedir(), 'bank'));
+// ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
+const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
+const KINDS = ['rules', 'knowledge', 'work'];
+const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
+
+const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+const field = (t, k) => ((t.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || '').match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1] || '').trim().replace(/^(["'])(.*)\1$/, '$2');
+const firstLine = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').split('\n').find(l => l.trim())?.trim() || '';
+const walk = d => { try { return readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')); } catch { return []; } };
+const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
+
+function state() {
+  const tracked = new Set(git('ls-files').split('\n')), files = [];
+  for (const k of KINDS) for (const f of walk(join(BANK, k)).sort()) {
+    const p = join(k, f); let t, st;
+    try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
+    files.push({ p, dir: dirname(p), t, summary: field(t, 'summary') || firstLine(t).slice(0, 120), created: field(t, 'created'), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) });
+  }
+  // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
+  for (const f of files) {
+    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
+    f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
+  }
+  for (const f of files) delete f.t;
+  const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
+  return { bank: BANK, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
+}
+
+// rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
+const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
+const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
+
+function restore(id, p) {
+  if (!/^\d+$/.test(id || '') || !/^(rules|knowledge|work)\/.+\.md$/.test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
+  const src = join(TRASH, id, p), dst = join(BANK, p);
+  if (!existsSync(src)) return [404, 'not in trash'];
+  if (taken(dst)) return [409, `${p} exists again; delete or rename it first`];
+  let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
+  move(src, dst);
+  if (!walk(join(TRASH, id)).length) rmSync(join(TRASH, id), { recursive: true, force: true });
+  return [204, ''];
+}
+
+const server = createServer((req, res) => {
+  const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
+  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); /* no clickjacked Delete */ res.end(body); };
+  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host'); // DNS rebinding
+  // Mutations need a custom header, so a cross-origin page must pass a CORS preflight we never grant.
+  if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
+  try {
+    switch (`${req.method} ${u.pathname}`) {
+      case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
+      case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
+      case 'DELETE /api/file': {
+        const f = safe(q('p')); if (!f) return send(404, 'not found');
+        move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
+      }
+      case 'POST /api/restore': return send(...restore(q('id'), q('p')));
+    }
+    send(404, 'not found');
+  } catch (e) { send(500, e.message); }
+});
+
+const url = () => `http://127.0.0.1:${server.address()?.port ?? PORT}`;
+const open = u => args.includes('--no-open') || execFile({ darwin: 'open', win32: 'explorer' }[process.platform] || 'xdg-open', [u], () => {});
+server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`bank ui: port ${PORT} busy, assuming it is already running: ${url()}`); open(url()); });
+server.listen(PORT, '127.0.0.1', () => { console.log(`bank ui: ${url()} (bank ${BANK})`); open(url()); });
