@@ -185,7 +185,7 @@ test('state per branch: own file wins, others listed, fallback state.md', () => 
   o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /FEATX/); assert.doesNotMatch(o, /SHARED|^MAINST$/m); assert.match(o, /Other branch states \(work\/p9\/state\/\), line 1 = item taken:\n- main: MAINST/);
   // late claimant: a session on another branch, after feat/x took its item, sees that item
-  g(repo, 'checkout', '-q', '-b', 'feat/y');
+  g(repo, 'checkout', '-q', '-b', 'feat/a');
   o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /- feat\/x: FEATX/); assert.match(o, /- main: MAINST/);
   put(bank, 'work/p9/state/feat/x.md', 'l\n'.repeat(25));
