@@ -193,7 +193,7 @@ test('check: flags secrets without echoing them', () => {
   assert.doesNotMatch(r.stdout, /b\.md|AKIAABCD|hunter2/);
 });
 
-test('log-stub: once per session, uses hook cwd, Write/Edit only, stale stub removed, never fails', () => {
+test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub removed, signals, never fails', () => {
   const bank = tmp(), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), elsewhere = tmp();
   const tr = join(tmp(), 't.jsonl'); writeFileSync(tr, '{"type":"user"}\n');
   const stub = (h, input = JSON.stringify(h), env = {}) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input, encoding: 'utf8' });
@@ -202,12 +202,27 @@ test('log-stub: once per session, uses hook cwd, Write/Edit only, stale stub rem
   assert.equal(stub(h).status, 0); assert.equal(stub(h).status, 0);
   assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-abcdef12\.md$/);
   assert.match(readFileSync(join(dir, ls()[0]), 'utf8'), new RegExp(`transcript: ${tr}`));
+  // transcript lines in Claude Code JSONL shape
+  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const res = (id, min, text) => JSON.stringify({ timestamp: `2026-01-01T00:0${min}:00Z`, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
   // a Read of a log is not a write
-  writeFileSync(tr, `{"name":"Read","input":{"file_path":"${dir}/2026-01-01-0000-old.md"}}\n`);
+  writeFileSync(tr, use('Read', { file_path: `${dir}/2026-01-01-0000-old.md` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb' }); assert.equal(ls().length, 2);
   // the session later writes its log: SessionEnd removes the PreCompact stub
-  writeFileSync(tr, `{"name":"Write","input":{"file_path":"${dir}/2026-01-01-0000-real.md"}}\n`);
+  writeFileSync(tr, use('Write', { file_path: `${dir}/2026-01-01-0000-real.md` }) + '\n');
   stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-77777777\.md$/);
+  // a Bash read with a redirect elsewhere is not a write; a log written via Bash counts as a log
+  writeFileSync(tr, use('Bash', { command: `cat ${dir}/2026-01-01-0000-old.md 2>/dev/null > /tmp/x.md` }) + '\n');
+  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
+  writeFileSync(tr, use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
+  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 0);
+  // signals over threshold at SessionEnd only: stub kept next to the log, header says signals only
+  const deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
+  writeFileSync(tr, [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), ...[1, 2, 3].flatMap(i => [use('Bash', { command: 'git status' }, `g${i}`), res(`g${i}`, i, deny)])].join('\n') + '\n');
+  stub(h); assert.equal(ls().length, 0);
+  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
+  const sigs = readFileSync(join(dir, ls()[0]), 'utf8');
+  for (const re of [/transcript for signals only/, /repeated 3x: `git status`/, /denials: 3/, /longest tool wait: 180s/]) assert.match(sigs, re);
   // bad input: never fails, writes nothing
   assert.equal(stub(h, 'not json').status, 0);
   assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
