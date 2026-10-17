@@ -30,5 +30,5 @@ description: Update CHANGELOG.md (and the README Features table) from commits me
 2. New work: `git fetch -q origin main`, then `git log --first-parent --format='%h %ad %s' --date=short <sha>..origin/main`. Each merge is one section; its commits: `git log --no-merges --format='%h %s' <merge>^1..<merge>`. Nothing new: say so and stop.
 3. Commit subject vague ("fixes", "stub fixes")? Read `git show --stat <h>` then the relevant hunk; write the real behaviour.
 4. Write the sections above the previous newest one; set the marker to `git rev-parse --short origin/main`. Edit, never rewrite the file.
-5. Feature added, removed, or changed CLI support: update the README `## Features` table (one row per feature; columns Feature, Does, Claude Code, opencode).
+5. Feature added, removed, or changed CLI support: update the README `## Features` table (one row per feature; columns Feature, Does, Claude Code, opencode). Put the row under the matching bold group row; add a new group only if none fits.
 6. Show the user the diff. Commit on the current branch (never on `main`): `CHANGELOG: <section names>`.
