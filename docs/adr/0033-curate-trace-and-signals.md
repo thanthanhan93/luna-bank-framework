@@ -1,6 +1,6 @@
 # 0033: Curate keeps a trace of every candidate and reads mechanical session signals
 
-- **Status:** accepted
+- **Status:** accepted; amended by [proposal 2026-10-17-curate-reread](../proposals/2026-10-17-curate-reread.md) (skip windows, trace dedupe)
 - **Date:** 2026-10-17
 - **Source:** curate review with the user (2026-10-17), four reviewer agents; amends [0032](0032-memory-bank.md) ("commits once per run", "a skipped item keeps its log")
 
