@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync } from 'node:fs';
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -250,5 +250,7 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   const sid = `loop${process.pid}`;
   assert.equal(JSON.parse(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid })).hookSpecificOutput.hookEventName, 'Stop');
   assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
+  rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`));
+  assert.match(guard([a(160000), a(0)]), /160k/, 'zero-usage synthetic message skipped');
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });

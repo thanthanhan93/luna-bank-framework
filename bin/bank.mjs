@@ -201,14 +201,14 @@ function logStub(input) {
 function contextGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id).replace(/\W/g, '')}`);
-  if (!h.transcript_path || (stop && (!h.stop_hook_active || existsSync(mark)))) return;
+  if (!h.transcript_path || !h.session_id || (stop && (!h.stop_hook_active || existsSync(mark)))) return;
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   for (const l of buf.toString('utf8').split('\n').reverse()) {
     let o; try { o = JSON.parse(l); } catch { continue; }
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
-    if (!u) continue;
-    const t = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+    if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
