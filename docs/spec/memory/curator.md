@@ -27,7 +27,7 @@ Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and 
 
 ## Approval
 
-The curator asks in-session, once per RULES change:
+The curator asks in-session, once per RULES change (a lesson changing `protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR):
 
 ```
 [1/2] NEW rules/an-agent-teams-setup/go-test-race.md

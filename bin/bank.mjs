@@ -70,9 +70,10 @@ function logs(proj) {
 }
 
 // The protocol ships with the framework and prints first, always. Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
-const protocol = () => load2(new URL('../docs/spec/memory/protocol.md', import.meta.url)).trim();
+const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
+const protocol = () => load2(PROTOCOL).trim();
 function rulesOutput(proj, global = false) {
-  const out = [protocol(), ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
+  const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     const s = statePath(proj);
@@ -272,6 +273,7 @@ function contextGuard(input) {
 
 function check() {
   const bad = [], warn = [];
+  if (!protocol()) bad.push('docs/spec/memory/protocol.md: missing or empty');
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
