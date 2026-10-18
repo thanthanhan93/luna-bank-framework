@@ -14,7 +14,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context rules` | global + project rules, claimed item in full, backlog list, curate nudge | SessionStart hook | `context` hook |
+| `context rules` | protocol, global + project rules, claimed item in full, backlog list, curate nudge | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `paths:` lessons | file-scoped rules load when the file is read | mirror + native load | `context paths` on `read` |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch | yes | yes |
@@ -53,7 +53,7 @@ git clone https://github.com/thanthanhan93/luna-knowledge-bank "$MEMORY_BANK"
 mkdir -p "$MEMORY_BANK"/{rules/global,knowledge/global,work} && git -C "$MEMORY_BANK" init
 ```
 
-An empty bank works but has no rules yet, so the agent is not told to write logs. Add a `rules/global/*.md` saying so (see "Who writes what" in the spec).
+An empty bank works; the protocol ([docs/spec/memory/protocol.md](docs/spec/memory/protocol.md)) is printed by `context rules`, so the agent is told to write logs.
 
 Shared by both CLIs (opencode also reads `~/.claude/skills`):
 
@@ -91,7 +91,7 @@ node "$BANK_FRAMEWORK/bin/bank.mjs" check                 # exit 0
 claude plugin list | grep luna-bank                         # Claude: plugin enabled
 ```
 
-In a git repo, start a session in either CLI and ask "what memory bank rules do you have?". It should quote your `rules/global` files.
+In a git repo, start a session in either CLI and ask "what memory bank rules do you have?". It should quote the protocol and your `rules/global` files.
 
 Browse/delete bank files: `node "$BANK_FRAMEWORK/bin/bank.mjs" ui` opens http://127.0.0.1:4777 (localhost only; tip: `alias bank-ui='node "$BANK_FRAMEWORK/bin/bank.mjs" ui'`). Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page). The UI never commits: commit in `~/bank` yourself, then run `bank.mjs check`. Page: `bin/serve.html`, edit and reload.
 

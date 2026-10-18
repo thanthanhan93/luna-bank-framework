@@ -168,9 +168,11 @@ function backlogCmd(proj, [verb, ...args]) {
   return 2;
 }
 
-// Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
+// The protocol ships with the framework and prints first, always. Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
+const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
+const protocol = () => load2(PROTOCOL).trim();
 function rulesOutput(proj, global = false) {
-  const out = global ? plainRules('global').map(([, p]) => p.body.trim()) : [];
+  const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     if (existsSync(bdir(proj))) {
@@ -374,6 +376,7 @@ function contextGuard(input) {
 
 function check() {
   const bad = [], warn = [];
+  if (!protocol()) bad.push('docs/spec/memory/protocol.md: missing or empty');
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
@@ -399,7 +402,7 @@ function check() {
   }
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.raw), 0);
+    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.raw), lines(protocol()));
     if (n > RULES_MAX) bad.push(`rules/{global,${tag}}: ${n} lines over budget ${RULES_MAX}`);
     const r = rulesOutput(p, true), i = indexOutput(p);
     if (r.length >= OUT_MAX) bad.push(`context rules (${tag}): ${r.length} chars, limit ${OUT_MAX}`);

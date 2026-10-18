@@ -119,6 +119,7 @@ Context is about 5-6k tokens:
 | [Curator](curator.md) | prune backlog (logs → new items or Todo lines; prune items ≤~20 lines; release stale claims), consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
+| Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
 The CLI transcript is read only as a fallback when a session log is missing; the log stub says where it is.
 
@@ -130,7 +131,7 @@ Where a project's ADRs and specs live is per project or company. WORK is always 
 - In the bank: `knowledge/<project>/`.
 - In Confluence or Jira: a pointer note `knowledge/<project>/links.md` whose `source` is the URL.
 
-Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md:1`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule (`bank-protocol.md`), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
+Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md:1`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
 
 ## Retrieval
 
