@@ -68,9 +68,10 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
 test('bank.mjs ui dispatch starts the server (import-cycle guard)', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
   const srv = spawn('node', [new URL('./bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
-  const guard = setTimeout(() => srv.kill('SIGKILL'), 2500);
+  let guard;
   try {
-    const [line] = await once(srv.stdout, 'data');
+    const dead = new Promise((_, no) => { guard = setTimeout(() => no(new Error('no output in 2.5s')), 2500); srv.on('exit', c => no(new Error(`exited ${c} before printing`))); });
+    const [line] = await Promise.race([once(srv.stdout, 'data'), dead]);
     const m = String(line).match(/:(\d+)/); assert.ok(m, `no port in: ${line}`);
     assert.equal((await fetch(`http://127.0.0.1:${m[1]}/`)).status, 200);
   } finally { clearTimeout(guard); srv.kill('SIGKILL'); }
