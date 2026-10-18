@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's rules, the branch state and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's rules, the claimed backlog item plus open items list, and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -14,15 +14,15 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context rules` | global + project rules, branch state, other branch states, curate nudge | SessionStart hook | `context` hook |
+| `context rules` | global + project rules, claimed item in full, backlog list, curate nudge | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `paths:` lessons | file-scoped rules load when the file is read | mirror + native load | `context paths` on `read` |
-| per-branch state | `state/<branch>.md` per worktree, `state.md` on main | yes | yes |
+| backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch | yes | yes |
 | **During session** | | | |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from branch state | skill | same skill dir |
+| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | same skill dir |
 | stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
@@ -96,7 +96,7 @@ Browse/delete bank files: `node "$BANK_FRAMEWORK/bin/bank.mjs" ui` opens http://
 
 ## 5. Daily use
 
-- Work as usual. Rules, state and the knowledge index load by themselves.
+- Work as usual. Rules, claimed backlog item and the knowledge index load by themselves.
 - Past 150k tokens of context the agent is told to write its log and hand off. Then `/clear`.
 - Every few days run `/curate`. It commits and pushes the bank.
 

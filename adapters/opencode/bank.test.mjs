@@ -13,7 +13,7 @@ put('rules/global/g.md', 'GLOBAL RULE\n');
 put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
 put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
 put('rules/p4/dd.md', lesson('["..foo/**"]', 'DOTDOT LESSON'));
-put('work/p4/state.md', 'STATE P4\n');
+put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
 process.env.MEMORY_BANK = bank;
 const repo = join(t(), 'p4'); mkdirSync(repo); execFileSync('git', ['init', '-q'], { cwd: repo });
@@ -58,10 +58,10 @@ test('paths lessons: match, once per session, again after compaction', async () 
 test('session lookup failure: falls back to ctx.location, does not cache', async () => {
   const p = await load({ getFails: true });
   assert.match(await p.system('s4'), /STATE P4/);
-  put('work/p4/state.md', 'STATE P4 NEW\n'); p.opt.getFails = false;
+  put('work/p4/backlog/p4-item.md', '# STATE P4 NEW\n'); p.opt.getFails = false;
   assert.match(await p.system('s4'), /STATE P4 NEW/); // failed lookup was not cached
   assert.match(await p.system('s4'), /STATE P4 NEW/);
-  put('work/p4/state.md', 'STATE P4\n');
+  put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 });
 
 // Stub tests: own bank + repo per test; fake ctx with a pushable event stream.

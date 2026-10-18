@@ -6,7 +6,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 - Manual only: the user runs `/curate`, or runs it at handoff. There is no session-end hook: crashes and Ctrl-C skip it and CLIs differ.
 - Runs in a fresh context.
-- Idempotent: running twice with no new logs changes nothing. A run with no logs also skips the state prune (step 3); stale state waits for the next run with logs.
+- Idempotent: running twice with no new logs changes nothing. A run with no logs also skips the backlog prune (step 3); stale backlog items wait for the next run with logs.
 - Consumes processed logs: commits them first (`logs: snapshot`), then deletes them after their items are resolved; git keeps them.
 - Skips its own session's log, any log modified in the last 5 minutes (half-written), and a plain stub whose transcript was modified in the last hour (live session; no transcript file, as in opencode: the stub's mtime). Session end is not detectable (crash, `--resume`), so re-reading a log is made harmless instead (step 5).
 - Edits are small itemized diffs, never whole-file rewrites (avoids context collapse).
@@ -15,13 +15,13 @@ The curator turns session logs into durable memory. It is the only committer to 
 ## Steps
 
 1. List uncurated logs under `work/*/log/`, minus the skipped ones (none left: stop, no commits); commit them as `logs: snapshot` (no change since an earlier run: no commit), then read them. Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large); a `*-stub-*.md` log points to it (transcript file gone: `dropped:no-transcript`). A stub may sit next to a log of the same session and carry a `signals:` section (header: transcript is for signals only): read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
-2. List every candidate once (the ledger) with its kind: fact, lesson, state item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
-3. Write ledger state items as `- [ ]` lines (outcome `state:<file>`), then prune `work/<project>/state.md` and `state/<branch>.md` (about 20 lines each) to the [state format](README.md#state-format) and stamp them with the project HEAD sha: delete `[x]` lines; turn other sections into `- [ ]` Todo lines, or delete an item only if it is recorded elsewhere. A branch state whose branch is merged or gone: fold its `- [ ]` lines into `state.md`, then delete it and its `handoff/<branch>.md`.
+2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
+3. Write ledger backlog items as new items via `bank.mjs backlog add "<title>"` or as `- [ ]` lines into an existing item's Todo (outcome `backlog:<id>`). Prune each item in `work/<project>/backlog/<id>.md` (≤~20 lines) to the [backlog item format](README.md#backlog-item-format): delete `[x]` lines; turn other sections into `- [ ]` Todo lines, or delete an item only if it is recorded elsewhere. Release an item's claim (`bank.mjs backlog drop <id>`) only when its branch is gone (`git branch --list <b>` empty) **and** cwd is that project's repo; delete the abandoned `handoff/<branch>.md` if any.
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.
 5. Read the last 20 `curate:` commit bodies; a candidate with the same root cause as an earlier one or an existing rule becomes an EDIT widening that rule, citing both sources. A candidate already in that trace as `approved` or `rejected` is recorded `dup-of` and not asked again, unless the log brings new evidence. Ask approvals ([below](#approval)) for each RULES change.
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
-8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | state:<file> | dropped:<reason>`). Push without a credential prompt; report a failure. No remote: skip the push.
+8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason>`). Push without a credential prompt; report a failure. No remote: skip the push.
 
 Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and `curate:` commits exist. If the run is interrupted, approved changes are already on disk; the next run commits them.
 
@@ -47,5 +47,5 @@ RULES changes that need approval: new lesson, promote to global, merge or edit, 
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/*/log/*.md` |
-| Outputs | `state.md`, `state/**`, `knowledge/**`, `rules/**`, a `logs: snapshot` commit and a `curate:` commit |
+| Outputs | `backlog/**`, `knowledge/**`, `rules/**`, a `logs: snapshot` commit and a `curate:` commit |
 | Script | `$BANK_FRAMEWORK/bin/bank.mjs check` ([adapters](adapters.md#script)) |

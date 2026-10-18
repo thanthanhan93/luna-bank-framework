@@ -3,6 +3,13 @@
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
 
+## 2026-10-18 · backlog replaces state
+### Added
+- bank: `bank.mjs backlog list|add|claim|drop|done` verbs for item lifecycle (ADR 0034, 6a7afd5)
+### Changed
+- context: prints claimed backlog item in full, then remaining items as a list sorted taken first, prio, id (replaces `state.md` and branch states) (46e978c)
+- spec: backlog of plain files in `work/<project>/backlog/` replaces state files; `/curate` prunes backlog; `/handoff` updates claimed item
+
 ## 2026-10-17 · handoff skill
 ### Added
 - repo: `/handoff` skill: writes the handoff doc to bank `work/<project>/handoff/<branch>.md` and a `Handoff:` line in the branch state (a40fb20)

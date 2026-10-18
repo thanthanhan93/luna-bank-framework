@@ -30,14 +30,14 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
 });
 
-test('rules output: state, nudge, paths excluded', () => {
+test('rules output: backlog, nudge, paths excluded', () => {
   const bank = tmp(), repo = mkrepo('p1');
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
-  put(bank, 'work/p1/state.md', 'STATE\n');
+  put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /PLAIN/); assert.match(o, /STATE/); assert.doesNotMatch(o, /CONDITIONAL/);
+  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
 });
 
@@ -74,12 +74,12 @@ test('index: collapses over 120 lines', () => {
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
-test('check: clean bank passes, state warns only', () => {
+test('check: clean bank passes, item warns only', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
-  put(bank, 'work/p/state.md', 'l\n'.repeat(30));
+  put(bank, 'work/p/backlog/item.md', 'l\n'.repeat(25));
   const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/state\.md/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/backlog\/item\.md over 20 lines/);
 });
 
 test('check: budget, frontmatter, url source failures', () => {
@@ -94,12 +94,13 @@ test('check: budget, frontmatter, url source failures', () => {
 });
 
 test('output cap: context truncated, check flags it', () => {
-  const bank = tmp(), repo = mkrepo('p5');
-  put(bank, 'work/p5/state.md', 'x'.repeat(15000));
+  const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));
+  put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'context', 'rules');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
   put(bank, 'knowledge/p5/a.md', note('ok'));
-  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): 15001 chars/);
+  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): \d+ chars/);
 });
 
 test('project identity: bare repo and submodule', () => {
@@ -156,7 +157,7 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
 
 test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
-  put(bank, 'work/p9/state.md', 'x'.repeat(9959) + '😀'.repeat(50));
+  put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
@@ -175,21 +176,114 @@ test('opencode: --global adds global rules, --no-mirror, context paths matches g
   assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
 });
 
-test('state per branch: own file wins, others listed, fallback state.md', () => {
-  const bank = tmp(), repo = mkrepo('p9');
-  put(bank, 'work/p9/state.md', 'SHARED\n');
-  let o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /SHARED/); assert.doesNotMatch(o, /Other branch/);
-  g(repo, 'checkout', '-q', '-b', 'feat/x');
-  put(bank, 'work/p9/state/feat/x.md', 'FEATX\n'); put(bank, 'work/p9/state/main.md', 'MAINST\n');
-  o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /FEATX/); assert.doesNotMatch(o, /SHARED|^MAINST$/m); assert.match(o, /Other branch states \(work\/p9\/state\/\), line 1 = item taken:\n- main: MAINST/);
-  // late claimant: a session on another branch, after feat/x took its item, sees that item
-  g(repo, 'checkout', '-q', '-b', 'feat/a');
-  o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /- feat\/x: FEATX/); assert.match(o, /- main: MAINST/);
-  put(bank, 'work/p9/state/feat/x.md', 'l\n'.repeat(25));
-  assert.match(run(bank, tmp(), 'check').stdout, /warn: work\/p9\/state\/feat\/x\.md over 20/);
+test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
+  const bank = tmp(), repo = mkrepo('bl1');
+  // bad id exit 2 before any path use
+  assert.equal(run(bank, repo, 'backlog', 'claim', '../x').status, 2);
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Title', '--id', '../x').status, 2);
+
+  // add prints id
+  const a = run(bank, repo, 'backlog', 'add', 'Do X');
+  assert.equal(a.status, 0); assert.equal(a.stdout.trim(), 'do-x');
+
+  // add on existing id -> exit 2 and file unchanged
+  const file = join(bank, 'work/bl1/backlog/do-x.md');
+  const orig = readFileSync(file, 'utf8');
+  const a2 = run(bank, repo, 'backlog', 'add', 'Do X');
+  assert.equal(a2.status, 2); assert.match(a2.stderr, /exists/);
+  assert.equal(readFileSync(file, 'utf8'), orig);
+
+  // claim exit 0, same-branch re-claim exit 0
+  const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 0);
+
+  // LATE claimant from another branch (after claim exists) exit 1 with owner
+  g(repo, 'checkout', '-q', '-b', 'other');
+  const late = run(bank, repo, 'backlog', 'claim', 'do-x');
+  assert.equal(late.status, 1); assert.match(late.stdout, new RegExp(`do-x taken by ${br}`));
+
+  // drop removes claim, prints dropped
+  const dr = run(bank, repo, 'backlog', 'drop', 'do-x');
+  assert.equal(dr.status, 0); assert.match(dr.stdout, /dropped do-x/);
+  assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
+
+  // done moves to dated file and removes claim
+  run(bank, repo, 'backlog', 'claim', 'do-x');
+  const today = new Date().toISOString().slice(0, 10);
+  const dn = run(bank, repo, 'backlog', 'done', 'do-x');
+  assert.equal(dn.status, 0); assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
+  assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
+  assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
+
+  // done again same day same id -> exit 2 no overwrite
+  put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
+  const dn2 = run(bank, repo, 'backlog', 'done', 'do-x');
+  assert.equal(dn2.status, 2); assert.match(dn2.stderr, /exists/);
+});
+
+test('backlog: concurrent claimants, context output, sort, tags, cap, detached HEAD, unavailable', () => {
+  const bank = tmp(), repo = mkrepo('bl2');
+
+  // concurrent claimants: 8 processes started at once (one shell, `&` + wait), different non-git cwds -> keys dir:<cwd> differ
+  put(bank, 'work/bl2/backlog/race-item.md', '# Race\n');
+  const cwds = Array.from({ length: 8 }, () => tmp());
+  const sh = cwds.map(cwd => `(cd '${cwd}' && node '${SCRIPT}' backlog claim race-item --project bl2 > '${cwd}/out' 2>&1; echo $? > '${cwd}/rc') &`).join(' ') + ' wait';
+  execFileSync('sh', ['-c', sh], { env: { ...process.env, MEMORY_BANK: bank } });
+  const procs = cwds.map(cwd => ({ status: Number(readFileSync(join(cwd, 'rc'), 'utf8')), stdout: readFileSync(join(cwd, 'out'), 'utf8') }));
+  assert.equal(procs.filter(p => p.status === 0).length, 1);
+  const lost = procs.filter(p => p.status === 1);
+  assert.equal(lost.length, 7);
+  for (const l of lost) assert.match(l.stdout, /race-item taken by dir:/);
+
+  // unreadable backlog dir -> backlog: unavailable, exit 0
+  const unbank = tmp(), unrepo = mkrepo('unreadable');
+  put(unbank, 'work/unreadable/backlog/item.md', '# Item\n');
+  execFileSync('chmod', ['000', join(unbank, 'work/unreadable/backlog')]);
+  const rUn = run(unbank, unrepo, 'context', 'rules');
+  execFileSync('chmod', ['755', join(unbank, 'work/unreadable/backlog')]);
+  assert.equal(rUn.status, 0); assert.match(rUn.stdout, /backlog: unavailable/);
+
+  // context: own claimed item in full, others sorted taken-first/prio/id with tags
+  const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/bl2/backlog/own-task.md', '---\nprio: 2\n---\n# Own Task\nIntent: finish it\nTodo:\n- [ ] do step 1\n');
+  put(bank, 'work/bl2/backlog/own-task.claim', `${br}\n`);
+  put(bank, 'work/bl2/backlog/taken-item.md', '---\nprio: 3\n---\n# Taken Item\n');
+  put(bank, 'work/bl2/backlog/taken-item.claim', 'feat/other\n');
+  put(bank, 'work/bl2/backlog/blocked-item.md', '---\nprio: 1\n---\n# Blocked Item\nTodo:\n- [ ] wait for user (blocked: user)\n');
+  put(bank, 'work/bl2/backlog/parked-item.md', '---\nprio: 2\n---\n# Parked Item\nTodo:\n- [ ] run deploy when CI is green\n');
+  put(bank, 'work/bl2/backlog/open-item.md', '---\nprio: 2\n---\n# Open Item\n');
+
+  const ctx = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\nTodo:\n- \[ \] do step 1/);
+  assert.match(ctx, /\[taken: feat\/other\]/);
+  assert.match(ctx, /\[blocked\]/);
+  assert.match(ctx, /\[parked: when CI is green\]/);
+
+  // sort check: taken-item comes before blocked-item (prio 1), which comes before open-item (prio 2)
+  const posTaken = ctx.indexOf('- taken-item');
+  const posBlocked = ctx.indexOf('- blocked-item');
+  const posOpen = ctx.indexOf('- open-item');
+  assert.ok(posTaken >= 0 && posBlocked >= 0 && posOpen >= 0);
+  assert.ok(posTaken < posBlocked, 'taken item before open items');
+  assert.ok(posBlocked < posOpen, 'prio 1 item before prio 2 item');
+
+  // cap: 35 items -> 30 lines + …5 more
+  const capBank = tmp(), capRepo = mkrepo('blcap');
+  for (let i = 0; i < 35; i++) put(capBank, `work/blcap/backlog/item-${String(i).padStart(2, '0')}.md`, `# Item ${i}\n`);
+  const capCtx = run(capBank, capRepo, 'context', 'rules').stdout;
+  assert.match(capCtx, /…5 more \(backlog list\)/);
+  const capLines = capCtx.split('\n').filter(l => l.startsWith('- item-'));
+  assert.equal(capLines.length, 30);
+
+  // detached HEAD session sees its own dir:<cwd> claim in full, not as taken
+  const dheadRepo = mkrepo('bldhead');
+  g(dheadRepo, 'checkout', '-q', '--detach');
+  run(bank, dheadRepo, 'backlog', 'add', 'DHead Task', '--project', 'bldhead');
+  assert.equal(run(bank, dheadRepo, 'backlog', 'claim', 'dhead-task', '--project', 'bldhead').status, 0);
+  const dheadCtx = run(bank, dheadRepo, 'context', 'rules').stdout;
+  assert.match(dheadCtx, /Claimed by this branch: work\/bldhead\/backlog\/dhead-task\.md/);
+  assert.doesNotMatch(dheadCtx, /\[taken: dir:/);
 });
 
 test('check: flags secrets without echoing them', () => {
