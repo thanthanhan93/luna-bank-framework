@@ -35,10 +35,11 @@ Bank (`$MEMORY_BANK`, default `~/bank`):
 ```
 rules/global/<slug>.md                    # always loaded
 rules/<project>/<slug>.md                 # loaded only in that project
-work/<project>/state.md                   # <=~20 lines, format below; stamped with project HEAD sha
-work/<project>/state/<branch>.md          # same, per branch (`feat/x` -> state/feat/x.md); wins over state.md on that branch
+work/<project>/backlog/<id>.md            # one file per open item, <=~20 lines; format below
+work/<project>/backlog/<id>.claim         # atomic claim file (linkSync), content = branch name
+work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg only
 work/<project>/log/<date>-<session>.md    # one short file per session; consumed by the curator
-work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; deleted with its branch state
+work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
@@ -50,7 +51,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 | Layer | Folder | Holds | Load |
 |---|---|---|---|
 | RULES | `rules/` | persona, rules, evidence-backed lessons | session start (global + current project, no `paths:`) |
-| WORK | `work/` | state + session logs | `state.md` at session start; logs only read by the curator |
+| WORK | `work/` | backlog + session logs | claimed item in full + list at session start; logs only read by the curator |
 | KNOWLEDGE | `knowledge/` | facts, decisions | computed INDEX at start (global + current project); notes by search |
 
 Lessons of other projects are not loaded; they stay searchable.
@@ -70,27 +71,41 @@ A lesson (a note under `rules/`) uses the same fields, with:
 - `source` must be external evidence: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts.
 - `paths: [globs]` optional. The lesson loads only when the agent touches a matching file; it is not counted in the budget.
 
-## State format
+## Backlog item format
+<a id="state-format"></a>
 
-```
-<item taken>                              # line 1, branch state only
-HEAD: <sha>
-Intent: <goal, one line; no merge history>
+Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
+
+```markdown
+---
+created: YYYY-MM-DD
+prio: 1|2|3            # optional, default 2; replaces Todo order across items
+---
+# <title>              # what, one line (old line 1)
+Intent: <why + where it stands, one line>
 Todo:
-- [ ] next action                         # first `- [ ]` = next
+- [ ] next action      # first = next
 - [ ] X (blocked: Y)
-- [ ] <action> when <trigger>             # parked, last
-Handoff: <path>                           # optional: work/<project>/handoff/<branch>.md or a repo doc
+- [ ] <check> when <event>
+- [ ] <action> when <trigger>   # parked, last
+Handoff: <path>        # optional
 ```
 
-One status, `- [ ]`. Done = delete the line (git keeps history). Waiting on a user decision = `(blocked: user decision)`. An observation = `- [ ] <check> when <event>`. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. Todo lines are `- [ ]` only; a finished line is deleted. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+
+Status is derived, not a field:
+- **open:** `<id>.md` exists without `<id>.claim`.
+- **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
+- **parked:** every Todo line is a `when <trigger>` line.
+- **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
+- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md` and claim dropped.
 
 ## Session start
 
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 lines in total, script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. `work/<project>/state/<branch>.md` if it exists, else `work/<project>/state.md`, about 20 lines; then one line per other branch state: its name and line 1 (the item that branch took).
+3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, `prio`, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero.
@@ -99,9 +114,9 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; rewrite its branch state `state/<branch>.md` at handoff (`state.md` on detached HEAD), so parallel worktrees never overwrite each other; write `knowledge/` notes with a mandatory `source`; never commit |
+| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree; edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>`; `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
 | User | answer y/n on every RULES change |
-| [Curator](curator.md) | prune `state.md`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
+| [Curator](curator.md) | prune backlog (logs → new items or Todo lines; prune items ≤~20 lines; release stale claims), consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |

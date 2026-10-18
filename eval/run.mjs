@@ -46,13 +46,14 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   const bank = join(root, 'bank'), repo = join(root, q.project), cfg = join(root, 'cfg');
   mkdirSync(join(bank, 'rules/global'), { recursive: true }); mkdirSync(repo, { recursive: true });
   mkdirSync(join(cfg, 'rules'), { recursive: true });
-  sh(repo, 'git', ['init', '-q']);
+  sh(repo, 'git', ['init', '-q', '-b', 'main']);
   const head = () => sh(repo, 'git', ['rev-parse', '--short', 'HEAD']).stdout.trim();
+  const branch = () => sh(repo, 'git', ['symbolic-ref', '--short', 'HEAD']).stdout.trim() || 'main';
   for (const [f, s] of Object.entries(q.repoFiles || {})) put(repo, f, s);
   sh(repo, 'git', ['add', '-A']);
   sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
   for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s); // left uncommitted
-  const v = { BANK: bank, REPO: repo, HEAD: head(), PROJECT: q.project };
+  const v = { BANK: bank, REPO: repo, HEAD: head(), BRANCH: branch(), PROJECT: q.project };
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, opt.pad);
@@ -73,7 +74,13 @@ const dryRun = (q, e) => { // static checks, no claude
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
   const rules = rulesOut + globals; // what the session sees: hook output + symlinked global rules
   const d = q.dry || {};
-  if (q.workState) { const s = rulesOut + idx; if (!s.includes('Next step')) err.push('state.md not in context output'); }
+  if (q.workState) {
+    const item = Object.entries(q.fixture || {}).find(([k]) => k.includes('/backlog/') && k.endsWith('.md'));
+    const m = item && item[1].match(/^\s*-\s*\[ \]\s*(.*)$/m);
+    const todo = m ? m[1].trim() : '';
+    const s = rulesOut + idx;
+    if (!todo || !s.includes(todo)) err.push('claimed backlog item not in context output');
+  }
   for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
   for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);
   for (const s of d.index || []) if (!idx.includes(s)) err.push(`index missing "${s}"`);

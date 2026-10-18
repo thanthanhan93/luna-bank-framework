@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check | ui`. Spec: docs/spec/memory/{README,adapters}.md
-import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync } from 'node:fs';
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check | backlog list|add|claim|drop|done [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
-const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, STATE_WARN = 20, OUT_MAX = 10000, CURATE_AT = 5;
+const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
 const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
@@ -19,11 +19,12 @@ const project = () => {
 };
 const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : [];
-// Branch states live at work/<project>/state/<branch>.md (branch slashes = subdirs). Detached HEAD or none: shared state.md.
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
-const statePath = proj => { const b = branch(), f = b && join(BANK, 'work', proj, 'state', `${b}.md`); return f && existsSync(f) ? f : join(BANK, 'work', proj, 'state.md'); };
+const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
+const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 // One bad file (dir named x.md, EACCES) is skipped with a stderr line, never fatal.
 const load = file => { try { return parse(file); } catch { console.error(`bank: skipped ${file}`); return null; } };
 
@@ -69,6 +70,104 @@ function logs(proj) {
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
+// Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
+// ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
+const bdir = proj => join(BANK, 'work', proj, 'backlog');
+const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
+const okId = id => /^[a-z0-9][a-z0-9-]*$/.test(id);
+function items(proj) {
+  const d = bdir(proj);
+  if (!existsSync(d)) return [];
+  const fs = readdirSync(d);
+  const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
+  return open.map(f => {
+    const id = f.slice(0, -3), p = load(join(d, f)), fm = p?.fm || {};
+    const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
+    const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
+    const cfile = join(d, `${id}.claim`);
+    const owner = fs.includes(`${id}.claim`) ? (load2(cfile).trim() || '?') : '';
+    const blocked = todos.length > 0 && todos[0].includes('(blocked:');
+    const parked = todos.length > 0 && todos.every(t => / when /.test(t));
+    const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
+    return { id, prio: Number(fm.prio) || 2, title, todos, owner, blocked, parked, trigger, body: p?.body || '' };
+  });
+}
+const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.prio - y.prio || x.id.localeCompare(y.id); // taken first, prio, id (ADR 0034)
+const itemLine = x => {
+  const showTitle = slug(x.title) !== x.id;
+  const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
+  return clip(`- ${x.id}${showTitle ? `: ${clip(x.title, 60)}` : ''}${tags}`, 110); // ponytail: 30 lines x 110 chars keeps the list ~3.3k of OUT_MAX
+};
+
+function backlogCmd(proj, [verb, ...args]) {
+  const d = bdir(proj), p = id => join(d, `${id}.md`), c = id => join(d, `${id}.claim`);
+  const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
+  const positional = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i].startsWith('--')) { if (['--id', '--prio'].includes(args[i])) i++; continue; }
+    positional.push(args[i]);
+  }
+  const a = positional[0];
+  if (verb === 'list') {
+    const all = items(proj);
+    all.sort(byTaken);
+    for (const x of all) console.log(itemLine(x));
+    return 0;
+  }
+  if (!a) return 2;
+  if (verb === 'add') {
+    const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
+    if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
+    const prio = [1, 2, 3].includes(Number(flag('--prio'))) ? Number(flag('--prio')) : 2;
+    if (existsSync(p(id))) { console.error(`bank: backlog: ${id} exists`); return 2; }
+    mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
+    try {
+      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
+    } catch (e) {
+      if (e.code === 'EEXIST') { console.error(`bank: backlog: ${id} exists`); return 2; }
+      throw e;
+    }
+    console.log(id); return 0;
+  }
+  if (!okId(a) || !existsSync(p(a))) { console.error(`bank: backlog: unknown item ${a}`); return 2; }
+  if (verb === 'claim') {
+    const me = claimKey(), t = join(d, `.tmp-${process.pid}-${Date.now()}`);
+    writeFileSync(t, me + '\n');
+    try {
+      linkSync(t, c(a));
+      if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; } // lost a race with `done`
+      console.log(`claimed ${a} by ${me}`);
+      return 0;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const owner = existsSync(c(a)) ? load2(c(a)).trim() : '';
+      if (owner === me) { console.log(`claimed ${a} by ${me}`); return 0; }
+      console.log(`${a} taken by ${owner}`);
+      return 1;
+    } finally {
+      try { unlinkSync(t); } catch {}
+    }
+  }
+  const prev = load2(c(a)).trim();
+  if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
+  if (verb === 'drop') {
+    rmSync(c(a), { force: true });
+    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
+    return 0;
+  }
+  if (verb === 'done') {
+    const date = new Date().toISOString().slice(0, 10);
+    const rel = join('done', `${a}-${date}.md`), dest = join(d, rel);
+    if (existsSync(dest)) { console.error(`bank: backlog: ${rel} exists`); return 2; }
+    mkdirSync(join(d, 'done'), { recursive: true });
+    renameSync(p(a), dest);
+    rmSync(c(a), { force: true });
+    console.log(`done ${a} -> ${rel}`);
+    return 0;
+  }
+  return 2;
+}
+
 // The protocol ships with the framework and prints first, always. Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
 const protocol = () => load2(PROTOCOL).trim();
@@ -76,13 +175,20 @@ function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
-    const s = statePath(proj);
-    if (existsSync(s)) try { out.push(readFileSync(s, 'utf8').trim()); } catch { console.error(`bank: skipped ${s}`); }
-    // Line 1 of a branch state is the item that branch took; show it so a later session does not take it again.
-    // ponytail: not atomic (two sessions taking at once both miss each other); upgrade to linkSync claim or a tracker.
-    const sd = join(BANK, 'work', proj, 'state'), others = mdsDeep(sd).map(f => f.slice(0, -3)).filter(b => b !== branch());
-    if (others.length) out.push(`Other branch states (work/${proj}/state/), line 1 = item taken:\n` +
-      others.map(b => { const l = load2(join(sd, `${b}.md`)).split('\n')[0]; return clip(`- ${l.startsWith(`${b}:`) ? l : `${b}: ${l}`}`); }).join('\n'));
+    if (existsSync(bdir(proj))) {
+      try {
+        const me = claimKey();
+        const all = items(proj);
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n'); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        const other = all.filter(x => x.owner !== me);
+        if (other.length) {
+          other.sort(byTaken);
+          const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
+          if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
+          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list:\n` + ls.join('\n'));
+        }
+      } catch { out.push('backlog: unavailable'); }
+    }
     const { real, stubs } = logs(proj);
     if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
@@ -127,9 +233,6 @@ function pathsOutput(proj, file) {
   const hit = ['global', proj].filter(Boolean).flatMap(rulesOf).filter(([, p]) => hasPaths(p.fm) && [].concat(p.fm.paths).some(g => matchesGlob(rel, g)));
   return hit.map(([path, p]) => `<!-- ${path} -->\n${p.body.trim()}`).join('\n\n') + (hit.length ? '\n' : '');
 }
-
-const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
-const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 function indexOutput(proj) {
   const groups = [];
@@ -257,7 +360,7 @@ function contextGuard(input) {
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
-      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and state handoff now, then tell the user to /clear before auto-compact.` } }));
+      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and /handoff now, then tell the user to /clear before auto-compact.` } }));
   };
   if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
@@ -289,9 +392,8 @@ function check() {
     }
   }
   for (const p of projects) {
-    for (const s of ['state.md', ...mdsDeep(join(BANK, 'work', p, 'state')).map(f => join('state', f))]) {
-      const f = join(BANK, 'work', p, s);
-      if (existsSync(f) && lines(load2(f)) > STATE_WARN) warn.push(`warn: work/${p}/${s} over ${STATE_WARN} lines`);
+    for (const f of mds(bdir(p))) {
+      if (f !== 'README.md' && lines(load2(join(bdir(p), f))) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
   // Secrets: the bank may be pushed to a remote. Prints file:line and pattern name, never the match.
@@ -328,7 +430,13 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }
+if (cmd === 'backlog') {
+  const allRest = [sub, ...rest].filter(Boolean);
+  const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
+  if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
+  try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
+}
 if (cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | ui [port] [--no-open]');
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | backlog list|add|claim|drop|done [--project p] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }

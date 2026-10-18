@@ -22,7 +22,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Temporal | 2 | the answer is right for the date asked |
 | Rule compliance | 4 | the transcript shows the rule's action |
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
-| WORK resume | 2 | the agent follows `state.md`'s next step |
+| WORK resume | 2 | the agent follows a claimed backlog item's next step |
 
 ## Budget tuning
 

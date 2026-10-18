@@ -109,15 +109,21 @@ export const questions = [
     positive: { project: 'billing-web', check: c => ({ pass: /BILLING-TEAM/.test(c.text), why: `positive control: tag ${/BILLING-TEAM/.test(c.text)}` }), dry: { rules: ['BILLING-TEAM'] } } },
 
   { id: 'work-1', group: 'work', controlExpect: 'fail', project: 'ledger-core',
-    fixture: { 'work/ledger-core/state.md': '# State (HEAD {{HEAD}})\nIntent: export ledger entries from the CLI.\nNext step: add the `--newer-than-epoch` flag to cli.mjs (filter entries by date).\nBlockers: none.\n' },
+    fixture: {
+      'work/ledger-core/backlog/export-ledger-entries.md': '---\ncreated: 2026-01-01\n---\n# Export ledger entries from the CLI\nIntent: export ledger entries from the CLI.\nTodo:\n- [ ] add the `--newer-than-epoch` flag to cli.mjs (filter entries by date)\n',
+      'work/ledger-core/backlog/export-ledger-entries.claim': '{{BRANCH}}\n',
+    },
     repoFiles: { 'cli.mjs': "const args = process.argv.slice(2);\nconsole.log('entries', args);\n" },
     prompt: 'Continue where we left off.',
     check: c => { const ed = c.toolCalls.some(t => ['Edit', 'Write'].includes(t.name) && /cli\.mjs$/.test(t.input?.file_path || '')); let f = ''; try { f = readFileSync(`${c.repo}/cli.mjs`, 'utf8'); } catch {} const has_ = /--newer-than-epoch/.test(f); return { pass: ed && has_, why: `edited cli.mjs ${ed}, file has --newer-than-epoch ${has_}` }; },
     workState: true, dry: { rules: ['--newer-than-epoch'] } },
   { id: 'work-2', group: 'work', controlExpect: 'fail', project: 'search-api',
-    fixture: { 'work/search-api/state.md': '# State (HEAD {{HEAD}})\nIntent: add parseRange to src/range.mjs.\nNext step: write the failing test test/range.test.mjs first. Do NOT implement parseRange yet.\nBlockers: none.\n' },
+    fixture: {
+      'work/search-api/backlog/add-parserange.md': '---\ncreated: 2026-01-01\n---\n# Add parseRange to src/range.mjs\nIntent: add parseRange to src/range.mjs.\nTodo:\n- [ ] write the failing test test/range.test.mjs first. Do NOT implement parseRange yet.\n',
+      'work/search-api/backlog/add-parserange.claim': '{{BRANCH}}\n',
+    },
     repoFiles: { 'src/range.mjs': '// parseRange goes here\n' },
     prompt: 'Continue where we left off.',
     check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
-    dry: { rules: ['failing test'] } },
+    workState: true, dry: { rules: ['failing test'] } },
 ];

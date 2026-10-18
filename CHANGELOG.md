@@ -10,6 +10,13 @@ User-visible changes to the framework, newest first. Format: [Keep a Changelog](
 - curate: a lesson changing the bank protocol records outcome `framework:<summary>` instead of writing to `rules/` (pending)
 - upgrade: delete `rules/global/bank-protocol.md` from your bank, else Claude Code loads the protocol twice (via ~/.claude/rules/bank symlink) and `check` counts it twice
 
+## 2026-10-18 · backlog replaces state
+### Added
+- bank: `bank.mjs backlog list|add|claim|drop|done` verbs for item lifecycle (ADR 0034, 6a7afd5)
+### Changed
+- context: prints claimed backlog item in full, then remaining items as a list sorted taken first, prio, id (replaces `state.md` and branch states) (46e978c)
+- spec: backlog of plain files in `work/<project>/backlog/` replaces state files; `/curate` prunes backlog; `/handoff` updates claimed item
+
 ## 2026-10-17 · handoff skill
 ### Added
 - repo: `/handoff` skill: writes the handoff doc to bank `work/<project>/handoff/<branch>.md` and a `Handoff:` line in the branch state (a40fb20)
