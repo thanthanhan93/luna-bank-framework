@@ -14,7 +14,10 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 ## Steps
 
-1. List uncurated logs under `work/*/log/`, minus the skipped ones (none left: run step 3 backlog clean, then stop, no commits); commit them as `logs: snapshot` (no change since an earlier run: no commit), then read them. Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large); a `*-stub-*.md` log points to it (transcript file gone: `dropped:no-transcript`). A stub may sit next to a log of the same session and carry a `signals:` section (header: transcript is for signals only): read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
+1. List uncurated logs under current project `work/<project>/log/`, minus the skipped ones (none left: run step 3 backlog clean, then stop, no commits); commit them as `logs: snapshot` (no change since an earlier run: no commit), then read them.
+   Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
+   Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large); a `*-stub-*.md` log points to it (transcript file gone: `dropped:no-transcript`).
+   A stub may sit next to a log of the same session and carry a `signals:` section (header: transcript is for signals only): read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
 3. Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); write ledger backlog items as new items via `bank.mjs backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or as `- [ ]` lines into an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.
@@ -46,6 +49,6 @@ RULES changes that need approval: new lesson, promote to global, merge or edit, 
 | Item | Value |
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
-| Inputs | `$MEMORY_BANK`, `work/*/log/*.md` |
+| Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
 | Outputs | `backlog/**`, `knowledge/**`, `rules/**`, a `logs: snapshot` commit and a `curate:` commit |
 | Script | `$BANK_FRAMEWORK/bin/bank.mjs check` ([adapters](adapters.md#script)) |

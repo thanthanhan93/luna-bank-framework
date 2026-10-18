@@ -33,7 +33,8 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 
 ## Steps
 
-1. **Find and read logs** in `$MEMORY_BANK/work/*/log/*.md`.
+1. **Find and read logs** in `$MEMORY_BANK/work/<project>/log/*.md` (project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`).
+   Logs of other projects are left for a curate run inside that project's repo.
    - Skip: the current session's log; any file modified `< 45 min` ago (a live session may still update its log); a plain stub whose transcript was modified `< 1h` ago (no transcript: stub mtime).
    - Nothing left → run backlog clean --apply (step 3), then stop: no commits; report "nothing to curate".
    - Snapshot BEFORE reading: in `$MEMORY_BANK`, stage only the listed files and commit `logs: snapshot`; skip the commit if `git -C $MEMORY_BANK diff --cached --quiet` (all kept from an earlier run).
