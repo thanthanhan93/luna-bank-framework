@@ -171,7 +171,9 @@ function logStub(input) {
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
-  const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${logPath}`);
+  // Bash: dir may be written `~/`, `$HOME/`, `$MEMORY_BANK/` (any `.../work/<proj>/log/`) or `$VAR/log/`; filename may hold `$(date ...)`.
+  const bashPath = `(?:[^\\s'"]*/work/${esc(proj)}/|\\$\\{?\\w+\\}?/)log/(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)(?:[^\\s'"]|\\$\\([^)]*\\))*\\.md`;
+  const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${bashPath}`);
   const lines = h.transcript_path ? load2(h.transcript_path).split('\n') : [], inputs = [];
   const runs = {}, ts = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0;
   for (const l of lines) {

@@ -6,11 +6,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" context rules"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context rules"
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" context index"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context index"
           }
         ]
       }
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" log-stub"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"
           }
         ]
       }
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" log-stub"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"
           }
         ]
       }
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context-guard"
           }
         ]
       }
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context-guard"
           }
         ]
       }
