@@ -43,8 +43,8 @@ async function setup(ctx) {
     if (g) e.system.push({ type: 'text', text: g });
   });
   // Compaction may drop earlier read results, so lessons are injected again afterwards.
-  // Log stub (pointer for the curator). Fire and forget; log-stub is once per session, so repeats are no-ops.
-  // ponytail: log-stub parses only Claude JSONL; opencode's transcript sits in its SQLite DB (`opencode session export <id>`), so a stub is never removed when the agent did write a log (curator drops it). v2 has no session.idle; turn end = session.execution.succeeded.
+  // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
+  // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {
     try {
       const s = await session(sid);
@@ -61,7 +61,6 @@ async function setup(ctx) {
     await stub(e.sessionID, 'opencode compaction');
   });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
-  const stubbed = new Set(); // log-stub is once per session anyway; skip the per-turn spawn
   (async () => { for await (const e of ctx.event.subscribe()) {
     const sid = e.properties?.sessionID || e.data?.sessionID;
     if (!sid) continue;
@@ -69,14 +68,12 @@ async function setup(ctx) {
     // bank.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
-    if (e.type !== 'session.execution.succeeded' && e.type !== 'session.deleted') continue;
-    if (e.type === 'session.execution.succeeded' && lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
+    if (e.type !== 'session.execution.succeeded') continue;
+    if (lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
       let res; try { res = JSON.parse(await bankIn({ hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-guard')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) guards.set(sid, extra);
     }
-    if (stubbed.has(sid)) continue;
-    stubbed.add(sid);
     await stub(sid, 'opencode ' + e.type);
   } })().catch(err => console.error('bank: events:', err.message));
   await ctx.tool.hook('execute.after', async e => {

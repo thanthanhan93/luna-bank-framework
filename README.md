@@ -21,9 +21,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **During session** | | | |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
-| `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction, `session.deleted` |
+| `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from branch state | skill | same skill dir |
-| stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | no (transcript in opencode DB, not parsed yet) |
+| stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |

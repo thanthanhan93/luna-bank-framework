@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
@@ -257,6 +257,82 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   const sesStub = ls().find(f => f.endsWith('-stub-abcdefgh.md'));
   assert.ok(sesStub);
   assert.match(readFileSync(join(dir, sesStub), 'utf8'), new RegExp(`transcript: opencode session export ${sesId}`));
+});
+
+test('log-stub opencode export: no truncation, write/patch detection, signals, fallback, user text check', () => {
+  const bank = tmp(), repo = mkrepo('p11'), dir = join(bank, 'work/p11/log');
+  const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
+  writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
+  const pad = 'x'.repeat(1200000); // >1MB padding to prove no pipe truncation
+  const setFix = obj => writeFileSync(fixPath, JSON.stringify({ ...obj, pad }));
+  const stub = (h, env = { PATH: `${fakeBin}:${process.env.PATH}` }) =>
+    spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: repo, input: JSON.stringify(h), encoding: 'utf8' });
+  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
+
+  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> no stub (and pre-existing stub removed)
+  const sidA = 'ses_aaaaaaaa11111111';
+  put(bank, 'work/p11/log/2026-01-01-0000-stub-11111111.md', 'stub\n');
+  assert.ok(ls().some(f => f.includes('11111111')));
+  setFix({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'log it' },
+    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't1', name: 'write', state: { status: 'completed', input: { path: join(dir, '2026-01-01-0000-real.md') } } }] }
+  ] });
+  stub({ session_id: sidA, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  assert.equal(ls().some(f => f.includes('11111111')), false);
+
+  // (b) apply_patch with a RELATIVE *** Add File: path into the log dir resolved from cwd -> wrote
+  const sidB = 'ses_aaaaaaaa22222222';
+  const relPath = relative(repo, join(dir, '2026-01-01-0000-patch.md'));
+  setFix({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'patch it' },
+    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't2', name: 'apply_patch', state: { status: 'completed', input: { patchText: `*** Add File: ${relPath}\n+ # heading\n` } } }] }
+  ] });
+  stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  assert.equal(ls().some(f => f.includes('22222222')), false);
+
+  // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s from created (incl. approval) to completed -> signals
+  const sidC = 'ses_aaaaaaaa33333333';
+  const sh = (id, error, time) => ({ type: 'tool', id, name: 'shell', time, state: { status: 'error', input: { command: 'make x' }, error: { type: error } } });
+  setFix({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'try commands' },
+    { type: 'assistant', time: { created: 1100 }, content: [1, 2, 3].map(i => sh(`t${i}`, 'permission.rejected')).concat([4, 5, 6].map(i => sh(`t${i}`, 'aborted')),
+      { type: 'tool', id: 'w', name: 'shell', time: { created: 2000, ran: 199000, completed: 202000 }, state: { status: 'completed', input: { command: 'sleep' } } }) }
+  ] });
+  stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  const s3 = ls().find(f => f.includes('33333333'));
+  assert.ok(s3);
+  const s3Body = readFileSync(join(dir, s3), 'utf8');
+  assert.match(s3Body, /signals:/);
+  assert.match(s3Body, /auto-mode denials: 3/);
+  assert.match(s3Body, /interrupts: 3/);
+  assert.match(s3Body, /repeated 6x: `make x`/);
+  assert.match(s3Body, /longest tool wait: 200s/);
+
+  // (d) opencode missing from PATH / export fails -> pointer stub as today
+  const sidD = 'ses_aaaaaaaa44444444';
+  stub({ session_id: sidD, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }, { PATH: '/usr/bin:/bin' });
+  const s4 = ls().find(f => f.includes('44444444'));
+  assert.ok(s4);
+  const s4Body = readFileSync(join(dir, s4), 'utf8');
+  assert.match(s4Body, /session left no log/);
+  assert.doesNotMatch(s4Body, /signals:/);
+  assert.match(s4Body, new RegExp(`transcript: opencode session export ${sidD}`));
+
+  // (e) export with no user text -> no stub
+  const sidE = 'ses_aaaaaaaa55555555';
+  setFix({ messages: [
+    { type: 'assistant', time: { created: 1000 }, content: [{ type: 'tool', id: 't5', name: 'shell', state: { status: 'completed', input: { command: 'echo hi' } } }] }
+  ] });
+  stub({ session_id: sidE, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  assert.equal(ls().some(f => f.includes('55555555')), false);
+
+  // export fails with non-zero exit -> pointer stub as today
+  const sidD2 = 'ses_aaaaaaaa44444445';
+  writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  stub({ session_id: sidD2, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  const s42 = ls().find(f => f.includes('44444445'));
+  assert.ok(s42);
+  assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
 });
 
 test('curate prompt only at threshold', () => {
