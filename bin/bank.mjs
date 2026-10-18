@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
 const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
+const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -69,6 +70,195 @@ const isStub = f => /-stub-[\w-]+\.md$/.test(f);
 function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log'));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
+}
+
+const humanSize = b => {
+  if (b < 1024) return `${b}B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)}K`;
+  return `${(b / (1024 * 1024)).toFixed(1)}M`;
+};
+
+function findRepoRoot(proj) {
+  const logDir = join(BANK, 'work', proj, 'log');
+  for (const f of mds(logDir)) {
+    if (isStub(f)) {
+      const c = load2(join(logDir, f));
+      const m = c.match(/^cwd:\s*(.*)$/m);
+      if (m && m[1].trim()) {
+        const raw = m[1].trim();
+        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
+        let d = expanded;
+        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
+        if (d && existsSync(d)) {
+          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
+          if (root) return root;
+        }
+      }
+    }
+  }
+  const ovPath = join(BANK, 'knowledge', proj, 'overview.md');
+  if (existsSync(ovPath)) {
+    const p = load(ovPath);
+    const src = [].concat(p?.fm?.source || []).join(' ');
+    if (src) {
+      const m = src.match(/(?:~|\/)[^\s;:,]+/);
+      if (m) {
+        const raw = m[0];
+        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
+        let d = expanded;
+        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
+        if (d && existsSync(d)) {
+          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
+          if (root) return root;
+        }
+      }
+    }
+  }
+  return '';
+}
+
+function extractSignals(content) {
+  const m = content.match(/^\s*signals:\s*$/m);
+  if (!m) return '';
+  const lines = content.slice(m.index + m[0].length).split('\n');
+  const sigs = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (sigs.length > 0) break;
+      continue;
+    }
+    if (trimmed.startsWith('-')) {
+      sigs.push(trimmed.replace(/^-\s*/, ''));
+    } else {
+      break;
+    }
+  }
+  return sigs.join('; ');
+}
+
+function curatePrepProject(proj, dry = false) {
+  const logDir = join(BANK, 'work', proj, 'log');
+  const allFiles = mds(logDir);
+  const now = Date.now();
+  const kept = [], droppedLocal = [], droppedMissingCwd = [];
+  const skipCounts = {};
+  const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
+
+  for (const f of allFiles) {
+    const fullPath = join(logDir, f);
+    let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
+    const fileAgeMs = now - st.mtimeMs;
+    if (fileAgeMs < LOG_FRESH) {
+      addSkip('fresh');
+      continue;
+    }
+    const relPath = join('work', proj, 'log', f);
+    if (isStub(f)) {
+      const content = load2(fullPath);
+      const header = content.split('\n')[0] || '';
+      const sigs = extractSignals(content);
+      const isSignalsOnly = header.includes('transcript for signals only');
+      if (isSignalsOnly) {
+        kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
+        continue;
+      }
+      const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
+      const tr = content.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
+      const isOpencode = tr.startsWith('opencode ') || (sid.startsWith('ses_') && tr.includes('opencode'));
+      const sigSuffix = sigs ? ` | signals: ${sigs}` : '';
+      if (isOpencode) {
+        if (fileAgeMs < TRANSCRIPT_FRESH) {
+          addSkip('live-transcript');
+          continue;
+        }
+        const ocId = sid || tr.replace(/^opencode session export\s+/, '').trim();
+        kept.push({ f, relPath, line: `transcript ${f} opencode:${ocId} -${sigSuffix}` });
+        continue;
+      }
+      const trExpanded = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+      let trStat = null;
+      if (tr && tr !== '?' && existsSync(trExpanded)) {
+        try { trStat = statSync(trExpanded); } catch {}
+      }
+      if (trStat) {
+        if (now - trStat.mtimeMs < TRANSCRIPT_FRESH) {
+          addSkip('live-transcript');
+          continue;
+        }
+        kept.push({ f, relPath, line: `transcript ${f} ${tr} ${humanSize(trStat.size)}${sigSuffix}` });
+      } else {
+        if (fileAgeMs < TRANSCRIPT_FRESH) {
+          addSkip('live-transcript');
+          continue;
+        }
+        const cwd = content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim() || '';
+        const cwdExpanded = cwd.startsWith('~') ? join(homedir(), cwd.slice(1)) : cwd;
+        let cwdExists = false;
+        if (cwdExpanded) {
+          try { cwdExists = statSync(cwdExpanded).isDirectory(); } catch {}
+        }
+        if (cwdExists) {
+          droppedLocal.push({ f, relPath, line: `drop ${f} no-transcript` });
+        } else {
+          droppedMissingCwd.push({ f, relPath, line: `drop ${f} no-transcript` });
+        }
+      }
+    } else {
+      kept.push({ f, relPath, line: `read ${f}` });
+    }
+  }
+
+  for (const k of kept) console.log(k.line);
+  if (dry) {
+    for (const d of droppedLocal) console.log(d.line);
+  }
+  for (const d of droppedMissingCwd) console.log(d.line);
+
+  let snapshotSha = 'none';
+  if (dry) {
+    snapshotSha = 'dry';
+  } else {
+    const allSnapshotRelPaths = [
+      ...kept.map(k => k.relPath),
+      ...droppedMissingCwd.map(d => d.relPath),
+      ...droppedLocal.map(d => d.relPath),
+    ];
+    if (allSnapshotRelPaths.length > 0) {
+      try {
+        execFileSync('git', ['-C', BANK, 'add', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        let changed = false;
+        try {
+          execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        } catch {
+          changed = true;
+        }
+        if (changed) {
+          execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+          const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
+          snapshotSha = sha || 'none';
+        }
+      } catch {
+        snapshotSha = 'none';
+      }
+    }
+    if (droppedLocal.length > 0) {
+      const dropRelPaths = droppedLocal.map(d => d.relPath);
+      try {
+        execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+        const commitBody = droppedLocal.map(d => d.f).join('\n');
+        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-transcript', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+      } catch {}
+    }
+  }
+
+  const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
+  const totalDropped = droppedLocal.length + droppedMissingCwd.length;
+  const dropStr = totalDropped ? `, ${totalDropped} dropped` : '';
+  const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
+  const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
+  const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
+  console.log(`${proj}: ${toReadStr}${dropStr}, ${skipStr}, snapshot ${dry ? 'dry' : snapshotSha}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -510,7 +700,7 @@ function check() {
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const [cmd, sub, ...rest] = isMain ? process.argv.slice(2) : [];
 const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`;
-if ((cmd === 'check' || cmd === 'backlog') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
+if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
@@ -534,7 +724,45 @@ if (cmd === 'backlog') {
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
+if (cmd === 'curate') {
+  if (sub !== 'prep') {
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
+    process.exit(2);
+  }
+  const dry = rest.includes('--dry');
+  const all = rest.includes('--all');
+  const pi = rest.indexOf('--project');
+  const optProj = pi >= 0 ? rest[pi + 1] : '';
+  if (all) {
+    try {
+      const workDir = join(BANK, 'work');
+      const projects = dirs(workDir).sort();
+      for (const p of projects) {
+        const logDir = join(BANK, 'work', p, 'log');
+        const logFiles = mds(logDir);
+        if (!logFiles.length) continue;
+        const repoRoot = findRepoRoot(p);
+        if (!repoRoot) {
+          console.log(`skip ${p} no-repo`);
+          continue;
+        }
+        console.log(`project ${p} ${repoRoot}`);
+        curatePrepProject(p, dry);
+      }
+      process.exit(0);
+    } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
+  }
+  const proj = optProj || project();
+  if (!proj || !/^\w[\w.-]*$/.test(proj)) {
+    console.error('bank: curate prep needs a project (git repo or --project <name>)');
+    process.exit(2);
+  }
+  try {
+    curatePrepProject(proj, dry);
+    process.exit(0);
+  } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
+}
 if (isMain && cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui [port] [--no-open]');
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }

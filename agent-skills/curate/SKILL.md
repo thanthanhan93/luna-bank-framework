@@ -33,14 +33,16 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 
 ## Steps
 
-1. **Find and read logs** in `$MEMORY_BANK/work/<project>/log/*.md` (project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`).
-   Logs of other projects are left for a curate run inside that project's repo.
-   - Skip: the current session's log; any file modified `< 45 min` ago (a live session may still update its log); a plain stub whose transcript was modified `< 1h` ago (no transcript: stub mtime).
-   - Nothing left → run backlog clean --apply (step 3), then stop: no commits; report "nothing to curate".
-   - Snapshot BEFORE reading: in `$MEMORY_BANK`, stage only the listed files and commit `logs: snapshot`; skip the commit if `git -C $MEMORY_BANK diff --cached --quiet` (all kept from an earlier run).
-   - Log: read it.
-   - Signals stub (`*-stub-<id>.md` with a `signals:` section, header "transcript for signals only"): read the signals only; no transcript, no re-curation of that session. Signals (loops, denials, interrupts, long waits) are pattern candidates.
-   - Plain stub: its transcript or `opencode session export <id>` output is large; delegate the read to a subagent that returns ≤15 lines of candidates (fact, lesson with evidence, backlog candidate). Transcript file gone → candidate `dropped:no-transcript`.
+1. **Find and read logs**: Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" curate prep` (add `--all` when the user asked `/curate all`).
+   Exclude your own current session's log if listed.
+   Act on each output line:
+   - `nothing to read` (or no kept files left) → run backlog clean --apply (step 3), then stop: no commits; report "nothing to read".
+   - `read <file>`: read it.
+   - `transcript <file> <path|opencode:sid> <size>`: its transcript or opencode export output is large; delegate the read to a subagent that returns ≤15 lines of candidates (fact, lesson with evidence, backlog candidate); include any appended signals as pattern candidates.
+   - `signals <file>: <inlined signals>`: read only the inlined signals; no file read, no transcript, no re-curation of that session; signals (loops, denials, interrupts, long waits) are pattern candidates.
+   - `drop <file> no-transcript`: candidate `dropped:no-transcript` in the ledger.
+   Files prep removed need nothing (prep git-rm'd gone stubs when cwd is local).
+   With `--all`, steps 2-8 repeat per project, run from and verify against that project's repo root (projects marked `skip <project> no-repo` are skipped).
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`). A lesson without external evidence (commit, file:line, user quote) is `fact` if it states a fact, else `drop`. A file with no candidates gets one line `dropped:empty`. Every later step sets the candidate's outcome here.
 3. **Backlog**: run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); ledger backlog candidates → `bank backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or `- [ ]` lines in an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
 4. **Update knowledge**: First `rg -i` the fact's key terms (in English) in `knowledge/`: same fact → update or skip; changed fact → set `invalid_at` on the old note and write the new one; else write new. Use the template; `source` is mandatory. Never delete knowledge files. Outcome: `knowledge:<slug>`.
