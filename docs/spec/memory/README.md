@@ -114,7 +114,7 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree; edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>`; `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
+| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>`; `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
 | User | answer y/n on every RULES change |
 | [Curator](curator.md) | prune backlog (logs → new items or Todo lines; prune items ≤~20 lines; release stale claims), consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |

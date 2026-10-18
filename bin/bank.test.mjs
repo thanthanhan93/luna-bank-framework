@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync } from 'node:fs';
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -213,33 +213,44 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   assert.equal(readFileSync(file, 'utf8'), orig);
 
   // claim exit 0, same-branch re-claim exit 0
-  const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 0);
-  assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 0);
+  const wt = join(tmp(), 'wt'), wt2 = join(tmp(), 'wt2'), br = 'feat', bd = join(bank, 'work/bl1/backlog');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', br); g(repo, 'worktree', 'add', '-q', wt2, '-b', 'other');
+  // main checkout refused: exit 1, hint, no claim, no tmp left; late claimant vs old-style main-branch claim; detached main too
+  const mb = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  const rf = run(bank, repo, 'backlog', 'claim', 'do-x');
+  assert.equal(rf.status, 1); assert.match(rf.stderr, /do-x.*worktree.*then claim do-x/);
+  assert.equal(existsSync(join(bd, 'do-x.claim')), false);
+  assert.deepEqual(readdirSync(bd).filter(n => n.startsWith('.tmp-')), []);
+  put(bank, 'work/bl1/backlog/do-x.claim', mb + '\n');
+  assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 1);
+  unlinkSync(join(bd, 'do-x.claim'));
+  const dm = join(tmp(), 'dm'); mkdirSync(dm); g(dm, 'init', '-q'); g(dm, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i'); g(dm, 'checkout', '-q', '--detach');
+  assert.equal(run(bank, dm, 'backlog', 'claim', 'do-x', '--project', 'bl1').status, 1);
+  assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);
+  assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);
 
   // LATE claimant from another branch (after claim exists) exit 1 with owner
-  g(repo, 'checkout', '-q', '-b', 'other');
-  const late = run(bank, repo, 'backlog', 'claim', 'do-x');
+  const late = run(bank, wt2, 'backlog', 'claim', 'do-x');
   assert.equal(late.status, 1); assert.match(late.stdout, new RegExp(`do-x taken by ${br}`));
 
   // drop/done of another branch's claim: refused without --force
-  assert.equal(run(bank, repo, 'backlog', 'drop', 'do-x').status, 1);
-  assert.equal(run(bank, repo, 'backlog', 'done', 'do-x').status, 1);
-  const dr = run(bank, repo, 'backlog', 'drop', 'do-x', '--force');
+  assert.equal(run(bank, wt2, 'backlog', 'drop', 'do-x').status, 1);
+  assert.equal(run(bank, wt2, 'backlog', 'done', 'do-x').status, 1);
+  const dr = run(bank, wt2, 'backlog', 'drop', 'do-x', '--force');
   assert.equal(dr.status, 0); assert.match(dr.stdout, /dropped do-x/);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
 
   // done moves to dated file and removes claim
-  run(bank, repo, 'backlog', 'claim', 'do-x');
+  run(bank, wt, 'backlog', 'claim', 'do-x');
   const today = new Date().toISOString().slice(0, 10);
-  const dn = run(bank, repo, 'backlog', 'done', 'do-x');
+  const dn = run(bank, wt, 'backlog', 'done', 'do-x');
   assert.equal(dn.status, 0); assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
 
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
-  const dn2 = run(bank, repo, 'backlog', 'done', 'do-x');
+  const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
   assert.equal(dn2.status, 2); assert.match(dn2.stderr, /exists/);
 });
 
@@ -299,10 +310,10 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
 
   // detached HEAD session sees its own dir:<cwd> claim in full, not as taken
   const dheadRepo = mkrepo('bldhead');
-  g(dheadRepo, 'checkout', '-q', '--detach');
+  const dwt = join(tmp(), 'dwt'); g(dheadRepo, 'worktree', 'add', '-q', '--detach', dwt);
   run(bank, dheadRepo, 'backlog', 'add', 'DHead Task', '--project', 'bldhead');
-  assert.equal(run(bank, dheadRepo, 'backlog', 'claim', 'dhead-task', '--project', 'bldhead').status, 0);
-  const dheadCtx = run(bank, dheadRepo, 'context', 'rules').stdout;
+  assert.equal(run(bank, dwt, 'backlog', 'claim', 'dhead-task', '--project', 'bldhead').status, 0);
+  const dheadCtx = run(bank, dwt, 'context', 'rules').stdout;
   assert.match(dheadCtx, /Claimed by this branch: work\/bldhead\/backlog\/dhead-task\.md/);
   assert.doesNotMatch(dheadCtx, /\[taken: dir:/);
 });
