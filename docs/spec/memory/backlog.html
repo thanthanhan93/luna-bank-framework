@@ -69,7 +69,7 @@
   <path class="edge" d="M580,90 L615,95" marker-end="url(#ar)"/>
   <g id="ov-ctx"><title>Session-start context</title><rect class="ctx" x="620" y="45" width="170" height="200" rx="6"/>
     <text x="633" y="72">claimed item</text><text x="633" y="90" class="s">this branch, in full</text>
-    <text x="633" y="122">other items</text><text x="633" y="140" class="s">one line each, by prio</text>
+    <text x="633" y="122">other items</text><text x="633" y="140" class="s">taken first, then prio, id</text>
     <text x="633" y="158" class="s">[taken: b] [blocked]</text><text x="633" y="176" class="s">parked + its trigger</text>
     <text x="633" y="208" class="s">≤30 lines + "…N more"</text>
     <text x="633" y="226" class="s">done/ not loaded</text></g>
@@ -95,7 +95,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <table>
 <tbody>
 <tr><td><code>created</code></td><td>date the item was added</td></tr>
-<tr><td><code>prio</code></td><td><code>1|2|3</code>, optional, default 2; orders the list</td></tr>
+<tr><td><code>prio</code></td><td><code>1|2|3</code>, optional, default 2; orders the list after taken items, ties by id</td></tr>
 <tr><td><code># title</code></td><td>what, one line; the id is its slug (≤60 chars)</td></tr>
 <tr><td><code>Intent:</code></td><td>why, and where it stands, one line</td></tr>
 <tr><td><code>Todo:</code></td><td><code>- [ ]</code> lines only; first = next</td></tr>
@@ -167,7 +167,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <tr><td>agent</td><td>PR merged or user approves</td><td><code>backlog done &lt;id&gt;</code></td></tr>
 <tr><td><code>/handoff</code></td><td>switching session mid-work</td><td>rewrites the claimed item's Todo and <code>Handoff:</code>; no claimed item but a Todo to carry → add + claim one</td></tr>
 <tr><td><code>/curate</code></td><td>user runs it</td><td>open items in logs → new items or Todo lines; prune each item ≤~20 lines; release a claim only if its branch is gone <b>and</b> cwd is that project's repo; one commit</td></tr>
-<tr><td>read: session start</td><td>automatic</td><td>claimed item in full + list ≤30 lines</td></tr>
+<tr><td>read: session start</td><td>automatic</td><td>claimed item in full + list ≤30 lines, sorted taken first, then <code>prio</code>, then id, so items other branches are on are never cut</td></tr>
 <tr><td>read: picking work</td><td>user asks for remaining tasks, or an item is done</td><td><code>backlog list</code>, then the item file</td></tr>
 <tr><td>read: past work</td><td>"was X done, how?"</td><td><code>rg &lt;terms&gt; work/&lt;p&gt;/backlog/done/</code></td></tr>
 <tr><td>read: handoff doc</td><td>resuming a half-done worktree, or after <code>/compact</code></td><td>the path in <code>Handoff:</code></td></tr>
