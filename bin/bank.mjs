@@ -117,39 +117,63 @@ function findRepoRoot(proj) {
   return '';
 }
 
+function extractSignals(content) {
+  const m = content.match(/^\s*signals:\s*$/m);
+  if (!m) return '';
+  const lines = content.slice(m.index + m[0].length).split('\n');
+  const sigs = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (sigs.length > 0) break;
+      continue;
+    }
+    if (trimmed.startsWith('-')) {
+      sigs.push(trimmed.replace(/^-\s*/, ''));
+    } else {
+      break;
+    }
+  }
+  return sigs.join('; ');
+}
+
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
-  const kept = [], skipLines = [];
+  const kept = [], droppedLocal = [], droppedMissingCwd = [];
+  const skipCounts = {};
+  const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
 
   for (const f of allFiles) {
     const fullPath = join(logDir, f);
-    let st; try { st = statSync(fullPath); } catch { skipLines.push(`skip ${f} unreadable`); continue; }
+    let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
     const fileAgeMs = now - st.mtimeMs;
     if (fileAgeMs < LOG_FRESH) {
-      const ageM = Math.max(0, Math.floor(fileAgeMs / 60000));
-      skipLines.push(`skip ${f} ${ageM}m-old`);
+      addSkip('fresh');
       continue;
     }
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
       const content = load2(fullPath);
-      const isSignals = /^\s*signals:\s*$/m.test(content);
-      if (isSignals) {
-        kept.push({ f, relPath, line: `signals ${f} - -` });
+      const header = content.split('\n')[0] || '';
+      const sigs = extractSignals(content);
+      const isSignalsOnly = header.includes('transcript for signals only');
+      if (isSignalsOnly) {
+        kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
         continue;
       }
       const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
       const tr = content.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
       const isOpencode = tr.startsWith('opencode ') || (sid.startsWith('ses_') && tr.includes('opencode'));
+      const sigSuffix = sigs ? ` | signals: ${sigs}` : '';
       if (isOpencode) {
         if (fileAgeMs < TRANSCRIPT_FRESH) {
-          skipLines.push(`skip ${f} live-transcript`);
+          addSkip('live-transcript');
           continue;
         }
         const ocId = sid || tr.replace(/^opencode session export\s+/, '').trim();
-        kept.push({ f, relPath, line: `stub ${f} opencode:${ocId} -` });
+        kept.push({ f, relPath, line: `transcript ${f} opencode:${ocId} -${sigSuffix}` });
         continue;
       }
       const trExpanded = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
@@ -159,50 +183,82 @@ function curatePrepProject(proj, dry = false) {
       }
       if (trStat) {
         if (now - trStat.mtimeMs < TRANSCRIPT_FRESH) {
-          skipLines.push(`skip ${f} live-transcript`);
+          addSkip('live-transcript');
           continue;
         }
-        kept.push({ f, relPath, line: `stub ${f} ${tr} ${humanSize(trStat.size)}` });
+        kept.push({ f, relPath, line: `transcript ${f} ${tr} ${humanSize(trStat.size)}${sigSuffix}` });
       } else {
         if (fileAgeMs < TRANSCRIPT_FRESH) {
-          skipLines.push(`skip ${f} live-transcript`);
+          addSkip('live-transcript');
           continue;
         }
-        kept.push({ f, relPath, line: `stub ${f} gone -` });
+        const cwd = content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim() || '';
+        const cwdExpanded = cwd.startsWith('~') ? join(homedir(), cwd.slice(1)) : cwd;
+        let cwdExists = false;
+        if (cwdExpanded) {
+          try { cwdExists = statSync(cwdExpanded).isDirectory(); } catch {}
+        }
+        if (cwdExists) {
+          droppedLocal.push({ f, relPath, line: `drop ${f} no-transcript` });
+        } else {
+          droppedMissingCwd.push({ f, relPath, line: `drop ${f} no-transcript` });
+        }
       }
     } else {
-      kept.push({ f, relPath, line: `log ${f} - -` });
+      kept.push({ f, relPath, line: `read ${f}` });
     }
   }
 
   for (const k of kept) console.log(k.line);
-  for (const s of skipLines) console.log(s);
+  if (dry) {
+    for (const d of droppedLocal) console.log(d.line);
+  }
+  for (const d of droppedMissingCwd) console.log(d.line);
 
   let snapshotSha = 'none';
   if (dry) {
     snapshotSha = 'dry';
-  } else if (kept.length > 0) {
-    const keptRelPaths = kept.map(k => k.relPath);
-    try {
-      execFileSync('git', ['-C', BANK, 'add', '--', ...keptRelPaths], { stdio: 'ignore', timeout: 5000 });
-      let changed = false;
+  } else {
+    const allSnapshotRelPaths = [
+      ...kept.map(k => k.relPath),
+      ...droppedMissingCwd.map(d => d.relPath),
+      ...droppedLocal.map(d => d.relPath),
+    ];
+    if (allSnapshotRelPaths.length > 0) {
       try {
-        execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...keptRelPaths], { stdio: 'ignore', timeout: 5000 });
+        execFileSync('git', ['-C', BANK, 'add', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        let changed = false;
+        try {
+          execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        } catch {
+          changed = true;
+        }
+        if (changed) {
+          execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+          const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
+          snapshotSha = sha || 'none';
+        }
       } catch {
-        changed = true;
+        snapshotSha = 'none';
       }
-      if (changed) {
-        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...keptRelPaths], { stdio: 'ignore', timeout: 5000 });
-        const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
-        snapshotSha = sha || 'none';
-      }
-    } catch {
-      snapshotSha = 'none';
+    }
+    if (droppedLocal.length > 0) {
+      const dropRelPaths = droppedLocal.map(d => d.relPath);
+      try {
+        execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+        const commitBody = droppedLocal.map(d => d.f).join('\n');
+        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-transcript', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+      } catch {}
     }
   }
 
-  const curateCountStr = kept.length ? `${kept.length} to curate` : 'nothing to curate';
-  console.log(`${proj}: ${curateCountStr}, ${skipLines.length} skipped, snapshot ${dry ? 'dry' : snapshotSha}`);
+  const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
+  const totalDropped = droppedLocal.length + droppedMissingCwd.length;
+  const dropStr = totalDropped ? `, ${totalDropped} dropped` : '';
+  const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
+  const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
+  const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
+  console.log(`${proj}: ${toReadStr}${dropStr}, ${skipStr}, snapshot ${dry ? 'dry' : snapshotSha}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.

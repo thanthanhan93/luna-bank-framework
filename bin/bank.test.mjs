@@ -737,55 +737,70 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   put(bank, stubLive, `# Log stub (SessionEnd): session left no log\n\nsession: live1234\ntranscript: ${trLive}\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
   utimesSync(join(bank, stubLive), oldTime, oldTime);
 
-  // Plain stub with gone transcript -> listed as gone
+  // Plain stub with gone transcript and local cwd -> removed and committed after snapshot
   const stubGone = 'work/p1/log/2026-01-01-0200-stub-gone1234.md';
   put(bank, stubGone, `# Log stub (SessionEnd): session left no log\n\nsession: gone1234\ntranscript: /tmp/missing-transcript-file-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
   utimesSync(join(bank, stubGone), oldTime, oldTime);
 
-  // Signals stub kind
+  // Plain stub with gone transcript and missing cwd -> drop line and file still on disk
+  const stubGoneMissing = 'work/p1/log/2026-01-01-0201-stub-missingcwd.md';
+  put(bank, stubGoneMissing, `# Log stub (SessionEnd): session left no log\n\nsession: gonemissing1234\ntranscript: /tmp/missing-transcript-file-2-${Date.now()}.jsonl\ncwd: /tmp/missing-cwd-dir-${Date.now()}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  utimesSync(join(bank, stubGoneMissing), oldTime, oldTime);
+
+  // Wrote-log stub with signals -> inline signals line
   const stubSignals = 'work/p1/log/2026-01-01-0300-stub-sig12345.md';
   put(bank, stubSignals, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sig12345\ntranscript: -\ncwd: ${repo1}\nbranch: main\nsignals:\n- repeated 3x: \`make test\`\n- auto-mode denials: 0\n- interrupts: 0\n- longest tool wait: 0s\nCurator: the log covers this session; read only the signals, then delete this stub.\n`);
   utimesSync(join(bank, stubSignals), oldTime, oldTime);
+
+  // No-log stub with signals -> transcript line with signals appended (regression test for HIGH bug)
+  const trNoLog = join(tmp(), 'nolog.jsonl');
+  writeFileSync(trNoLog, '{"type":"user","message":{"content":"fallback"}}\n');
+  utimesSync(trNoLog, oldTime, oldTime);
+  const stubNoLogSignals = 'work/p1/log/2026-01-01-0400-stub-nologsig.md';
+  put(bank, stubNoLogSignals, `# Log stub (SessionEnd): session left no log\n\nsession: nologsig123\ntranscript: ${trNoLog}\ncwd: ${repo1}\nbranch: main\nsignals:\n- auto-mode denials: 0\n- interrupts: 4\n- longest tool wait: 2s\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  utimesSync(join(bank, stubNoLogSignals), oldTime, oldTime);
 
   // Unrelated staged file in bank repo
   put(bank, 'unrelated.txt', 'do not commit me\n');
   g(bank, 'add', 'unrelated.txt');
 
-  // --dry makes no commit
+  // --dry deletes nothing and makes no commit
   const rDry = run(bank, repo1, 'curate', 'prep', '--dry');
   assert.equal(rDry.status, 0);
-  assert.match(rDry.stdout, /p1: 18 to curate, 3 skipped, snapshot dry/);
+  assert.match(rDry.stdout, /p1: 18 to read, 2 dropped, 3 skipped \(2 fresh, 1 live-transcript\), snapshot dry/);
+  assert.equal(existsSync(join(bank, stubGone)), true, '--dry deletes nothing');
+  assert.equal(existsSync(join(bank, stubGoneMissing)), true);
   assert.equal(g(bank, 'log', '--oneline').trim().split('\n').length, 1);
 
-  // Live run: snapshot commits only kept files
+  // Live run: snapshot commits all uncurated files, drops gone local stub
   const r1 = run(bank, repo1, 'curate', 'prep');
   assert.equal(r1.status, 0);
   const out1 = r1.stdout.trim().split('\n');
 
-  // 16 logs + 1 gone stub + 1 signals stub = 18 kept files
-  assert.equal(out1.filter(l => l.startsWith('log ')).length, 16);
-  assert.ok(out1.some(l => l.startsWith('stub ') && l.includes('gone -')));
-  assert.ok(out1.some(l => l.startsWith('signals ')));
+  // 16 logs (out of 18; 2 fresh skipped) + 1 signals-only stub + 1 no-log transcript stub = 18 to read
+  assert.equal(out1.filter(l => l.startsWith('read ')).length, 16);
+  assert.ok(out1.some(l => l === 'signals 2026-01-01-0300-stub-sig12345.md: repeated 3x: `make test`; auto-mode denials: 0; interrupts: 0; longest tool wait: 0s'));
+  assert.ok(out1.some(l => l.startsWith('transcript 2026-01-01-0400-stub-nologsig.md') && l.includes('| signals: auto-mode denials: 0; interrupts: 4; longest tool wait: 2s')));
+  assert.ok(out1.some(l => l === 'drop 2026-01-01-0201-stub-missingcwd.md no-transcript'));
+  assert.equal(out1.filter(l => l.startsWith('skip ')).length, 0, 'no per-file skip lines');
 
-  // 2 fresh logs + 1 live transcript = 3 skip lines
-  const skipLines = out1.filter(l => l.startsWith('skip '));
-  assert.equal(skipLines.length, 3);
-  assert.equal(skipLines.filter(l => l.endsWith('m-old')).length, 2);
-  assert.ok(skipLines.some(l => l.includes('44m-old')));
-  assert.ok(skipLines.some(l => l.includes('live-transcript')));
+  // Gone stub with local cwd removed from disk, gone stub with missing cwd still on disk
+  assert.equal(existsSync(join(bank, stubGone)), false, 'local cwd gone stub removed');
+  assert.equal(existsSync(join(bank, stubGoneMissing)), true, 'missing cwd gone stub still on disk');
 
-  // Snapshot commit check: only kept files committed, unrelated file still staged
-  const lastCommitMsg = g(bank, 'log', '-1', '--format=%s').trim();
-  assert.equal(lastCommitMsg, 'logs: snapshot');
-  const commitFiles = g(bank, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim().split('\n');
-  assert.ok(!commitFiles.includes('unrelated.txt'), 'unrelated staged file was not committed');
-  assert.equal(commitFiles.length, 18, 'only the 18 kept files were committed');
+  // Snapshot commit check: only kept + dropped files committed, unrelated file still staged
+  const dropCommitMsg = g(bank, 'log', '-1', '--format=%s').trim();
+  assert.equal(dropCommitMsg, 'logs: drop no-transcript');
+  assert.match(g(bank, 'log', '-1', '--format=%b'), /2026-01-01-0200-stub-gone1234\.md/);
+  const snapshotCommitMsg = g(bank, 'log', '-1', '--skip=1', '--format=%s').trim();
+  assert.equal(snapshotCommitMsg, 'logs: snapshot');
+  assert.match(g(bank, 'show', `HEAD~1:${stubGone}`), /session left no log/, 'recoverable from snapshot commit');
   assert.match(g(bank, 'status', '--porcelain'), /A\s+unrelated\.txt/);
 
-  // Late-claimant style check: run prep again after a snapshot exists (second run makes no commit)
+  // Late-claimant style check: run prep again after snapshot (second run makes no commit)
   const r2 = run(bank, repo1, 'curate', 'prep');
   assert.equal(r2.status, 0);
-  assert.match(r2.stdout, /p1: 18 to curate, 3 skipped, snapshot none/);
+  assert.match(r2.stdout, /p1: 18 to read, 1 dropped, 3 skipped \(2 fresh, 1 live-transcript\), snapshot none/);
   const shaAfterR1 = g(bank, 'rev-parse', 'HEAD');
   const r3 = run(bank, repo1, 'curate', 'prep');
   assert.equal(g(bank, 'rev-parse', 'HEAD'), shaAfterR1, 'no new commit created on repeat');
