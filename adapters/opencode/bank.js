@@ -43,8 +43,8 @@ async function setup(ctx) {
     if (g) e.system.push({ type: 'text', text: g });
   });
   // Compaction may drop earlier read results, so lessons are injected again afterwards.
-  // Log stub (pointer for the curator; no transcript in opencode). Fire and forget; log-stub is once per session, so repeats are no-ops.
-  // ponytail: no transcript, so a stub is never removed when the agent did write a log (curator drops it). v2 has no session.idle; turn end = session.execution.succeeded.
+  // Log stub (pointer for the curator). Fire and forget; log-stub is once per session, so repeats are no-ops.
+  // ponytail: log-stub parses only Claude JSONL; opencode's transcript sits in its SQLite DB (`opencode session export <id>`), so a stub is never removed when the agent did write a log (curator drops it). v2 has no session.idle; turn end = session.execution.succeeded.
   const stub = async (sid, ev) => {
     try {
       const s = await session(sid);
