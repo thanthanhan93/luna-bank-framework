@@ -132,6 +132,8 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   if (!okId(a) || !existsSync(p(a))) { console.error(`bank: backlog: unknown item ${a}`); return 2; }
   if (verb === 'claim') {
+    const gd = git('rev-parse', '--path-format=absolute', '--git-dir'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch); upgrade: per-session key
+    if (gd && gd === git('rev-parse', '--path-format=absolute', '--git-common-dir')) { console.error('bank: backlog: claim from the item\'s worktree, not the main checkout: git worktree add .worktrees/<branch> -b <branch>'); return 1; }
     const me = claimKey(), t = join(d, `.tmp-${process.pid}-${Date.now()}`);
     writeFileSync(t, me + '\n');
     try {

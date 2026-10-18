@@ -11,7 +11,7 @@ First write the session log per the bank protocol (framework `docs/spec/memory/p
 
 Where: bank `$MEMORY_BANK` (default `~/bank`), file `work/<project>/handoff/<branch>.md`; overwrite it. Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`; branch = `git branch --show-current` (slashes = subdirs; detached HEAD: `HEAD`).
 
-Then rewrite the claimed backlog item (`work/<project>/backlog/<id>.md`) per ADR 0034: update its `Todo:` (`- [ ]` lines, first = next) and set `Handoff: work/<project>/handoff/<branch>.md`. If no item is claimed but there is a Todo to carry, add and claim one (`bank.mjs backlog add "<title>"` then `bank.mjs backlog claim <id>`). The backlog item holds intent and the Todo; the doc holds the rest, never a copy of the Todo. Do not commit in the bank; no more state file writes.
+Then rewrite the claimed backlog item (`work/<project>/backlog/<id>.md`) per ADR 0034: update its `Todo:` (`- [ ]` lines, first = next) and set `Handoff: work/<project>/handoff/<branch>.md`. If no item is claimed but there is a Todo to carry, add one (`bank.mjs backlog add "<title>"`) and, in a worktree, claim it (`bank.mjs backlog claim <id>`); in the main checkout claim refuses, so only add and claim later from the worktree. The backlog item holds intent and the Todo; the doc holds the rest, never a copy of the Todo. Do not commit in the bank; no more state file writes.
 
 Include a "suggested skills" section in the document, naming which skills the next agent should call the Skill tool for.
 
