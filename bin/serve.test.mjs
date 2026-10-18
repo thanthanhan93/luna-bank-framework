@@ -15,6 +15,7 @@ const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, 
 test('serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash'), out = join(tmp(), 'outside.md');
   writeFileSync(out, 'SECRET');
+  put(bank, 'knowledge/p/note-list.md', '---\nsummary:\n  - x\n  - y\n---\nbody\n');
   put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
   put(bank, 'rules/global/r.md', 'RULE ONE, see note-a\n');
   put(bank, 'work/p/state.md', 'state\n');
@@ -29,11 +30,11 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const st = async () => (await call('/api/state')).json();
 
     let s = await st();
-    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/note-a.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/state.md']); // symlink not listed
+    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/state.md']); // symlink not listed
     const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
     assert.equal(stOf('a-taken'), 'taken'); assert.equal(stOf('b-blocked'), 'blocked'); assert.equal(stOf('c-plain'), undefined);
     const a = s.files.find(f => f.p === 'knowledge/p/note-a.md');
-    assert.equal(a.summary, 'note A'); assert.deepEqual(a.refs, ['rules/global/r.md']);
+    assert.equal(a.summary, 'note A'); assert.equal(s.files.find(f => f.p === 'knowledge/p/note-list.md').summary, 'x y'); assert.deepEqual(a.refs, ['rules/global/r.md']);
     assert.equal(s.files.find(f => f.p === 'rules/global/r.md').summary, 'RULE ONE, see note-a');
     assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
     assert.equal((await call('/')).status, 200);

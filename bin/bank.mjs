@@ -27,11 +27,11 @@ const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 // One bad file (dir named x.md, EACCES) is skipped with a stderr line, never fatal.
-const load = file => { try { return parse(file); } catch { console.error(`bank: skipped ${file}`); return null; } };
+const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch { console.error(`bank: skipped ${file}`); return null; } };
 
 // ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
-function parse(file) {
-  const t = readFileSync(file, 'utf8'), fm = {};
+export function parse(t) {
+  const fm = {};
   const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!m) return { fm: null, body: t, raw: t };
   const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
