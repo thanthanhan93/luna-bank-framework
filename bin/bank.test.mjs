@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync } from 'node:fs';
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -106,6 +106,8 @@ test('check: clean bank passes, item warns only', () => {
   put(bank, 'work/p/backlog/item.md', 'l\n'.repeat(25));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/backlog\/item\.md over 20 lines/);
+  put(bank, 'work/p/backlog/done-item.md', '# Item\nTodo:\n' + '- [x] done\n'.repeat(20) + '- [ ] open\n');
+  assert.doesNotMatch(run(bank, tmp(), 'check').stdout, /done-item\.md/);
 });
 
 test('check: budget, frontmatter, url source failures', () => {
@@ -280,6 +282,77 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   assert.equal(dn2.status, 2); assert.match(dn2.stderr, /exists/);
 });
 
+test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run vs apply, fake gh failure', () => {
+  const bank = tmp(), repo = mkrepo('blclean');
+  const ghDir = tmp();
+  const ghScript = join(ghDir, 'gh');
+  writeFileSync(ghScript, `#!/bin/sh\nif [ "$GH_FAIL" = "1" ]; then echo "gh fail" >&2; exit 1; fi\ncat << 'EOF'\n[{"headRefName":"br-merged","number":42,"mergedAt":"2099-01-01T00:00:00Z"},{"headRefName":"br-orphan","number":10,"mergedAt":"2020-01-01T00:00:00Z"}]\nEOF\n`);
+  chmodSync(ghScript, 0o755);
+
+  const runWithGh = (cwd, envExtra, ...a) => spawnSync('node', [SCRIPT, ...a], {
+    env: { ...process.env, MEMORY_BANK: bank, PATH: `${ghDir}:${process.env.PATH}`, ...envExtra },
+    cwd,
+    encoding: 'utf8',
+  });
+
+  // 3 claims: merged, has worktree, orphan no worktree
+  put(bank, 'work/blclean/backlog/m-item.md', '# Merged Item\n');
+  put(bank, 'work/blclean/backlog/m-item.claim', 'br-merged\n');
+  put(bank, 'work/blclean/handoff/br-merged.md', 'handoff\n');
+
+  put(bank, 'work/blclean/backlog/wt-item.md', '# WT Item\n');
+  put(bank, 'work/blclean/backlog/wt-item.claim', 'br-wt\n');
+  const wt = join(tmp(), 'wt-br');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'br-wt');
+
+  put(bank, 'work/blclean/backlog/drop-item.md', '# Drop Item\n');
+  put(bank, 'work/blclean/backlog/drop-item.claim', 'br-orphan\n');
+
+  // Dry run: changes nothing, prints one line per action
+  const dry = runWithGh(repo, {}, 'backlog', 'clean');
+  assert.equal(dry.status, 0);
+  assert.match(dry.stdout, /done m-item \(PR #42\)/);
+  assert.match(dry.stdout, /drop drop-item \(no worktree: br-orphan\)/);
+  assert.doesNotMatch(dry.stdout, /wt-item/);
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
+  assert.ok(existsSync(join(bank, 'work/blclean/handoff/br-merged.md')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/wt-item.claim')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.md')));
+
+  // gh failing -> exit 1, no change
+  const fail = runWithGh(repo, { GH_FAIL: '1' }, 'backlog', 'clean', '--apply');
+  assert.equal(fail.status, 1);
+  assert.match(fail.stderr, /gh failed/);
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
+
+  // --apply: performs them
+  const app = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
+  assert.equal(app.status, 0);
+  assert.match(app.stdout, /done m-item -> done\/m-item-/);
+  assert.match(app.stdout, /dropped drop-item \(br-orphan\)/);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
+  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/done', `m-item-${today}.md`)));
+  assert.ok(!existsSync(join(bank, 'work/blclean/handoff/br-merged.md')));
+  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.md')));
+  assert.ok(existsSync(join(bank, 'work/blclean/backlog/wt-item.claim')));
+
+  // Second run: nothing to do
+  const again = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
+  assert.equal(again.status, 0);
+  assert.match(again.stdout, /clean: nothing to do/);
+
+  // Non-matching project exits 0 without changes
+  const skipped = runWithGh(repo, {}, 'backlog', 'clean', '--project', 'other');
+  assert.equal(skipped.status, 0);
+  assert.match(skipped.stdout, /clean: skipped/);
+});
+
 test('backlog: concurrent claimants, context output, sort, tags, cap, detached HEAD, unavailable', () => {
   const bank = tmp(), repo = mkrepo('bl2');
 
@@ -342,6 +415,16 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   const dheadCtx = run(bank, dwt, 'context', 'rules').stdout;
   assert.match(dheadCtx, /Claimed by this branch: work\/bldhead\/backlog\/dhead-task\.md/);
   assert.doesNotMatch(dheadCtx, /\[taken: dir:/);
+});
+
+test('context: claimed item filters out [x] lines', () => {
+  const bank = tmp(), repo = mkrepo('blfilter');
+  const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/blfilter/backlog/task.md', '---\nprio: 2\n---\n# Task\nTodo:\n- [x] done thing\n- [ ] next\n');
+  put(bank, 'work/blfilter/backlog/task.claim', `${br}\n`);
+  const ctx = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(ctx, /next/);
+  assert.doesNotMatch(ctx, /done thing/);
 });
 
 test('check: flags secrets without echoing them', () => {

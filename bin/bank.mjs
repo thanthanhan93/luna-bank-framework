@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -56,7 +56,7 @@ const cap = s => { // must stay < OUT_MAX chars (check fails at >=)
   if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
   return s.slice(0, n) + '\n[truncated to output cap]\n';
 };
-const lines = t => t.replace(/\n$/, '').split('\n').length;
+const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 
 // project rules files (no paths:) as [path, parsed]
 function rulesOf(scope) {
@@ -113,6 +113,42 @@ function backlogCmd(proj, [verb, ...args]) {
     const all = items(proj);
     all.sort(byTaken);
     for (const x of all) console.log(itemLine(x));
+    return 0;
+  }
+  if (verb === 'clean') {
+    const curP = project();
+    if (!curP || curP !== proj) { console.log(`clean: skipped (not cwd repo: ${proj})`); return 0; }
+    const apply = args.includes('--apply');
+    const cfiles = existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.claim')).sort() : [];
+    const claims = cfiles.map(f => ({ id: f.slice(0, -6), cfile: join(d, f), branch: load2(join(d, f)).trim() })).filter(x => x.branch && !x.branch.startsWith('dir:'));
+    if (!claims.length) { console.log('clean: nothing to do'); return 0; }
+    // ponytail: gh --limit 200 ceiling (PRs merged earlier are not seen); upgrade: per-branch gh pr list --head
+    let prs, wtOut;
+    try {
+      const out = execFileSync('gh', ['pr', 'list', '--state', 'merged', '--json', 'headRefName,number,mergedAt', '--limit', '200'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
+      prs = JSON.parse(out);
+      if (!Array.isArray(prs)) throw new Error('non-JSON output');
+    } catch (e) { console.error(`bank: backlog clean: gh failed: ${e.message}`); return 1; }
+    try { wtOut = execFileSync('git', ['worktree', 'list', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }).trim(); } catch { wtOut = ''; }
+    if (!wtOut) { console.error('bank: backlog clean: git worktree list empty'); return 1; }
+    const wtBranches = new Set(wtOut.split('\n').filter(l => l.startsWith('branch refs/heads/')).map(l => l.slice(18)));
+    const actions = [];
+    for (const { id, cfile, branch } of claims) {
+      let mtime = 0; try { mtime = statSync(cfile).mtimeMs; } catch {}
+      const pr = prs.find(x => x.headRefName === branch && Date.parse(x.mergedAt) > mtime);
+      if (pr) actions.push({ type: 'done', id, branch, pr: pr.number });
+      else if (!wtBranches.has(branch)) actions.push({ type: 'drop', id, branch });
+    }
+    if (!actions.length) { console.log('clean: nothing to do'); return 0; }
+    for (const act of actions) {
+      if (act.type === 'done') {
+        if (apply) backlogCmd(proj, ['done', act.id, '--force']);
+        else console.log(`done ${act.id} (PR #${act.pr})`);
+      } else if (act.type === 'drop') {
+        if (apply) backlogCmd(proj, ['drop', act.id, '--force']);
+        else console.log(`drop ${act.id} (no worktree: ${act.branch})`);
+      }
+    }
     return 0;
   }
   if (!a) return 2;
@@ -186,13 +222,13 @@ function rulesOutput(proj, global = false) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n'); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list:\n` + ls.join('\n'));
+          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list|clean:\n` + ls.join('\n'));
         }
       } catch { out.push('backlog: unavailable'); }
     }
@@ -444,7 +480,7 @@ function check() {
   }
   for (const p of projects) {
     for (const f of mds(bdir(p))) {
-      if (f !== 'README.md' && lines(load2(join(bdir(p), f))) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
+      if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
   // Secrets: the bank may be pushed to a remote. Prints file:line and pattern name, never the match.
@@ -490,6 +526,6 @@ if (cmd === 'backlog') {
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
 if (isMain && cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done [--project p] | ui [port] [--no-open]');
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }
