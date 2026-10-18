@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, ex
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
 const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
@@ -75,7 +76,7 @@ function logs(proj) {
 const bdir = proj => join(BANK, 'work', proj, 'backlog');
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
 const okId = id => /^[a-z0-9][a-z0-9-]*$/.test(id);
-function items(proj) {
+export function items(proj) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
   const fs = readdirSync(d);
@@ -413,9 +414,10 @@ function check() {
   return bad.length ? 1 : 0;
 }
 
-const [cmd, sub, ...rest] = process.argv.slice(2);
+const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
+const [cmd, sub, ...rest] = isMain ? process.argv.slice(2) : [];
 if (cmd === 'check') process.exit(check());
-if (cmd === 'ui') await import('./serve.mjs'); // browse/delete UI; keeps running
+if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
@@ -436,7 +438,7 @@ if (cmd === 'backlog') {
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
-if (cmd !== 'ui') {
+if (isMain && cmd !== 'ui') {
   console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | backlog list|add|claim|drop|done [--project p] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }

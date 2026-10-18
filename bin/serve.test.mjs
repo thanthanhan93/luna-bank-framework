@@ -18,6 +18,8 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
   put(bank, 'rules/global/r.md', 'RULE ONE, see note-a\n');
   put(bank, 'work/p/state.md', 'state\n');
+  put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\n');
+  put(bank, 'work/p/backlog/b-blocked.md', '# b\n- [ ] do (blocked: x)\n'); put(bank, 'work/p/backlog/c-plain.md', '# c\n- [ ] do\n');
   symlinkSync(out, join(bank, 'rules/global/link.md'));
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
   try {
@@ -27,7 +29,9 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const st = async () => (await call('/api/state')).json();
 
     let s = await st();
-    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/note-a.md', 'rules/global/r.md', 'work/p/state.md']); // symlink not listed
+    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/note-a.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/state.md']); // symlink not listed
+    const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
+    assert.equal(stOf('a-taken'), 'taken'); assert.equal(stOf('b-blocked'), 'blocked'); assert.equal(stOf('c-plain'), undefined);
     const a = s.files.find(f => f.p === 'knowledge/p/note-a.md');
     assert.equal(a.summary, 'note A'); assert.deepEqual(a.refs, ['rules/global/r.md']);
     assert.equal(s.files.find(f => f.p === 'rules/global/r.md').summary, 'RULE ONE, see note-a');
