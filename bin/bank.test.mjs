@@ -311,8 +311,9 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   // Dry run: changes nothing, prints one line per action
   const dry = runWithGh(repo, {}, 'backlog', 'clean');
   assert.equal(dry.status, 0);
-  assert.match(dry.stdout, /done m-item \(PR #42\)/);
-  assert.match(dry.stdout, /drop drop-item \(no worktree: br-orphan\)/);
+  assert.match(dry.stdout, /would done m-item \(PR #42\)/);
+  assert.match(dry.stdout, /would drop drop-item \(no worktree: br-orphan\)/);
+  assert.match(dry.stdout, /dry run: rerun with --apply to move\/drop/);
   assert.doesNotMatch(dry.stdout, /wt-item/);
   assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
   assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
@@ -333,6 +334,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   assert.equal(app.status, 0);
   assert.match(app.stdout, /done m-item -> done\/m-item-/);
   assert.match(app.stdout, /dropped drop-item \(br-orphan\)/);
+  assert.doesNotMatch(app.stdout, /dry run: rerun with --apply to move\/drop/);
   const today = new Date().toISOString().slice(0, 10);
   assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
   assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
