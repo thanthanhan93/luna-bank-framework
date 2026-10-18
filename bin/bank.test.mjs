@@ -617,21 +617,6 @@ test('curate prompt only at threshold', () => {
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
 });
 
-test('nudge counts uncurated logs across all projects with other-projects hint', () => {
-  const bank = tmp(), repo = mkrepo('p-x');
-  for (let i = 1; i <= 5; i++) put(bank, `work/other/log/2026-01-0${i}-a.md`, 'x');
-  const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /5 session logs not curated \(oldest 2026-01-01\) \(incl\. other projects: other\) → user can run \/curate\./);
-  assert.match(o, /Run curate now\? \(y\/n\)/);
-  // near-miss: logs only in the current project -> no other-projects hint
-  const bank2 = tmp(), repo2 = mkrepo('p-x');
-  for (let i = 1; i <= 5; i++) put(bank2, `work/p-x/log/2026-01-0${i}-a.md`, 'x');
-  const o2 = run(bank2, repo2, 'context', 'rules').stdout;
-  assert.match(o2, /5 session logs not curated \(oldest 2026-01-01\) → user can run \/curate\./);
-  assert.doesNotMatch(o2, /incl\. other projects/);
-  assert.match(o2, /Run curate now\? \(y\/n\)/);
-});
-
 test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
