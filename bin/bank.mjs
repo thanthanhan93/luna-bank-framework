@@ -163,7 +163,10 @@ function backlogCmd(proj, [verb, ...args]) {
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);
     rmSync(c(a), { force: true });
-    console.log(`done ${a} -> ${rel}`);
+    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
+    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
+    if (hasH) rmSync(h, { force: true });
+    console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
     return 0;
   }
   return 2;

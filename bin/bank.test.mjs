@@ -231,11 +231,15 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
 
   // done moves to dated file and removes claim
   run(bank, repo, 'backlog', 'claim', 'do-x');
+  const cur = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
   const today = new Date().toISOString().slice(0, 10);
   const dn = run(bank, repo, 'backlog', 'done', 'do-x');
   assert.equal(dn.status, 0); assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
+  assert.equal(existsSync(join(bank, `work/bl1/handoff/${cur}.md`)), false); // owner's handoff removed
+  assert.equal(existsSync(join(bank, 'work/bl1/handoff/keep-me.md')), true); // others survive
 
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
