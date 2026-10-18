@@ -23,6 +23,16 @@ test('project identity: repo, worktree, non-git', () => {
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /RULE/);
 });
 
+test('protocol: printed first, exactly once, empty bank, with or without --global, non-git', () => {
+  const bank = tmp(), repo = mkrepo('pp');
+  put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  for (const [cwd, ...a] of [[repo], [repo, '--global'], [tmp()]]) {
+    const o = run(bank, cwd, 'context', 'rules', ...a).stdout;
+    assert.ok(o.startsWith('# Memory bank protocol'), o.slice(0, 80));
+    assert.equal(o.split('# Memory bank protocol').length, 2);
+  }
+});
+
 test('missing bank: rules warns once, index silent, exit 0', () => {
   const none = join(tmp(), 'nobank'), cwd = tmp();
   const r = run(none, cwd, 'context', 'rules'), i = run(none, cwd, 'context', 'index');
@@ -99,7 +109,7 @@ test('output cap: context truncated, check flags it', () => {
   const r = run(bank, repo, 'context', 'rules');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
   put(bank, 'knowledge/p5/a.md', note('ok'));
-  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): 15001 chars/);
+  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): \d+ chars, limit 10000/);
 });
 
 test('project identity: bare repo and submodule', () => {
@@ -179,7 +189,7 @@ test('state per branch: own file wins, others listed, fallback state.md', () => 
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'work/p9/state.md', 'SHARED\n');
   let o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /SHARED/); assert.doesNotMatch(o, /Other branch/);
+  assert.match(o, /SHARED/); assert.doesNotMatch(o, /Other branch states \(work/);
   g(repo, 'checkout', '-q', '-b', 'feat/x');
   put(bank, 'work/p9/state/feat/x.md', 'FEATX\n'); put(bank, 'work/p9/state/main.md', 'MAINST\n');
   o = run(bank, repo, 'context', 'rules').stdout;
