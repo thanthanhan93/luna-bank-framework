@@ -32,7 +32,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 ## Steps
 
 1. **Find and read logs** in `$MEMORY_BANK/work/*/log/*.md`.
-   - Skip: the current session's log; any file modified `< 5 min` ago; a plain stub whose transcript was modified `< 1h` ago (no transcript: stub mtime).
+   - Skip: the current session's log; any file modified `< 45 min` ago (a live session may still update its log); a plain stub whose transcript was modified `< 1h` ago (no transcript: stub mtime).
    - Nothing left → stop: no commits, no backlog prune (step 3), report "nothing to curate".
    - Snapshot BEFORE reading: commit the listed files as `logs: snapshot` (stage those paths only); stage them, then skip the commit if `git diff --cached --quiet` (all kept from an earlier run).
    - Log: read it.

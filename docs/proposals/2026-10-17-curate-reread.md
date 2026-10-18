@@ -17,7 +17,7 @@ Curate skipped logs modified < 1h ("likely an active session", curator.md:11) an
 - **D (chosen):** make re-reads harmless.
   1. Trace dedupe: a candidate already in the last 20 `curate:` bodies as approved/rejected is recorded `dup-of`, not asked again (unless the new log brings new evidence). Notes are already deduped by `rg` (step 3).
   2. A plain stub is skipped while its transcript was modified < 1h ago (not the stub's own mtime). No transcript (opencode): stub mtime.
-  3. Log skip drops from 1h to 5 min (only guards a half-written file).
+  3. Log skip drops from 1h to 5 min (only guards a half-written file). Amended 2026-10-18: 45 min (parallel session's log was curated before its update).
 
 ## Consequences
 - No session-end detection needed; crash and resume cost only re-read tokens.
