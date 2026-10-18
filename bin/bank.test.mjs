@@ -621,6 +621,25 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
 
+test('context-guard: stops at compact boundary, PreCompact resets Stop-loop marker', () => {
+  const d = tmp(), f = join(d, 't.jsonl');
+  const a = tok => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
+  const cb = postTokens => JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens } });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
+  const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
+  assert.equal(guard([a(160000), cb(10000)]), '');
+  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /155k tokens >= 150k/);
+  const sid = `loop-compact-${process.pid}`;
+  const stopH = { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid };
+  assert.match(JSON.parse(guard([a(160000)], stopH)).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.equal(guard([a(160000)], stopH), '', 'second Stop is silent');
+  const pc = cg({ hook_event_name: 'PreCompact', session_id: sid });
+  assert.equal(pc.status, 0);
+  assert.equal(pc.stdout, '');
+  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /155k tokens >= 150k/);
+  rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`), { force: true });
+});
+
 test('backlog list: long title clipped, status tags whole; missing title says why', () => {
   const bank = tmp(), repo = mkrepo('bl9');
   put(bank, 'work/bl9/backlog/long-one.md', `---\nprio: 2\n---\n# ${'long title '.repeat(20)}\n\nTodo:\n- [ ] x (blocked: y)\n`);
