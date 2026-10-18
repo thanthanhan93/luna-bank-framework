@@ -1,15 +1,14 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Same script as Claude Code: rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt;
 // `paths:` lessons are appended to the result of a matching `read`, once per session (again after compaction).
-import { spawn, execFile, execFileSync } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
-const bank = (cwd, ...a) => { try { return execFileSync('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }).trim(); } catch (e) { console.error('bank:', e.message); return ''; } };
-// Async: runs from the event loop, must not block the server.
-const bankIn = (input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { encoding: 'utf8', timeout: 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+// Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
+const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 // `context paths` prints each lesson after a `<!-- rules/... -->` header line.
 // ponytail: a lesson body containing such an exact header line would split wrongly; upgrade: a `--json` output.
 const HEADER = /^<!-- (rules\/\S+\.md) -->$/m;
@@ -34,7 +33,8 @@ async function setup(ctx) {
   await ctx.session.hook('context', async e => {
     let t = sys.get(e.sessionID);
     if (t === undefined) {
-      const cwd = await dir(e.sessionID), rules = bank(cwd, 'context', 'rules', '--global', '--no-mirror'), index = bank(cwd, 'context', 'index');
+      const cwd = await dir(e.sessionID);
+      const [rules, index] = await Promise.all([bank(cwd, undefined, 'context', 'rules', '--global', '--no-mirror'), bank(cwd, undefined, 'context', 'index')]);
       t = [rules && `# Memory bank\n${rules}`, index && `# Memory bank INDEX (knowledge notes in $MEMORY_BANK/knowledge/)\n${index}`].filter(Boolean).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
@@ -70,7 +70,7 @@ async function setup(ctx) {
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;
     if (lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
-      let res; try { res = JSON.parse(await bankIn({ hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-guard')); } catch {}
+      let res; try { res = JSON.parse(await bank(undefined, { hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-guard')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) guards.set(sid, extra);
     }
@@ -79,7 +79,7 @@ async function setup(ctx) {
   await ctx.tool.hook('execute.after', async e => {
     if (e.tool !== 'read' || e.status !== 'completed' || !e.input?.path || !Array.isArray(e.result?.content)) return;
     const s = seen.get(e.sessionID) || new Set(); seen.set(e.sessionID, s);
-    const parts = bank(await dir(e.sessionID), 'context', 'paths', e.input.path).split(/\n(?=<!-- rules\/\S+\.md -->$)/m);
+    const parts = (await bank(await dir(e.sessionID), undefined, 'context', 'paths', e.input.path)).split(/\n(?=<!-- rules\/\S+\.md -->$)/m);
     const fresh = parts.map(p => p.trim()).filter(p => { const m = p.match(HEADER); return m && !s.has(m[1]) && s.add(m[1]); });
     if (fresh.length) e.result.content.push({ type: 'text', text: `<memory-bank-lessons for="${e.input.path}">\n${fresh.join('\n\n')}\n</memory-bank-lessons>` });
   });

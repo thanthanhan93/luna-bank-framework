@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { items } from './bank.mjs';
+import { items, parse } from './bank.mjs';
 import { execFileSync, execFile } from 'node:child_process';
 
 const BANK = realpathSync(process.env.MEMORY_BANK || join(homedir(), 'bank'));
@@ -15,8 +15,6 @@ const KINDS = ['rules', 'knowledge', 'work'];
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
-const field = (t, k) => ((t.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || '').match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1] || '').trim().replace(/^(["'])(.*)\1$/, '$2');
-const firstLine = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '';
 const walk = d => { try { return readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')); } catch { return []; } };
 const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
 
@@ -25,7 +23,8 @@ function state() {
   for (const k of KINDS) for (const f of walk(join(BANK, k)).sort()) {
     const p = join(k, f); let t, st;
     try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
-    files.push({ p, dir: dirname(p), t, summary: field(t, 'summary') || firstLine(t).slice(0, 120), created: field(t, 'created'), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) });
+    const { fm, body } = parse(t), str = v => [].concat(v ?? '').join(' ');
+    files.push({ p, dir: dirname(p), t, summary: str(fm?.summary) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) });
   }
   // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
   for (const f of files) {

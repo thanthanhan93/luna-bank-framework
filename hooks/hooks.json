@@ -54,6 +54,17 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" git-guard"
+          }
+        ]
+      }
     ]
   }
 }

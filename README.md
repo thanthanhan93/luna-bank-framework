@@ -37,7 +37,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 
 ## 1. Setup
 
-Needs Node 22+ and git.
+Needs Node 22.5+ and git.
 
 ```sh
 export BANK_FRAMEWORK=~/workspace/luna-bank-framework MEMORY_BANK=~/bank   # also add to your shell profile
