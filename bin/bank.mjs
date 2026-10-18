@@ -396,11 +396,12 @@ function opencodeRecords(sid) {
   return out;
 }
 
-// UserPromptSubmit / Stop hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
-// On Stop, additionalContext makes Claude continue, so warn there only inside a stop-hook loop (/goal, where UserPromptSubmit never fires), once per session.
+// UserPromptSubmit / Stop / PreCompact hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
+// PreCompact clears the Stop-loop marker. On Stop, additionalContext makes Claude continue, so warn there only inside a stop-hook loop (/goal), once per session.
 function contextGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id || '').replace(/\W/g, '')}`);
+  if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
@@ -414,6 +415,7 @@ function contextGuard(input) {
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   for (const l of buf.toString('utf8').split('\n').reverse()) {
     let o; try { o = JSON.parse(l); } catch { continue; }
+    if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
     if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
