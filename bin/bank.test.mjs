@@ -218,7 +218,7 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   // main checkout refused: exit 1, hint, no claim, no tmp left; late claimant vs old-style main-branch claim; detached main too
   const mb = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   const rf = run(bank, repo, 'backlog', 'claim', 'do-x');
-  assert.equal(rf.status, 1); assert.match(rf.stderr, /worktree/);
+  assert.equal(rf.status, 1); assert.match(rf.stderr, /do-x.*worktree.*then claim do-x/);
   assert.equal(existsSync(join(bd, 'do-x.claim')), false);
   assert.deepEqual(readdirSync(bd).filter(n => n.startsWith('.tmp-')), []);
   put(bank, 'work/bl1/backlog/do-x.claim', mb + '\n');

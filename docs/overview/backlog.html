@@ -162,7 +162,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <thead><tr><th>Who</th><th>When</th><th>Does</th></tr></thead>
 <tbody>
 <tr><td>agent</td><td>a topic outside the current scope appears, or the user says "add to backlog"</td><td><code>backlog add "&lt;title&gt;"</code>; fails if the id exists (search first)</td></tr>
-<tr><td>agent</td><td>starts an item</td><td>creates the worktree, then <code>backlog claim &lt;id&gt;</code> from inside it (a claim from <code>main</code> would record <code>main</code>); same branch re-claiming succeeds</td></tr>
+<tr><td>agent</td><td>starts an item</td><td>creates the worktree, then <code>backlog claim &lt;id&gt;</code> from inside it (a claim from the main checkout is refused: exit 1, worktree first); same branch re-claiming succeeds</td></tr>
 <tr><td>agent</td><td>while working</td><td>edits the Todo of the item it claimed, no other item</td></tr>
 <tr><td>agent</td><td>PR merged or user approves</td><td><code>backlog done &lt;id&gt;</code>; <code>drop</code>/<code>done</code> of another branch's claim needs <code>--force</code> (only when that branch is gone)</td></tr>
 <tr><td><code>/handoff</code></td><td>switching session mid-work</td><td>rewrites the claimed item's Todo and <code>Handoff:</code>; no claimed item but a Todo to carry → add + claim one</td></tr>
@@ -176,7 +176,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <h2>6. Commands</h2>
 <pre>bank.mjs backlog list                 [--project p]   one line per open item
 bank.mjs backlog add "&lt;title&gt;"       [--project p]   prints the id; exit 2 if it exists
-bank.mjs backlog claim &lt;id&gt;                          exit 1 + owner if taken by another branch
+bank.mjs backlog claim &lt;id&gt;                          exit 1 + owner if taken by another branch; exit 1 in the main checkout (worktree first)
 bank.mjs backlog drop &lt;id&gt;                           release the claim
 bank.mjs backlog done &lt;id&gt;                           move to done/&lt;id&gt;-&lt;date&gt;.md, drop claim</pre>
 <p class="muted">Project defaults to the current repo. Ids must match <code>^[a-z0-9][a-z0-9-]*$</code>. Editing Todo lines is a plain file edit.</p>
