@@ -97,7 +97,8 @@ const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.prio - y.pr
 const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
   const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
-  return clip(`- ${x.id}${showTitle ? `: ${clip(x.title, 60)}` : ''}${tags}`, 110); // ponytail: 30 lines x 110 chars keeps the list ~3.3k of OUT_MAX
+  const head = `- ${x.id}`;
+  return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
 };
 
 function backlogCmd(proj, [verb, ...args]) {
@@ -115,7 +116,7 @@ function backlogCmd(proj, [verb, ...args]) {
     for (const x of all) console.log(itemLine(x));
     return 0;
   }
-  if (!a) return 2;
+  if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') {
     const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
     if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
