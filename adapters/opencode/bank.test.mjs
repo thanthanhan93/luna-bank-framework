@@ -87,14 +87,17 @@ test('compaction leaves one stub with session id and cwd; repeat does not duplic
   assert.equal((await p.stubs()).length, 1);
 });
 
-test('session end events leave a stub', async () => {
-  for (const type of ['session.execution.succeeded', 'session.deleted']) {
-    const p = await stubEnv();
-    p.emit({ type: 'session.step.started', properties: { sessionID: 'ses_other0001' } }); // ignored
-    p.emit({ type, properties: { sessionID: 'ses_end123456' } });
-    const all = await p.stubs();
-    assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes(type));
-  }
+test('session.execution.succeeded leaves a stub; session.deleted is ignored', async () => {
+  const p1 = await stubEnv();
+  p1.emit({ type: 'session.step.started', properties: { sessionID: 'ses_other0001' } }); // ignored
+  p1.emit({ type: 'session.execution.succeeded', properties: { sessionID: 'ses_end123456' } });
+  const all = await p1.stubs();
+  assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes('session.execution.succeeded'));
+
+  const p2 = await stubEnv();
+  p2.emit({ type: 'session.deleted', properties: { sessionID: 'ses_del123456' } });
+  await new Promise(f => setTimeout(f, 300));
+  assert.equal((await p2.stubs(0)).length, 0);
 });
 
 test('child session: end events and compaction leave no stub', async () => {

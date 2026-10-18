@@ -8,9 +8,6 @@ Not built yet. Built features: [CHANGELOG](../../../CHANGELOG.md), [README](../.
 ### Semantic search
 After the FTS5 index, on the same trigger: eval shows misses that keyword search cannot fix. Spike parked on branch `spike-semantic`.
 
-### opencode stub signals
-`signals:` in opencode stubs; source would be `opencode session export` ([adapters](adapters.md)).
-
 ### PR-based approval
 When the bank has more than one writer.
 
