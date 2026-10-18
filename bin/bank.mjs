@@ -143,12 +143,13 @@ function backlogCmd(proj, [verb, ...args]) {
     for (const act of actions) {
       if (act.type === 'done') {
         if (apply) backlogCmd(proj, ['done', act.id, '--force']);
-        else console.log(`done ${act.id} (PR #${act.pr})`);
+        else console.log(`would done ${act.id} (PR #${act.pr})`);
       } else if (act.type === 'drop') {
         if (apply) backlogCmd(proj, ['drop', act.id, '--force']);
-        else console.log(`drop ${act.id} (no worktree: ${act.branch})`);
+        else console.log(`would drop ${act.id} (no worktree: ${act.branch})`);
       }
     }
+    if (!apply) console.log('dry run: rerun with --apply to move/drop');
     return 0;
   }
   if (!a) return 2;
