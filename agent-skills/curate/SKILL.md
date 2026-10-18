@@ -50,7 +50,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 5. **Approve rules**: Read bodies of the last 20 `curate:` commits (`git -C $MEMORY_BANK log --grep='^curate:' -20 --format=%B`).
    - Shared root cause with an earlier candidate or an existing rule → EDIT widening that rule, citing both sources; prefer over NEW (judge root cause, no keyword grep).
    - Candidate already in that trace as approved/rejected → `dup-of`, do not ask again (unless the log brings new evidence).
-   - Lesson changing the bank protocol (`docs/spec/memory/protocol.md` in the framework): no prompt, write nothing to `rules/`; outcome `framework:<summary>`, and tell the user to open a framework PR.
+   - Lesson changing the bank protocol: no prompt, write nothing to `rules/`; outcome `framework:<summary>`, and tell the user to open a framework PR.
    - For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt the user in-session (`i/n` counts this step's prompts):
    ```
    [<i>/<n>] <NEW|PROMOTE|EDIT|DEMOTE> rules/<scope>/<slug>.md
