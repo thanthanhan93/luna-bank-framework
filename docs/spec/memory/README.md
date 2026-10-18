@@ -25,6 +25,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|drop|done|clean
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
+agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions

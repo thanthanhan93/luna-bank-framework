@@ -23,6 +23,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | same skill dir |
+| `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | same skill dir |
 | stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
@@ -61,6 +62,7 @@ Shared by both CLIs (opencode also reads `~/.claude/skills`):
 mkdir -p ~/.claude/skills
 ln -s "$BANK_FRAMEWORK/agent-skills/curate" ~/.claude/skills/curate
 ln -s "$BANK_FRAMEWORK/agent-skills/handoff" ~/.claude/skills/handoff
+ln -s "$BANK_FRAMEWORK/agent-skills/log" ~/.claude/skills/log
 ln -s "$BANK_FRAMEWORK/agent-skills/visual-doc" ~/.claude/skills/visual-doc   # optional, any repo
 ```
 
