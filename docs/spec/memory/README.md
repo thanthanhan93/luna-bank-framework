@@ -80,6 +80,7 @@ Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slu
 ---
 created: YYYY-MM-DD
 prio: 1|2|3            # optional, default 2; replaces Todo order across items
+source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
 Intent: <why + where it stands, one line>
@@ -92,6 +93,7 @@ Handoff: <path>        # optional
 ```
 
 ≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+Todos added to an existing item end with `(src: <log file name>)`; deleted source logs are recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
 Status is derived, not a field:
 - **open:** `<id>.md` exists without `<id>.claim`.
