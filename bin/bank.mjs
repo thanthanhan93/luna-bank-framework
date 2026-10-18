@@ -268,7 +268,7 @@ function mirror(proj) {
 
 // paths: lessons (global + project) whose globs match `file`, relative to the repo top. For CLIs without native paths: rules.
 // A file outside the repo matches nothing (lessons belong to the session's project).
-// ponytail: globs use node:path matchesGlob (experimental in Node 22-26), not Claude Code's matcher; upgrade: own matcher if they diverge.
+// ponytail: globs use node:path matchesGlob (stable since 22.20, experimental before), not Claude Code's matcher; upgrade: own matcher if they diverge.
 function pathsOutput(proj, file) {
   const top = git('rev-parse', '--show-toplevel'); if (!top || !file) return '';
   let abs = resolve(file); try { abs = realpathSync(abs); } catch {} // git prints the real path (/private/tmp on macOS)

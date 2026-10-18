@@ -74,7 +74,7 @@ A lesson (a note under `rules/`) uses the same fields, with:
 ## Backlog item format
 <a id="state-format"></a>
 
-Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
+Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](../../overview/backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
 
 ```markdown
 ---
