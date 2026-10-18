@@ -718,13 +718,14 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   const now = Date.now() / 1000;
   const oldTime = now - 2 * 3600; // 2h ago
   const freshTime = now - 10 * 60; // 10m ago
+  const fresh44Time = now - 44.6 * 60; // 44.6m ago (<45m threshold)
   const liveTranscriptTime = now - 20 * 60; // 20m ago
 
   // 18 logs with 2 fresh (<45 min) in p1 -> 16 listed, 2 skip lines
   for (let i = 1; i <= 18; i++) {
     const f = `work/p1/log/2026-01-01-00${String(i).padStart(2, '0')}.md`;
     put(bank, f, `# Log ${i}\n`);
-    const t = i <= 2 ? freshTime : oldTime;
+    const t = i === 1 ? fresh44Time : i === 2 ? freshTime : oldTime;
     utimesSync(join(bank, f), t, t);
   }
 
@@ -770,6 +771,7 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   const skipLines = out1.filter(l => l.startsWith('skip '));
   assert.equal(skipLines.length, 3);
   assert.equal(skipLines.filter(l => l.endsWith('m-old')).length, 2);
+  assert.ok(skipLines.some(l => l.includes('44m-old')));
   assert.ok(skipLines.some(l => l.includes('live-transcript')));
 
   // Snapshot commit check: only kept files committed, unrelated file still staged

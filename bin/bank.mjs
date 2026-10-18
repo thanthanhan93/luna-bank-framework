@@ -125,10 +125,10 @@ function curatePrepProject(proj, dry = false) {
 
   for (const f of allFiles) {
     const fullPath = join(logDir, f);
-    let st; try { st = statSync(fullPath); } catch { continue; }
+    let st; try { st = statSync(fullPath); } catch { skipLines.push(`skip ${f} unreadable`); continue; }
     const fileAgeMs = now - st.mtimeMs;
     if (fileAgeMs < LOG_FRESH) {
-      const ageM = Math.max(0, Math.round(fileAgeMs / 60000));
+      const ageM = Math.max(0, Math.floor(fileAgeMs / 60000));
       skipLines.push(`skip ${f} ${ageM}m-old`);
       continue;
     }
