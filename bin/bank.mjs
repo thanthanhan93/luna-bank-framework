@@ -171,9 +171,13 @@ function logStub(input) {
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
-  // Bash: dir may be written `~/`, `$HOME/`, `$MEMORY_BANK/` (any `.../work/<proj>/log/`) or `$VAR/log/`; filename may hold `$(date ...)`.
-  const bashPath = `(?:[^\\s'"]*/work/${esc(proj)}/|\\$\\{?\\w+\\}?/)log/(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)(?:[^\\s'"]|\\$\\([^)]*\\))*\\.md`;
-  const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${bashPath}`);
+  // Bash `>`/tee: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/log/` with `VAR=<that dir>` in the same
+  // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no log: a false match loses the session.
+  const rel = BANK.startsWith(homedir() + '/') ? `|(?:~|\\$\\{?HOME\\}?)${esc(BANK.slice(homedir().length))}` : '';
+  const bankDir = `(?:${esc(BANK)}${rel}|\\$\\{?MEMORY_BANK(?::-[^}\\s]*)?\\}?)/work/${esc(proj)}`;
+  const bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?(?:${bankDir}/|\\$\\{?(\\w+)\\}?/)log/(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)(?:[^\\s'"]|\\$\\([^)]*\\))*\\.md`, 'g');
+  const bashWrote = cmd => [...cmd.matchAll(bashLogRe)].some(m => !m[1] || new RegExp(`\\b${m[1]}=['"]?${bankDir}/?['"]?(?:[\\s;&|]|$)`).test(cmd));
+  const logRe = new RegExp(`^${logPath}$`);
   const lines = h.transcript_path ? load2(h.transcript_path).split('\n') : [], inputs = [];
   const runs = {}, ts = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0;
   for (const l of lines) {
@@ -186,7 +190,7 @@ function logStub(input) {
         const i = x.input || {}; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
         if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) wrote = true;
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
-        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashLogRe.test(i.command)) wrote = true; }
+        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashWrote(i.command)) wrote = true; }
       }
       if (x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
