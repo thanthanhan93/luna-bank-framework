@@ -50,6 +50,7 @@ Parity (opencode 2.0.26; facts: bank `knowledge/luna-bank-framework/opencode-v2.
 | log-stub `signals:` (transcript) | yes, via `opencode session export <id>` temp-file export | done |
 | `context-guard` at UserPromptSubmit/Stop | last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory) | done |
 | `/curate` skill (`~/.claude/skills/curate`) | same dir is read by opencode | done |
+| user-only skills (`/handoff`, `/log`) | `~/.config/opencode/commands/<name>.md` symlink to SKILL.md (opencode 2.0.26 hides `disable-model-invocation` skills and has no skill slash commands) | done |
 | subagents `~/.claude/agents/*.md` | `agents/*.md` in this repo, dual frontmatter; link into both dirs | file done, links open |
 | auto-memory off | npm plugin `opencode-agent-memory` loaded: second writer | open |
 

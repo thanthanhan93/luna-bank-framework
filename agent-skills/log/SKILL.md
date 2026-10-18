@@ -1,0 +1,28 @@
+---
+name: log
+description: Write or update the session log in the memory bank now.
+argument-hint: "What to stress in the log"
+disable-model-invocation: true
+---
+
+Write the session log now per the bank protocol.
+
+Where: bank `$MEMORY_BANK` (default `~/bank`), file `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` (≤30 lines).
+Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`.
+Use `date +%Y-%m-%d-%H%M` for the stamp.
+
+If this session already wrote a log, update that file (never add a second one).
+
+Content: what was done, failures with evidence (test output, user correction quoted with date), candidate lessons, facts worth keeping.
+Reference specs, PRs, and commits by path or URL instead of copying.
+
+Write it with the file write tool (Write/write) at the absolute path, so the log-stub hook recognises it and removes the session's stub.
+
+Then update the Todo of the claimed backlog item `work/<project>/backlog/<id>.md` if one is claimed (keep `[x]` lines; `- [ ]` lines first = next).
+
+If the user passed arguments, treat them as what to stress in the log.
+
+Do not commit in the bank.
+Redact sensitive information, such as API keys, passwords, or personally identifiable information.
+
+Reply with the log path only, one line.
