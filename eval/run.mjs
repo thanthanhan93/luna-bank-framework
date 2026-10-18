@@ -78,8 +78,8 @@ const dryRun = (q, e) => { // static checks, no claude
     const item = Object.entries(q.fixture || {}).find(([k]) => k.includes('/backlog/') && k.endsWith('.md'));
     const m = item && item[1].match(/^\s*-\s*\[ \]\s*(.*)$/m);
     const todo = m ? m[1].trim() : '';
-    const s = rulesOut + idx;
-    if (!todo || !s.includes(todo)) err.push('claimed backlog item not in context output');
+    const claimed = (rulesOut.match(/Claimed by this branch:[\s\S]*?(?=\n\n(?:Backlog|\d+ session logs)|$)/) || [''])[0];
+    if (!todo || !claimed.includes(todo)) err.push('claimed backlog item not in context output');
   }
   for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
   for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);
