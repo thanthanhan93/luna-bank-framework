@@ -5,7 +5,7 @@ argument-hint: "<topic or path> [doc|idea]"
 disable-model-invocation: true
 ---
 
-Write one static HTML page into the current repo's `docs/`. No JS, no CDN, no forms; the page is read, not reviewed.
+Write one static HTML page into the current repo's `docs/overview/` (doc) or `docs/reports/` (idea). No JS, no CDN, no forms; the page is read, not reviewed.
 
 ## 1. Mode
 - `doc` (default): the system as it works now. Uses: writing docs, helping someone understand a system. The problem it solves is in; design history and rejected options are out (link the ADR or proposal).
@@ -58,7 +58,7 @@ Layers (only when the user asks for several audiences): a `<nav class="pick">` o
 
 ## 6. Where to save
 - `<slug>`: 1-3 kebab-case words naming the topic (`session-start`).
-- `doc`: in the spec folder of the area it belongs to (`docs/spec/<area>/<slug>.html`); no spec: `docs/<slug>.html`.
+- `doc`: `docs/overview/<slug>.html`, slug = area or topic (`memory`, `session-start`), never `overview`. Not in `docs/spec/`: spec stays markdown so searches there hit the source, not derived pages.
 - `idea`: `docs/reports/<YYYY-MM-DD>-<slug>.html`.
 - Create missing dirs. An existing page: read it, then rewrite it whole.
 - Link the page from the nearest index (that folder's README or `docs/README.md`), one entry in that file's existing format (list item or table row).

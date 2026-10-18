@@ -136,8 +136,8 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 
 | File | Holds |
 |---|---|
-| [`overview.html`](overview.html) | layered visual overview (anyone, user, contributor): memory vs session, lifecycle, mechanisms |
-| [`session-start.html`](session-start.html) | visual guide: session start context, rules, index, and paths |
+| [`../../overview/memory.html`](../../overview/memory.html) | layered visual overview (anyone, user, contributor): memory vs session, lifecycle, mechanisms |
+| [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, index, and paths |
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
 | [`eval.md`](eval.md) | the 21-question eval and budget tuning |
