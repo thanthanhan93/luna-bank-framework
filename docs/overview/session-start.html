@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session Start Context</title>
+<style>
+:root{--ink:#222;--muted:#666;--line:#888;--soft:#f5f7fa;--good:#2e7d32;--bad:#c62828;--acc:#1565c0;--warn:#b26a00}
+*,*::before,*::after{box-sizing:border-box} html{background:#fff}
+body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:var(--ink)}
+h1{margin-bottom:.2rem} h2{margin-top:2.2rem;border-bottom:1px solid #ddd}
+table{border-collapse:collapse;width:100%;margin:.5rem 0} th,td{border:1px solid #ccc;padding:.35rem .5rem;vertical-align:top;text-align:left;overflow-wrap:anywhere} thead th{background:#f0f0f0}
+.box{background:var(--soft);border-left:4px solid var(--acc);padding:.6rem 1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem} .cards>*{min-width:0}
+.card{border:1px solid #ccc;border-radius:6px;padding:.75rem 1rem} .card h3{margin-top:0}
+.muted,small{color:var(--muted)} code{background:#f3f3f3;padding:0 .2rem}
+pre{background:#f6f8fa;border:1px solid #ddd;padding:.6rem .8rem;overflow-x:auto;font-size:13px}
+figure{margin:1rem 0} figcaption{color:var(--muted);font-size:13px}
+.sev{font-size:12px;padding:0 .4rem;border-radius:3px;white-space:nowrap}
+.high{background:#fdecea;color:var(--bad)} .med{background:#fff8e1;color:var(--warn)} .low{background:#eee;color:#555}
+svg{width:100%;height:auto;display:block;color:var(--ink)} svg text{font:13px system-ui,sans-serif;fill:currentColor}
+svg .b{font-weight:600} svg .s{font-size:11.5px;fill:var(--muted)}
+svg .node{fill:#fff;stroke:var(--line);stroke-width:1.3} svg .store{fill:var(--soft);stroke:var(--acc);stroke-width:1.3}
+svg .ctx{fill:#eef6ee;stroke:var(--good);stroke-width:1.3} svg .dash{stroke-dasharray:5 4}
+svg .edge{stroke:var(--line);stroke-width:1.4;fill:none} svg .lane{fill:#fafafa;stroke:#e2e2e2}
+svg .pill-bad{fill:#fdecea;stroke:var(--bad)} svg .pill-good{fill:#e8f5e9;stroke:var(--good)}
+svg .t-bad{fill:var(--bad)} svg .t-good{fill:var(--good)}
+:not(pre)>code{white-space:nowrap}
+</style>
+</head>
+<body>
+
+<h1>Session Start Context</h1>
+<p class="muted">Updated 2026-10-18 · Sources: bin/bank.mjs, docs/spec/memory/README.md, docs/spec/memory/adapters.md · The markdown spec wins if they differ.</p>
+
+<h2>What session start context is</h2>
+<div class="box">
+<p>At session start, the memory bank supplies every coding session with bounded, relevant context without committing files to the project repository. It injects active project rules, branch progress, uncurated log nudges, and an index of durable knowledge into the system prompt. Conditional rules load on demand when matching files are read, keeping token consumption small and predictable.</p>
+</div>
+
+<h2>System overview</h2>
+<figure>
+<svg role="img" viewBox="0 0 800 260" aria-label="Session start architecture and data flow">
+<title>Session start architecture and data flow</title>
+<defs>
+<marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+</defs>
+<text x="130" y="24" text-anchor="middle" class="b">Memory bank</text>
+<text x="400" y="24" text-anchor="middle" class="b">bank.mjs CLI</text>
+<text x="670" y="24" text-anchor="middle" class="b">Agent context</text>
+
+<g id="ov-bank-rules"><title>rules/ and work/ store active instructions and branch state</title><rect class="store" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">rules/ and work/</text><text x="130" y="85" text-anchor="middle" class="s">instructions &amp; state</text></g>
+<g id="ov-bank-know"><title>knowledge/ stores global and project markdown notes with summaries</title><rect class="store" x="20" y="185" width="220" height="50" rx="6"/><text x="130" y="207" text-anchor="middle">knowledge/</text><text x="130" y="225" text-anchor="middle" class="s">notes with summary</text></g>
+
+<g id="ov-cli-rules"><title>context rules outputs plain rules, branch state, and curate nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, state, nudge</text></g>
+<g id="ov-cli-mirror"><title>mirror syncs paths rules to repo .claude/rules/bank</title><rect class="node dash" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">mirror</text><text x="400" y="155" text-anchor="middle" class="s">syncs paths to repo</text></g>
+<g id="ov-cli-index"><title>context index summarizes notes into a line-capped index</title><rect class="node" x="290" y="185" width="220" height="50" rx="6"/><text x="400" y="207" text-anchor="middle">context index</text><text x="400" y="225" text-anchor="middle" class="s">builds &lt;=120 line index</text></g>
+
+<g id="ov-ctx-prompt"><title>system prompt receives injected rules, branch state, and index</title><rect class="ctx" x="560" y="45" width="220" height="50" rx="6"/><text x="670" y="67" text-anchor="middle">system prompt</text><text x="670" y="85" text-anchor="middle" class="s">session start context</text></g>
+<g id="ov-ctx-paths"><title>on-demand rules load dynamically when matching files are read</title><rect class="ctx dash" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">on-demand rules</text><text x="670" y="155" text-anchor="middle" class="s">loads on file read</text></g>
+
+<path class="edge" d="M240,70 L290,70" marker-end="url(#ar1)"/>
+<path class="edge" d="M240,80 L265,80 L265,140 L290,140" marker-end="url(#ar1)"/>
+<path class="edge" d="M240,210 L290,210" marker-end="url(#ar1)"/>
+<path class="edge" d="M510,65 L560,65" marker-end="url(#ar1)"/>
+<path class="edge" d="M510,140 L560,140" marker-end="url(#ar1)"/>
+<path class="edge" d="M510,210 L535,210 L535,75 L560,75" marker-end="url(#ar1)"/>
+</svg>
+<figcaption>Notice how context rules and context index stream directly to the system prompt, while paths rules mirror to the repository to load on file read.</figcaption>
+</figure>
+
+<h2>Example output the agent sees</h2>
+<p>Real output of the two commands, run on a small throwaway bank (one rule, a <code>state.md</code>, one branch state, two uncurated logs, one note) for a repo named <code>shop</code> (bank path shortened to <code>~/bank</code>):</p>
+<pre><code>$ node bin/bank.mjs context rules
+Run tests with `npm test` before every commit.
+
+HEAD: 1a2b3c4
+Intent: checkout v2; payments first.
+Todo:
+- [ ] Add retry to payment client
+- [ ] Load test checkout when staging is up
+
+Other branch states (work/shop/state/), line 1 = item taken:
+- coupons: add coupon codes to cart
+
+2 session logs not curated (oldest 2026-02-01) → user can run /curate.
+
+$ node bin/bank.mjs context index
+# INDEX: knowledge notes under ~/bank/knowledge (search: rg -i &lt;terms&gt; "~/bank/knowledge"; notes are English: translate terms first)
+- payment-retry: Payment client retries 3x with backoff</code></pre>
+
+<h2>Session start execution flow</h2>
+<figure>
+<svg role="img" viewBox="0 0 800 260" aria-label="Session start execution sequence">
+<title>Session start execution sequence</title>
+<defs>
+<marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+</defs>
+<text x="130" y="24" text-anchor="middle" class="b">CLI trigger</text>
+<text x="400" y="24" text-anchor="middle" class="b">bank.mjs run</text>
+<text x="670" y="24" text-anchor="middle" class="b">Agent delivery</text>
+
+<g id="fl-hook"><title>CLI hook fires on startup, resume, clear, or compact</title><rect class="node" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">SessionStart hook</text><text x="130" y="85" text-anchor="middle" class="s">startup·resume·clear·compact</text></g>
+
+<g id="fl-rules"><title>context rules outputs plain rules, active state, and log nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, state, nudge</text></g>
+<g id="fl-mirror"><title>context rules first mirrors paths: rules into .claude/rules/bank/, then prints (bin/bank.mjs context branch)</title><rect class="node dash" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">mirror paths</text><text x="400" y="155" text-anchor="middle" class="s">runs first, inside rules</text></g>
+<g id="fl-index"><title>context index formats global and project note summaries</title><rect class="node" x="290" y="185" width="220" height="50" rx="6"/><text x="400" y="207" text-anchor="middle">context index</text><text x="400" y="225" text-anchor="middle" class="s">note index &lt;=120 lines</text></g>
+
+<g id="fl-agent"><title>Agent prompt receives bounded rules, state, and note index</title><rect class="ctx" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">system prompt</text><text x="670" y="155" text-anchor="middle" class="s">receives rules &amp; index</text></g>
+
+<path class="edge" d="M240,70 L290,70" marker-end="url(#ar2)"/>
+<path class="edge" d="M400,115 L400,95" marker-end="url(#ar2)"/>
+<path class="edge" d="M240,80 L265,80 L265,210 L290,210" marker-end="url(#ar2)"/>
+<path class="edge" d="M510,70 L535,70 L535,130 L560,130" marker-end="url(#ar2)"/>
+<path class="edge" d="M510,210 L535,210 L535,150 L560,150" marker-end="url(#ar2)"/>
+</svg>
+<figcaption>Notice that context rules and context index run independently, and each has its own 10,000-character cap in CLI hooks.</figcaption>
+</figure>
+
+<h2>Who does what at start</h2>
+<table>
+<thead><tr><th>Actor</th><th>Writes / Does</th><th>When</th><th>Read by</th></tr></thead>
+<tbody>
+<tr><td>CLI hook</td><td>Executes <code>context rules</code> and <code>context index</code> commands</td><td>Startup, resume, clear, compact</td><td>Coding CLI</td></tr>
+<tr><td><code>bin/bank.mjs</code></td><td>Formats rules, active state, log counts, and knowledge index</td><td>Invoked by session start hook</td><td>System prompt</td></tr>
+<tr><td>Git repository</td><td>Supplies project identity, current branch, and worktree exclude</td><td>During CLI invocation</td><td><code>bin/bank.mjs</code></td></tr>
+<tr><td>Agent session</td><td>Reads prompt context; matches conditional rules on file access</td><td>Session turn execution</td><td>Agent reasoning loop</td></tr>
+</tbody>
+</table>
+
+<h2>How to run context commands</h2>
+<pre><code># Output project plain rules, branch state, other branch items, and curate nudge
+node "$BANK_FRAMEWORK/bin/bank.mjs" context rules
+
+# Output global and project rules without mirror (opencode adapter)
+node "$BANK_FRAMEWORK/bin/bank.mjs" context rules --global --no-mirror
+
+# Output one-line summaries of durable notes under knowledge/
+node "$BANK_FRAMEWORK/bin/bank.mjs" context index
+
+# Match a file against conditional lessons (returns matching lesson bodies)
+node "$BANK_FRAMEWORK/bin/bank.mjs" context paths path/to/file.ts</code></pre>
+
+<h2>Budgets and limitations</h2>
+<div class="cards">
+<div class="card">
+<h3>Character output cap</h3>
+<p>Each command output is capped at 10,000 characters (<code>bin/bank.mjs:8</code>). Output exceeding this cap is truncated with a warning notice. The check command fails if output exceeds the cap.</p>
+</div>
+<div class="card">
+<h3>Line budgets</h3>
+<p>Rules are budgeted to 100 lines total (<code>bin/bank.mjs:8</code>) and the index to 120 lines. Over budget, index collapses to scope summaries; rules check fails.</p>
+</div>
+<div class="card">
+<h3>Exclude mirror ceiling</h3>
+<p>Project path lessons mirror into <code>.claude/rules/bank/</code> hidden via git exclude (<code>bin/bank.mjs:91</code>). Tools ignoring exclude can accidentally ship them.</p>
+</div>
+</div>
+
+<h2>Where to start in the code</h2>
+<table>
+<thead><tr><th>File and symbol</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td><code>bin/bank.mjs</code> <code>rulesOutput()</code></td><td>Collects plain rules, active state, other branch items, and uncurated log nudge.</td></tr>
+<tr><td><code>bin/bank.mjs</code> <code>mirror()</code></td><td>Atomically syncs project paths rules to <code>.claude/rules/bank/</code> and updates exclude.</td></tr>
+<tr><td><code>bin/bank.mjs</code> <code>indexOutput()</code></td><td>Scans <code>knowledge/</code> notes, extracts summaries, and enforces the 120-line index cap.</td></tr>
+<tr><td><code>bin/bank.mjs</code> <code>pathsOutput()</code></td><td>Matches target file against <code>paths:</code> globs in global and project rules.</td></tr>
+</tbody>
+</table>
+
+<h2>Glossary</h2>
+<table>
+<thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Session start</td><td>Initialization phase when a CLI begins, resumes, clears, or compacts a session.</td></tr>
+<tr><td>Context rules</td><td>Command output containing plain rules, active branch state, other branch states, and nudge.</td></tr>
+<tr><td>Context index</td><td>Command output listing one-line summaries of durable notes under <code>knowledge/</code>.</td></tr>
+<tr><td>Paths rule</td><td>Conditional lesson with <code>paths:</code> globs that loads only when touching matching files.</td></tr>
+<tr><td>Mirror</td><td>Read-only copy, refreshed on every <code>context rules</code> run, of project paths rules placed under <code>.claude/rules/bank/</code>.</td></tr>
+<tr><td>Branch state</td><td>File (about 20 lines) recording the active branch taken item, intent, and todo list.</td></tr>
+<tr><td>Curate nudge</td><td>Advisory line warning that uncurated session logs exist and prompting curation at 5+ logs.</td></tr>
+</tbody>
+</table>
+
+</body>
+</html>

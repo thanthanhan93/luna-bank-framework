@@ -27,7 +27,7 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 - Command 1 also mirrors project `paths:` lessons into `<repo>/.claude/rules/bank/`:
   - atomic: write a temp dir, then rename;
   - files read-only, with header "generated from $MEMORY_BANK; edit there";
-  - the path is added to the exclude file from `git rev-parse --git-path info/exclude`, per worktree;
+  - the path is added to the exclude file from `git rev-parse --git-path info/exclude` (one file shared by all worktrees of the repo);
   - skipped when not a git repo.
   - Risk: tools that ignore `.git/info/exclude` (`npm pack`, docker build context) can ship the mirror.
 - Verified 2026-10-17: a `paths:` rule copied during `SessionStart` loads in the same session on a matching `Read`; a plain rule copied the same way loads only next session. That is why plain project rules go through stdout, not the mirror.

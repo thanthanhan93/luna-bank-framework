@@ -25,6 +25,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 bin/bank.mjs                              # context rules | context index | context paths | log-stub | check
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
+agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
@@ -135,6 +136,8 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 
 | File | Holds |
 |---|---|
+| [`../../overview/memory.html`](../../overview/memory.html) | layered visual overview (anyone, user, contributor): memory vs session, lifecycle, mechanisms |
+| [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, index, and paths |
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
 | [`eval.md`](eval.md) | the 21-question eval and budget tuning |

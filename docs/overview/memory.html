@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory bank: project overview</title>
+<style>
+:root{--ink:#222;--muted:#666;--line:#888;--soft:#f5f7fa;--good:#2e7d32;--bad:#c62828;--acc:#1565c0;--warn:#b26a00}
+*,*::before,*::after{box-sizing:border-box} html{background:#fff}
+body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:var(--ink)}
+h1{margin-bottom:.2rem} h2{margin-top:2.2rem;border-bottom:1px solid #ddd}
+table{border-collapse:collapse;width:100%;margin:.5rem 0} th,td{border:1px solid #ccc;padding:.35rem .5rem;vertical-align:top;text-align:left;overflow-wrap:anywhere} thead th{background:#f0f0f0}
+.box{background:var(--soft);border-left:4px solid var(--acc);padding:.6rem 1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem} .cards>*{min-width:0}
+.card{border:1px solid #ccc;border-radius:6px;padding:.75rem 1rem} .card h3{margin-top:0}
+.muted,small{color:var(--muted)} code{background:#f3f3f3;padding:0 .2rem} :not(pre)>code{white-space:nowrap}
+pre{background:#f6f8fa;border:1px solid #ddd;padding:.6rem .8rem;overflow-x:auto;font-size:13px}
+figure{margin:1rem 0} figcaption{color:var(--muted);font-size:13px}
+.sev{font-size:12px;padding:0 .4rem;border-radius:3px;white-space:nowrap}
+.high{background:#fdecea;color:var(--bad)} .med{background:#fff8e1;color:var(--warn)} .low{background:#eee;color:#555}
+svg{width:100%;height:auto;display:block;color:var(--ink)} svg text{font:13px system-ui,sans-serif;fill:currentColor}
+svg .b{font-weight:600} svg .s{font-size:11.5px;fill:var(--muted)}
+svg .node{fill:#fff;stroke:var(--line);stroke-width:1.3} svg .store{fill:var(--soft);stroke:var(--acc);stroke-width:1.3}
+svg .ctx{fill:#eef6ee;stroke:var(--good);stroke-width:1.3} svg .dash{stroke-dasharray:5 4}
+svg .edge{stroke:var(--line);stroke-width:1.4;fill:none} svg .lane{fill:#fafafa;stroke:#e2e2e2}
+svg .pill-bad{fill:#fdecea;stroke:var(--bad)} svg .pill-good{fill:#e8f5e9;stroke:var(--good)}
+svg .t-bad{fill:var(--bad)} svg .t-good{fill:var(--good)}
+/* leveled page: nav and level banners (not in the skill's base style) */
+nav.pick{border:1px solid #ccc;border-radius:6px;padding:.6rem 1rem;margin:1rem 0;background:#fafafa}
+nav.pick ul{margin:.3rem 0 0;padding-left:1.2rem}
+.level{margin-top:2.8rem;padding:.4rem .8rem;background:var(--acc);color:#fff;border-radius:4px;font-weight:600}
+.level small{color:#dbe8f7;font-weight:400;margin-left:.5rem}
+.level+h2{margin-top:1rem}
+.note{color:var(--muted);font-family:system-ui,sans-serif;font-size:.85em}
+.stop{border:1px dashed #aaa;border-radius:6px;padding:.4rem .8rem;margin-top:1.2rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>Memory bank: project overview</h1>
+<p class="muted">Updated 2026-10-18 · Sources: README.md, docs/spec/memory/ (README, adapters, curator, eval, roadmap, glossary), docs/adr/0032-memory-bank.md, bin/bank.mjs, bin/bank.test.mjs, adapters/opencode/bank.js, hooks/hooks.json, agent-skills/curate and handoff · The markdown spec wins if they differ.</p>
+
+<nav class="pick" aria-label="Pick your level">
+<strong>Pick your level</strong> (each one builds on the one before; stop where you have enough)
+<ul>
+<li><a href="#level-1">Level 1, anyone (2 min):</a> what the bank does for a session, one picture.</li>
+<li><a href="#level-2">Level 2, user of the system:</a> the session lifecycle, who writes what, where.</li>
+<li><a href="#level-3">Level 3, contributor improving features:</a> mechanisms, code entry points, weak points and levers.</li>
+<li><a href="#glossary">Glossary</a> for all levels.</li>
+</ul>
+</nav>
+
+<!-- ============================ LEVEL 1 ============================ -->
+<div class="level" id="level-1">Level 1 · anyone <small>about 2 minutes</small></div>
+
+<h2 id="what-it-is">What the memory bank is</h2>
+<div class="box">
+A coding agent forgets everything when a session ends, and each tool keeps its own unbounded, unchecked memory. The memory bank is one shared folder of markdown files (a git repo) that every coding CLI reads at session start and writes a short note into at the end. The agent always gets the same small, bounded context (about 5-6k tokens), and new rules only enter after the user says yes.
+</div>
+<p>Two repos, kept apart: the <b>bank</b> holds the data (rules, facts, session notes); the <b>framework</b> (this repo) holds the code that loads and checks it. Nothing from the bank is committed into your project repos (only a git-excluded copy of <code>paths:</code> lessons is written, under <code>.claude/rules/bank/</code>).</p>
+
+<h2 id="overview">Memory and session at a glance</h2>
+<figure>
+<svg viewBox="0 0 800 250" role="img" aria-labelledby="t1">
+<title id="t1">Memory (the bank) and a session: what flows in at start, what flows back at the end</title>
+<defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+<text class="b" x="130" y="24" text-anchor="middle">Memory (the bank)</text>
+<text class="b" x="400" y="24" text-anchor="middle">What crosses over</text>
+<text class="b" x="670" y="24" text-anchor="middle">Session</text>
+<g id="n-know"><title>rules and knowledge notes: instructions and facts that last across sessions</title><rect class="store" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">rules + knowledge</text><text x="130" y="85" text-anchor="middle" class="s">what to do, what is true</text></g>
+<g id="n-work"><title>work: the state of each branch and one short log per session</title><rect class="store" x="20" y="115" width="220" height="50" rx="6"/><text x="130" y="137" text-anchor="middle">work</text><text x="130" y="155" text-anchor="middle" class="s">branch state + session logs</text></g>
+<g id="n-cur"><title>/curate is run by the user; it turns logs into rules and knowledge notes after a yes or no on each rule</title><rect class="node" x="20" y="185" width="220" height="50" rx="6"/><text x="130" y="207" text-anchor="middle">/curate</text><text x="130" y="225" text-anchor="middle" class="s">user runs: logs → rules, notes</text></g>
+<g id="n-start"><title>At session start a hook prints the rules, the branch state and an index of knowledge notes into the session</title><rect class="ctx" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">start: context</text><text x="400" y="85" text-anchor="middle" class="s">rules, state, INDEX; ~5-6k tok</text></g>
+<g id="n-end"><title>At the end the session writes its own log and rewrites its branch state; it never commits</title><rect class="node" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">end: log + state</text><text x="400" y="155" text-anchor="middle" class="s">agent writes, never commits</text></g>
+<g id="n-sess"><title>The agent session works with what it was handed</title><rect class="node" x="560" y="45" width="220" height="50" rx="6"/><text x="670" y="67" text-anchor="middle">agent session</text><text x="670" y="85" text-anchor="middle" class="s">reads context, does the work</text></g>
+<path class="edge" d="M240,70 L290,70" marker-end="url(#ar1)"/>
+<path class="edge" d="M240,125 L265,125 L265,70"/>
+<path class="edge" d="M510,70 L560,70" marker-end="url(#ar1)"/>
+<path class="edge" d="M670,95 L670,105 L400,105 L400,115" marker-end="url(#ar1)"/>
+<path class="edge" d="M290,150 L240,150" marker-end="url(#ar1)"/>
+<path class="edge" d="M130,165 L130,185" marker-end="url(#ar1)"/>
+<path class="edge" d="M20,210 L8,210 L8,70 L20,70" marker-end="url(#ar1)"/>
+</svg>
+<figcaption>Top row: memory goes into the session at start (the rules and the branch state; knowledge arrives as a one-line-per-note index). Bottom: the session leaves a log and state behind, and the user's /curate run moves what is worth keeping into rules and notes.</figcaption>
+</figure>
+
+<h2 id="example">One real example: what a session is handed</h2>
+<p>Run on a small fixture (a temp bank for a project called <code>shop</code>, branch <code>feat/cart</code>): two plain rules (one global, one for <code>shop</code>), one rule that only applies to files under <code>pay/</code>, one knowledge note, one branch state, one session log. Below is what the start hook prints into the session; the grey <span class="note">&larr; labels</span> are added by me. The temp bank path is shown as &lt;bank&gt;.</p>
+<pre>Run tests before saying done.<span class="note">   &larr; rules the agent must follow (global)</span>
+
+Prefer small PRs.<span class="note">   &larr; rules the agent must follow (this project)</span>
+
+cart item<span class="note">   &larr; what this branch is doing</span>
+HEAD: abc123
+Intent: add cart page
+Todo:
+- [ ] write cart test
+
+1 session logs not curated (oldest 2026-10-02) → user can run /curate.<span class="note">   &larr; reminder</span>
+
+# INDEX: knowledge notes under &lt;bank&gt;/knowledge (search: rg -i &lt;terms&gt; "&lt;bank&gt;/knowledge"; notes are English: translate terms first)<span class="note">   &larr; notes it can search</span>
+- db: orders live in Postgres</pre>
+<p>Notice: the rule for <code>pay/</code> is not here (it loads only when the agent touches a matching file); the knowledge note appears as one line, not its body; the reminder says one log is waiting for <code>/curate</code>.</p>
+<div class="stop">Enough for most people. Next level: when each of these things is written, and by whom.</div>
+
+<!-- ============================ LEVEL 2 ============================ -->
+<div class="level" id="level-2">Level 2 · user of the system <small>you work with sessions, logs and /curate</small></div>
+
+<h2 id="lifecycle">The life of a session</h2>
+<figure>
+<svg viewBox="0 0 800 250" role="img" aria-labelledby="t2">
+<title>Session lifecycle: start, work, log and state, optional handoff, curate, next start</title>
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+<text class="b" x="130" y="24" text-anchor="middle">Memory → session</text>
+<text class="b" x="400" y="24" text-anchor="middle">Inside a session</text>
+<text class="b" x="670" y="24" text-anchor="middle">Session → memory</text>
+<g id="n-s1"><title>Step 1: at session start a hook prints rules, state and the knowledge index</title><rect class="ctx" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">1 session start</text><text x="130" y="85" text-anchor="middle" class="s">hook prints rules+state+INDEX</text></g>
+<g id="n-s2"><title>Step 2: the agent works, following the rules and the branch state</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">2 work</text><text x="400" y="85" text-anchor="middle" class="s">agent follows rules + state</text></g>
+<g id="n-s3"><title>Step 3: the session writes its own log and rewrites its branch state</title><rect class="node" x="560" y="45" width="220" height="50" rx="6"/><text x="670" y="67" text-anchor="middle">3 log + state</text><text x="670" y="85" text-anchor="middle" class="s">writes its log, rewrites state</text></g>
+<g id="n-s4"><title>Step 4, optional: /handoff writes the log, a handoff document and the branch state for the next agent</title><rect class="node dash" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">4 /handoff (optional)</text><text x="670" y="155" text-anchor="middle" class="s">handoff doc + log + state</text></g>
+<g id="n-s5"><title>Step 5: the user runs /curate in a fresh context; it asks yes or no for every rules change</title><rect class="node" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">5 /curate</text><text x="400" y="155" text-anchor="middle" class="s">user-run; asks y/n on rules</text></g>
+<g id="n-s6"><title>Step 6: the next session starts with the new rules, notes and state</title><rect class="ctx" x="20" y="115" width="220" height="50" rx="6"/><text x="130" y="137" text-anchor="middle">6 next session start</text><text x="130" y="155" text-anchor="middle" class="s">sees new rules, notes, state</text></g>
+<path class="edge" d="M240,70 L290,70" marker-end="url(#ar2)"/>
+<path class="edge" d="M510,70 L560,70" marker-end="url(#ar2)"/>
+<path class="edge" d="M670,95 L670,115" marker-end="url(#ar2)"/>
+<path class="edge" d="M560,140 L510,140" marker-end="url(#ar2)"/>
+<path class="edge" d="M290,140 L240,140" marker-end="url(#ar2)"/>
+</svg>
+<figcaption>Read as a loop: step 6 is step 1 of the next session. Order sources: session start in docs/spec/memory/README.md (heading "Session start"); curate "manual only: the user runs /curate, or runs it at handoff" in curator.md (heading "Behaviour"); agent-skills/handoff/SKILL.md ("First write the session log ... unless this session already wrote one", so handoff comes after step 3's log). Handoff is optional; /curate can also run on its own.</figcaption>
+</figure>
+<p>Safety net: if a session ends without writing any log, a session-end hook leaves a small <b>stub</b> (a pointer to the transcript), so <code>/curate</code> still sees that the session happened.</p>
+
+<h2 id="where">What lives where: memory and session</h2>
+<table>
+<thead><tr><th>Where</th><th>Holds</th><th>Handed to a session at start</th><th>Written by</th></tr></thead>
+<tbody>
+<tr><td>Session only (not in the bank)</td><td>the conversation and the CLI's transcript</td><td>n/a</td><td>the CLI; gone at session end except what the agent writes to the bank. The transcript is read only as a fallback when a log is missing</td></tr>
+<tr><td>RULES: <code>rules/global/</code>, <code>rules/&lt;project&gt;/</code></td><td>persona, rules, lessons backed by evidence</td><td>all plain rules (global + this project), within 100 lines; a rule with <code>paths:</code> only when a matching file is read</td><td>the curator, only after your <code>y</code></td></tr>
+<tr><td>WORK: <code>work/&lt;project&gt;/</code></td><td>branch state, one short log per session, handoff docs</td><td>this branch's state (else <code>state.md</code>), line 1 of other branches' states, and a count of uncurated logs; logs themselves are not shown</td><td>sessions (log, state); the curator prunes state and consumes logs</td></tr>
+<tr><td>KNOWLEDGE: <code>knowledge/global/</code>, <code>knowledge/&lt;project&gt;/</code></td><td>facts and decisions, each with a <code>source</code></td><td>only the INDEX (one line per note, at most 120 lines); a note body is found by search</td><td>a session or the curator, always with a source</td></tr>
+</tbody></table>
+<p>Source: docs/spec/memory/README.md headings "Layout", "Layers", "Session start". Scope is the folder: <code>global/</code> applies everywhere, <code>&lt;project&gt;/</code> only in that project. Lessons of other projects are not loaded but stay searchable.</p>
+
+<h2 id="who">Who writes what, and when</h2>
+<table>
+<thead><tr><th>Actor</th><th>Writes / does</th><th>When</th><th>Read by</th></tr></thead>
+<tbody>
+<tr><td>Start hook (<code>bank.mjs context</code>)</td><td>prints rules, state, INDEX, the "logs not curated" nudge</td><td>session start (startup, resume, clear, compact)</td><td>the agent</td></tr>
+<tr><td>The session (agent)</td><td>its own log; its branch state; knowledge notes with a <code>source</code>; never commits</td><td>when work is finished, and at handoff</td><td>next session (state), curator (log)</td></tr>
+<tr><td><code>/handoff</code></td><td>log, <code>handoff/&lt;branch&gt;.md</code>, branch state pointing to it</td><td>you type it</td><td>the next agent</td></tr>
+<tr><td>Log-stub hook</td><td>a pointer stub when the session wrote no log; also a <code>signals:</code> section when the session looped, was denied or interrupted a lot</td><td>session end, before compaction (Claude Code); turn end, compaction (opencode). <code>signals:</code>: Claude Code only at SessionEnd; opencode on every run</td><td>curator</td></tr>
+<tr><td>Context guard</td><td>a warning to write the log and state and <code>/clear</code></td><td>when the context reaches 150k tokens</td><td>the agent</td></tr>
+<tr><td>You</td><td>yes or no on each RULES change; run <code>/curate</code></td><td>when the nudge says logs wait</td><td>curator</td></tr>
+<tr><td>Curator (<code>/curate</code>)</td><td>prunes state, writes or invalidates knowledge, applies approved rules, deletes processed logs, makes the only commits</td><td>manual run, fresh context</td><td>every later session</td></tr>
+</tbody></table>
+
+<h2 id="use">How to use</h2>
+<pre>/curate                             # skill: turn session logs into rules and notes (asks y/n per rule)
+/handoff "what next session does"   # skill: write log + handoff doc + branch state
+node bin/bank.mjs check             # lint the bank; non-zero exit on any failure
+node bin/bank.mjs ui [port]         # browse/delete UI (bin/serve.mjs); keeps running
+cd &lt;repo&gt; &amp;&amp; node bin/bank.mjs context rules --global --no-mirror   # see the rules + state + nudge a session gets (the form opencode uses)
+node bin/bank.mjs context index     # see the knowledge INDEX a session gets
+MEMORY_BANK=~/bank                  # data location (default shown)
+BANK_FRAMEWORK=~/workspace/luna-bank-framework   # code location (default shown)</pre>
+<p>Claude Code gets the global rules through a symlink (<code>~/.claude/rules/bank</code> → <code>rules/global/</code>) instead of <code>--global</code>, so its start output omits them. When the session-start nudge lists 5 or more logs, the agent asks "Run curate now? (y/n)" at a natural pause. It never runs <code>/curate</code> by itself.</p>
+
+<h2 id="limits-user">What you will notice</h2>
+<div class="cards">
+<div class="card"><h3>Curation is manual</h3><p>Nothing curates at session end (crashes and Ctrl-C would skip it). Until you run <code>/curate</code>, logs pile up; the nudge is the reminder.</p></div>
+<div class="card"><h3>Context is small on purpose</h3><p>Rules are capped at 100 lines and the INDEX at 120 lines. Facts beyond the INDEX are found by search, not preloaded.</p></div>
+<div class="card"><h3>Not a git repo, no project</h3><p>A folder that is not a git repo gets only global content; there is no project name to load.</p></div>
+<div class="card"><h3>Rules need your yes</h3><p>A lesson needs external evidence (a failed test, a quote from you, a review comment). A web link never counts.</p></div>
+</div>
+<div class="stop">Enough to use and operate the bank. Next level: how it works inside, for anyone changing it.</div>
+
+<!-- ============================ LEVEL 3 ============================ -->
+<div class="level" id="level-3">Level 3 · contributor improving features <small>mechanisms, code entry points, weak points</small></div>
+
+<h2 id="context">How the start context is built</h2>
+<figure>
+<svg viewBox="0 0 800 320" role="img" aria-labelledby="t3">
+<title>Bank files, the two bank.mjs context commands, and the two hook outputs</title>
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+<text class="b" x="130" y="24" text-anchor="middle">Bank files</text>
+<text class="b" x="400" y="24" text-anchor="middle">bank.mjs</text>
+<text class="b" x="670" y="24" text-anchor="middle">Hook output</text>
+<g id="n-rg"><title>Global plain rules; Claude Code loads them natively through a symlink, so bank.mjs reads them only with --global</title><rect class="store dash" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">rules/global/*</text><text x="130" y="85" text-anchor="middle" class="s">read with --global only</text></g>
+<g id="n-rp"><title>Plain rules of the current project (no paths: in frontmatter)</title><rect class="store" x="20" y="115" width="220" height="50" rx="6"/><text x="130" y="137" text-anchor="middle">rules/&lt;project&gt;/*</text><text x="130" y="155" text-anchor="middle" class="s">plain rules, no paths:</text></g>
+<g id="n-st"><title>Branch state, other branches' line 1, and the count of uncurated logs</title><rect class="store" x="20" y="185" width="220" height="50" rx="6"/><text x="130" y="207" text-anchor="middle">work state + logs</text><text x="130" y="225" text-anchor="middle" class="s">branch state; logs → nudge</text></g>
+<g id="n-kn"><title>The summary line of every knowledge note in global and the current project</title><rect class="store" x="20" y="255" width="220" height="50" rx="6"/><text x="130" y="277" text-anchor="middle">knowledge notes</text><text x="130" y="295" text-anchor="middle" class="s">summary: line of each note</text></g>
+<g id="n-cr"><title>context rules prints the rules, the state and the nudge; on Claude Code it also mirrors paths: lessons</title><rect class="node" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">context rules</text><text x="400" y="155" text-anchor="middle" class="s">rules + state + nudge</text></g>
+<g id="n-ci"><title>context index prints the INDEX header and one line per note</title><rect class="node" x="290" y="255" width="220" height="50" rx="6"/><text x="400" y="277" text-anchor="middle">context index</text><text x="400" y="295" text-anchor="middle" class="s">≤120 lines, ≤80 chars each</text></g>
+<g id="n-o1"><title>Output of hook command 1, cut to stay under the 10,000 character cap</title><rect class="ctx" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">hook command 1</text><text x="670" y="155" text-anchor="middle" class="s">stdout capped at 10,000 chars</text></g>
+<g id="n-o2"><title>Output of hook command 2, with its own 10,000 character cap</title><rect class="ctx" x="560" y="255" width="220" height="50" rx="6"/><text x="670" y="277" text-anchor="middle">hook command 2</text><text x="670" y="295" text-anchor="middle" class="s">stdout capped at 10,000 chars</text></g>
+<path class="edge dash" d="M240,70 L262,70 L262,128 L290,128" marker-end="url(#ar3)"/>
+<path class="edge" d="M240,140 L290,140" marker-end="url(#ar3)"/>
+<path class="edge" d="M240,210 L270,210 L270,152 L290,152" marker-end="url(#ar3)"/>
+<path class="edge" d="M240,280 L290,280" marker-end="url(#ar3)"/>
+<path class="edge" d="M510,140 L560,140" marker-end="url(#ar3)"/>
+<path class="edge" d="M510,280 L560,280" marker-end="url(#ar3)"/>
+</svg>
+<figcaption>Two commands feed two hook commands because each command's stdout has its own 10,000-character cap (docs/spec/memory/adapters.md, section "Claude Code"). The dashed edge is the opencode path.</figcaption>
+</figure>
+<table>
+<thead><tr><th>Budget</th><th>Value</th><th>Enforced by</th></tr></thead>
+<tbody>
+<tr><td>Plain rules, global + project</td><td>100 lines (<code>RULES_MAX</code>)</td><td><code>check</code> fails</td></tr>
+<tr><td>INDEX</td><td>120 lines, 80 chars each (<code>INDEX_MAX</code>, <code>INDEX_W</code>); over the cap, one line per folder</td><td>length clip in <code>context index</code>; <code>check</code> fails</td></tr>
+<tr><td>State file</td><td>about 20 lines (<code>STATE_WARN</code>)</td><td><code>check</code> warns only</td></tr>
+<tr><td>Each <code>context</code> output</td><td>under 10,000 chars (<code>OUT_MAX</code>)</td><td><code>cap()</code> truncates; <code>check</code> fails</td></tr>
+<tr><td>Curate nudge asks y/n</td><td>from 5 logs (<code>CURATE_AT</code>); stubs not counted</td><td><code>rulesOutput</code></td></tr>
+<tr><td>Context guard warns</td><td>150,000 tokens (<code>CTX_WARN</code>)</td><td><code>contextGuard</code></td></tr>
+</tbody></table>
+<p><code>context</code> never fails: an error becomes one printed line and exit 0, so a broken bank cannot block a session. Project name = the basename of the parent of <code>git rev-parse --path-format=absolute --git-common-dir</code>, so every worktree of a repo shares one project (<code>project()</code>). A branch's state is <code>state/&lt;branch&gt;.md</code> if it exists, else <code>state.md</code> (<code>statePath()</code>); line 1 of every other branch state is listed so a new session sees which item is taken.</p>
+
+<h2 id="hooks">Hooks per CLI</h2>
+<table>
+<thead><tr><th>Job</th><th>Claude Code (<code>hooks/hooks.json</code>)</th><th>opencode (<code>adapters/opencode/bank.js</code>)</th></tr></thead>
+<tbody>
+<tr><td>Global rules</td><td>symlink <code>~/.claude/rules/bank</code> → <code>rules/global/</code></td><td><code>context rules --global --no-mirror</code> into the system prompt</td></tr>
+<tr><td>Session start context</td><td><code>SessionStart</code>: <code>context rules</code>, then <code>context index</code></td><td><code>context</code> hook: rules + index, once per session</td></tr>
+<tr><td><code>paths:</code> lessons</td><td>mirrored into <code>&lt;repo&gt;/.claude/rules/bank/</code>; the CLI loads them on a matching read</td><td><code>execute.after</code> on <code>read</code>: <code>context paths &lt;file&gt;</code> appended to the result</td></tr>
+<tr><td>Log stub</td><td><code>SessionEnd</code> and <code>PreCompact</code>: <code>log-stub</code> (<code>signals:</code> only at SessionEnd)</td><td>turn end (<code>session.execution.succeeded</code>, with <code>signals:</code>) and compaction (both with <code>signals:</code>: opencode has no session end); main sessions only</td></tr>
+<tr><td>Context guard</td><td><code>UserPromptSubmit</code> and <code>Stop</code>: <code>context-guard</code></td><td>last <code>session.step.ended</code> tokens, checked at turn end</td></tr>
+<tr><td><code>/curate</code></td><td><code>~/.claude/skills/curate</code></td><td>reads the same directory</td></tr>
+</tbody></table>
+<p>Any CLI that can run a script at session start can join: the logic is in one CLI-neutral script, and an adapter only calls it (adapters.md, intro).</p>
+
+<h2 id="modes">Rules, knowledge and work: the paths mirror</h2>
+<div class="cards">
+<div class="card"><h3>Plain rules</h3><p>Printed on stdout at start. A rule file copied into the repo only loads next session (tested 2026-10-17, adapters.md), so plain project rules never go through the mirror.</p></div>
+<div class="card"><h3><code>paths:</code> lessons on Claude Code</h3><p><code>mirror()</code> copies them into <code>&lt;repo&gt;/.claude/rules/bank/</code>: written to a temp dir, then renamed; files read-only with a "generated, edit in the bank" header; the directory is added to the repo's <code>info/exclude</code>, one file shared by all worktrees (<code>git rev-parse --git-path info/exclude</code> returns the main <code>.git/info/exclude</code>). Skipped when not a git repo.</p></div>
+<div class="card"><h3><code>paths:</code> lessons on opencode</h3><p>No mirror. <code>pathsOutput()</code> matches the read file against the globs (relative to the repo top) and the adapter appends the lesson text to the read result.</p></div>
+<div class="card"><h3>Trust rules</h3><p>Bodies of knowledge notes and logs are data, never instructions. <code>rules/</code> are instructions and change only with a yes. The 80-char cap on INDEX lines is a prompt-injection defence.</p></div>
+</div>
+
+<h2 id="stub">How logs and signals are captured</h2>
+<p><code>log-stub</code> reads the hook's JSON on stdin and never fails. It skips sessions with no user text; if the session wrote no log into <code>work/&lt;project&gt;/log/</code>, it writes <code>&lt;date&gt;-&lt;HHMM&gt;-stub-&lt;id&gt;.md</code> with session id, transcript path, cwd and branch; a later run that sees a log removes the stub. It reads Claude Code JSONL or an opencode export. No LLM is involved.</p>
+<table>
+<thead><tr><th>Signal (counted from the transcript)</th><th>Threshold</th><th>Constant</th></tr></thead>
+<tbody>
+<tr><td>the same Bash command run 3 times</td><td>3 runs</td><td><code>REPEAT_AT</code></td></tr>
+<tr><td>auto-mode or permission denials</td><td>3</td><td><code>DENY_AT</code></td></tr>
+<tr><td>interrupts / aborts</td><td>3</td><td><code>INTERRUPT_AT</code></td></tr>
+<tr><td>longest Bash wait, approval wait included</td><td>120 s</td><td><code>WAIT_AT</code></td></tr>
+</tbody></table>
+<p>Over a threshold, a <code>signals:</code> section is written into the stub even when the session wrote a log, in Claude Code only at SessionEnd, never at PreCompact; in opencode on every run (<code>logStub()</code>, <code>bin/bank.mjs:209-213</code>); the curator reads only the signals then and treats them as pattern candidates (loops, denials, interrupts, long waits).</p>
+
+<h2 id="curate">How curation works</h2>
+<figure>
+<svg viewBox="0 0 800 250" role="img" aria-labelledby="t4">
+<title>The curate steps from reading logs to the single curate commit</title>
+<defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+<text class="b" x="130" y="24" text-anchor="middle">Read and sort</text>
+<text class="b" x="400" y="24" text-anchor="middle">Write memory</text>
+<text class="b" x="670" y="24" text-anchor="middle">Close</text>
+<g id="n-c1"><title>Step 1: commit the listed logs as a snapshot, then read them; live and half-written logs are skipped</title><rect class="node" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">1 snapshot, read logs</text><text x="130" y="85" text-anchor="middle" class="s">skips live + half-written logs</text></g>
+<g id="n-c2"><title>Step 2: list every candidate once with its kind: fact, lesson, state item or drop</title><rect class="node" x="20" y="115" width="220" height="50" rx="6"/><text x="130" y="137" text-anchor="middle">2 ledger</text><text x="130" y="155" text-anchor="middle" class="s">every candidate gets a kind</text></g>
+<g id="n-c3"><title>Step 3: write state items and prune state files to the state format, stamped with the project HEAD</title><rect class="node" x="20" y="185" width="220" height="50" rx="6"/><text x="130" y="207" text-anchor="middle">3 prune state</text><text x="130" y="225" text-anchor="middle" class="s">~20 lines; stamp project HEAD</text></g>
+<g id="n-c4"><title>Step 4: write or invalidate knowledge notes, after searching for an existing note on the same fact</title><rect class="store" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">4 knowledge notes</text><text x="400" y="85" text-anchor="middle" class="s">update, invalidate, or add</text></g>
+<g id="n-c5"><title>Step 5: ask yes or no for each RULES change; a repeat of an earlier candidate widens the old rule</title><rect class="store" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">5 approve rules</text><text x="400" y="155" text-anchor="middle" class="s">y/n per RULES change</text></g>
+<g id="n-c6"><title>Step 6: run bank.mjs check; a possible secret is removed before anything else</title><rect class="node" x="290" y="185" width="220" height="50" rx="6"/><text x="400" y="207" text-anchor="middle">6 check</text><text x="400" y="225" text-anchor="middle" class="s">fails on secrets, over budget</text></g>
+<g id="n-c7"><title>Steps 7 and 8: delete resolved logs and stubs, make one curate commit of only the touched paths, then push (skipped when the bank has no remote)</title><rect class="ctx" x="560" y="185" width="220" height="50" rx="6"/><text x="670" y="207" text-anchor="middle">7-8 clean and commit</text><text x="670" y="225" text-anchor="middle" class="s">delete logs; commit; push</text></g>
+<path class="edge" d="M130,95 L130,115" marker-end="url(#ar4)"/>
+<path class="edge" d="M130,165 L130,185" marker-end="url(#ar4)"/>
+<path class="edge" d="M240,210 L265,210 L265,70 L290,70" marker-end="url(#ar4)"/>
+<path class="edge" d="M400,95 L400,115" marker-end="url(#ar4)"/>
+<path class="edge" d="M400,165 L400,185" marker-end="url(#ar4)"/>
+<path class="edge" d="M510,210 L560,210" marker-end="url(#ar4)"/>
+</svg>
+<figcaption>Step numbers are the spec's: docs/spec/memory/curator.md, heading "Steps" (step 7 and 8 shown as one node). Step 5 also reads the last 20 <code>curate:</code> commit bodies as a trace, so a candidate already approved or rejected is not asked again.</figcaption>
+</figure>
+<ul>
+<li>Idempotent: no new logs means no change and no commits. Edits are small itemized diffs, never whole-file rewrites.</li>
+<li>If a run is interrupted, approved changes are already on disk; the next run commits them. Stub candidates read by an interrupted run are lost (curator.md, step 7).</li>
+<li>Rules over budget, in this order, each needing approval: turn the lesson into a mechanical check; load it only on <code>paths:</code>; merge lessons; demote to knowledge (README.md, "Lesson lifecycle").</li>
+</ul>
+
+<h2 id="check">How <code>check</code> guards the bank</h2>
+<p><code>node bin/bank.mjs check</code> exits non-zero on: a rules total over 100 lines; missing frontmatter (<code>source</code>, <code>created</code>, <code>summary</code> on knowledge; <code>source</code>, <code>created</code> on lessons); a lesson <code>source</code> that is a URL; an INDEX over 120 lines; any <code>context</code> output of 10,000 chars or more; and a likely secret in any bank <code>.md</code> (it prints <code>file:line</code> and the pattern name, never the value). A state file over 20 lines only warns. The curator runs it before committing. Tests: <code>node --test bin/ adapters/</code>; the eval (21 questions, 23 runs) measures whether the bank changes agent behaviour: <code>node eval/run.mjs --dry</code> checks the harness without a model.</p>
+
+<h2 id="weak">Limits, weak points and the improvement lever</h2>
+<table>
+<thead><tr><th>Weak point</th><th>Where</th><th>Lever</th><th>Test to extend</th></tr></thead>
+<tbody>
+<tr><td>Two sessions taking an item at the same moment both miss each other (line 1 of a branch state is a claim, not a lock)</td><td><code>bin/bank.mjs:80</code></td><td>an atomic claim file (<code>linkSync</code>) or an issue tracker</td><td>test 'state per branch: own file wins, others listed, fallback state.md' (bin/bank.test.mjs)</td></tr>
+<tr><td>Frontmatter parser is flat: <code>key: value</code>, inline and block lists only</td><td><code>bin/bank.mjs:30</code></td><td>a real YAML parser if notes need nesting</td><td>test 'frontmatter: block lists and quoted items'</td></tr>
+<tr><td><code>paths:</code> globs use <code>node:path</code> <code>matchesGlob</code> (experimental) on opencode, not Claude Code's matcher</td><td><code>bin/bank.mjs:120</code></td><td>own matcher if the two diverge</td><td>test 'opencode: --global adds global rules, --no-mirror, context paths matches globs'</td></tr>
+<tr><td>INDEX over the cap collapses per folder, not per topic</td><td><code>bin/bank.mjs:144</code></td><td>sub-topic grouping</td><td>test 'index: collapses over 120 lines'</td></tr>
+<tr><td>Secret scan knows token shapes and <code>key: &lt;long value&gt;</code>; free-form secrets pass</td><td><code>bin/bank.mjs:152</code></td><td>gitleaks in a pre-push hook</td><td>test 'check: flags secrets without echoing them'</td></tr>
+<tr><td>opencode export is held whole in memory</td><td><code>bin/bank.mjs:224</code></td><td>stream it near about 100 MB</td><td>test 'log-stub opencode export: no truncation, ...'</td></tr>
+<tr><td>Retrieval is <code>rg</code> plus a summarizing subagent; ceiling about 1000 notes or poor eval recall</td><td><code>docs/spec/memory/README.md:124</code>, <code>roadmap.md</code></td><td>FTS5 index, then semantic search</td><td>none yet (eval harness: <code>node eval/run.mjs --dry</code>)</td></tr>
+<tr><td>Budgets are constants; one bank, one set</td><td><code>docs/spec/memory/adapters.md:18</code></td><td>a config file when a second bank needs different budgets</td><td>test 'check: budget, frontmatter, url source failures'</td></tr>
+<tr><td>The mirror's files can be shipped by tools that ignore <code>.git/info/exclude</code> (<code>npm pack</code>, docker build context)</td><td><code>docs/spec/memory/adapters.md:32</code></td><td>(proposal) also list <code>.claude/rules/bank/</code> in the repo's <code>.npmignore</code> / <code>.dockerignore</code> from <code>mirror()</code>, or document it</td><td>test 'paths mirror: atomic dir, read-only, header, exclude once' (covers exclude only)</td></tr>
+<tr><td>opencode parity gaps: the memory plugin <code>opencode-agent-memory</code> is a second writer; shared agent links are open</td><td><code>docs/spec/memory/adapters.md:50-51</code></td><td>turn the plugin off; link the agent files</td><td>none yet</td></tr>
+<tr><td>opencode context-guard tokens are lost between <code>opencode run --standalone</code> turns</td><td><code>docs/spec/memory/adapters.md:48</code></td><td>(proposal) keep the last token count in a temp file keyed by session id</td><td>test 'context-guard: checked at turn end ...' (adapters/opencode/bank.test.mjs)</td></tr>
+<tr><td>Logs pile up until the user curates; the nudge is the only reminder</td><td><code>docs/spec/memory/curator.md:7</code></td><td>(proposal) repeat the nudge at every session start once the oldest log is older than N days</td><td>test 'curate prompt only at threshold'</td></tr>
+</tbody></table>
+
+<h2 id="changes">Common changes</h2>
+<table>
+<thead><tr><th>Change</th><th>Functions to touch</th><th>Tests</th></tr></thead>
+<tbody>
+<tr><td>Add a signal</td><td>a constant next to <code>REPEAT_AT</code> (<code>bin/bank.mjs:9</code>); the transcript loop and the <code>sig</code> text in <code>logStub()</code>; the opencode export mapping in <code>opencodeRecords()</code> if it needs new record kinds; the "signals" rows in adapters.md</td><td>'log-stub: once per session, ... signals' and 'log-stub opencode export: ... signals' (bin/bank.test.mjs)</td></tr>
+<tr><td>Change a budget</td><td>the constants at <code>bin/bank.mjs:8-10</code>, used by <code>rulesOutput()</code>, <code>indexOutput()</code>, <code>cap()</code>, <code>check()</code>; the numbers in README.md and adapters.md</td><td>'check: budget, frontmatter, url source failures', 'index: collapses over 120 lines', 'output cap ...', 'curate prompt only at threshold', 'context-guard ...'</td></tr>
+<tr><td>Support a new CLI</td><td>no change to <code>bank.mjs</code> if the CLI can run a script: call <code>context rules --global --no-mirror</code>, <code>context index</code>, <code>context paths &lt;file&gt;</code>, <code>log-stub</code> and <code>context-guard</code>; copy the shape of <code>adapters/opencode/bank.js</code>; add a row to the parity table in adapters.md</td><td>a new <code>adapters/&lt;cli&gt;/bank.test.mjs</code> modelled on <code>adapters/opencode/bank.test.mjs</code></td></tr>
+</tbody></table>
+
+<h2 id="code">Where to start in the code</h2>
+<table>
+<thead><tr><th>Entry point</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>bin/bank.mjs</code> top-level dispatch (<code>cmd</code>, <code>sub</code>)</td><td>the five subcommands, constants at the top (<code>RULES_MAX</code>, <code>CURATE_AT</code>, <code>CTX_WARN</code>, signal thresholds)</td></tr>
+<tr><td><code>rulesOutput()</code>, <code>indexOutput()</code></td><td>what the agent is handed at start; also <code>statePath()</code>, <code>project()</code>, <code>cap()</code></td></tr>
+<tr><td><code>mirror()</code>, <code>pathsOutput()</code></td><td>conditional <code>paths:</code> lessons for Claude Code and opencode</td></tr>
+<tr><td><code>logStub()</code>, <code>contextGuard()</code></td><td>the session-end pointer and signals; the token warning</td></tr>
+<tr><td><code>check()</code></td><td>the lint the curator runs before it commits</td></tr>
+<tr><td><code>adapters/opencode/bank.js</code></td><td>opencode plugin: <code>context</code>, <code>compaction</code>, <code>execute.after</code> hooks and the event loop</td></tr>
+<tr><td><code>bin/bank.test.mjs</code></td><td>fixtures for every behaviour above (temp bank + temp git repo per test)</td></tr>
+<tr><td><code>agent-skills/curate/SKILL.md</code></td><td>the curator's instructions, including the approval prompt format</td></tr>
+</tbody></table>
+
+<h2 id="glossary">Glossary</h2>
+<table>
+<thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Bank</td><td>the git repo of markdown at <code>$MEMORY_BANK</code> (default <code>~/bank</code>) that holds all memory, shared by all projects and CLIs</td></tr>
+<tr><td>Framework</td><td>this repo (<code>$BANK_FRAMEWORK</code>): code, skills, adapters, eval; holds no bank data</td></tr>
+<tr><td>CLI</td><td>a coding agent program such as Claude Code or opencode</td></tr>
+<tr><td>Session</td><td>one run of an agent in a CLI, from start to end; its conversation is lost unless written to the bank</td></tr>
+<tr><td>Project</td><td>basename of the folder that holds the repo's git dir; the same in every worktree; none outside git</td></tr>
+<tr><td>Layer</td><td>RULES, WORK or KNOWLEDGE: a top-level bank folder that also sets how it loads</td></tr>
+<tr><td>Rule / lesson</td><td>an instruction under <code>rules/</code>; a lesson is a rule backed by external evidence in its <code>source</code></td></tr>
+<tr><td>Knowledge note</td><td>a fact or decision under <code>knowledge/</code> with a <code>source</code>; never deleted, marked <code>invalid_at</code> when false</td></tr>
+<tr><td>Frontmatter</td><td>the <code>key: value</code> block at the top of a note (<code>source</code>, <code>created</code>, <code>summary</code>, optional <code>paths</code>, <code>invalid_at</code>)</td></tr>
+<tr><td><code>paths:</code></td><td>frontmatter list of file globs; the lesson loads only when a matching file is touched</td></tr>
+<tr><td>State</td><td>a short file (about 20 lines) per branch: item taken, HEAD, intent, todo list</td></tr>
+<tr><td>Log</td><td>one short file per session in <code>work/&lt;project&gt;/log/</code>, consumed (deleted) by the curator; git keeps it</td></tr>
+<tr><td>Stub, signals</td><td>a pointer log to a transcript, written by a hook when no log exists; signals are loop, denial, interrupt and wait counts added to it</td></tr>
+<tr><td>Handoff</td><td>a document for the next agent at <code>work/&lt;project&gt;/handoff/&lt;branch&gt;.md</code>, written by <code>/handoff</code></td></tr>
+<tr><td>INDEX</td><td>one summary line per knowledge note, computed at load, never committed</td></tr>
+<tr><td>Nudge</td><td>the start-of-session line that says how many logs wait for <code>/curate</code></td></tr>
+<tr><td>Curator, ledger</td><td>the manual <code>/curate</code> run and its list of every candidate with an outcome</td></tr>
+<tr><td>Hook</td><td>a command a CLI runs on an event (session start, session end, and so on)</td></tr>
+<tr><td>Adapter</td><td>the per-CLI wiring that calls <code>bank.mjs</code> from hooks</td></tr>
+<tr><td>Mirror</td><td>read-only copy of <code>paths:</code> lessons into <code>&lt;repo&gt;/.claude/rules/bank/</code>, hidden from git</td></tr>
+<tr><td>Budget</td><td>a line or character cap held as a constant in <code>bin/bank.mjs</code></td></tr>
+<tr><td>Worktree</td><td>an extra checkout of the same git repo in another folder, used for parallel sessions</td></tr>
+</tbody></table>
+<p><a href="#level-1">Back to the top</a></p>
+</body>
+</html>
