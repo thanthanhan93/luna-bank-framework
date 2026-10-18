@@ -619,6 +619,21 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
 
+test('backlog list: long title clipped, status tags whole; missing title says why', () => {
+  const bank = tmp(), repo = mkrepo('bl9');
+  put(bank, 'work/bl9/backlog/long-one.md', `---\nprio: 2\n---\n# ${'long title '.repeat(20)}\n\nTodo:\n- [ ] x (blocked: y)\n`);
+  put(bank, 'work/bl9/backlog/long-one.claim', 'some-branch-name\n');
+  put(bank, 'work/bl9/backlog/pk.md', `---\nprio: 2\n---\n# ${'park title '.repeat(20)}\n\nTodo:\n- [ ] x when the trigger fires soon\n`);
+  const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
+  assert.ok(out.every(l => l.length <= 110), out.join('\n'));
+  assert.ok(out.some(l => l.endsWith('[taken: some-branch-name] [blocked]')), out.join('\n'));
+  assert.ok(out.some(l => l.endsWith('[parked: when the trigger fires soon]')), out.join('\n'));
+  for (const a of [['add'], ['add', '--weird']]) {
+    const r = run(bank, repo, 'backlog', ...a);
+    assert.equal(r.status, 2); assert.match(r.stderr, /missing <id\|title>/);
+  }
+});
+
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
   const repo = join(tmp(), 'r'); mkdirSync(repo);
   g(repo, 'init', '-q', '-b', 'main');
