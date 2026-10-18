@@ -144,7 +144,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
   <rect class="lane" x="10" y="200" width="780" height="80" rx="6"/><text x="22" y="220" class="b">later</text>
   <g id="sq-start"><title>Session start prints claimed item and list</title><rect class="node" x="30" y="50" width="105" height="38" rx="5"/><text x="82" y="74" text-anchor="middle">start</text></g>
   <g id="sq-pick"><title>Pick from the list, or backlog list</title><rect class="node" x="155" y="50" width="105" height="38" rx="5"/><text x="207" y="74" text-anchor="middle">pick item</text></g>
-  <g id="sq-claim"><title>backlog claim id; worktree .worktrees/branch</title><rect class="node" x="280" y="50" width="120" height="38" rx="5"/><text x="340" y="74" text-anchor="middle">claim + worktree</text></g>
+  <g id="sq-claim"><title>worktree .worktrees/branch first, then backlog claim id from inside it (the claim records that branch)</title><rect class="node" x="280" y="50" width="120" height="38" rx="5"/><text x="340" y="74" text-anchor="middle">worktree + claim</text></g>
   <g id="sq-work"><title>Work; edit own Todo; add new topics as new items</title><rect class="node" x="420" y="50" width="105" height="38" rx="5"/><text x="472" y="74" text-anchor="middle">work</text></g>
   <g id="sq-end"><title>Unfinished: /handoff. Finished: PR merged or user approves, backlog done</title><rect class="node" x="545" y="50" width="230" height="38" rx="5"/><text x="660" y="74" text-anchor="middle">/handoff  or  PR merged → done</text></g>
   <path class="edge" d="M135,69 L153,69" marker-end="url(#ar4)"/><path class="edge" d="M260,69 L278,69" marker-end="url(#ar4)"/><path class="edge" d="M400,69 L418,69" marker-end="url(#ar4)"/><path class="edge" d="M525,69 L543,69" marker-end="url(#ar4)"/>
@@ -162,9 +162,9 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <thead><tr><th>Who</th><th>When</th><th>Does</th></tr></thead>
 <tbody>
 <tr><td>agent</td><td>a topic outside the current scope appears, or the user says "add to backlog"</td><td><code>backlog add "&lt;title&gt;"</code>; fails if the id exists (search first)</td></tr>
-<tr><td>agent</td><td>starts an item</td><td><code>backlog claim &lt;id&gt;</code>, then a worktree; same branch re-claiming succeeds</td></tr>
+<tr><td>agent</td><td>starts an item</td><td>creates the worktree, then <code>backlog claim &lt;id&gt;</code> from inside it (a claim from <code>main</code> would record <code>main</code>); same branch re-claiming succeeds</td></tr>
 <tr><td>agent</td><td>while working</td><td>edits the Todo of the item it claimed, no other item</td></tr>
-<tr><td>agent</td><td>PR merged or user approves</td><td><code>backlog done &lt;id&gt;</code></td></tr>
+<tr><td>agent</td><td>PR merged or user approves</td><td><code>backlog done &lt;id&gt;</code>; <code>drop</code>/<code>done</code> of another branch's claim needs <code>--force</code> (only when that branch is gone)</td></tr>
 <tr><td><code>/handoff</code></td><td>switching session mid-work</td><td>rewrites the claimed item's Todo and <code>Handoff:</code>; no claimed item but a Todo to carry → add + claim one</td></tr>
 <tr><td><code>/curate</code></td><td>user runs it</td><td>open items in logs → new items or Todo lines; prune each item ≤~20 lines; release a claim only if its branch is gone <b>and</b> cwd is that project's repo; one commit</td></tr>
 <tr><td>read: session start</td><td>automatic</td><td>claimed item in full + list ≤30 lines, sorted taken first, then <code>prio</code>, then id, so items other branches are on are never cut</td></tr>

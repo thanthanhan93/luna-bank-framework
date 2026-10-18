@@ -1,5 +1,5 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
-// Same script as Claude Code: rules (incl. global) + state + nudge + INDEX go into the system prompt;
+// Same script as Claude Code: rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt;
 // `paths:` lessons are appended to the result of a matching `read`, once per session (again after compaction).
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -18,7 +18,7 @@ const HEADER = /^<!-- (rules\/\S+\.md) -->$/m;
 async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart), injected lesson paths.
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
-  // ponytail: a session that runs /curate sees the old state until a new session.
+  // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
   const sessions = new Map(), sys = new Map(), seen = new Map(), guards = new Map(), lastTokens = new Map();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
@@ -57,7 +57,7 @@ async function setup(ctx) {
     } catch (e) { console.error('bank: log-stub:', e.message); }
   };
   await ctx.session.hook('compaction', async e => {
-    seen.delete(e.sessionID); guards.delete(e.sessionID); lastTokens.delete(e.sessionID);
+    seen.delete(e.sessionID); guards.delete(e.sessionID); lastTokens.delete(e.sessionID); sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
     await stub(e.sessionID, 'opencode compaction');
   });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.

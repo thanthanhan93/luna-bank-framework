@@ -20,6 +20,7 @@ const project = () => {
 const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : [];
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
+const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -72,13 +73,13 @@ function logs(proj) {
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
 // ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
 const bdir = proj => join(BANK, 'work', proj, 'backlog');
-const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
+const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
 const okId = id => /^[a-z0-9][a-z0-9-]*$/.test(id);
 function items(proj) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
   const fs = readdirSync(d);
-  const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md');
+  const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
     const id = f.slice(0, -3), p = load(join(d, f)), fm = p?.fm || {};
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
@@ -94,8 +95,8 @@ function items(proj) {
 const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.prio - y.prio || x.id.localeCompare(y.id); // taken first, prio, id (ADR 0034)
 const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
-  const tags = (x.owner ? `  [taken: ${x.owner}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
-  return `- ${x.id}${showTitle ? `: ${clip(x.title, 60)}` : ''}${tags}`;
+  const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
+  return clip(`- ${x.id}${showTitle ? `: ${clip(x.title, 60)}` : ''}${tags}`, 110); // ponytail: 30 lines x 110 chars keeps the list ~3.3k of OUT_MAX
 };
 
 function backlogCmd(proj, [verb, ...args]) {
@@ -103,7 +104,7 @@ function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--prio'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -115,12 +116,13 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   if (!a) return 2;
   if (verb === 'add') {
-    const id = flag('--id') || slug(a);
-    if (!okId(id)) { console.error(`bank: backlog: bad id ${id}`); return 2; }
+    const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
+    if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
     const prio = [1, 2, 3].includes(Number(flag('--prio'))) ? Number(flag('--prio')) : 2;
-    mkdirSync(d, { recursive: true });
+    if (existsSync(p(id))) { console.error(`bank: backlog: ${id} exists`); return 2; }
+    mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n---\n# ${a}\nIntent:\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`bank: backlog: ${id} exists`); return 2; }
       throw e;
@@ -129,10 +131,11 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   if (!okId(a) || !existsSync(p(a))) { console.error(`bank: backlog: unknown item ${a}`); return 2; }
   if (verb === 'claim') {
-    const me = branch() || `dir:${process.cwd()}`, t = join(d, `.tmp-${process.pid}-${Date.now()}`);
+    const me = claimKey(), t = join(d, `.tmp-${process.pid}-${Date.now()}`);
     writeFileSync(t, me + '\n');
     try {
       linkSync(t, c(a));
+      if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; } // lost a race with `done`
       console.log(`claimed ${a} by ${me}`);
       return 0;
     } catch (e) {
@@ -145,8 +148,9 @@ function backlogCmd(proj, [verb, ...args]) {
       try { unlinkSync(t); } catch {}
     }
   }
+  const prev = load2(c(a)).trim();
+  if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
   if (verb === 'drop') {
-    const prev = existsSync(c(a)) ? load2(c(a)).trim() : '';
     rmSync(c(a), { force: true });
     console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
     return 0;
@@ -171,15 +175,15 @@ function rulesOutput(proj, global = false) {
     for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     if (existsSync(bdir(proj))) {
       try {
-        const me = branch() || `dir:${process.cwd()}`;
+        const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${x.body.trim()}`);
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n'); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first; take one before starting: node ${process.argv[1]} backlog claim <id>; also add|drop|done|list):\n` + ls.join('\n'));
+          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list:\n` + ls.join('\n'));
         }
       } catch { out.push('backlog: unavailable'); }
     }
@@ -426,7 +430,7 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
 if (cmd === 'backlog') {
   const allRest = [sub, ...rest].filter(Boolean);
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
-  if (!proj || !/^[\w.-]+$/.test(proj) || proj === '..') { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
+  if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
 if (cmd !== 'ui') {

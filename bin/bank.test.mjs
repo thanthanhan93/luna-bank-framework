@@ -181,6 +181,15 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   // bad id exit 2 before any path use
   assert.equal(run(bank, repo, 'backlog', 'claim', '../x').status, 2);
   assert.equal(run(bank, repo, 'backlog', 'add', 'Title', '--id', '../x').status, 2);
+  assert.equal(run(bank, repo, 'backlog', 'add', 'T', '--project', '.').status, 2); // would write work/backlog/
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Đồng bộ hoá').stdout.trim(), 'dong-bo-hoa');
+  // newline in title stays one line; a leftover claim of a re-added id is cleared
+  put(bank, 'work/bl1/backlog/evil.claim', 'gone-branch\n');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Evil\nTodo:\n- [ ] injected').stdout.trim(), 'evil-todo-injected');
+  assert.doesNotMatch(readFileSync(join(bank, 'work/bl1/backlog/evil-todo-injected.md'), 'utf8'), /^- \[ \] injected/m);
+  run(bank, repo, 'backlog', 'add', 'Evil', '--prio', '1');
+  assert.equal(existsSync(join(bank, 'work/bl1/backlog/evil.claim')), false);
+  assert.match(readFileSync(join(bank, 'work/bl1/backlog/evil.md'), 'utf8'), /prio: 1/);
 
   // add prints id
   const a = run(bank, repo, 'backlog', 'add', 'Do X');
@@ -203,8 +212,10 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   const late = run(bank, repo, 'backlog', 'claim', 'do-x');
   assert.equal(late.status, 1); assert.match(late.stdout, new RegExp(`do-x taken by ${br}`));
 
-  // drop removes claim, prints dropped
-  const dr = run(bank, repo, 'backlog', 'drop', 'do-x');
+  // drop/done of another branch's claim: refused without --force
+  assert.equal(run(bank, repo, 'backlog', 'drop', 'do-x').status, 1);
+  assert.equal(run(bank, repo, 'backlog', 'done', 'do-x').status, 1);
+  const dr = run(bank, repo, 'backlog', 'drop', 'do-x', '--force');
   assert.equal(dr.status, 0); assert.match(dr.stdout, /dropped do-x/);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
 

@@ -62,6 +62,9 @@ test('session lookup failure: falls back to ctx.location, does not cache', async
   assert.match(await p.system('s4'), /STATE P4 NEW/); // failed lookup was not cached
   assert.match(await p.system('s4'), /STATE P4 NEW/);
   put('work/p4/backlog/p4-item.md', '# STATE P4\n');
+  assert.match(await p.system('s4'), /STATE P4 NEW/); // cached
+  await p.hooks.compaction({ sessionID: 's4' });
+  assert.match(await p.system('s4'), /STATE P4(?! NEW)/); // compaction re-reads the backlog
 });
 
 // Stub tests: own bank + repo per test; fake ctx with a pushable event stream.
