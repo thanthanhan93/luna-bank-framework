@@ -98,7 +98,7 @@ Status is derived, not a field:
 - **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
 - **parked:** every Todo line is a `when <trigger>` line.
 - **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
-- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md` claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
+- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md`, claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
 
 ## Session start
 
