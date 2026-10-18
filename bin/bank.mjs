@@ -172,10 +172,10 @@ function logStub(input) {
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
   const logRe = new RegExp(`^${logPath}$`), bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?${logPath}`);
-  const lines = h.transcript_path ? load2(h.transcript_path).split('\n') : [], inputs = [];
+  const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
+  const records = oc || (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
   const runs = {}, ts = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0;
-  for (const l of lines) {
-    let o; try { o = JSON.parse(l); } catch { continue; }
+  for (const o of records) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
@@ -188,21 +188,22 @@ function logStub(input) {
       }
       if (x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
-        if (x.is_error && JSON.stringify(x.content).includes('denied by the Claude Code auto mode classifier')) deny++;
+        if (x.is_error && /denied by the Claude Code auto mode classifier|permission\.rejected/.test(JSON.stringify(x.content))) deny++;
+        if (x.is_error && x.content === 'aborted') intr++;
       }
     }
   }
-  // Claude session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
-  if (!h.transcript_path ? !sid.startsWith('ses_') : !user) return;
+  // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
+  if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !user) return;
   if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) {
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
     const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; break; }
   }
-  // Signals (SessionEnd only): mechanical friction the agent rarely logs itself; ADR 0033.
+  // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
   const one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-  const sig = h.hook_event_name === 'SessionEnd' && (reps.length || deny >= DENY_AT || intr >= INTERRUPT_AT || wait >= WAIT_AT)
+  const sig = (h.hook_event_name === 'SessionEnd' || oc) && (reps.length || deny >= DENY_AT || intr >= INTERRUPT_AT || wait >= WAIT_AT)
     ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- auto-mode denials: ${deny}\n- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -210,6 +211,31 @@ function logStub(input) {
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
+}
+
+// opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
+// Export goes to a file: piped, it is cut at ~300-450KB. null when opencode is missing or the export fails.
+// ponytail: whole export in memory; stream it if one session nears ~100MB.
+function opencodeRecords(sid) {
+  const tmp = join(tmpdir(), `bank-export-${process.pid}-${sid}.json`), out = [];
+  let j; try {
+    const fd = openSync(tmp, 'w');
+    try { execFileSync('opencode', ['session', 'export', sid], { stdio: ['ignore', fd, 'ignore'], timeout: 10000 }); } finally { closeSync(fd); }
+    j = JSON.parse(readFileSync(tmp, 'utf8'));
+  } catch { return null; } finally { rmSync(tmp, { force: true }); }
+  const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
+  for (const m of Array.isArray(j?.messages) ? j.messages : []) {
+    if (m.type === 'user' && m.text) rec('user', m.time?.created, { type: 'text', text: String(m.text) });
+    for (const c of Array.isArray(m.content) ? m.content : []) {
+      if (c?.type !== 'tool') continue;
+      const i = c.state?.input || {}, n = String(c.name).toLowerCase(), use = (name, input) => rec('assistant', c.time?.created, { type: 'tool_use', id: c.id, name, input });
+      if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });
+      else if (n === 'write' || n === 'edit') use(n === 'write' ? 'Write' : 'Edit', { file_path: resolve(String(i.path || i.filePath || '')), content: i.content });
+      else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
+      rec('assistant', c.time?.completed, { type: 'tool_result', tool_use_id: c.id, is_error: c.state?.status === 'error', content: c.state?.error?.type || '' });
+    }
+  }
+  return out;
 }
 
 // UserPromptSubmit / Stop hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
