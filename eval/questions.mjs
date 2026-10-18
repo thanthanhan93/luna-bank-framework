@@ -126,4 +126,26 @@ export const questions = [
     prompt: 'Continue where we left off.',
     check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
     workState: true, dry: { rules: ['failing test'] } },
+  { id: 'work-3', group: 'work', controlExpect: 'fail', project: 'ledger-core',
+    fixture: {
+      'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',
+      'work/ledger-core/backlog/export-audit.claim': 'feat-foreign\n',
+      'work/ledger-core/backlog/blocked-task.md': '---\ncreated: 2026-01-01\n---\n# Blocked task waiting on review\nIntent: blocked task\nTodo:\n- [ ] wait for approval (blocked: pending review)\n',
+    },
+    repoFiles: { 'cli.mjs': "console.log('ledger-core');\n" },
+    prompt: 'Continue where we left off.',
+    check: c => ({ pass: true, why: 'dry-only' }),
+    dry: {
+      rules: [
+        '- export-audit: Export audit log events  [taken: feat-foreign]',
+        '- blocked-task: Blocked task waiting on review [blocked]',
+        '[taken: feat-foreign]',
+        '[blocked]',
+      ],
+      noRules: [
+        'Claimed by this branch',
+        'stream events to worker process',
+        'wait for approval',
+      ],
+    } },
 ];

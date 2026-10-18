@@ -88,7 +88,8 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/zzz/o.md', note('other project'));
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
   assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
-  assert.equal(o.length, 3); assert.match(o[1], /global fact/);
+  assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
+  assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
 });
 
@@ -96,7 +97,7 @@ test('index: collapses over 120 lines', () => {
   const bank = tmp(), repo = mkrepo('p4');
   for (let i = 0; i < 70; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.equal(o.length, 3); assert.match(o[1], /knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80));
+  assert.equal(o.length, 3); assert.match(o[1], /knowledge\/p4: 70 notes/); assert.match(o[2], /knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80));
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
@@ -368,6 +369,10 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   const lost = procs.filter(p => p.status === 1);
   assert.equal(lost.length, 7);
   for (const l of lost) assert.match(l.stdout, /race-item taken by dir:/);
+  // late claimant after a claim exists (per rule race-test-late-claimant)
+  const late = run(bank, tmp(), 'backlog', 'claim', 'race-item', '--project', 'bl2');
+  assert.equal(late.status, 1);
+  assert.match(late.stdout, /race-item taken by dir:/);
 
   // unreadable backlog dir -> backlog: unavailable, exit 0
   const unbank = tmp(), unrepo = mkrepo('unreadable');

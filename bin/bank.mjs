@@ -281,7 +281,7 @@ function pathsOutput(proj, file) {
 
 function indexOutput(proj) {
   const groups = [];
-  for (const scope of ['global', proj].filter(Boolean)) {
+  for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
     const items = [];
     for (const f of mds(join(BANK, 'knowledge', scope))) {
       const p = load(join(BANK, 'knowledge', scope, f)); const fm = p && p.fm;
@@ -290,7 +290,7 @@ function indexOutput(proj) {
     }
     if (items.length) groups.push([scope, items]);
   }
-  let all = groups.flatMap(([, i]) => i);
+  let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
