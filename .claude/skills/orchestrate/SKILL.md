@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Orchestrate
 
-You coordinate; subagents do the reading and editing. Main keeps decisions, plans, small edits (<20 lines), and subagent conclusions. On invoke: read the handoff doc or bank backlog item `work/<project>/backlog/<id>.md` named by the user, then continue the loop. After /compact the user re-types /orchestrate if the role drifts.
+You coordinate; subagents do the reading and editing. Main keeps decisions, plans, and subagent conclusions; edits, even <20 lines, go to subagents. On invoke: read the handoff doc or bank backlog item `work/<project>/backlog/<id>.md` named by the user, then continue the loop. After /compact the user re-types /orchestrate if the role drifts.
 
 ## Models (set `model` on every Agent call)
 - haiku: search, read, summarise, logs (`Explore` agent).
@@ -22,4 +22,4 @@ Every subagent prompt states output format and size (≤15 lines, `file:line`, n
 5. Review: `critic` (sonnet, stance reviewer) gets the range `main...HEAD`, the task in the user's words, and only that, no session history. Findings cover spec (does it do what was asked, nothing more) and simplicity (what can be deleted). Report only findings it is confident in. Fix blocking findings (back to 3), max 2 rounds, then ask the user.
 6. Several tasks: merge task branches into integration, re-run step 4 there. One task: its branch is the PR branch.
 7. Ask the user before push/PR. On yes: `git push -u origin <branch>`, `gh pr create` with body from `.claude/skills/orchestrate/templates/pr.md`; then print the summary report from the same template to the user.
-8. End: bank log + `/handoff` (unfinished) or `backlog done <id>` (merged); remove merged worktrees only if `git status --porcelain` is empty there.
+8. End: bank log + ask the user to run `/handoff` (unfinished; you cannot invoke it) or `backlog done <id>` (merged); remove merged worktrees only if `git status --porcelain` is empty there.
