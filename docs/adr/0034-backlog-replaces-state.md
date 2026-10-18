@@ -1,6 +1,6 @@
 # 0034: Backlog of plain files in the bank replaces state.md and branch states
 
-- **Status:** accepted (user 2026-10-18: done → `done/`, project Intent dropped, this ADR before `agent-workflow`); amended by [2026-10-18-task-lifecycle](../proposals/2026-10-18-task-lifecycle.md)
+- **Status:** accepted (user 2026-10-18: done → `done/`, project Intent dropped, this ADR before `agent-workflow`); amended by [2026-10-18-task-lifecycle](../proposals/2026-10-18-task-lifecycle.md), [2026-10-18-curate-backlog-split](../proposals/2026-10-18-curate-backlog-split.md)
 - **Date:** 2026-10-18
 - **Source:** design discussion with the user (2026-10-18); spikes [2026-10-17-backlog-spikes](../reports/2026-10-17-backlog-spikes.md), [proposal 2026-10-17-backlog-tracker](../proposals/2026-10-17-backlog-tracker.md) (decision 1); two critics (sonnet, opus) 2026-10-18, both CHANGES, fixes folded in below; amends [0032](0032-memory-bank.md) (WORK layer, "rewrites `state.md` at handoff", "`/curate` prunes `state.md`")
 

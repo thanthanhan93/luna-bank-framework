@@ -52,7 +52,7 @@
   <text x="700" y="24" text-anchor="middle" class="b">Session start loads</text>
   <g id="ov-agent"><title>Agent: add new topics, claim, edit the Todo of its claimed item</title><rect class="node" x="15" y="45" width="160" height="50" rx="6"/><text x="95" y="67" text-anchor="middle">agent</text><text x="95" y="85" text-anchor="middle" class="s">add · claim · Todo · done</text></g>
   <g id="ov-handoff"><title>/handoff rewrites the claimed item's Todo and Handoff line</title><rect class="node" x="15" y="115" width="160" height="50" rx="6"/><text x="95" y="137" text-anchor="middle">/handoff</text><text x="95" y="155" text-anchor="middle" class="s">Todo of claimed item</text></g>
-  <g id="ov-curate"><title>/curate turns open items in logs into backlog items, prunes, releases stale claims</title><rect class="node" x="15" y="185" width="160" height="50" rx="6"/><text x="95" y="207" text-anchor="middle">/curate</text><text x="95" y="225" text-anchor="middle" class="s">log → item · prune</text></g>
+  <g id="ov-curate"><title>/curate runs backlog clean, turns open items in logs into backlog items</title><rect class="node" x="15" y="185" width="160" height="50" rx="6"/><text x="95" y="207" text-anchor="middle">/curate</text><text x="95" y="225" text-anchor="middle" class="s">backlog clean · add</text></g>
   <g id="ov-user"><title>User asks an agent, or edits files directly</title><rect class="node" x="15" y="255" width="160" height="50" rx="6"/><text x="95" y="277" text-anchor="middle">user</text><text x="95" y="295" text-anchor="middle" class="s">asks agent · edits file</text></g>
   <path class="edge" d="M175,70 L245,85" marker-end="url(#ar)"/>
   <path class="edge" d="M175,140 L245,140" marker-end="url(#ar)"/>
@@ -98,7 +98,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <tr><td><code>prio</code></td><td><code>1|2|3</code>, optional, default 2; orders the list after taken items, ties by id</td></tr>
 <tr><td><code># title</code></td><td>what, one line; the id is its slug (≤60 chars)</td></tr>
 <tr><td><code>Intent:</code></td><td>why, and where it stands, one line</td></tr>
-<tr><td><code>Todo:</code></td><td><code>- [ ]</code> lines only; first = next</td></tr>
+<tr><td><code>Todo:</code></td><td><code>[x]</code> lines stay until <code>backlog done</code> (listings hide them); <code>- [ ]</code> lines: first = next</td></tr>
 <tr><td><code>Handoff:</code></td><td>optional path to a handoff doc or repo plan</td></tr>
 </tbody></table>
 <p class="muted">≤~20 lines. A long plan lives in a repo doc and is linked, not copied.</p></div>
@@ -126,7 +126,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
   <g id="lc-parked"><title>parked: every Todo line is a when line</title><rect class="node dash" x="40" y="170" width="150" height="54" rx="27"/><text x="115" y="195" text-anchor="middle" class="b">parked</text><text x="115" y="213" text-anchor="middle" class="s">all Todo "when …"</text></g>
   <path class="edge" d="M190,64 L328,64" marker-end="url(#ar3)"/><text x="259" y="54" text-anchor="middle" class="s">backlog claim</text>
   <path class="edge" d="M480,72 L618,72" marker-end="url(#ar3)"/><text x="549" y="62" text-anchor="middle" class="s">backlog done</text>
-  <path class="edge" d="M330,88 C280,140 240,140 190,92" marker-end="url(#ar3)"/><text x="260" y="148" text-anchor="middle" class="s">backlog drop · /curate: branch gone</text>
+  <path class="edge" d="M330,88 C280,140 240,140 190,92" marker-end="url(#ar3)"/><text x="260" y="148" text-anchor="middle" class="s">backlog drop · backlog clean (no worktree)</text>
   <path class="edge" d="M100,99 L100,168" marker-end="url(#ar3)"/><path class="edge" d="M130,168 L130,101" marker-end="url(#ar3)"/>
   <text x="150" y="128" class="s">trigger not yet / fired</text>
   <text x="330" y="195" class="s">blocked = a flag on open or taken (first Todo line), not a state.</text>
@@ -153,7 +153,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
   <path class="edge" d="M472,88 L472,140" marker-end="url(#ar4)"/><text x="482" y="160" class="s">Todo · new &lt;id&gt;.md</text>
   <path class="edge" d="M660,88 L660,140" marker-end="url(#ar4)"/><text x="600" y="160" class="s">Todo + Handoff · or done/</text>
   <g id="sq-next"><title>Next session on the same branch: claimed item printed in full; re-claim succeeds</title><rect class="node" x="30" y="230" width="330" height="38" rx="5"/><text x="195" y="254" text-anchor="middle">next session, same branch: resumes from item</text></g>
-  <g id="sq-curate"><title>/curate: open items in logs become items; prune; release claims of gone branches; one commit</title><rect class="node" x="420" y="230" width="355" height="38" rx="5"/><text x="597" y="254" text-anchor="middle">/curate: log → items · prune · one commit</text></g>
+  <g id="sq-curate"><title>/curate: backlog clean (merged PR → done, no worktree → drop); log → items; one commit</title><rect class="node" x="420" y="230" width="355" height="38" rx="5"/><text x="597" y="254" text-anchor="middle">/curate: backlog clean · log → items · one commit</text></g>
 </svg>
 </figure>
 
@@ -166,7 +166,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <tr><td>agent</td><td>while working</td><td>edits the Todo of the item it claimed, no other item</td></tr>
 <tr><td>agent</td><td>PR merged or user approves</td><td><code>backlog done &lt;id&gt;</code> (also removes <code>handoff/&lt;branch&gt;.md</code>); <code>drop</code>/<code>done</code> of another branch's claim needs <code>--force</code> (only when that branch is gone)</td></tr>
 <tr><td><code>/handoff</code></td><td>switching session mid-work</td><td>rewrites the claimed item's Todo and <code>Handoff:</code>; no claimed item but a Todo to carry → add + claim one</td></tr>
-<tr><td><code>/curate</code></td><td>user runs it</td><td>open items in logs → new items or Todo lines; ask done? for claims whose PR merged (gh); prune each item ≤~20 lines; release a claim only if its branch is gone <b>and</b> cwd is that project's repo; one commit</td></tr>
+<tr><td><code>/curate</code></td><td>user runs it</td><td>open items in logs → new items or Todo lines; <code>backlog clean</code> (merged PR → done, no worktree → drop); one commit</td></tr>
 <tr><td>read: session start</td><td>automatic</td><td>claimed item in full + list ≤30 lines, sorted taken first, then <code>prio</code>, then id, so items other branches are on are never cut</td></tr>
 <tr><td>read: picking work</td><td>user asks for remaining tasks, or an item is done</td><td><code>backlog list</code>, then the item file</td></tr>
 <tr><td>read: past work</td><td>"was X done, how?"</td><td><code>rg &lt;terms&gt; work/&lt;p&gt;/backlog/done/</code></td></tr>
