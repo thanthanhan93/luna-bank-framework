@@ -64,11 +64,20 @@ function rulesOf(scope) {
 }
 const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
-// Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
+// Uncurated logs across all bank projects (like /curate). Stubs counted apart: curate waits 1h on them, so they never trigger the y/n prompt.
 const isStub = f => /-stub-[\w-]+\.md$/.test(f);
 function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log'));
-  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
+  const real = [], others = new Set();
+  let stubs = 0;
+  for (const p of dirs(join(BANK, 'work'))) {
+    const all = mds(join(BANK, 'work', p, 'log')), r = all.filter(f => !isStub(f)), s = all.length - r.length;
+    if (r.length || s) {
+      for (const f of r) real.push((f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]);
+      stubs += s;
+      if (p !== proj) others.add(p);
+    }
+  }
+  return { real: real.sort(), stubs, others: [...others].sort() };
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -235,9 +244,9 @@ function rulesOutput(proj, global = false) {
         }
       } catch { out.push('backlog: unavailable'); }
     }
-    const { real, stubs } = logs(proj);
-    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
-      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+    const { real, stubs, others } = logs(proj);
+    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''}${others.length ? ` (incl. other projects: ${others.join(', ')})` : ''} → user can run /curate.` +
+      (real.length >= CURATE_AT ? ' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   return out.filter(Boolean).join('\n\n') + '\n';
 }
