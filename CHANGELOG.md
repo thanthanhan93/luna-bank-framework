@@ -3,6 +3,13 @@
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
 
+## 2026-10-18 · protocol in framework
+### Changed
+- context: prints the bank protocol (`docs/spec/memory/protocol.md`) first, always (with or without `--global`, non-git, empty bank) (pending)
+- check: counts protocol lines against the 100-line rules budget (pending)
+- curate: a lesson changing the bank protocol records outcome `framework:<summary>` instead of writing to `rules/` (pending)
+- upgrade: delete `rules/global/bank-protocol.md` from your bank, else Claude Code loads the protocol twice (via ~/.claude/rules/bank symlink) and `check` counts it twice
+
 ## 2026-10-17 · handoff skill
 ### Added
 - repo: `/handoff` skill: writes the handoff doc to bank `work/<project>/handoff/<branch>.md` and a `Handoff:` line in the branch state (a40fb20)
