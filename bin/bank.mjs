@@ -361,7 +361,7 @@ function contextGuard(input) {
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
-      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and /handoff now, then tell the user to /clear before auto-compact.` } }));
+      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log now, then ask the user to run /handoff and then /clear before auto-compact.` } }));
   };
   if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
