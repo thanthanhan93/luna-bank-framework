@@ -504,13 +504,15 @@ function check() {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const [cmd, sub, ...rest] = isMain ? process.argv.slice(2) : [];
+const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`;
+if ((cmd === 'check' || cmd === 'backlog') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
-  if (sub === 'rules' && !existsSync(BANK)) { console.log(`bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`); process.exit(0); }
+  if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); process.exit(0); }
   try {
     const p = project();
     if (sub === 'rules') {
