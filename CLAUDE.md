@@ -14,7 +14,7 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - `eval/`: bank eval (see Commands). Docs: `docs/spec/memory/`, `docs/adr/`, `docs/proposals/`.
 
 ## Rules
-- Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, zero deps. Reader is an agent: short, dense, no filler.
+- Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, no npm deps in this repo's code; external tools the bank uses are an ADR decision. Reader is an agent: short, dense, no filler.
 - `context` always exits 0.
 - Never work on `main` (parallel sessions; git-guard blocks only branch switches there): one worktree per plan, merge via PR, then `git worktree remove`.
 
