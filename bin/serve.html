@@ -11,7 +11,7 @@
   --pill-rules-bg: #ffebe9; --pill-rules-text: #cf222e;
   --pill-knowledge-bg: #ddf4ff; --pill-knowledge-text: #0969da;
   --pill-work-bg: #dafbe1; --pill-work-text: #1a7f37;
-  --code-bg: #f6f8fa;
+  --code-bg: #f6f8fa; --state-taken: #0969da; --state-blocked: #cf222e;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,7 +23,7 @@
     --pill-rules-bg: #3d171a; --pill-rules-text: #ff7b72;
     --pill-knowledge-bg: #122840; --pill-knowledge-text: #79c0ff;
     --pill-work-bg: #132d1b; --pill-work-text: #7ee787;
-    --code-bg: #161b22;
+    --code-bg: #161b22; --state-taken: #4493f8; --state-blocked: #f85149;
   }
 }
 body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
@@ -62,6 +62,14 @@ details > .f { margin-left: 10px; }
 .pill-rules { background: var(--pill-rules-bg); color: var(--pill-rules-text); }
 .pill-knowledge { background: var(--pill-knowledge-bg); color: var(--pill-knowledge-text); }
 .pill-work { background: var(--pill-work-bg); color: var(--pill-work-text); }
+.chip { font-size: 10px; line-height: 1.2; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); flex-shrink: 0; font-weight: 600; color: var(--text); }
+.chip-global { background: var(--bg-subtle); color: var(--text-muted); }
+.chip-taken { background: var(--state-taken); border-color: var(--state-taken); color: #fff; }
+.chip-blocked { background: var(--state-blocked); border-color: var(--state-blocked); color: #fff; }
+.g-kind { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.g-rules { border-left: 3px solid var(--pill-rules-text); } .g-knowledge { border-left: 3px solid var(--pill-knowledge-text); } .g-work { border-left: 3px solid var(--pill-work-text); }
+.g-rules .g-kind { color: var(--pill-rules-text); } .g-knowledge .g-kind { color: var(--pill-knowledge-text); } .g-work .g-kind { color: var(--pill-work-text); }
+.g-rest { font-weight: 500; }
 .btn { font: inherit; font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); cursor: pointer; }
 .btn:hover { background: var(--hover); }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -114,8 +122,9 @@ table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
+const KINDS = ['rules', 'knowledge', 'work'];
 let S = { files: [], trash: [] }, cur = null, raw = false;
-const opened = new Set();
+const opened = new Set(['#open']);
 
 async function load() {
   S = await (await api('/api/state')).json();
@@ -127,11 +136,16 @@ async function load() {
   hashFile();
 }
 
-function group(title, rows, key, filtering) {
+const sc = f => f.p.split('/')[1];
+const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
+const scopeChip = f => chip(sc(f), sc(f) === 'global' ? 'chip-global' : '');
+function group(title, rows, key, filtering, head) {
   const d = el('details'); d.open = filtering || opened.has(key);
   d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
   const sum = el('summary');
-  sum.append(el('span', title, 'g-title'), el('span', String(rows.length), 'badge'));
+  if (head) { d.className = 'g-' + head.kind; sum.append(el('span', head.kind, 'g-kind'), chip(head.scope, head.scope === 'global' ? 'chip-global' : ''), el('span', head.rest, 'g-title g-rest')); }
+  else sum.append(el('span', title, 'g-title'));
+  sum.append(el('span', String(rows.length), 'badge'));
   d.append(sum, ...rows);
   return d;
 }
@@ -143,7 +157,8 @@ function row(f, flat) {
   r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
   const kind = f.p.split('/')[0];
   const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
-  r.append(el('span', kind, 'pill pill-' + kind), el('span', name, 'f-name'), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
+  if (flat) r.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
+  r.append(el('span', name, 'f-name'), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
   if (f.refs.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
@@ -170,14 +185,23 @@ function draw() {
   t.replaceChildren();
   if (s === 'path') {
     const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
-    for (const [dir, xs] of Object.entries(g)) t.append(group(dir, xs.map(f => row(f, false)), dir, filtering));
+    const open = fs.filter(f => f.state);
+    if (open.length) {
+      const rows = open.map(f => { const r = row(f, false); r.replaceChildren(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'f-name n'), scopeChip(f), chip(f.state, 'chip-' + f.state), el('span', f.summary, 'n m')); return r; });
+      const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
+    }
+    const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
+    for (const dir of Object.keys(g).sort((a, b) => { const x = ord(a), y = ord(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); })) {
+      const [kind, scope = '', ...rest] = dir.split('/');
+      t.append(group(dir, g[dir].map(f => row(f, false)), dir, filtering, { kind, scope, rest: rest.join('/') }));
+    }
   } else {
     const key = f => (s === 'created' ? f.created : f.mtime) || '9999';
     t.append(...fs.sort((a, b) => key(a).localeCompare(key(b))).map(f => row(f, true)));
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
-  if (cur) { const on = t.querySelector('.f.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+  if (cur) { const on = t.querySelector('details:not(.pin) .f.on') || t.querySelector('.f.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
 }
 
 async function show(p) {
