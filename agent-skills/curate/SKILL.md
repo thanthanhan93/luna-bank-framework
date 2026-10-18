@@ -62,6 +62,6 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    2. Narrow to conditional load via `paths:`.
    3. Merge related lessons.
    4. Demote lesson to `knowledge/`.
-   Repeat check until exit 0.
+   Repeat check until exit 0 or the user declines the remaining fixes; then report what still fails.
 7. **Clean logs**: Delete logs and stubs whose candidates are all resolved (approved, rejected, dup, knowledge, backlog, dropped, framework). Keep files with unresolved candidates.
 8. **Commit**: Create exactly one `curate:` commit in the bank repo (`$MEMORY_BANK`, data only) staging only the paths touched (incl. deleted logs and stubs; never `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (second `-m` adds the blank line that makes it the body). Body = the ledger without the kind, one line per candidate with source log: `- <candidate> → approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`. If a remote exists, `GIT_TERMINAL_PROMPT=0 git push`; on failure report it, do not retry.
