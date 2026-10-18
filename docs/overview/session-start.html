@@ -48,14 +48,14 @@ svg .t-bad{fill:var(--bad)} svg .t-good{fill:var(--good)}
 <text x="400" y="24" text-anchor="middle" class="b">bank.mjs CLI</text>
 <text x="670" y="24" text-anchor="middle" class="b">Agent context</text>
 
-<g id="ov-bank-rules"><title>rules/ and work/ store active instructions and branch state</title><rect class="store" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">rules/ and work/</text><text x="130" y="85" text-anchor="middle" class="s">instructions &amp; state</text></g>
+<g id="ov-bank-rules"><title>rules/ and work/ store active instructions and the backlog</title><rect class="store" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">rules/ and work/</text><text x="130" y="85" text-anchor="middle" class="s">instructions &amp; backlog</text></g>
 <g id="ov-bank-know"><title>knowledge/ stores global and project markdown notes with summaries</title><rect class="store" x="20" y="185" width="220" height="50" rx="6"/><text x="130" y="207" text-anchor="middle">knowledge/</text><text x="130" y="225" text-anchor="middle" class="s">notes with summary</text></g>
 
-<g id="ov-cli-rules"><title>context rules outputs plain rules, branch state, and curate nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, state, nudge</text></g>
+<g id="ov-cli-rules"><title>context rules outputs plain rules, the claimed item, the backlog list, and curate nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, backlog, nudge</text></g>
 <g id="ov-cli-mirror"><title>mirror syncs paths rules to repo .claude/rules/bank</title><rect class="node dash" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">mirror</text><text x="400" y="155" text-anchor="middle" class="s">syncs paths to repo</text></g>
 <g id="ov-cli-index"><title>context index summarizes notes into a line-capped index</title><rect class="node" x="290" y="185" width="220" height="50" rx="6"/><text x="400" y="207" text-anchor="middle">context index</text><text x="400" y="225" text-anchor="middle" class="s">builds &lt;=120 line index</text></g>
 
-<g id="ov-ctx-prompt"><title>system prompt receives injected rules, branch state, and index</title><rect class="ctx" x="560" y="45" width="220" height="50" rx="6"/><text x="670" y="67" text-anchor="middle">system prompt</text><text x="670" y="85" text-anchor="middle" class="s">session start context</text></g>
+<g id="ov-ctx-prompt"><title>system prompt receives injected rules, backlog, and index</title><rect class="ctx" x="560" y="45" width="220" height="50" rx="6"/><text x="670" y="67" text-anchor="middle">system prompt</text><text x="670" y="85" text-anchor="middle" class="s">session start context</text></g>
 <g id="ov-ctx-paths"><title>on-demand rules load dynamically when matching files are read</title><rect class="ctx dash" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">on-demand rules</text><text x="670" y="155" text-anchor="middle" class="s">loads on file read</text></g>
 
 <path class="edge" d="M240,70 L290,70" marker-end="url(#ar1)"/>
@@ -69,23 +69,26 @@ svg .t-bad{fill:var(--bad)} svg .t-good{fill:var(--good)}
 </figure>
 
 <h2>Example output the agent sees</h2>
-<p>Real output of the two commands, run on a small throwaway bank (one rule, a <code>state.md</code>, one branch state, two uncurated logs, one note) for a repo named <code>shop</code> (bank path shortened to <code>~/bank</code>):</p>
-<pre><code>$ node bin/bank.mjs context rules
+<p>Real output of the two commands, run on a small throwaway bank (one rule, three backlog items: one claimed by this branch <code>feat/cart</code>, one claimed by <code>feat/pay</code>, one parked; two uncurated logs, one note) for a repo named <code>shop</code>. Only the path of <code>bank.mjs</code> in the header line was shortened; the bank is at <code>/tmp/shopfix/bank</code>:</p>
+<pre><code>$ node bin/bank.mjs context rules --no-mirror
 Run tests with `npm test` before every commit.
 
-HEAD: 1a2b3c4
-Intent: checkout v2; payments first.
+Claimed by this branch: work/shop/backlog/add-cart-totals.md
+# Add cart totals
+Intent: show tax and total in the cart.
 Todo:
-- [ ] Add retry to payment client
-- [ ] Load test checkout when staging is up
+- [ ] Sum line items in cart/total.js
+- [ ] Add tax rounding test
+Handoff: docs/cart.md
 
-Other branch states (work/shop/state/), line 1 = item taken:
-- coupons: add coupon codes to cart
+Backlog (work/shop/backlog/, taken first). From the item's worktree, before starting: node bank.mjs backlog claim &lt;id&gt;; when its PR merges or the user approves: backlog done &lt;id&gt;; new topic: backlog add "&lt;title&gt;"; also drop|list:
+- payment-retry [taken: feat/pay]
+- coupon-codes [parked: when staging is up]
 
 2 session logs not curated (oldest 2026-02-01) → user can run /curate.
 
 $ node bin/bank.mjs context index
-# INDEX: knowledge notes under ~/bank/knowledge (search: rg -i &lt;terms&gt; "~/bank/knowledge"; notes are English: translate terms first)
+# INDEX: knowledge notes under /tmp/shopfix/bank/knowledge (search: rg -i &lt;terms&gt; "/tmp/shopfix/bank/knowledge"; notes are English: translate terms first)
 - payment-retry: Payment client retries 3x with backoff</code></pre>
 
 <h2>Session start execution flow</h2>
@@ -101,11 +104,11 @@ $ node bin/bank.mjs context index
 
 <g id="fl-hook"><title>CLI hook fires on startup, resume, clear, or compact</title><rect class="node" x="20" y="45" width="220" height="50" rx="6"/><text x="130" y="67" text-anchor="middle">SessionStart hook</text><text x="130" y="85" text-anchor="middle" class="s">startup·resume·clear·compact</text></g>
 
-<g id="fl-rules"><title>context rules outputs plain rules, active state, and log nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, state, nudge</text></g>
+<g id="fl-rules"><title>context rules outputs plain rules, backlog, and log nudge</title><rect class="node" x="290" y="45" width="220" height="50" rx="6"/><text x="400" y="67" text-anchor="middle">context rules</text><text x="400" y="85" text-anchor="middle" class="s">rules, backlog, nudge</text></g>
 <g id="fl-mirror"><title>context rules first mirrors paths: rules into .claude/rules/bank/, then prints (bin/bank.mjs context branch)</title><rect class="node dash" x="290" y="115" width="220" height="50" rx="6"/><text x="400" y="137" text-anchor="middle">mirror paths</text><text x="400" y="155" text-anchor="middle" class="s">runs first, inside rules</text></g>
 <g id="fl-index"><title>context index formats global and project note summaries</title><rect class="node" x="290" y="185" width="220" height="50" rx="6"/><text x="400" y="207" text-anchor="middle">context index</text><text x="400" y="225" text-anchor="middle" class="s">note index &lt;=120 lines</text></g>
 
-<g id="fl-agent"><title>Agent prompt receives bounded rules, state, and note index</title><rect class="ctx" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">system prompt</text><text x="670" y="155" text-anchor="middle" class="s">receives rules &amp; index</text></g>
+<g id="fl-agent"><title>Agent prompt receives bounded rules, backlog, and note index</title><rect class="ctx" x="560" y="115" width="220" height="50" rx="6"/><text x="670" y="137" text-anchor="middle">system prompt</text><text x="670" y="155" text-anchor="middle" class="s">receives rules &amp; index</text></g>
 
 <path class="edge" d="M240,70 L290,70" marker-end="url(#ar2)"/>
 <path class="edge" d="M400,115 L400,95" marker-end="url(#ar2)"/>
@@ -121,14 +124,14 @@ $ node bin/bank.mjs context index
 <thead><tr><th>Actor</th><th>Writes / Does</th><th>When</th><th>Read by</th></tr></thead>
 <tbody>
 <tr><td>CLI hook</td><td>Executes <code>context rules</code> and <code>context index</code> commands</td><td>Startup, resume, clear, compact</td><td>Coding CLI</td></tr>
-<tr><td><code>bin/bank.mjs</code></td><td>Formats rules, active state, log counts, and knowledge index</td><td>Invoked by session start hook</td><td>System prompt</td></tr>
+<tr><td><code>bin/bank.mjs</code></td><td>Formats rules, backlog, log counts, and knowledge index</td><td>Invoked by session start hook</td><td>System prompt</td></tr>
 <tr><td>Git repository</td><td>Supplies project identity, current branch, and worktree exclude</td><td>During CLI invocation</td><td><code>bin/bank.mjs</code></td></tr>
 <tr><td>Agent session</td><td>Reads prompt context; matches conditional rules on file access</td><td>Session turn execution</td><td>Agent reasoning loop</td></tr>
 </tbody>
 </table>
 
 <h2>How to run context commands</h2>
-<pre><code># Output project plain rules, branch state, other branch items, and curate nudge
+<pre><code># Output plain rules, the claimed backlog item, other items one line each, and curate nudge
 node "$BANK_FRAMEWORK/bin/bank.mjs" context rules
 
 # Output global and project rules without mirror (opencode adapter)
@@ -160,7 +163,7 @@ node "$BANK_FRAMEWORK/bin/bank.mjs" context paths path/to/file.ts</code></pre>
 <table>
 <thead><tr><th>File and symbol</th><th>Responsibility</th></tr></thead>
 <tbody>
-<tr><td><code>bin/bank.mjs</code> <code>rulesOutput()</code></td><td>Collects plain rules, active state, other branch items, and uncurated log nudge.</td></tr>
+<tr><td><code>bin/bank.mjs</code> <code>rulesOutput()</code></td><td>Collects plain rules, the claimed item, other backlog items, and uncurated log nudge.</td></tr>
 <tr><td><code>bin/bank.mjs</code> <code>mirror()</code></td><td>Atomically syncs project paths rules to <code>.claude/rules/bank/</code> and updates exclude.</td></tr>
 <tr><td><code>bin/bank.mjs</code> <code>indexOutput()</code></td><td>Scans <code>knowledge/</code> notes, extracts summaries, and enforces the 120-line index cap.</td></tr>
 <tr><td><code>bin/bank.mjs</code> <code>pathsOutput()</code></td><td>Matches target file against <code>paths:</code> globs in global and project rules.</td></tr>
@@ -172,11 +175,12 @@ node "$BANK_FRAMEWORK/bin/bank.mjs" context paths path/to/file.ts</code></pre>
 <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>Session start</td><td>Initialization phase when a CLI begins, resumes, clears, or compacts a session.</td></tr>
-<tr><td>Context rules</td><td>Command output containing plain rules, active branch state, other branch states, and nudge.</td></tr>
+<tr><td>Context rules</td><td>Command output containing plain rules, the claimed backlog item, other items (taken first, then prio, then id; 30 lines max), and nudge.</td></tr>
 <tr><td>Context index</td><td>Command output listing one-line summaries of durable notes under <code>knowledge/</code>.</td></tr>
 <tr><td>Paths rule</td><td>Conditional lesson with <code>paths:</code> globs that loads only when touching matching files.</td></tr>
 <tr><td>Mirror</td><td>Read-only copy, refreshed on every <code>context rules</code> run, of project paths rules placed under <code>.claude/rules/bank/</code>.</td></tr>
-<tr><td>Branch state</td><td>File (about 20 lines) recording the active branch taken item, intent, and todo list.</td></tr>
+<tr><td>Backlog item</td><td>File <code>work/&lt;p&gt;/backlog/&lt;id&gt;.md</code> (about 20 lines): title, intent, todo list, optional handoff path. Replaces <code>state.md</code> and branch states.</td></tr>
+<tr><td>Claim</td><td>File <code>&lt;id&gt;.claim</code> beside the item, created atomically; its content is the branch that took the item.</td></tr>
 <tr><td>Curate nudge</td><td>Advisory line warning that uncurated session logs exist and prompting curation at 5+ logs.</td></tr>
 </tbody>
 </table>
