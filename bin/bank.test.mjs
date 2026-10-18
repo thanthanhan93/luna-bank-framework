@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync } from 'node:fs';
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -708,4 +708,100 @@ test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
   assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank));
   const b = run(bank, cwd, 'backlog', 'add', 'z', '--project', 'p');
   assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
+});
+
+test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no-repo, idempotent repeat', () => {
+  const bank = tmp(), repo1 = mkrepo('p1'), repo2 = mkrepo('p2');
+  g(bank, 'init', '-q');
+  g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+
+  const now = Date.now() / 1000;
+  const oldTime = now - 2 * 3600; // 2h ago
+  const freshTime = now - 10 * 60; // 10m ago
+  const liveTranscriptTime = now - 20 * 60; // 20m ago
+
+  // 18 logs with 2 fresh (<45 min) in p1 -> 16 listed, 2 skip lines
+  for (let i = 1; i <= 18; i++) {
+    const f = `work/p1/log/2026-01-01-00${String(i).padStart(2, '0')}.md`;
+    put(bank, f, `# Log ${i}\n`);
+    const t = i <= 2 ? freshTime : oldTime;
+    utimesSync(join(bank, f), t, t);
+  }
+
+  // Plain stub with live transcript (<1h ago) -> skipped
+  const trLive = join(tmp(), 'live.jsonl');
+  writeFileSync(trLive, '{"type":"user","message":{"content":"hi"}}\n');
+  utimesSync(trLive, liveTranscriptTime, liveTranscriptTime);
+  const stubLive = 'work/p1/log/2026-01-01-0100-stub-live1234.md';
+  put(bank, stubLive, `# Log stub (SessionEnd): session left no log\n\nsession: live1234\ntranscript: ${trLive}\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  utimesSync(join(bank, stubLive), oldTime, oldTime);
+
+  // Plain stub with gone transcript -> listed as gone
+  const stubGone = 'work/p1/log/2026-01-01-0200-stub-gone1234.md';
+  put(bank, stubGone, `# Log stub (SessionEnd): session left no log\n\nsession: gone1234\ntranscript: /tmp/missing-transcript-file-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  utimesSync(join(bank, stubGone), oldTime, oldTime);
+
+  // Signals stub kind
+  const stubSignals = 'work/p1/log/2026-01-01-0300-stub-sig12345.md';
+  put(bank, stubSignals, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sig12345\ntranscript: -\ncwd: ${repo1}\nbranch: main\nsignals:\n- repeated 3x: \`make test\`\n- auto-mode denials: 0\n- interrupts: 0\n- longest tool wait: 0s\nCurator: the log covers this session; read only the signals, then delete this stub.\n`);
+  utimesSync(join(bank, stubSignals), oldTime, oldTime);
+
+  // Unrelated staged file in bank repo
+  put(bank, 'unrelated.txt', 'do not commit me\n');
+  g(bank, 'add', 'unrelated.txt');
+
+  // --dry makes no commit
+  const rDry = run(bank, repo1, 'curate', 'prep', '--dry');
+  assert.equal(rDry.status, 0);
+  assert.match(rDry.stdout, /p1: 18 to curate, 3 skipped, snapshot dry/);
+  assert.equal(g(bank, 'log', '--oneline').trim().split('\n').length, 1);
+
+  // Live run: snapshot commits only kept files
+  const r1 = run(bank, repo1, 'curate', 'prep');
+  assert.equal(r1.status, 0);
+  const out1 = r1.stdout.trim().split('\n');
+
+  // 16 logs + 1 gone stub + 1 signals stub = 18 kept files
+  assert.equal(out1.filter(l => l.startsWith('log ')).length, 16);
+  assert.ok(out1.some(l => l.startsWith('stub ') && l.includes('gone -')));
+  assert.ok(out1.some(l => l.startsWith('signals ')));
+
+  // 2 fresh logs + 1 live transcript = 3 skip lines
+  const skipLines = out1.filter(l => l.startsWith('skip '));
+  assert.equal(skipLines.length, 3);
+  assert.equal(skipLines.filter(l => l.endsWith('m-old')).length, 2);
+  assert.ok(skipLines.some(l => l.includes('live-transcript')));
+
+  // Snapshot commit check: only kept files committed, unrelated file still staged
+  const lastCommitMsg = g(bank, 'log', '-1', '--format=%s').trim();
+  assert.equal(lastCommitMsg, 'logs: snapshot');
+  const commitFiles = g(bank, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim().split('\n');
+  assert.ok(!commitFiles.includes('unrelated.txt'), 'unrelated staged file was not committed');
+  assert.equal(commitFiles.length, 18, 'only the 18 kept files were committed');
+  assert.match(g(bank, 'status', '--porcelain'), /A\s+unrelated\.txt/);
+
+  // Late-claimant style check: run prep again after a snapshot exists (second run makes no commit)
+  const r2 = run(bank, repo1, 'curate', 'prep');
+  assert.equal(r2.status, 0);
+  assert.match(r2.stdout, /p1: 18 to curate, 3 skipped, snapshot none/);
+  const shaAfterR1 = g(bank, 'rev-parse', 'HEAD');
+  const r3 = run(bank, repo1, 'curate', 'prep');
+  assert.equal(g(bank, 'rev-parse', 'HEAD'), shaAfterR1, 'no new commit created on repeat');
+
+  // --all with one project lacking repo -> skip <p> no-repo
+  put(bank, 'knowledge/p2/overview.md', `---\nsource: ${repo2}/README.md:1\ncreated: 2026-01-01\nsummary: P2 Overview\n---\noverview body\n`);
+  const p2Log = 'work/p2/log/2026-01-01-0001.md';
+  put(bank, p2Log, '# P2 Log\n');
+  utimesSync(join(bank, p2Log), oldTime, oldTime);
+
+  const p3Log = 'work/p3/log/2026-01-01-0001.md';
+  put(bank, p3Log, '# P3 Log\n');
+  utimesSync(join(bank, p3Log), oldTime, oldTime);
+
+  const rAll = run(bank, tmp(), 'curate', 'prep', '--all', '--dry');
+  assert.equal(rAll.status, 0);
+  assert.match(rAll.stdout, new RegExp(`project p1 ${repo1}`));
+  assert.match(rAll.stdout, new RegExp(`project p2 ${repo2}`));
+  assert.match(rAll.stdout, /skip p3 no-repo/);
+  assert.doesNotMatch(rAll.stdout, /project p3/);
 });

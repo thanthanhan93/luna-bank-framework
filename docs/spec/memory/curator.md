@@ -14,8 +14,10 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 ## Steps
 
-1. List uncurated logs under current project `work/<project>/log/`, minus the skipped ones (none left: run step 3 backlog clean, then stop, no commits); commit them as `logs: snapshot` (no change since an earlier run: no commit), then read them.
+1. Run `bank curate prep` (or `bank curate prep --all` for `/curate all`).
+   It lists uncurated logs under `work/<project>/log/`, minus the skipped ones (none left: run step 3 backlog clean, then stop, no commits); commits them as `logs: snapshot` (no change since an earlier run: no commit), then reads them.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
+   With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
    Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large); a `*-stub-*.md` log points to it (transcript file gone: `dropped:no-transcript`).
    A stub may sit next to a log of the same session and carry a `signals:` section (header: transcript is for signals only): read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.

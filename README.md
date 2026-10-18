@@ -28,13 +28,14 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |
+| `curate prep` | list, skip fresh/live, snapshot logs; `--all` runs across repo-backed projects | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
 | `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `critic` agent | shared reviewer subagent | `agents/critic.md` (copy in `~/.claude/agents`) | symlink `agents/critic.md` |
-| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | — | — |
+| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
