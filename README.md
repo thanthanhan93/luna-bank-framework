@@ -22,8 +22,8 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | same skill dir |
-| `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | same skill dir |
+| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
+| `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
@@ -79,9 +79,11 @@ ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.claude/agents/critic.md   # optional
 ## 3. opencode
 
 ```sh
-mkdir -p ~/.config/opencode/plugins ~/.config/opencode/agents
+mkdir -p ~/.config/opencode/plugins ~/.config/opencode/agents ~/.config/opencode/commands
 ln -s "$BANK_FRAMEWORK/adapters/opencode/bank.js" ~/.config/opencode/plugins/memory-bank.js
 ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.config/opencode/agents/critic.md   # optional
+ln -s ~/.claude/skills/handoff/SKILL.md ~/.config/opencode/commands/handoff.md   # opencode: user-only skills need a command
+ln -s ~/.claude/skills/log/SKILL.md ~/.config/opencode/commands/log.md
 ```
 
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.

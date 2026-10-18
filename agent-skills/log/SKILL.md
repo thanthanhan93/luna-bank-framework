@@ -1,7 +1,8 @@
 ---
 name: log
-description: Write or update the session log in the memory bank now. Use only when the user types /log or asks to write the session log.
+description: Write or update the session log in the memory bank now.
 argument-hint: "What to stress in the log"
+disable-model-invocation: true
 ---
 
 Write the session log now per the bank protocol.
