@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -417,6 +417,50 @@ function contextGuard(input) {
   }
 }
 
+function gitGuard(input) {
+  let h; try { h = JSON.parse(input); } catch { return; }
+  if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
+  const cmd = String(h.tool_input.command);
+  if (!/\bgit\s+(push|checkout|switch)\b/.test(cmd)) return;
+  const cwd = h.cwd || process.cwd();
+  const run = (bin, args, timeout = 2000) => {
+    try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
+    catch { return null; }
+  };
+  const deny = reason => process.stdout.write(JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
+  }));
+  const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
+  if (m) {
+    // ponytail: judged by hook cwd, a `cd x && git checkout` is checked against the hook cwd, not x; upgrade: track cd.
+    const dirs = run('git', ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
+    const ls = (dirs || '').split(/\r?\n/).filter(Boolean);
+    if (ls.length === 2 && ls[0] === ls[1]) {
+      const rest = cmd.slice(m.index + m[0].length);
+      const sep = rest.search(/[;&\n\r|]/);
+      const args = (sep >= 0 ? rest.slice(0, sep) : rest).trim().split(/\s+/).filter(Boolean).map(a => a.replace(/^["']|["']$/g, ''));
+      if (!args.includes('--')) {
+        const cur = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+        if (!cur) return;
+        const hasCreate = args.some(a => /^-[bBcC]/.test(a));
+        const nonFlag = args.find(a => a !== '-' && !a.startsWith('-'));
+        if (!(!hasCreate && nonFlag === cur) && !(m[1] === 'checkout' && !nonFlag && !hasCreate)) {
+          return deny(`git-guard: main checkout stays on ${cur} (parallel sessions share it). Use a worktree: git worktree add .worktrees/<b> -b <b>; restore files with git restore or checkout -- <file>.`);
+        }
+      }
+    }
+  }
+  if (/\bgit\s+push\b/.test(cmd)) {
+    const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branch && !['main', 'master', 'HEAD'].includes(branch)) {
+      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '-q', '.state'], 5000);
+      if (state === 'MERGED') {
+        return deny(`git-guard: PR for ${branch} is merged; branch a new one from updated main (git fetch && git worktree add .worktrees/<new> -b <new> origin/main).`);
+      }
+    }
+  }
+}
+
 function check() {
   const bad = [], warn = [];
   if (!protocol()) bad.push('docs/spec/memory/protocol.md: missing or empty');
@@ -462,6 +506,7 @@ if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
+if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
   if (sub === 'rules' && !existsSync(BANK)) { console.log(`bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`); process.exit(0); }
   try {
@@ -481,6 +526,6 @@ if (cmd === 'backlog') {
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
 if (isMain && cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui [port] [--no-open]');
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }
