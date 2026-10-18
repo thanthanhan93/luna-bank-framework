@@ -82,7 +82,7 @@ Todo:
 Handoff: <path>                           # optional: work/<project>/handoff/<branch>.md or a repo doc
 ```
 
-One status, `- [ ]`. Done = delete the line (git keeps history). No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+One status, `- [ ]`. Done = delete the line (git keeps history). Waiting on a user decision = `(blocked: user decision)`. An observation = `- [ ] <check> when <event>`. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
 
 ## Session start
 
