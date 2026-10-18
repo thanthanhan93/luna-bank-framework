@@ -223,12 +223,22 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   const a = run(bank, repo, 'backlog', 'add', 'Do X');
   assert.equal(a.status, 0); assert.equal(a.stdout.trim(), 'do-x');
 
-  // add on existing id -> exit 2 and file unchanged
+  // add on existing id -> exit 2 and file unchanged; add without --source writes no source line
   const file = join(bank, 'work/bl1/backlog/do-x.md');
   const orig = readFileSync(file, 'utf8');
+  assert.doesNotMatch(orig, /^source:/m);
   const a2 = run(bank, repo, 'backlog', 'add', 'Do X');
   assert.equal(a2.status, 2); assert.match(a2.stderr, /exists/);
   assert.equal(readFileSync(file, 'utf8'), orig);
+
+  // add with --source writes source: line after prio:; newline does not inject a line
+  assert.equal(run(bank, repo, 'backlog', 'add', 'With Source', '--source', 'work/bl1/log/session.md').status, 0);
+  const srcFile = readFileSync(join(bank, 'work/bl1/backlog/with-source.md'), 'utf8');
+  assert.match(srcFile, /^prio: 2\nsource: work\/bl1\/log\/session\.md\n---/m);
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Src Inject', '--source', 'work/bl1/log/session.md\ninjected: true').status, 0);
+  const injFile = readFileSync(join(bank, 'work/bl1/backlog/src-inject.md'), 'utf8');
+  assert.doesNotMatch(injFile, /^injected:/m);
+  assert.match(injFile, /^source: work\/bl1\/log\/session\.md injected: true\n---/m);
 
   // claim exit 0, same-branch re-claim exit 0
   const wt = join(tmp(), 'wt'), wt2 = join(tmp(), 'wt2'), br = 'feat', bd = join(bank, 'work/bl1/backlog');
