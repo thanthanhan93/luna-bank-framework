@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR 0034: backlog thay state.md</title>
+<style>
+  :root { --ink: #222; --muted: #666; --line: #888; --soft: #f5f7fa; --good: #2e7d32; --bad: #c62828; --acc: #1565c0; --warn: #b26a00; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: #fff; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: var(--ink); }
+  h1 { margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #ddd; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+  th, td { border: 1px solid #ccc; padding: .35rem .5rem; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+  thead th { background: #f0f0f0; }
+  .box { background: var(--soft); border-left: 4px solid var(--acc); padding: .6rem 1rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+  .cards > * { min-width: 0; }
+  .card { border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; }
+  .card h3 { margin-top: 0; }
+  .muted, small { color: var(--muted); }
+  code { background: #f3f3f3; padding: 0 .2rem; }
+  pre { background: #f6f8fa; border: 1px solid #ddd; padding: .6rem .8rem; overflow-x: auto; font-size: 13px; }
+  figure { margin: 1rem 0; } figcaption { color: var(--muted); font-size: 13px; }
+  svg { width: 100%; height: auto; display: block; color: var(--ink); }
+  svg text { font: 13px system-ui, sans-serif; fill: currentColor; }
+  svg .b { font-weight: 600; } svg .s { font-size: 11.5px; fill: var(--muted); }
+  svg .node { fill: #fff; stroke: var(--line); stroke-width: 1.3; }
+  svg .store { fill: var(--soft); stroke: var(--acc); stroke-width: 1.3; }
+  svg .ctx { fill: #eef6ee; stroke: var(--good); stroke-width: 1.3; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .edge { stroke: var(--line); stroke-width: 1.4; fill: none; }
+  svg .pill-bad { fill: #fdecea; stroke: var(--bad); } svg .pill-good { fill: #e8f5e9; stroke: var(--good); }
+  svg .t-bad { fill: var(--bad); } svg .t-good { fill: var(--good); } svg .t-warn { fill: var(--warn); }
+  .sev { font-size: 12px; padding: 0 .4rem; border-radius: 3px; white-space: nowrap; }
+  .high { background: #fdecea; color: var(--bad); } .med { background: #fff8e1; color: var(--warn); } .low { background: #eee; color: #555; }
+  form { border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; }
+  form label { display: block; margin: .25rem 0; }
+  form textarea { width: 100%; min-height: 2.5rem; font: inherit; }
+  form button { margin-top: .4rem; }
+</style>
+</head>
+<body>
+<h1>ADR 0034: backlog (file trong bank) thay <code>state.md</code></h1>
+<p class="muted">Status: <b>accepted</b> (done → <code>done/</code>, Intent bỏ, ADR này trước agent-workflow) · 2026-10-18 · file <code>docs/adr/0034-backlog-replaces-state.md</code> (branch <code>backlog-adr</code>) · 2 critic (sonnet, opus) đều CHANGES, đã sửa trong ADR.</p>
+
+<div class="box">
+<p><b>Vấn đề, theo lời bạn:</b> "tôi chọn F đơn giản dùng trước sau đó sẽ upgrade lên" · "backlog hoàn toàn thay state.md" · "cấu trúc của state h có nhiều thông tin hữu ích" (không được mất).</p>
+<p><b>Quyết định:</b> mỗi việc là một file <code>work/&lt;p&gt;/backlog/&lt;id&gt;.md</code>, nội dung dùng đúng format state hiện tại. Nhận việc bằng <code>&lt;id&gt;.claim</code> (atomic). Bỏ <code>state.md</code> và <code>state/</code>. Còn <b>3 câu</b> chờ bạn chốt (cuối trang).</p>
+</div>
+
+<h2>1. Trước: work nằm ở 3 chỗ</h2>
+<figure>
+<svg viewBox="0 0 800 330" role="img" aria-labelledby="before-t">
+  <title id="before-t">Hiện tại: agent, /handoff, /curate ghi vào state.md, state/branch.md; backlog spike nằm riêng</title>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+  <text x="90" y="24" text-anchor="middle" class="b">Ai ghi</text>
+  <text x="400" y="24" text-anchor="middle" class="b">Lưu ở đâu (work/&lt;p&gt;/)</text>
+  <text x="700" y="24" text-anchor="middle" class="b">Session start in</text>
+  <g id="b-agent"><title>Agent trong session</title><rect class="node" x="20" y="50" width="140" height="44" rx="6"/><text x="90" y="77" text-anchor="middle">agent</text></g>
+  <g id="b-handoff"><title>/handoff rewrite state của branch</title><rect class="node" x="20" y="130" width="140" height="44" rx="6"/><text x="90" y="157" text-anchor="middle">/handoff</text></g>
+  <g id="b-curate"><title>/curate prune state, gộp branch đã merge</title><rect class="node" x="20" y="210" width="140" height="44" rx="6"/><text x="90" y="237" text-anchor="middle">/curate</text></g>
+  <path class="edge" d="M160,72 L255,80" marker-end="url(#ar)"/>
+  <path class="edge" d="M160,152 L255,160" marker-end="url(#ar)"/>
+  <path class="edge" d="M160,232 L255,90" marker-end="url(#ar)"/>
+  <path class="edge" d="M160,232 L255,170" marker-end="url(#ar)"/>
+  <g id="b-state"><title>state.md: Todo của main, thứ tự = ưu tiên</title><rect class="store" x="260" y="45" width="280" height="64" rx="6"/><text x="275" y="70" class="b">state.md</text><text x="275" y="92" class="s">Intent + Todo ~20 dòng, thứ tự = ưu tiên</text></g>
+  <g id="b-branch"><title>state/branch.md: dòng 1 = item nhận, chỉ là quy ước</title><rect class="store" x="260" y="128" width="280" height="64" rx="6"/><text x="275" y="153" class="b">state/&lt;branch&gt;.md</text><text x="275" y="175" class="s">dòng 1 = item nhận (quy ước) + Todo</text></g>
+  <g id="b-backlog"><title>backlog spike F, text tự do, chưa ai dùng</title><rect class="store dash" x="260" y="211" width="280" height="64" rx="6"/><text x="275" y="236" class="b">backlog/&lt;id&gt;.md</text><text x="275" y="258" class="s">spike F, text tự do, chưa dùng thật</text></g>
+  <path class="edge" d="M540,77 L615,100" marker-end="url(#ar)"/>
+  <path class="edge" d="M540,160 L615,150" marker-end="url(#ar)"/>
+  <g id="b-ctx"><title>Context lúc start</title><rect class="ctx" x="620" y="60" width="165" height="130" rx="6"/><text x="635" y="88">state Todo</text><text x="635" y="106" class="s">(đầy đủ, ~20 dòng)</text><text x="635" y="140">Other branch states</text><text x="635" y="158" class="s">(dòng 1 mỗi branch)</text></g>
+  <g id="b-problems"><title>Vấn đề hiện tại</title>
+    <rect class="pill-bad" x="40" y="292" width="210" height="28" rx="14"/><text x="145" y="311" text-anchor="middle" class="t-bad">F1/F2: item trùng 2 nơi</text>
+    <rect class="pill-bad" x="290" y="292" width="210" height="28" rx="14"/><text x="395" y="311" text-anchor="middle" class="t-bad">G1: state spike không ai dọn</text>
+    <rect class="pill-bad" x="540" y="292" width="230" height="28" rx="14"/><text x="655" y="311" text-anchor="middle" class="t-bad">claim không atomic (63723e7)</text>
+  </g>
+</svg>
+<figcaption>Hai session từng nhận cùng một item trong <code>state.md</code> (trùng với 63723e7). Nguồn: <code>bin/bank.mjs:22-24,78-83</code>, <code>agent-skills/curate/SKILL.md:42</code>.</figcaption>
+</figure>
+
+<h2>2. Sau: một thư mục <code>backlog/</code></h2>
+<figure>
+<svg viewBox="0 0 800 370" role="img" aria-labelledby="after-t">
+  <title id="after-t">Sau: mọi work nằm trong backlog/, claim atomic, start in item của branch và danh sách</title>
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+  <text x="95" y="24" text-anchor="middle" class="b">Ai ghi</text>
+  <text x="410" y="24" text-anchor="middle" class="b">work/&lt;p&gt;/backlog/</text>
+  <text x="700" y="24" text-anchor="middle" class="b">Session start in</text>
+  <g id="a-agent"><title>Agent: add topic mới, claim, sửa Todo item đã claim</title><rect class="node" x="15" y="50" width="160" height="50" rx="6"/><text x="95" y="72" text-anchor="middle">agent</text><text x="95" y="90" text-anchor="middle" class="s">add · claim · sửa Todo</text></g>
+  <g id="a-handoff"><title>/handoff rewrite Todo và Handoff của item đã claim</title><rect class="node" x="15" y="130" width="160" height="50" rx="6"/><text x="95" y="152" text-anchor="middle">/handoff</text><text x="95" y="170" text-anchor="middle" class="s">Todo của item đã claim</text></g>
+  <g id="a-curate"><title>/curate: log → item, prune ≤20 dòng, nhả claim của branch đã mất</title><rect class="node" x="15" y="210" width="160" height="50" rx="6"/><text x="95" y="232" text-anchor="middle">/curate</text><text x="95" y="250" text-anchor="middle" class="s">prune · nhả claim stale</text></g>
+  <path class="edge" d="M175,75 L245,100" marker-end="url(#ar2)"/>
+  <path class="edge" d="M175,155 L245,155" marker-end="url(#ar2)"/>
+  <path class="edge" d="M175,235 L245,205" marker-end="url(#ar2)"/>
+  <g id="a-folder"><title>Thư mục backlog: trạng thái suy ra từ file</title>
+    <rect class="store" x="250" y="40" width="330" height="240" rx="8"/>
+    <g id="a-open"><title>open: item file, format state</title><rect class="node" x="265" y="55" width="300" height="46" rx="5"/><text x="278" y="75" class="b">&lt;id&gt;.md</text><text x="278" y="93" class="s">open · Intent + Todo (format state), prio</text></g>
+    <g id="a-claim"><title>taken: file claim tạo bằng linkSync</title><rect class="node" x="265" y="111" width="300" height="46" rx="5"/><text x="278" y="131" class="b">&lt;id&gt;.claim</text><text x="278" y="149" class="s">taken · linkSync atomic, nội dung = branch</text></g>
+    <g id="a-parked"><title>parked: suy ra khi mọi dòng Todo là when</title><rect class="node dash" x="265" y="167" width="300" height="46" rx="5"/><text x="278" y="187" class="b">Todo toàn "when …"</text><text x="278" y="205" class="s">parked (suy ra, không có folder)</text></g>
+    <g id="a-done"><title>done: câu hỏi mở 1</title><rect class="node dash" x="265" y="223" width="300" height="46" rx="5"/><text x="278" y="243" class="b t-warn">done ?</text><text x="278" y="261" class="s">A xoá file · B chuyển vào done/</text></g>
+  </g>
+  <g id="a-handoffdoc"><title>handoff doc giữ nguyên</title><rect class="node" x="250" y="292" width="160" height="40" rx="6"/><text x="330" y="317" text-anchor="middle">handoff/&lt;branch&gt;.md</text></g>
+  <text x="330" y="350" text-anchor="middle" class="s">không đổi</text>
+  <g id="a-removed"><title>state.md và state/ bị bỏ</title><rect class="pill-bad" x="425" y="292" width="155" height="40" rx="6"/><text x="502" y="317" text-anchor="middle" class="t-bad" text-decoration="line-through">state.md, state/</text></g>
+  <text x="502" y="350" text-anchor="middle" class="s">bỏ</text>
+  <path class="edge" d="M580,100 L615,110" marker-end="url(#ar2)"/>
+  <g id="a-ctx"><title>Context lúc start</title><rect class="ctx" x="620" y="50" width="170" height="190" rx="6"/>
+    <text x="633" y="76">item của branch này</text><text x="633" y="94" class="s">in đầy đủ</text>
+    <text x="633" y="126">các item khác</text><text x="633" y="144" class="s">1 dòng/item, sort prio</text>
+    <text x="633" y="162" class="s">[taken: b] [blocked]</text><text x="633" y="180" class="s">parked kèm trigger</text>
+    <text x="633" y="212" class="s">≤30 dòng + "…N more"</text></g>
+</svg>
+<figcaption>Trạng thái không phải field mà suy ra từ file. Code claim đã có ở spike <code>spike-backlog-file</code> a2ffbf9 (+45 dòng), 0 double claim / 10 lần race.</figcaption>
+</figure>
+
+<h2>3. Một item trông thế nào</h2>
+<div class="cards">
+<div class="card"><h3>Hôm nay: <code>state/backlog.md</code></h3>
+<pre>backlog: design a durable backlog/task concept…
+HEAD: b90aa5b
+Intent: pick a backlog tool; recommendation A1…
+Todo:
+- [ ] user decides decision 1 (blocked: user)
+- [ ] decisions 2-6 one at a time
+- [ ] A1 session start +0.5 s: cache when A1 chosen
+Handoff: docs/reports/2026-10-17-backlog-decision.html</pre></div>
+<div class="card"><h3>Sau: <code>backlog/backlog-tool.md</code></h3>
+<pre>---
+created: 2026-10-17
+prio: 1
+---
+# Design a durable backlog/task concept…
+Intent: F chosen (ADR 0034); spec + code next.
+Todo:
+- [ ] user decides open points 1-3 (blocked: user)
+- [ ] proposal, spec, then code
+Handoff: docs/reports/2026-10-18-backlog-adr.html</pre>
+<p class="muted">Dòng 1 → <code># title</code>. <code>HEAD:</code> bỏ. Claim = file <code>backlog-tool.claim</code> chứa <code>backlog-adr</code>.</p></div>
+</div>
+
+<h2>4. Thông tin của state chuyển đi đâu</h2>
+<table>
+<thead><tr><th>State hiện tại</th><th>Dùng để</th><th>Sau ADR 0034</th></tr></thead>
+<tbody>
+<tr><td>Dòng 1 = item nhận</td><td>Other branch states</td><td><code>&lt;id&gt;.claim</code> (atomic)</td></tr>
+<tr><td><code>Todo</code> có thứ tự, dòng đầu = next</td><td>agent biết làm gì tiếp</td><td>giữ nguyên trong item</td></tr>
+<tr><td><code>(blocked: Y)</code></td><td>bạn thấy việc chờ bạn</td><td>giữ nguyên; danh sách hiện <code>[blocked]</code></td></tr>
+<tr><td><code>&lt;check&gt; when &lt;event&gt;</code>, <code>&lt;action&gt; when &lt;trigger&gt;</code></td><td>agent nhận ra trigger</td><td>giữ nguyên; danh sách hiện luôn trigger</td></tr>
+<tr><td><code>Handoff: &lt;path&gt;</code></td><td>session sau</td><td>giữ trong item</td></tr>
+<tr><td>State của branch in đầy đủ lúc start</td><td>"Continue where we left off" (eval work-1/2)</td><td>item đã claim in đầy đủ</td></tr>
+<tr><td>Thứ tự giữa các việc (<code>state.md</code> "#3 → #1 → #4")</td><td>ưu tiên</td><td><code>prio: 1|2|3</code>, mặc định 2</td></tr>
+<tr><td><code>Intent</code> của project</td><td>hướng đi chung</td><td><b>câu hỏi 2</b></td></tr>
+<tr><td><code>HEAD:</code></td><td>dấu hiệu state cũ</td><td>bỏ (git biết)</td></tr>
+<tr><td>Curate prune ≤20 dòng; branch merged → gộp Todo về <code>state.md</code></td><td>giữ gọn</td><td>prune mỗi item ≤20 dòng; branch mất → nhả claim, item vẫn mở</td></tr>
+</tbody></table>
+
+<h2>5. Vòng đời một item</h2>
+<figure>
+<svg viewBox="0 0 800 250" role="img" aria-labelledby="life-t">
+  <title id="life-t">Vòng đời: open, taken, done; parked suy ra; drop trả về open</title>
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+  <g id="l-open"><title>open: file id.md</title><rect class="node" x="40" y="50" width="150" height="50" rx="25"/><text x="115" y="80" text-anchor="middle" class="b">open</text></g>
+  <g id="l-taken"><title>taken: có id.claim</title><rect class="node" x="330" y="50" width="150" height="50" rx="25"/><text x="405" y="80" text-anchor="middle" class="b">taken</text></g>
+  <g id="l-done"><title>done: câu hỏi 1</title><rect class="node dash" x="620" y="50" width="150" height="50" rx="25"/><text x="695" y="80" text-anchor="middle" class="b">done</text></g>
+  <g id="l-parked"><title>parked: mọi dòng Todo là when</title><rect class="node dash" x="40" y="180" width="150" height="50" rx="25"/><text x="115" y="210" text-anchor="middle" class="b">parked</text></g>
+  <path id="e-claim" class="edge" d="M190,66 L328,66" marker-end="url(#ar3)"/><text x="259" y="56" text-anchor="middle" class="s">claim (atomic)</text>
+  <path id="e-done" class="edge" d="M480,75 L618,75" marker-end="url(#ar3)"/><text x="549" y="65" text-anchor="middle" class="s">PR merged / bạn duyệt</text>
+  <path id="e-drop" class="edge" d="M330,88 C280,140 240,140 190,90" marker-end="url(#ar3)"/><text x="260" y="150" text-anchor="middle" class="s">drop · curate: branch mất</text>
+  <path id="e-park" class="edge" d="M100,100 L100,178" marker-end="url(#ar3)"/><path class="edge" d="M130,178 L130,102" marker-end="url(#ar3)"/>
+  <text x="150" y="135" class="s">Todo toàn "when" ⇄ trigger xảy ra</text>
+  <text x="330" y="200" class="s">blocked = cờ trên open/taken (dòng Todo đầu có "(blocked: …)"),</text>
+  <text x="330" y="218" class="s">không phải trạng thái riêng. Fix nhanh không cần item.</text>
+</svg>
+</figure>
+
+<h2>6. Ai ghi, khi nào, ai đọc</h2>
+<table>
+<thead><tr><th>Ai</th><th>Khi nào</th><th>Làm gì</th></tr></thead>
+<tbody>
+<tr><td>Agent</td><td>Phát sinh topic ngoài scope, hoặc bạn bảo "ghi backlog"</td><td><code>backlog add</code> (báo lỗi nếu id đã có)</td></tr>
+<tr><td>Agent</td><td>Bắt đầu làm một item</td><td><code>backlog claim &lt;id&gt;</code>; cùng branch claim lại = OK (resume)</td></tr>
+<tr><td>Agent</td><td>Trong lúc làm</td><td>sửa Todo của item mình đã claim</td></tr>
+<tr><td><code>/handoff</code></td><td>Đổi session giữa chừng</td><td>rewrite Todo + <code>Handoff:</code> của item đã claim; chưa có item mà còn Todo thì tạo và claim</td></tr>
+<tr><td><code>/curate</code></td><td>Bạn chạy</td><td>log → item mới hoặc dòng Todo; prune ≤20 dòng; nhả claim khi branch mất <b>và</b> cwd đúng repo</td></tr>
+<tr><td>Đọc: session start</td><td>Tự động</td><td>item của branch (đầy đủ) + danh sách ≤30 dòng</td></tr>
+<tr><td>Đọc: chọn việc</td><td>Hỏi "task còn lại" / xong item</td><td><code>backlog list</code>, đọc file item</td></tr>
+<tr><td>Đọc: handoff doc</td><td>Vào worktree dở hoặc sau <code>/compact</code></td><td>theo dòng <code>Handoff:</code> trong item</td></tr>
+</tbody></table>
+
+<h2>7. Critic tìm ra gì (đã sửa trong ADR)</h2>
+<table>
+<thead><tr><th></th><th>Phát hiện</th><th>Ai</th><th>Sửa</th></tr></thead>
+<tbody>
+<tr><td><span class="sev high">high</span></td><td>Chỉ in title lúc start: mất Todo và Handoff của việc đang làm</td><td>cả hai</td><td>in đầy đủ item của branch hiện tại</td></tr>
+<tr><td><span class="sev high">high</span></td><td>Cùng branch claim lại bị từ chối (opus chạy thử: <code>taken by main</code>, exit 1)</td><td>opus</td><td>claim của chính mình → exit 0</td></tr>
+<tr><td><span class="sev high">high</span></td><td>Curate nhả nhầm claim: branch mới bị git coi là "merged"; cwd khác repo thì <code>git branch --list</code> rỗng</td><td>cả hai</td><td>chỉ nhả khi branch mất <b>và</b> cwd đúng repo; claim trên main cần <code>drop</code></td></tr>
+<tr><td><span class="sev med">med</span></td><td>"N parked" giấu trigger, không ai nhận ra trigger xảy ra</td><td>cả hai</td><td>danh sách hiện trigger</td></tr>
+<tr><td><span class="sev med">med</span></td><td>Mất thứ tự ưu tiên giữa các việc</td><td>cả hai</td><td><code>prio:</code> (cả hai chọn A)</td></tr>
+<tr><td><span class="sev med">med</span></td><td><code>add</code> trùng slug 60 ký tự → mất item, vẫn exit 0</td><td>sonnet</td><td>báo lỗi khi id đã có</td></tr>
+<tr><td><span class="sev med">med</span></td><td>Intent chuyển vào overview không bao giờ được in lúc start</td><td>opus</td><td>câu hỏi 2</td></tr>
+<tr><td><span class="sev low">low</span></td><td>Danh sách không giới hạn, có thể vượt <code>OUT_MAX</code> 10000 (<code>bank.mjs:8</code>)</td><td>cả hai</td><td>≤30 dòng + "…N more"</td></tr>
+<tr><td><span class="sev low">simplify</span></td><td><code>parked/</code>, lệnh <code>comment</code> thừa</td><td>cả hai</td><td>bỏ cả hai</td></tr>
+</tbody></table>
+
+<h2>8. Phạm vi sửa</h2>
+<div class="cards">
+<div class="card"><h3>Framework (worktree)</h3>
+<ul>
+<li><code>bin/bank.mjs</code>: context, statePath, check (:22-24, :78-83, :289) + backlog từ spike</li>
+<li>Test: <code>bank.test.mjs</code> (18 chỗ state), <code>serve.test.mjs</code>, test adapter opencode</li>
+<li>Eval: <code>run.mjs:76</code>, câu hỏi work-1/2</li>
+<li>Spec: README, glossary, adapters, curator, eval</li>
+<li>Skill: <code>/curate</code> bước 3, <code>/handoff</code></li>
+</ul>
+<p class="muted">&gt;100 dòng → giao sonnet subagent.</p></div>
+<div class="card"><h3>Bank (bạn duyệt)</h3>
+<ul>
+<li>Rule <code>bank-protocol.md:14</code>: sửa rule cần bạn duyệt</li>
+<li>Migrate: 11 dòng Todo trong <code>state.md</code>, 6 file branch state, 7 item seed của spike (đang viết tự do)</li>
+</ul></div>
+<div class="card"><h3>Không đổi</h3>
+<ul>
+<li>Hooks, INDEX, knowledge, rules (ngoài 1 dòng), logs</li>
+<li><code>handoff/&lt;branch&gt;.md</code></li>
+<li>Adapter opencode (cùng script)</li>
+</ul></div>
+<div class="card"><h3>Nâng cấp sau (không làm giờ)</h3>
+<ul>
+<li>Board trong <code>bank.mjs ui</code></li>
+<li>Claim tự hết hạn</li>
+<li>Chuyển sang A1 GitHub nếu thiếu mobile/remote add</li>
+</ul></div>
+</div>
+
+<h2>9. Bạn chốt 3 câu</h2>
+
+<form data-lavish-question="done" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget), c = f.get('done'); if (c) window.lavish?.queuePrompt('ADR 0034 open point 1 (done): ' + c + (f.get('note') ? ' - note: ' + f.get('note') : ''), { tag: 'choice', text: 'Done: ' + c, element: event.currentTarget, data: { question: 'done', answer: c } });">
+<b>1. Item done thì sao?</b>
+<label><input type="radio" name="done" value="A delete file"> <b>A (đề xuất)</b>: xoá file. Spec đã có "Done = delete, git giữ lịch sử", ledger của curate ghi lại.</label>
+<label><input type="radio" name="done" value="B move to done/"> <b>B</b>: chuyển vào <code>done/</code>. Item tạo rồi done giữa hai lần curate vẫn còn dấu vết trước khi commit.</label>
+<textarea name="note" placeholder="ghi chú (tuỳ chọn)"></textarea>
+<button type="submit">Queue câu trả lời</button>
+</form>
+
+<form data-lavish-question="intent" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget), c = f.get('intent'); if (c) window.lavish?.queuePrompt('ADR 0034 open point 2 (project intent): ' + c + (f.get('note') ? ' - note: ' + f.get('note') : ''), { tag: 'choice', text: 'Intent: ' + c, element: event.currentTarget, data: { question: 'intent', answer: c } });">
+<b>2. Intent của project (<code>state.md</code> dòng 2) để đâu?</b>
+<label><input type="radio" name="intent" value="A drop"> <b>A (đề xuất)</b>: bỏ. Các item có <code>prio: 1</code> chính là hướng hiện tại.</label>
+<label><input type="radio" name="intent" value="B overview summary"> <b>B</b>: ghi vào <code>summary:</code> của <code>knowledge/&lt;p&gt;/overview.md</code> (chỉ <code>summary:</code> được đưa vào INDEX).</label>
+<textarea name="note" placeholder="ghi chú (tuỳ chọn)"></textarea>
+<button type="submit">Queue câu trả lời</button>
+</form>
+
+<form data-lavish-question="agent-workflow" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget), c = f.get('aw'); if (c) window.lavish?.queuePrompt('ADR 0034 open point 3 (agent-workflow branch): ' + c + (f.get('note') ? ' - note: ' + f.get('note') : ''), { tag: 'choice', text: 'agent-workflow: ' + c, element: event.currentTarget, data: { question: 'agent-workflow', answer: c } });">
+<b>3. Branch <code>agent-workflow</code> (D1-D12, đưa một task backlog tới done) chồng một phần</b>
+<label><input type="radio" name="aw" value="ADR 0034 first"> <b>ADR này trước</b>: agent-workflow sau đó dựa trên backlog đã chốt.</label>
+<label><input type="radio" name="aw" value="fold in"> <b>Gộp vào</b>: chốt D1-D12 cùng lúc với ADR này.</label>
+<textarea name="note" placeholder="ghi chú (tuỳ chọn)"></textarea>
+<button type="submit">Queue câu trả lời</button>
+</form>
+
+<p class="muted">Sau khi chốt: ADR → accepted, viết spec, giao code cho sonnet subagent trong worktree <code>backlog-adr</code>, verify bằng test + <code>bank.mjs check</code>, critic review, rồi hỏi bạn trước khi mở PR.</p>
+</body>
+</html>
