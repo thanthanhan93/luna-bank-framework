@@ -33,6 +33,22 @@ test('protocol: printed first, exactly once, empty bank, with or without --globa
   }
 });
 
+test('skills, agents, and protocol independent of repo docs and ADRs', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const re = /\bADR \d|docs\/spec\/memory|README\.md#/;
+  const files = [
+    ...readdirSync(join(root, 'agent-skills'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('agent-skills', f)),
+    ...readdirSync(join(root, 'agents')).filter(f => f.endsWith('.md')).map(f => join('agents', f)),
+    'docs/spec/memory/protocol.md',
+  ];
+  const hits = [];
+  for (const rel of files) {
+    const lines = readFileSync(join(root, rel), 'utf8').split('\n');
+    lines.forEach((l, i) => { if (re.test(l)) hits.push(`${rel}:${i + 1}: ${l.trim()}`); });
+  }
+  assert.equal(hits.length, 0, `repo doc / ADR references found:\n${hits.join('\n')}`);
+});
+
 test('missing bank: rules warns once, index silent, exit 0', () => {
   const none = join(tmp(), 'nobank'), cwd = tmp();
   const r = run(none, cwd, 'context', 'rules'), i = run(none, cwd, 'context', 'index');
