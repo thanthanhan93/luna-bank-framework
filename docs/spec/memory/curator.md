@@ -31,7 +31,13 @@ The curator turns session logs into durable memory. It is the only committer to 
 5. Read the last 20 `curate:` commit bodies; a candidate with the same root cause as an earlier one or an existing rule becomes an EDIT widening that rule, citing both sources. A candidate already in that trace as `approved` or `rejected` is recorded `dup-of` and not asked again, unless the log brings new evidence. Ask approvals ([below](#approval)) for each RULES change.
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
-8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`). Push without a credential prompt; report a failure. No remote: skip the push.
+8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
+   Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.
+   Sync runs after commit in step 8.
+   Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
+   If no remote is configured, sync skips cleanly.
+   If sync fails (dirty tracked files, rebase conflict, or push failure), report the failure and do not retry.
+   A conflicting rebase is automatically aborted, leaving the repository clean for manual resolution.
 
 Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and `curate:` commits exist. If the run is interrupted, approved changes are already on disk; the next run commits them.
 
