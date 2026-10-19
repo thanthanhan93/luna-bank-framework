@@ -69,6 +69,6 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 7. **Clean logs**: Delete logs and stubs whose candidates are all resolved (approved, rejected, dup, knowledge, backlog, dropped, framework). Keep files with unresolved candidates.
 8. **Commit**: Create exactly one `curate:` commit in the bank repo (`$MEMORY_BANK`, data only) staging only the paths touched (incl. deleted logs and stubs; never `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (second `-m` adds the blank line that makes it the body).
    Body = the ledger without the kind, one line per candidate with source log: `- <candidate> → approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
-   Sync: node "$BANK_FRAMEWORK/bin/bank.mjs" sync.
-   Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
+   Sync: run `bank sync` (or `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" sync`).
+   Do not sync before step 1.
    If sync fails: report failure and do not retry.

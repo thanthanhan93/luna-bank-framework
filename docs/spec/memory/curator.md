@@ -33,6 +33,8 @@ The curator turns session logs into durable memory. It is the only committer to 
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
 8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
    Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.
+   Sync runs after commit in step 8.
+   Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
    If no remote is configured, sync skips cleanly.
    If sync fails (dirty tracked files, rebase conflict, or push failure), report the failure and do not retry.
    A conflicting rebase is automatically aborted, leaving the repository clean for manual resolution.
