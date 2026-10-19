@@ -1,0 +1,382 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Tính Tương đương Adapter & Bất đối xứng Kiến trúc: Claude Code vs Opencode",
+    "output": "04-adapter-parity.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "components": [
+    {
+      "id": "cc_context",
+      "type": "frontend",
+      "label": "Hook Context CC",
+      "sublabel": "SessionStart:rules/index",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "hooks.json:9-14"
+    },
+    {
+      "id": "core_context",
+      "type": "backend",
+      "label": "Bộ tạo Context",
+      "sublabel": "rules, index, backlog",
+      "pos": [
+        420,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:409"
+    },
+    {
+      "id": "oc_context",
+      "type": "frontend",
+      "label": "Hook Context Opencode",
+      "sublabel": "ctx.session.hook('context')",
+      "pos": [
+        800,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/opencode:33"
+    },
+    {
+      "id": "cc_mirror",
+      "type": "cloud",
+      "label": "Mirror Rule CC",
+      "sublabel": "ghi .claude/rules/bank/",
+      "pos": [
+        40,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:438"
+    },
+    {
+      "id": "core_mirror",
+      "type": "backend",
+      "label": "Điều phối Bài học Paths",
+      "sublabel": "lọc paths: rules",
+      "pos": [
+        420,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:434"
+    },
+    {
+      "id": "oc_tool_hook",
+      "type": "cloud",
+      "label": "Hook Tool Opencode",
+      "sublabel": "execute.after trên 'read'",
+      "pos": [
+        800,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/opencode:77"
+    },
+    {
+      "id": "cc_git_guard",
+      "type": "security",
+      "label": "Git Guard CC",
+      "sublabel": "Hook PreToolUse trên Bash",
+      "pos": [
+        40,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "hooks.json:62-72"
+    },
+    {
+      "id": "core_guards",
+      "type": "security",
+      "label": "Engine Guard",
+      "sublabel": "chặn PR đã merge & checkout main",
+      "pos": [
+        420,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:615"
+    },
+    {
+      "id": "oc_missing_guard",
+      "type": "security",
+      "label": "Git Guard Opencode",
+      "sublabel": "THIẾU: Không có hook PreToolUse",
+      "pos": [
+        800,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "khoảng cách tính năng: thiếu"
+    },
+    {
+      "id": "cc_ctx_guard",
+      "type": "backend",
+      "label": "Context Guard CC",
+      "sublabel": "Prompt/Stop/PreCompact",
+      "pos": [
+        40,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "hooks.json:28-56"
+    },
+    {
+      "id": "core_tokens",
+      "type": "backend",
+      "label": "Logic Token Guard",
+      "sublabel": "cảnh báo ở CTX_WARN=150k",
+      "pos": [
+        420,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:589"
+    },
+    {
+      "id": "oc_token_guard",
+      "type": "backend",
+      "label": "Token Guard Opencode",
+      "sublabel": "bộ lắng nghe sự kiện turn.end",
+      "pos": [
+        800,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/opencode:70"
+    },
+    {
+      "id": "cc_log_stub",
+      "type": "database",
+      "label": "Hook Log Stub CC",
+      "sublabel": "SessionEnd & PreCompact",
+      "pos": [
+        40,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "hooks.json:18-24"
+    },
+    {
+      "id": "core_capture",
+      "type": "database",
+      "label": "Ghi nhận Ma sát & Stub",
+      "sublabel": "lặp lại, từ chối, gián đoạn",
+      "pos": [
+        420,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/bank.mjs:504"
+    },
+    {
+      "id": "oc_log_stub",
+      "type": "database",
+      "label": "Hook Log Stub Opencode",
+      "sublabel": "turn.end fire & forget",
+      "pos": [
+        800,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/opencode:46"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Harness Claude Code (hooks/hooks.json)",
+      "wraps": [
+        "cc_context",
+        "cc_mirror",
+        "cc_git_guard",
+        "cc_ctx_guard",
+        "cc_log_stub"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Bank Core Engine Dùng chung (bin/bank.mjs)",
+      "wraps": [
+        "core_context",
+        "core_mirror",
+        "core_guards",
+        "core_tokens",
+        "core_capture"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Harness Opencode (adapters/opencode/bank.js)",
+      "wraps": [
+        "oc_context",
+        "oc_tool_hook",
+        "oc_missing_guard",
+        "oc_token_guard",
+        "oc_log_stub"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c_cc_ctx",
+      "from": "cc_context",
+      "to": "core_context",
+      "label": "thu thập stdout (<=10k)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_oc_ctx",
+      "from": "oc_context",
+      "to": "core_context",
+      "label": "execFile bất đồng bộ",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_cc_mirror",
+      "from": "cc_mirror",
+      "to": "core_mirror",
+      "label": "mutates info/exclude",
+      "variant": "dashed"
+    },
+    {
+      "id": "c_oc_tool",
+      "from": "oc_tool_hook",
+      "to": "core_mirror",
+      "label": "nối thêm khi đọc trong bộ nhớ",
+      "variant": "default"
+    },
+    {
+      "id": "c_cc_git",
+      "from": "cc_git_guard",
+      "to": "core_guards",
+      "label": "regex Bash ở PreToolUse",
+      "variant": "security"
+    },
+    {
+      "id": "c_oc_git",
+      "from": "oc_missing_guard",
+      "to": "core_guards",
+      "label": "unprotected gap",
+      "variant": "dashed"
+    },
+    {
+      "id": "c_cc_token",
+      "from": "cc_ctx_guard",
+      "to": "core_tokens",
+      "label": "1MB JSONL tail scan",
+      "variant": "default"
+    },
+    {
+      "id": "c_oc_token",
+      "from": "oc_token_guard",
+      "to": "core_tokens",
+      "label": "event listener heap",
+      "variant": "default"
+    },
+    {
+      "id": "c_cc_stub",
+      "from": "cc_log_stub",
+      "to": "core_capture",
+      "label": "hook SessionEnd",
+      "variant": "default"
+    },
+    {
+      "id": "c_oc_stub",
+      "from": "oc_log_stub",
+      "to": "core_capture",
+      "label": "export session ra /tmp",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Điểm căng thẳng: Thiếu Guard trong Opencode",
+      "items": [
+        "hooks/hooks.json:62-72 so với adapters/opencode/bank.js: Claude Code chặn git push vào PR đã merge và chuyển nhánh",
+        "Opencode 2.0.26 không có hook PreToolUse cho Bash (hoàn toàn thiếu git-guard)",
+        "Bất đối xứng bảo mật: Claude Code được chủ động bảo vệ, Opencode hoàn toàn dựa vào việc tuân thủ prompt của LLM"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Điểm căng thẳng: Phân kỳ giữa File Mirror và Can thiệp Tool",
+      "items": [
+        "bin/bank.mjs:438-458: Claude Code mirror paths: rules vào .claude/rules/bank/ và biến đổi .git/info/exclude",
+        "adapters/opencode/bank.js:77-85: Opencode dùng --no-mirror và can thiệp động output của tool read để chèn <memory-bank-lessons>",
+        "Opencode giữ worktree sạch; Claude Code biến đổi config git và có nguy cơ rò rỉ khi đóng gói"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Điểm căng thẳng: Trạng thái Plugin Tạm thời trong Bộ nhớ",
+      "items": [
+        "adapters/opencode/bank.js:21: Opencode duy trì sessions, sys, seen, guards, lastTokens trong heap JavaScript",
+        "Khởi động lại server làm mất toàn bộ trạng thái; các session đồng thời chia sẻ bộ nhớ process mà không ghi xuống đĩa",
+        "Claude Code không lưu trạng thái (stateless) giữa các lần gọi, hoàn toàn dựa vào JSONL transcript"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Điểm căng thẳng: Chi phí Tệp Tạm thời khi Export Session",
+      "items": [
+        "bin/bank.mjs:570 & adapters/opencode/bank.js:52: Opencode export toàn bộ session JSON qua CLI ra /tmp ở mỗi cuối lượt",
+        "Piped stdout bị cắt ngắn ở 300-450KB, buộc phải ghi đĩa và đọc lại để trích xuất tín hiệu",
+        "Claude Code đọc buffer ngược trực tiếp từ transcript trên đĩa, tránh chi phí export qua subshell"
+      ]
+    }
+  ]
+}
