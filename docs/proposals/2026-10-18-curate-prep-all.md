@@ -1,6 +1,6 @@
 # Proposal: curate prep CLI and --all
 
-- **Status:** accepted 2026-10-18; spec, skill and CLI edited.
+- **Status:** accepted 2026-10-18; spec, skill and CLI edited; amended by `docs/proposals/2026-10-19-curate-prep-stub-drop.md`.
 - **Date:** 2026-10-18
 - **Source:** discussion with the user 2026-10-18.
 

@@ -126,7 +126,7 @@ Context is about 5-6k tokens:
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
-The curator never reads the CLI transcript; the log stub's path and signals are all it reads for a session without a log.
+The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep` drops a stub without signals (`logs: drop no-log`).
 
 ## Project docs
 

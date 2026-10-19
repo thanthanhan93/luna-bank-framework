@@ -38,10 +38,10 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Act on each output line:
    - `nothing to read` (or no kept files left) → run backlog clean --apply (step 3), then stop: no commits; report "nothing to read".
    - `read <file>`: read it.
-   - `transcript <file> [| signals: ...]`: read only the stub file itself; prep prints no transcript path (the stub keeps it for humans). Never read the transcript or run an opencode export (too costly; no subagent). Its signals are pattern candidates; a stub without signals is `dropped:no-log`.
    - `signals <file>: <inlined signals>`: read only the inlined signals; no file read, no transcript, no re-curation of that session; signals (loops, denials, interrupts, long waits) are pattern candidates.
-   - `drop <file> no-transcript`: candidate `dropped:no-transcript` in the ledger.
-   Files prep removed need nothing (prep git-rm'd gone stubs when cwd is local).
+   - `drop <file> no-log` (only when prep's git drop failed): candidate `dropped:no-log` in the ledger.
+   Never read a transcript or run an opencode export (too costly; no subagent).
+   No-log stubs without signals need nothing: prep git-rm'd them (`logs: drop no-log`).
    With `--all`, steps 2-8 repeat per project, run from and verify against that project's repo root (projects marked `skip <project> no-repo` are skipped).
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`). A lesson without external evidence (commit, file:line, user quote) is `fact` if it states a fact, else `drop`. A file with no candidates gets one line `dropped:empty`. Every later step sets the candidate's outcome here.
 3. **Backlog**: run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); ledger backlog candidates → `bank backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or `- [ ]` lines in an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
