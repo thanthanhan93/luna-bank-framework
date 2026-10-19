@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Run this session as coordinator for building luna-bank-framework - delegate, pick models, critic before questions, worktree per task, review, PR + report. User invokes /orchestrate; pair with /goal for the done condition.
+description: Run this session as coordinator for building luna-bank-framework - delegate, pick models, worktree per task, review, PR + report. User invokes /orchestrate; pair with /goal for the done condition.
 disable-model-invocation: true
 ---
 
@@ -16,10 +16,10 @@ Every subagent prompt states output format and size (≤15 lines, `file:line`, n
 
 ## Loop per request
 1. Split into tasks. One task = one branch + worktree `.worktrees/<task>`; an existing backlog item, or `bank.mjs backlog add "<task>"`; claim it from inside its worktree (`bank.mjs backlog claim <id>`) before work starts. Several tasks: integration worktree `.worktrees/<request>-integration`.
-2. Decision between options for the user: first run 2 `critic` agents (sonnet + opus, stance per option or reviewer) on the options; then brief (today, finding, options + critic verdicts) and ask numbered questions. Plain clarification questions: ask directly. Don't edit files until the user answers.
+2. Decision between options for the user: brief (today, finding, options) and ask numbered questions; run 2 `critic` agents (sonnet + opus) only if the user asks. Plain clarification questions: ask directly. Don't edit files until the user answers.
 3. Implement: sonnet subagent per task with a precise spec: files it may touch (nothing else), behaviour, test to add. Parallel only when tasks touch different files.
 4. Verify in the worktree: `node --test bin/ adapters/` and `node bin/bank.mjs check`; judge by exit code and real output, never the subagent's word; report pass/fail + first error only.
 5. Review: `critic` (sonnet, stance reviewer) gets the range `main...HEAD`, the task in the user's words, and only that, no session history. Findings cover spec (does it do what was asked, nothing more) and simplicity (what can be deleted). Report only findings it is confident in. Fix blocking findings (back to 3), max 2 rounds, then ask the user.
 6. Several tasks: merge task branches into integration, re-run step 4 there. One task: its branch is the PR branch.
-7. Ask the user before push/PR. On yes: `git push -u origin <branch>`, `gh pr create` with the body written by the `pr` skill; then print its "Asked vs delivered" and "Not asked, but done" sections plus the PR link to the user.
+7. Ask the user before push/PR. On yes: `git fetch && git merge origin/main` in the worktree, re-run step 4, then `git push -u origin <branch>`, `gh pr create` with the body written by the `pr` skill; then print its "Asked vs delivered" and "Not asked, but done" sections plus the PR link to the user.
 8. End: bank log + ask the user to run `/handoff` (unfinished; you cannot invoke it) or `backlog done <id>` (merged); remove merged worktrees only if `git status --porcelain` is empty there.
