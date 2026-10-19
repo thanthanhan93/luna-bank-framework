@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "diagram_type": "timeline",
+  "meta": {
+    "title": "Tiến trình Tiến hóa Kiến trúc & Dòng thời gian Quyết định ADR luna-bank-framework",
+    "output": "05-adr-evolution.html",
+    "evidence": "observed",
+    "repository": {
+      "url": "https://github.com/thanthanhan93/luna-bank-framework",
+      "provider": "github",
+      "revision": "350f030f781f080657ad1a5eddda64a18f52e783"
+    },
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": {
+    "width": 960,
+    "breaks": "auto"
+  },
+  "lanes": [
+    {
+      "id": "architecture",
+      "label": "Kiến trúc & Lưu trữ Memory"
+    },
+    {
+      "id": "curation",
+      "label": "Curate & Trích xuất Tín hiệu"
+    },
+    {
+      "id": "coordination",
+      "label": "Điều phối Task & Backlog"
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_adr0032",
+      "at": "2026-10-16T08:00:00Z",
+      "title": "ADR 0032: Shared Memory Bank",
+      "detail": "Tách rời mã framework khỏi git lưu trữ riêng tư ($MEMORY_BANK = ~/bank). Thiết lập 3 tầng: RULES (100 dòng), WORK, KNOWLEDGE (INDEX 120 dòng).",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0032-memory-bank.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_adr0033",
+      "at": "2026-10-17T09:30:00Z",
+      "title": "ADR 0033: Curate Traces & Signals",
+      "detail": "Đưa vào commit kép (snapshot rồi curate), tín hiệu ma sát cơ học trong pointer stub (REPEAT_AT=3, DENY_AT=3) và phê duyệt y/n tương tác.",
+      "lane": "curation",
+      "kind": "action",
+      "sources": [
+        {
+          "path": "docs/adr/0033-curate-trace-and-signals.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_retrieval_trials",
+      "at": "2026-10-17T15:00:00Z",
+      "title": "Thử nghiệm Truy xuất: Giữ lại Ripgrep",
+      "detail": "Đo benchmark FTS5, QMD và LLM trên 1.000 ghi chú. Giữ lại ripgrep phẳng + INDEX động, hoãn lập chỉ mục FTS5 cho đến ngưỡng 1.000 ghi chú.",
+      "lane": "architecture",
+      "kind": "default",
+      "sources": [
+        {
+          "path": "docs/spec/memory/roadmap.md",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "ev_adr0034",
+      "at": "2026-10-18T10:00:00Z",
+      "title": "ADR 0034: Plain File Backlog & linkSync",
+      "detail": "Thay thế state.md nguyên khối bằng các file backlog riêng lẻ trong work/<p>/backlog/<id>.md. Hiện thực hóa việc claim nguyên tử cấp OS qua POSIX linkSync.",
+      "lane": "coordination",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0034-backlog-replaces-state.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_opencode_port",
+      "at": "2026-10-18T14:00:00Z",
+      "title": "Port Adapter Opencode v2",
+      "detail": "Hiện thực hóa adapters/opencode/bank.js với việc chèn động hook tool cho bài học paths, bộc lộ thiếu sót guard PreToolUse và chi phí export transcript.",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "adapters/opencode/bank.js",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_stub_only",
+      "at": "2026-10-18T18:00:00Z",
+      "title": "PR #51: Chuyển đổi Curate Chỉ đọc Stub",
+      "detail": "Curate prep bỏ qua việc parse transcript JSONL nhiều MB trừ khi cờ --enable-transcript được truyền. Curate chỉ đọc pointer stub, ngăn ngừa lãng phí token.",
+      "lane": "curation",
+      "kind": "action",
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 140
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Điểm căng thẳng: Khóa POSIX trên Máy Đơn",
+      "items": [
+        "ADR 0034 thay thế state.md hay tranh chấp bằng POSIX linkSync() trên các file .claim",
+        "Không xảy ra race condition tại cục bộ, nhưng hard link thất bại khi vượt qua các filesystem và network mount",
+        "Các agent phân tán hoặc từ xa dùng chung git remote không thể điều phối nếu thiếu broker bên ngoài"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Điểm căng thẳng: Nút thắt Curate Tương tác",
+      "items": [
+        "ADR 0033 đưa vào truy vết ứng viên và lời nhắc y/n tương tác bắt buộc để tạo rule",
+        "PR #51 ngừng parse transcript để tiết kiệm token, bỏ qua các session không có tín hiệu ma sát và không ghi log",
+        "Cổng phê duyệt tương tác ngăn chặn việc đánh giá tự động hàng đêm và các swarm agent chạy nền"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Điểm căng thẳng: Giới hạn Sụp đổ INDEX ở mức 120 Ghi chú",
+      "items": [
+        "ADR 0032 giới hạn INDEX tính toán ở 120 dòng để giữ context khởi động session dưới 10.000 ký tự",
+        "Các thử nghiệm truy xuất đã hoãn database FTS5 để giữ markdown có thể git-diff làm nguồn chân lý (source of truth)",
+        "Vượt quá 120 ghi chú sẽ kích hoạt gộp mạnh cấp thư mục, khiến agent không còn thấy tiêu đề của từng ghi chú"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Điểm căng thẳng: Phân kỳ Thích ứng Harness",
+      "items": [
+        "ADR 0032 nhắm đến hook của Claude Code; bản port Opencode hiện thực hóa việc can thiệp tool trong bộ nhớ",
+        "Claude Code mirror file vào worktree và bảo vệ git qua PreToolUse; Opencode hoàn toàn thiếu PreToolUse",
+        "Việc thiếu đặc tả hợp nhất giữa các harness dẫn đến tư thế bảo mật và cơ chế cache trạng thái bị phân kỳ"
+      ]
+    }
+  ]
+}

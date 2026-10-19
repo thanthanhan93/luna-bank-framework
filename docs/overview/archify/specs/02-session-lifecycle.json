@@ -1,0 +1,320 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Vòng đời Session & Trình tự Tương tác luna-bank-framework",
+    "output": "02-session-lifecycle.html",
+    "column_fit": "spread",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "participants": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "Developer",
+      "sublabel": "prompt & xác nhận y/n"
+    },
+    {
+      "id": "agent",
+      "type": "frontend",
+      "label": "Coding Agent",
+      "sublabel": "Trợ lý LLM"
+    },
+    {
+      "id": "cli",
+      "type": "backend",
+      "label": "CLI Harness",
+      "sublabel": "Claude / Opencode"
+    },
+    {
+      "id": "bank_cli",
+      "type": "backend",
+      "label": "bank.mjs",
+      "sublabel": "bin/bank.mjs"
+    },
+    {
+      "id": "bank_fs",
+      "type": "database",
+      "label": "Lưu trữ Bank",
+      "sublabel": "$MEMORY_BANK (~/bank)"
+    },
+    {
+      "id": "git_repo",
+      "type": "cloud",
+      "label": "Git Repos",
+      "sublabel": "worktree & bank git"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 390,
+      "label": "Giai đoạn 1: Bắt đầu Session & Chèn Context"
+    },
+    {
+      "from": 400,
+      "to": 560,
+      "label": "Giai đoạn 2: Thực thi trong Session & Các Guard"
+    },
+    {
+      "from": 570,
+      "to": 730,
+      "label": "Giai đoạn 3: Kết thúc Session, Ghi Log & Stub"
+    },
+    {
+      "from": 740,
+      "to": 940,
+      "label": "Giai đoạn 4: Chạy Curate, Dọn dẹp Backlog & Commit"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "user",
+      "to": "agent",
+      "y": 170,
+      "label": "Start session (claude / opencode)",
+      "variant": "default"
+    },
+    {
+      "id": "m2",
+      "from": "agent",
+      "to": "cli",
+      "y": 210,
+      "label": "SessionStart / context hook event",
+      "variant": "default"
+    },
+    {
+      "id": "m3",
+      "from": "cli",
+      "to": "bank_cli",
+      "y": 250,
+      "label": "bank context rules (reads protocol, rules, backlog)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m4",
+      "from": "bank_cli",
+      "to": "git_repo",
+      "y": 290,
+      "label": "mirror() paths rules into .claude/rules/bank/",
+      "variant": "dashed"
+    },
+    {
+      "id": "m5",
+      "from": "cli",
+      "to": "bank_cli",
+      "y": 330,
+      "label": "bank context index (reads knowledge/ summary:)",
+      "variant": "default"
+    },
+    {
+      "id": "m6",
+      "from": "bank_cli",
+      "to": "agent",
+      "y": 370,
+      "label": "inject system prompt (stdout capped <= 10k chars)",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "agent",
+      "to": "bank_cli",
+      "y": 420,
+      "label": "backlog claim <id> (atomic linkSync to .claim)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m8",
+      "from": "agent",
+      "to": "cli",
+      "y": 460,
+      "label": "Tool call: Bash('git push / checkout')",
+      "variant": "default"
+    },
+    {
+      "id": "m9",
+      "from": "cli",
+      "to": "bank_cli",
+      "y": 500,
+      "label": "PreToolUse: git-guard (Claude only, blocks merged PR)",
+      "variant": "security"
+    },
+    {
+      "id": "m10",
+      "from": "cli",
+      "to": "bank_cli",
+      "y": 540,
+      "label": "Prompt/Stop: context-guard (warn if tokens >= 150k)",
+      "variant": "security"
+    },
+    {
+      "id": "m11",
+      "from": "agent",
+      "to": "bank_fs",
+      "y": 590,
+      "label": "/log writes work/<p>/log/ & updates backlog Todo",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m12",
+      "from": "user",
+      "to": "agent",
+      "y": 630,
+      "label": "/handoff writes work/<p>/handoff/<branch>.md",
+      "variant": "default"
+    },
+    {
+      "id": "m13",
+      "from": "cli",
+      "to": "bank_cli",
+      "y": 670,
+      "label": "SessionEnd / PreCompact: log-stub hook",
+      "variant": "default"
+    },
+    {
+      "id": "m14",
+      "from": "bank_cli",
+      "to": "bank_fs",
+      "y": 710,
+      "label": "scan friction signals & write pointer stub",
+      "variant": "return"
+    },
+    {
+      "id": "m15",
+      "from": "user",
+      "to": "agent",
+      "y": 760,
+      "label": "run /curate",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m16",
+      "from": "agent",
+      "to": "bank_cli",
+      "y": 800,
+      "label": "bank curate prep (snapshot kept logs to git)",
+      "variant": "default"
+    },
+    {
+      "id": "m17",
+      "from": "agent",
+      "to": "bank_cli",
+      "y": 840,
+      "label": "backlog clean --apply (close merged PR claims)",
+      "variant": "default"
+    },
+    {
+      "id": "m18",
+      "from": "agent",
+      "to": "user",
+      "y": 880,
+      "label": "approval prompt: 'Approve rule? (y/n)'",
+      "variant": "security"
+    },
+    {
+      "id": "m19",
+      "from": "agent",
+      "to": "git_repo",
+      "y": 920,
+      "label": "git commit 'curate:' & git push",
+      "variant": "emphasis"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "agent",
+      "from": 170,
+      "to": 930,
+      "type": "frontend"
+    },
+    {
+      "participant": "cli",
+      "from": 210,
+      "to": 380,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 250,
+      "to": 375,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 420,
+      "to": 550,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 670,
+      "to": 720,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 800,
+      "to": 850,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_fs",
+      "from": 590,
+      "to": 720,
+      "type": "database"
+    },
+    {
+      "participant": "git_repo",
+      "from": 290,
+      "to": 310,
+      "type": "cloud"
+    },
+    {
+      "participant": "git_repo",
+      "from": 920,
+      "to": 935,
+      "type": "cloud"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
+      "items": [
+        "docs/spec/memory/protocol.md:9 & agent-skills/log/SKILL.md: Ghi log được hướng dẫn qua prompt, không bắt buộc bởi runtime của CLI",
+        "bin/bank.mjs:555: Nếu agent thoát mà không chạy /log, stub được lưu nhưng curate prep bỏ qua đọc transcript",
+        "Hệ quả: Các session kết thúc đột ngột hoặc quên /log vĩnh viễn mất bài học dưới dạng dropped:no-log"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard & Vùng mù Regex",
+      "items": [
+        "hooks/hooks.json:62-72: git-guard gắn hook PreToolUse cho Bash; Opencode 2.0.26 không có hook PreToolUse cho Bash",
+        "bin/bank.mjs:618: Regex đơn giản kiểm tra git push/checkout/switch; dễ bị vượt qua bởi script, subshell, alias",
+        "Các session Opencode chạy mà không có bảo vệ chống push nhầm vào PR đã merge hoặc chuyển nhánh main"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Điểm căng thẳng: Ngưỡng Token Context 150k",
+      "items": [
+        "bin/bank.mjs:11: CTX_WARN = 150000; context-guard chỉ đưa ra thông báo khuyến nghị",
+        "bin/bank.mjs:603: Quét buffer 1MB ở cuối transcript có thể cắt ngang các dòng JSON dài",
+        "Opencode theo dõi token trong bộ nhớ (adapters/opencode/bank.js:70); bị mất khi chạy đơn lẻ"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Điểm căng thẳng: Commit Hai Pha & Nút thắt Curate Thủ công",
+      "items": [
+        "docs/spec/memory/curator.md:40-52: Thay đổi rule dừng lại để chờ xác nhận y/n tương tác; log chưa curate làm nghẽn các lượt chạy tự động",
+        "bin/bank.mjs:235 & agent-skills/curate/SKILL.md:34: Curate yêu cầu 2 commit git ('logs: snapshot' rồi đến 'curate:')",
+        "Lượt curate bị gián đoạn sẽ để lại bank ở trạng thái dirty; chỉ được phục hồi ở snapshot kế tiếp"
+      ]
+    }
+  ]
+}
