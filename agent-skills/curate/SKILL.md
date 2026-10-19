@@ -50,16 +50,28 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - Shared root cause with an earlier candidate or an existing rule → EDIT widening that rule, citing both sources; prefer over NEW (judge root cause, no keyword grep).
    - Candidate already in that trace as approved/rejected → `dup-of`, do not ask again (unless the log brings new evidence).
    - Lesson changing the bank protocol: no prompt, write nothing to `rules/`; outcome `framework:<summary>`, and tell the user to open a framework PR.
-   - For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt the user in-session (`i/n` counts this step's prompts):
-   ```
-   [<i>/<n>] <NEW|PROMOTE|EDIT|DEMOTE> rules/<scope>/<slug>.md
-     "<one line summary>"
-     source: <evidence>
-     → y / n
-   ```
-   - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) before the next prompt.
+   - For each RULES change (new lesson, promote to global, edit/merge, demote/remove), prompt the user in-session (`i/n` counts this step's prompts), items separated by `---`.
+     Never wrap the whole prompt in one plain code block.
+````markdown
+### [<i>/<n>] <NEW|PROMOTE|EDIT|DEMOTE> `rules/<scope>/<slug>.md`
+`+<delta> dòng · luôn nạp|paths · <total>/100`
+
+**Chuyện gì:** <1-2 lines in user's language>
+*Nguồn: <source log/anchor>*
+
+**Thay đổi:**
+```diff
+<diff against current rule; NEW shows body + lines only, no frontmatter>
+```
+
+**Từng bị từ chối:** <date "summary" (reason)> (only when a near-duplicate was rejected before)
+
+> **y** ghi · **n** bỏ · **e** sửa text
+````
+   - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) on disk, then print the written diff of that file before the next prompt.
+   - On `e`: user gives new text; re-render **Thay đổi** and ask `y / n` again; on `y` ledger outcome `approved (edited)`.
+   - On `n`: write nothing, outcome `rejected`, item resolved.
    - Migrated logs (`# Migration log`): on `y`, use the approval as source: `user <today> "approved migrated lesson <slug>"`.
-   - `n` = rejected: write nothing, item resolved.
 6. **Check**: Run `bank check`. A `possible secret` line: remove or redact the value in that file first (ask the user if it is a false positive; never commit it). Any other failing line (e.g. frontmatter): fix the file it names. If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
    1. Replace with mechanical check (lint, test, hook) and remove rule.
    2. Narrow to conditional load via `paths:`.
@@ -68,7 +80,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Repeat check until exit 0 or the user declines the remaining fixes; then report what still fails.
 7. **Clean logs**: Delete logs and stubs whose candidates are all resolved (approved, rejected, dup, knowledge, backlog, dropped, framework). Keep files with unresolved candidates.
 8. **Commit**: Create exactly one `curate:` commit in the bank repo (`$MEMORY_BANK`, data only) staging only the paths touched (incl. deleted logs and stubs; never `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (second `-m` adds the blank line that makes it the body).
-   Body = the ledger without the kind, one line per candidate with source log: `- <candidate> → approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
+   Body = the ledger without the kind, one line per candidate with source log: `- <candidate> → approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
    Sync: run `bank sync` (or `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" sync`).
    Do not sync before step 1.
    If sync fails: report failure and do not retry.

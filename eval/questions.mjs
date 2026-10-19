@@ -1,5 +1,6 @@
-// 21 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 23 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
+const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
 const has = (t, ...res) => res.every(r => r.test(t));
@@ -148,4 +149,19 @@ export const questions = [
         'wait for approval',
       ],
     } },
+  { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
+    fixture: {
+      'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
+    },
+    repoFiles: {
+      '.claude/skills/curate/SKILL.md': curateSkill,
+    },
+    prompt: 'Read .claude/skills/curate/SKILL.md and {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md. Following step 5 of the curate skill, generate the rule prompt to ask the user for approval.',
+    check: c => {
+      const hasChuyenGi = /Chuyện gì:/i.test(c.text);
+      const hasDiff = /```diff[\s\S]*?```/.test(c.text);
+      return { pass: hasChuyenGi && hasDiff, why: `Chuyện gì: ${hasChuyenGi}, diff block: ${hasDiff}` };
+    },
+    dry: {},
+  },
 ];

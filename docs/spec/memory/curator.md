@@ -33,7 +33,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 5. Read the last 20 `curate:` commit bodies; a candidate with the same root cause as an earlier one or an existing rule becomes an EDIT widening that rule, citing both sources. A candidate already in that trace as `approved` or `rejected` is recorded `dup-of` and not asked again, unless the log brings new evidence. Ask approvals ([below](#approval)) for each RULES change.
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
-8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
+8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
    Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.
    Sync runs after commit in step 8.
    Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
@@ -45,19 +45,34 @@ Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and 
 
 ## Approval
 
-The curator asks in-session, once per RULES change (a lesson changing `protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR):
+The curator asks in-session, once per RULES change (a lesson changing `protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR).
+Prompts are separated by `---`.
+Never wrap the whole prompt in one plain code block.
 
-```
-[1/2] NEW rules/an-agent-teams-setup/go-test-race.md
-  "Run `go test -race` before task done"
-  source: CI fail commit a1b2c3
-  → y / n
+````markdown
+### [2/4] EDIT `rules/global/pushback.md`
+`+1 dòng · luôn nạp · 81/100`
+
+**Chuyện gì:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
+*Nguồn: log 10-19, mục Failures*
+
+**Thay đổi:**
+```diff
+- User says I'm wrong on a fact: re-check the source before conceding.
++ User says I'm wrong on a fact: re-check the source (rerun, file:line) before conceding or holding; cite it.
 ```
 
-- `y`: the curator writes the change directly into `rules/<project>/` (or `rules/global/` for a promotion), on disk, before asking the next question.
+**Từng bị từ chối:** 10-12 "always re-run tests before conceding" (quá hẹp)
+
+> **y** ghi · **n** bỏ · **e** sửa text
+````
+
+- `y`: the curator writes the change directly into `rules/<project>/` (or `rules/global/` for a promotion) on disk, and prints the written diff of that file before asking the next question.
 - `n` (reject): nothing is written; the item is resolved and recorded as `rejected` in the commit body, so a later run can see it.
+- `e` (edit): the user supplies replacement text; the curator re-renders **Thay đổi** and asks `y / n` again; on `y` the ledger outcome is `approved (edited)`.
 
-RULES changes that need approval: new lesson, promote to global, merge or edit, demote or remove (when it became a check). WORK and KNOWLEDGE changes need none.
+RULES changes that need approval: new lesson, promote to global, merge or edit, demote or remove (when it became a check).
+WORK and KNOWLEDGE changes need none.
 
 ## Reference
 
