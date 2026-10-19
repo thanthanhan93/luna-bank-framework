@@ -22,7 +22,7 @@ The curator turns session logs into durable memory. It is the only committer to 
    Gone-transcript stubs whose `cwd:` is missing locally are emitted as `drop <file> no-transcript` for the curator ledger.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
    With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
-   Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large).
+   When a session left no log, read only its stub; never read the transcript path or run the `opencode session export <id>` it names (a subagent read cost ~50-60 tool calls per run).
    A stub with `session left no log` that has signals emits a `transcript` line with its inlined signals appended.
    A stub next to a log of the same session carries `transcript for signals only`: read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
