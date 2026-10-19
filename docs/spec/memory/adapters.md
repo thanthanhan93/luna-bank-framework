@@ -16,6 +16,7 @@ Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWOR
 | `git-guard` | reads a PreToolUse hook JSON on stdin for Bash commands; denies `git push` on branches whose PR is already MERGED (gh pr view), and `git checkout`/`switch` to another branch in the main checkout (keeps it on its branch; parallel sessions share it); blocks via `hookSpecificOutput.permissionDecision = 'deny'` | always 0 |
 | `check` | lint: line budgets (rules 100, INDEX 120, each backlog item ≤~20 lines), required frontmatter, lesson `source` rules, each `context` output under 10,000 chars, likely secrets in any bank `.md` (prints `file:line` and pattern, never the value) | non-zero on any failure; a backlog item over 20 lines only warns |
 | `curate prep` | lists uncurated logs, classifies kind (`read`, `transcript`, `signals`, `drop`), skips fresh logs (<45m) and live transcripts (<1h) into summary counts, snapshots kept files into bank git as `logs: snapshot` and drops gone stubs with local cwd as `logs: drop no-transcript`; `--all` discovers repo roots across projects | 0 on success; 2 on bad args |
+| `sync` | rebases and pushes the bank repository against origin (`--dry` previews without changing state); skips cleanly if no remote; aborts on conflict | 0 on success (or no remote / up to date); 1 on dirty tracked files, conflict, or error |
 
 `ponytail:` budgets are constants. Add a config file only when a second bank needs different budgets.
 
