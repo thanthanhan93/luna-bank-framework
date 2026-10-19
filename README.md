@@ -22,22 +22,24 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | same skill dir |
+| `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
+| `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | stub `signals:` | repeated Bash, denials, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, snapshot, cross-run patterns); commits + pushes bank | skill | same skill dir |
+| `curate prep` | list, skip fresh/live, snapshot logs; `--all` runs across repo-backed projects | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
 | `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `critic` agent | shared reviewer subagent | `agents/critic.md` (copy in `~/.claude/agents`) | symlink `agents/critic.md` |
-| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | — | — |
+| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
-Needs Node 22+ and git.
+Needs Node 22.5+ and git.
 
 ```sh
 export BANK_FRAMEWORK=~/workspace/luna-bank-framework MEMORY_BANK=~/bank   # also add to your shell profile
@@ -61,6 +63,7 @@ Shared by both CLIs (opencode also reads `~/.claude/skills`):
 mkdir -p ~/.claude/skills
 ln -s "$BANK_FRAMEWORK/agent-skills/curate" ~/.claude/skills/curate
 ln -s "$BANK_FRAMEWORK/agent-skills/handoff" ~/.claude/skills/handoff
+ln -s "$BANK_FRAMEWORK/agent-skills/log" ~/.claude/skills/log
 ln -s "$BANK_FRAMEWORK/agent-skills/visual-doc" ~/.claude/skills/visual-doc   # optional, any repo
 ```
 
@@ -77,9 +80,11 @@ ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.claude/agents/critic.md   # optional
 ## 3. opencode
 
 ```sh
-mkdir -p ~/.config/opencode/plugins ~/.config/opencode/agents
+mkdir -p ~/.config/opencode/plugins ~/.config/opencode/agents ~/.config/opencode/commands
 ln -s "$BANK_FRAMEWORK/adapters/opencode/bank.js" ~/.config/opencode/plugins/memory-bank.js
 ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.config/opencode/agents/critic.md   # optional
+ln -s ~/.claude/skills/handoff/SKILL.md ~/.config/opencode/commands/handoff.md   # opencode: user-only skills need a command
+ln -s ~/.claude/skills/log/SKILL.md ~/.config/opencode/commands/log.md
 ```
 
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.

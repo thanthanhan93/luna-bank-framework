@@ -7,10 +7,17 @@
 ## Purpose
 Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this repo never holds bank data.
 
+## Layout
+- `bin/bank.mjs`: the CLI (`check`, `context`, `backlog`, `curate`, `sync`, `ui`; hook commands `log-stub`, `context-guard`, `git-guard`). Budgets are constants at the top (`bin/bank.mjs:9-11`).
+- `hooks/hooks.json`: Claude Code hooks calling `bank.mjs`. `adapters/opencode/`: opencode port.
+- `bin/session-audit.mjs`: token-waste audit of Claude Code sessions (transcripts under `~/.claude/projects`, optional 9router USD).
+- `agent-skills/` (curate, handoff, log, pr, session-audit) and `agents/critic.md` are symlinked into `~/.claude/` from the main checkout: merging to `main` makes them live.
+- `eval/`: bank eval (see Commands). Docs: `docs/spec/memory/`, `docs/adr/`, `docs/proposals/`.
+
 ## Rules
-- Node.js ESM `.mjs`, zero deps. Reader is an agent: short, dense, no filler.
-- Budgets are constants in `bin/bank.mjs`; `context` always exits 0.
-- One worktree per plan, never work directly on `main` (parallel sessions): `git worktree add .worktrees/<branch> -b <branch>`; merge back via PR/merge, then `git worktree remove`.
+- Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, no npm deps in this repo's code; external tools the bank uses are an ADR decision. Reader is an agent: short, dense, no filler.
+- `context` always exits 0.
+- Never work on `main` (parallel sessions; git-guard blocks only branch switches there): one worktree per plan, merge via PR, then `git worktree remove`.
 
 ## Commands
 - Tests: `node --test bin/ adapters/`

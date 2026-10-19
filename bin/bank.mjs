@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub | context-guard | check | backlog list|add|claim|drop|done [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI; usage: see end of file. Spec: docs/spec/memory/{README,adapters}.md.
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
 const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
+const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -26,12 +27,11 @@ const isDir = p => { try { return statSync(p).isDirectory(); } catch { return fa
 const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
-// One bad file (dir named x.md, EACCES) is skipped with a stderr line, never fatal.
-const load = file => { try { return parse(file); } catch { console.error(`bank: skipped ${file}`); return null; } };
+const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 
 // ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
-function parse(file) {
-  const t = readFileSync(file, 'utf8'), fm = {};
+export function parse(t) {
+  const fm = {};
   const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!m) return { fm: null, body: t, raw: t };
   const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
@@ -56,9 +56,8 @@ const cap = s => { // must stay < OUT_MAX chars (check fails at >=)
   if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
   return s.slice(0, n) + '\n[truncated to output cap]\n';
 };
-const lines = t => t.replace(/\n$/, '').split('\n').length;
+const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 
-// project rules files (no paths:) as [path, parsed]
 function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
@@ -69,6 +68,164 @@ const isStub = f => /-stub-[\w-]+\.md$/.test(f);
 function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log'));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
+}
+
+function findRepoRoot(proj) {
+  const logDir = join(BANK, 'work', proj, 'log');
+  for (const f of mds(logDir)) {
+    if (isStub(f)) {
+      const c = load2(join(logDir, f));
+      const m = c.match(/^cwd:\s*(.*)$/m);
+      if (m && m[1].trim()) {
+        const raw = m[1].trim();
+        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
+        let d = expanded;
+        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
+        if (d && existsSync(d)) {
+          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
+          if (root) return root;
+        }
+      }
+    }
+  }
+  const ovPath = join(BANK, 'knowledge', proj, 'overview.md');
+  if (existsSync(ovPath)) {
+    const p = load(ovPath);
+    const src = [].concat(p?.fm?.source || []).join(' ');
+    if (src) {
+      const m = src.match(/(?:~|\/)[^\s;:,]+/);
+      if (m) {
+        const raw = m[0];
+        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
+        let d = expanded;
+        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
+        if (d && existsSync(d)) {
+          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
+          if (root) return root;
+        }
+      }
+    }
+  }
+  return '';
+}
+
+function extractSignals(content) {
+  const m = content.match(/^\s*signals:\s*$/m);
+  if (!m) return '';
+  const lines = content.slice(m.index + m[0].length).split('\n');
+  const sigs = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (sigs.length > 0) break;
+      continue;
+    }
+    if (trimmed.startsWith('-')) {
+      sigs.push(trimmed.replace(/^-\s*/, ''));
+    } else {
+      break;
+    }
+  }
+  return sigs.join('; ');
+}
+
+function curatePrepProject(proj, dry = false) {
+  const logDir = join(BANK, 'work', proj, 'log');
+  const allFiles = mds(logDir);
+  const now = Date.now();
+  const kept = [], dropped = [];
+  const skipCounts = {};
+  const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
+
+  for (const f of allFiles) {
+    const fullPath = join(logDir, f);
+    let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
+    const fileAgeMs = now - st.mtimeMs;
+    if (fileAgeMs < LOG_FRESH) {
+      addSkip('fresh');
+      continue;
+    }
+    const relPath = join('work', proj, 'log', f);
+    if (isStub(f)) {
+      const content = load2(fullPath);
+      const sigs = extractSignals(content);
+      if (sigs) {
+        kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
+        continue;
+      }
+      const header = content.split('\n')[0] || '';
+      const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
+      if (hasLog) {
+        continue;
+      }
+      const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
+      const tr = content.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
+      const isOpencode = tr.startsWith('opencode ') || (sid.startsWith('ses_') && tr.includes('opencode'));
+      const trExpanded = !isOpencode && tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+      let trStat = null;
+      if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
+        try { trStat = statSync(trExpanded); } catch {}
+      }
+      const fresh = (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+      if (fresh) {
+        addSkip('live-transcript');
+        continue;
+      }
+      dropped.push({ f, relPath, line: `drop ${f} no-log` });
+    } else {
+      kept.push({ f, relPath, line: `read ${f}` });
+    }
+  }
+
+  for (const k of kept) console.log(k.line);
+  if (dry) {
+    for (const d of dropped) console.log(d.line);
+  }
+
+  let snapshotSha = 'none';
+  if (dry) {
+    snapshotSha = 'dry';
+  } else {
+    const allSnapshotRelPaths = [
+      ...kept.map(k => k.relPath),
+      ...dropped.map(d => d.relPath),
+    ];
+    if (allSnapshotRelPaths.length > 0) {
+      try {
+        execFileSync('git', ['-C', BANK, 'add', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        let changed = false;
+        try {
+          execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+        } catch {
+          changed = true;
+        }
+        if (changed) {
+          execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
+          const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
+          snapshotSha = sha || 'none';
+        }
+      } catch {
+        snapshotSha = 'none';
+      }
+    }
+    if (dropped.length > 0) {
+      const dropRelPaths = dropped.map(d => d.relPath);
+      try {
+        execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+        const commitBody = dropped.map(d => d.f).join('\n');
+        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-log', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+      } catch {
+        for (const d of dropped) console.log(d.line);
+      }
+    }
+  }
+
+  const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
+  const dropStr = dropped.length ? `, ${dropped.length} dropped` : '';
+  const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
+  const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
+  const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
+  console.log(`${proj}: ${toReadStr}${dropStr}, ${skipStr}, snapshot ${dry ? 'dry' : snapshotSha}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -97,7 +254,8 @@ const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.prio - y.pr
 const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
   const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
-  return clip(`- ${x.id}${showTitle ? `: ${clip(x.title, 60)}` : ''}${tags}`, 110); // ponytail: 30 lines x 110 chars keeps the list ~3.3k of OUT_MAX
+  const head = `- ${x.id}`;
+  return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
 };
 
 function backlogCmd(proj, [verb, ...args]) {
@@ -105,7 +263,7 @@ function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (['--id', '--prio'].includes(args[i])) i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--prio', '--source'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -115,28 +273,69 @@ function backlogCmd(proj, [verb, ...args]) {
     for (const x of all) console.log(itemLine(x));
     return 0;
   }
-  if (!a) return 2;
+  if (verb === 'clean') {
+    const curP = project();
+    if (!curP || curP !== proj) { console.log(`clean: skipped; run from ${proj} repo`); return 0; }
+    const apply = args.includes('--apply');
+    const cfiles = existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.claim')).sort() : [];
+    const claims = cfiles.map(f => ({ id: f.slice(0, -6), cfile: join(d, f), branch: load2(join(d, f)).trim() })).filter(x => x.branch && !x.branch.startsWith('dir:'));
+    if (!claims.length) { console.log('clean: no claims'); return 0; }
+    // ponytail: gh --limit 200 ceiling (PRs merged earlier are not seen); upgrade: per-branch gh pr list --head
+    let prs, wtOut;
+    try {
+      const out = execFileSync('gh', ['pr', 'list', '--state', 'merged', '--json', 'headRefName,number,mergedAt', '--limit', '200'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
+      prs = JSON.parse(out);
+      if (!Array.isArray(prs)) throw new Error('non-JSON output');
+    } catch (e) { console.error(`bank: backlog clean: gh failed: ${e.message}`); return 1; }
+    try { wtOut = execFileSync('git', ['worktree', 'list', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }).trim(); } catch { wtOut = ''; }
+    if (!wtOut) { console.error('bank: backlog clean: git worktree list empty'); return 1; }
+    const wtBranches = new Set(wtOut.split('\n').filter(l => l.startsWith('branch refs/heads/')).map(l => l.slice(18)));
+    const actions = [];
+    for (const { id, cfile, branch } of claims) {
+      let mtime = 0; try { mtime = statSync(cfile).mtimeMs; } catch {}
+      const pr = prs.find(x => x.headRefName === branch && Date.parse(x.mergedAt) > mtime);
+      if (pr) actions.push({ type: 'done', id, branch, pr: pr.number });
+      else if (!wtBranches.has(branch)) actions.push({ type: 'drop', id, branch });
+    }
+    if (!actions.length) { console.log('clean: all claims active'); return 0; }
+    for (const act of actions) {
+      if (act.type === 'done') {
+        if (apply) backlogCmd(proj, ['done', act.id, '--force']);
+        else console.log(`would done ${act.id} (PR #${act.pr})`);
+      } else if (act.type === 'drop') {
+        if (apply) backlogCmd(proj, ['drop', act.id, '--force']);
+        else console.log(`would drop ${act.id} (no worktree: ${act.branch})`);
+      }
+    }
+    if (!apply) console.log('dry run; rerun with --apply');
+    return 0;
+  }
+  if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') {
     const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
     if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
     const prio = [1, 2, 3].includes(Number(flag('--prio'))) ? Number(flag('--prio')) : 2;
-    if (existsSync(p(id))) { console.error(`bank: backlog: ${id} exists`); return 2; }
+    const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+    if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
-      if (e.code === 'EEXIST') { console.error(`bank: backlog: ${id} exists`); return 2; }
+      if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
     }
     console.log(id); return 0;
   }
-  if (!okId(a) || !existsSync(p(a))) { console.error(`bank: backlog: unknown item ${a}`); return 2; }
+  if (!okId(a) || !existsSync(p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
   if (verb === 'claim') {
+    const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
+    // two sessions in the same linked worktree); upgrade: per-session key
+    if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return 1; }
     const me = claimKey(), t = join(d, `.tmp-${process.pid}-${Date.now()}`);
     writeFileSync(t, me + '\n');
     try {
       linkSync(t, c(a));
-      if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; } // lost a race with `done`
+      if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
       console.log(`claimed ${a} by ${me}`);
       return 0;
     } catch (e) {
@@ -157,19 +356,23 @@ function backlogCmd(proj, [verb, ...args]) {
     return 0;
   }
   if (verb === 'done') {
+    const id = a;
     const date = new Date().toISOString().slice(0, 10);
-    const rel = join('done', `${a}-${date}.md`), dest = join(d, rel);
-    if (existsSync(dest)) { console.error(`bank: backlog: ${rel} exists`); return 2; }
+    const rel = join('done', `${id}-${date}.md`), dest = join(d, rel);
+    if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);
     rmSync(c(a), { force: true });
-    console.log(`done ${a} -> ${rel}`);
+    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
+    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
+    if (hasH) rmSync(h, { force: true });
+    console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
     return 0;
   }
   return 2;
 }
 
-// The protocol ships with the framework and prints first, always. Global rules only with `global` (Claude Code loads them via ~/.claude/rules/bank symlink, adapters.md:20).
+// Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
 const protocol = () => load2(PROTOCOL).trim();
 function rulesOutput(proj, global = false) {
@@ -180,13 +383,13 @@ function rulesOutput(proj, global = false) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n'); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list:\n` + ls.join('\n'));
+          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list|clean:\n` + ls.join('\n'));
         }
       } catch { out.push('backlog: unavailable'); }
     }
@@ -224,9 +427,8 @@ function mirror(proj) {
   if (!cur.split(/\r?\n/).includes(MIRROR)) { mkdirSync(dirname(ex), { recursive: true }); appendFileSync(ex, (cur && !cur.endsWith('\n') ? '\n' : '') + MIRROR + '\n'); }
 }
 
-// paths: lessons (global + project) whose globs match `file`, relative to the repo top. For CLIs without native paths: rules.
-// A file outside the repo matches nothing (lessons belong to the session's project).
-// ponytail: globs use node:path matchesGlob (experimental in Node 22-26), not Claude Code's matcher; upgrade: own matcher if they diverge.
+// Lessons matching 'file' relative to repo top. File outside repo matches nothing.
+// ponytail: globs use node:path matchesGlob (stable since 22.20, experimental before), not Claude Code's matcher; upgrade: own matcher if they diverge.
 function pathsOutput(proj, file) {
   const top = git('rev-parse', '--show-toplevel'); if (!top || !file) return '';
   let abs = resolve(file); try { abs = realpathSync(abs); } catch {} // git prints the real path (/private/tmp on macOS)
@@ -237,7 +439,7 @@ function pathsOutput(proj, file) {
 
 function indexOutput(proj) {
   const groups = [];
-  for (const scope of ['global', proj].filter(Boolean)) {
+  for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
     const items = [];
     for (const f of mds(join(BANK, 'knowledge', scope))) {
       const p = load(join(BANK, 'knowledge', scope, f)); const fm = p && p.fm;
@@ -246,7 +448,7 @@ function indexOutput(proj) {
     }
     if (items.length) groups.push([scope, items]);
   }
-  let all = groups.flatMap(([, i]) => i);
+  let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
@@ -260,12 +462,14 @@ const SECRETS = [
   ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
   ['api key sk-', /\bsk-[A-Za-z0-9_-]{20,}/], ['slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['jwt', /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/],
+  ['gcp api key', /\bAIza[\w-]{35}/], ['stripe key', /\b[sr]k_live_[A-Za-z0-9]{20,}/], ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
+  ['url credentials', /\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@<>${}]*:[^\s@\/<>${}]{3,}@/i], ['bearer token', /\bBearer\s+[A-Za-z0-9._~+\/=-]{20,}/],
   // value must look literal: not $VAR, ${..}, process.env, <placeholder>
   ['assignment', /\b(api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)[^\s"'<>]{12,}/i],
 ];
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript
-// so the curator can use the transcript fallback. No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// (for a human; the curator reads only the stub). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -322,7 +526,7 @@ function logStub(input) {
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
-  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read the transcript (fallback), then delete this stub.'}\n`);
+  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read only the signals, not the transcript, then delete this stub.'}\n`);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
@@ -350,28 +554,74 @@ function opencodeRecords(sid) {
   return out;
 }
 
-// UserPromptSubmit / Stop hook: warn when main-thread context (last assistant usage in the transcript tail) reaches CTX_WARN.
-// On Stop, additionalContext makes Claude continue, so warn there only inside a stop-hook loop (/goal, where UserPromptSubmit never fires), once per session.
+// Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 function contextGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${String(h.session_id || '').replace(/\W/g, '')}`);
+  if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext:
-      `context-guard: main context ${Math.round(t / 1000)}k tokens >= ${CTX_WARN / 1000}k. Write the bank log and /handoff now, then tell the user to /clear before auto-compact.` } }));
+    const k = Math.round(t / 1000);
+    const msg = (h.hook_event_name === 'opencode' ? 'context-guard: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: h.hook_event_name, additionalContext: msg } }));
   };
   if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   for (const l of buf.toString('utf8').split('\n').reverse()) {
     let o; try { o = JSON.parse(l); } catch { continue; }
+    if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
     if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
     return warn(t);
+  }
+}
+
+function gitGuard(input) {
+  let h; try { h = JSON.parse(input); } catch { return; }
+  if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
+  const cmd = String(h.tool_input.command);
+  if (!/\bgit\s+(push|checkout|switch)\b/.test(cmd)) return;
+  const cwd = h.cwd || process.cwd();
+  const run = (bin, args, timeout = 2000) => {
+    try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
+    catch { return null; }
+  };
+  const deny = reason => process.stdout.write(JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
+  }));
+  const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
+  if (m) {
+    // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.
+    const dirs = run('git', ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
+    const ls = (dirs || '').split(/\r?\n/).filter(Boolean);
+    if (ls.length === 2 && ls[0] === ls[1]) {
+      const rest = cmd.slice(m.index + m[0].length);
+      const sep = rest.search(/[;&\n\r|]/);
+      const args = (sep >= 0 ? rest.slice(0, sep) : rest).trim().split(/\s+/).filter(Boolean).map(a => a.replace(/^["']|["']$/g, ''));
+      if (!args.includes('--')) {
+        const cur = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+        if (!cur) return;
+        const hasCreate = args.some(a => /^-[bBcC]/.test(a));
+        const nonFlag = args.find(a => a !== '-' && !a.startsWith('-'));
+        if (!(!hasCreate && nonFlag === cur) && !(m[1] === 'checkout' && !nonFlag && !hasCreate)) {
+          return deny(`git-guard: main checkout stays on ${cur} (parallel sessions share it). Use a worktree: git worktree add .worktrees/<b> -b <b>; restore files with git restore or checkout -- <file>.`);
+        }
+      }
+    }
+  }
+  if (/\bgit\s+push\b/.test(cmd)) {
+    const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branch && !['main', 'master', 'HEAD'].includes(branch)) {
+      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '-q', '.state'], 5000);
+      if (state === 'MERGED') {
+        return deny(`git-guard: PR for ${branch} is merged; branch a new one from updated main (git fetch && git worktree add .worktrees/<new> -b <new> origin/main).`);
+      }
+    }
   }
 }
 
@@ -394,17 +644,17 @@ function check() {
   }
   for (const p of projects) {
     for (const f of mds(bdir(p))) {
-      if (f !== 'README.md' && lines(load2(join(bdir(p), f))) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
+      if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
-  // Secrets: the bank may be pushed to a remote. Prints file:line and pattern name, never the match.
+  // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
-    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name})`); });
+    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.raw), lines(protocol()));
-    if (n > RULES_MAX) bad.push(`rules/{global,${tag}}: ${n} lines over budget ${RULES_MAX}`);
+    if (n > RULES_MAX) bad.push(`rules/${tag}: ${n}/${RULES_MAX} lines; trim rules`);
     const r = rulesOutput(p, true), i = indexOutput(p);
     if (r.length >= OUT_MAX) bad.push(`context rules (${tag}): ${r.length} chars, limit ${OUT_MAX}`);
     if (i.length >= OUT_MAX) bad.push(`context index (${tag}): ${i.length} chars, limit ${OUT_MAX}`);
@@ -414,14 +664,141 @@ function check() {
   return bad.length ? 1 : 0;
 }
 
+export function syncBank(dry = false) {
+  if (!existsSync(BANK) || !isDir(BANK)) {
+    console.error('bank sync: not a git repository');
+    process.exit(1);
+  }
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+
+  const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
+  if (isRepo.status !== 0 || isRepo.stdout.trim() !== 'true') {
+    console.error('bank sync: not a git repository');
+    process.exit(1);
+  }
+
+  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = branchRes.stdout.trim();
+  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+    console.error('bank sync: detached HEAD');
+    process.exit(1);
+  }
+
+  const remoteRes = runGit(['remote', 'get-url', 'origin']);
+  if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
+    console.log('bank sync: no remote, skipped');
+    process.exit(0);
+  }
+
+  const diffUnstaged = runGit(['diff', '--quiet']);
+  const diffStaged = runGit(['diff', '--cached', '--quiet']);
+  if (diffUnstaged.status !== 0 || diffStaged.status !== 0) {
+    const u = runGit(['diff', '--name-only']);
+    const c = runGit(['diff', '--cached', '--name-only']);
+    const files = [...new Set([...u.stdout.split(/\r?\n/), ...c.stdout.split(/\r?\n/)].map(s => s.trim()).filter(Boolean))];
+    console.error(`bank sync: dirty tracked files ${files.join(', ')}, skipped`);
+    process.exit(1);
+  }
+
+  const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
+  if (fetchRes.status !== 0) {
+    const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+
+  const pulledRes = runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
+  if (pulledRes.status !== 0) {
+    const errLine = (pulledRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+  const pulled = parseInt(pulledRes.stdout.trim(), 10) || 0;
+
+  const pushedRes = runGit(['rev-list', '--count', `origin/${branch}..HEAD`]);
+  if (pushedRes.status !== 0) {
+    const errLine = (pushedRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+  let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
+
+  if (dry) {
+    if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
+    else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
+    process.exit(0);
+  }
+
+  if (pulled === 0 && pushed === 0) {
+    console.log('bank sync: up to date');
+    process.exit(0);
+  }
+
+  if (pulled > 0) {
+    const rebaseRes = runGit(['rebase', `origin/${branch}`]);
+    if (rebaseRes.status !== 0) {
+      const conflictRes = runGit(['diff', '--name-only', '--diff-filter=U']);
+      const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      runGit(['rebase', '--abort']);
+      const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
+      const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
+      console.error(`bank sync: ${detail}`);
+      process.exit(1);
+    }
+  }
+
+  const repushedRes = runGit(['rev-list', '--count', `origin/${branch}..HEAD`]);
+  pushed = parseInt(repushedRes.stdout.trim(), 10) || 0;
+
+  if (pushed > 0) {
+    const pushRes = runGit(['push', 'origin', branch]);
+    if (pushRes.status !== 0) {
+      const errLine = (pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed';
+      console.error(`bank sync: ${errLine}`);
+      process.exit(1);
+    }
+  }
+
+  console.log(`bank sync: pulled ${pulled}, pushed ${pushed}`);
+  process.exit(0);
+}
+
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
-const [cmd, sub, ...rest] = isMain ? process.argv.slice(2) : [];
+const rawArgs = isMain ? process.argv.slice(2) : [];
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
+export function printUsage() {
+  console.log(USAGE);
+}
+if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
+  printUsage();
+  process.exit(0);
+}
+const [cmd, sub, ...rest] = rawArgs;
+const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`;
+if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
+if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
+if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
+  if (process.stdin.isTTY) {
+    console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
+    process.exit(2);
+  }
+}
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
-if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
-  if (sub === 'rules' && !existsSync(BANK)) { console.log(`bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`); process.exit(0); }
+if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
+if (cmd === 'context') {
+  if (sub === 'paths' && !rest[0]) {
+    console.error('usage: bank context paths <file>');
+    process.exit(0);
+  }
+  if (!['rules', 'index', 'paths'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] [--no-mirror] | index | paths <file>>');
+    process.exit(0);
+  }
+  if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); process.exit(0); }
   try {
     const p = project();
     if (sub === 'rules') {
@@ -429,16 +806,59 @@ if (cmd === 'context' && ['rules', 'index', 'paths'].includes(sub)) {
       process.stdout.write(cap(rulesOutput(p, rest.includes('--global'))));
     } else if (sub === 'paths') process.stdout.write(cap(pathsOutput(p, rest[0])));
     else process.stdout.write(cap(indexOutput(p)));
-  } catch (e) { console.error(`bank: ${e.message}`); console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }
 if (cmd === 'backlog') {
   const allRest = [sub, ...rest].filter(Boolean);
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
+  const verb = allRest[0];
+  if (!verb || !['list', 'add', 'claim', 'done', 'drop', 'clean'].includes(verb)) {
+    console.error('usage: bank backlog <list|add|claim|done|drop|clean> [args]');
+    process.exit(2);
+  }
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
+if (cmd === 'curate') {
+  if (sub !== 'prep') {
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
+    process.exit(2);
+  }
+  const dry = rest.includes('--dry');
+  const all = rest.includes('--all');
+  const pi = rest.indexOf('--project');
+  const optProj = pi >= 0 ? rest[pi + 1] : '';
+  if (all) {
+    try {
+      const workDir = join(BANK, 'work');
+      const projects = dirs(workDir).sort();
+      for (const p of projects) {
+        const logDir = join(BANK, 'work', p, 'log');
+        const logFiles = mds(logDir);
+        if (!logFiles.length) continue;
+        const repoRoot = findRepoRoot(p);
+        if (!repoRoot) {
+          console.log(`skip ${p} no-repo`);
+          continue;
+        }
+        console.log(`project ${p} ${repoRoot}`);
+        curatePrepProject(p, dry);
+      }
+      process.exit(0);
+    } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
+  }
+  const proj = optProj || project();
+  if (!proj || !/^\w[\w.-]*$/.test(proj)) {
+    console.error('bank: curate prep needs a project (git repo or --project <name>)');
+    process.exit(2);
+  }
+  try {
+    curatePrepProject(proj, dry);
+    process.exit(0);
+  } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
+}
 if (isMain && cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | check | backlog list|add|claim|drop|done [--project p] | ui [port] [--no-open]');
+  console.error(USAGE);
   process.exit(cmd === 'context' ? 0 : 2);
 }

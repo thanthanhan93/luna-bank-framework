@@ -22,10 +22,13 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|drop|done|clean | curate prep | sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
+agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
+bin/session-audit.mjs                     # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; --json
+agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs bin/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
@@ -74,12 +77,13 @@ A lesson (a note under `rules/`) uses the same fields, with:
 ## Backlog item format
 <a id="state-format"></a>
 
-Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
+Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](../../overview/backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
 
 ```markdown
 ---
 created: YYYY-MM-DD
 prio: 1|2|3            # optional, default 2; replaces Todo order across items
+source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
 Intent: <why + where it stands, one line>
@@ -91,14 +95,15 @@ Todo:
 Handoff: <path>        # optional
 ```
 
-≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. Todo lines are `- [ ]` only; a finished line is deleted. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+Todos added to an existing item end with `(src: <log file name>)`; deleted source logs are recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
 Status is derived, not a field:
 - **open:** `<id>.md` exists without `<id>.claim`.
 - **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
 - **parked:** every Todo line is a `when <trigger>` line.
 - **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
-- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md` and claim dropped.
+- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md`, claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
 
 ## Session start
 
@@ -108,20 +113,20 @@ Context is about 5-6k tokens:
 3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, `prio`, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
-`context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero.
+`context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).
 
 ## Who writes what
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree; edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>`; `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
+| Any session | write its own short log `work/<project>/log/<date>-<session>.md`; add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
 | User | answer y/n on every RULES change |
-| [Curator](curator.md) | prune backlog (logs → new items or Todo lines; prune items ≤~20 lines; release stale claims), consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
+| [Curator](curator.md) | runs `backlog clean --apply`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<date>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
-The CLI transcript is read only as a fallback when a session log is missing; the log stub says where it is.
+The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep` drops a stub without signals (`logs: drop no-log`).
 
 ## Project docs
 

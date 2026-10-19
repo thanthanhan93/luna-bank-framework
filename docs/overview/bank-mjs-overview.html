@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bank.mjs - toàn bộ chức năng</title>
+<style>
+  :root {
+    --bg: #ffffff; --bg-subtle: #f6f8fa; --card-bg: #ffffff; --code-bg: #f6f8fa;
+    --border: #d0d7de; --text: #1f2328; --text-muted: #656d76;
+    --primary: #0969da; --primary-light: #ddf4ff;
+    --danger: #cf222e; --danger-bg: #ffebe9;
+    --warn-bg: #fff8c5; --warn-border: #d4a72c; --warn-text: #5e3b00;
+    --pill-rules-bg: #ffebe9; --pill-rules-text: #cf222e;
+    --pill-knowledge-bg: #ddf4ff; --pill-knowledge-text: #0969da;
+    --pill-work-bg: #dafbe1; --pill-work-text: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --bg-subtle: #161b22; --card-bg: #161b22; --code-bg: #161b22;
+      --border: #30363d; --text: #e6edf3; --text-muted: #8b949e;
+      --primary: #4493f8; --primary-light: #122840;
+      --danger: #f85149; --danger-bg: #3d171a;
+      --warn-bg: #272115; --warn-border: #74510b; --warn-text: #f0b72f;
+      --pill-rules-bg: #3d171a; --pill-rules-text: #ff7b72;
+      --pill-knowledge-bg: #122840; --pill-knowledge-text: #79c0ff;
+      --pill-work-bg: #132d1b; --pill-work-text: #7ee787;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--text); }
+  body { font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1150px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.2rem; margin: 2.4rem 0 .6rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1rem; margin: 0 0 .35rem; }
+  p { margin: .4rem 0; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px; }
+  code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 .25rem; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .7rem .9rem; overflow-x: auto; margin: .4rem 0; }
+  pre code { border: 0; padding: 0; background: none; }
+  .muted, small { color: var(--text-muted); }
+  .lead { font-size: 15px; background: var(--bg-subtle); border-left: 4px solid var(--primary); padding: .7rem 1rem; border-radius: 0 6px 6px 0; }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0; }
+  nav a { color: var(--primary); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: .1rem .7rem; font-size: 13px; }
+  nav a:hover { background: var(--primary-light); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: .9rem; }
+  .cards > * { min-width: 0; }
+  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: .8rem 1rem; }
+  .card .sig { display: block; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px; color: var(--primary); margin-bottom: .35rem; overflow-wrap: anywhere; }
+  .card dl { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: .15rem .5rem; margin: .4rem 0 0; font-size: 13px; }
+  .card dt { color: var(--text-muted); }
+  .card dd { margin: 0; overflow-wrap: anywhere; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 .5rem; vertical-align: middle; }
+  .p-rules { background: var(--pill-rules-bg); color: var(--pill-rules-text); }
+  .p-knowledge { background: var(--pill-knowledge-bg); color: var(--pill-knowledge-text); }
+  .p-work { background: var(--pill-work-bg); color: var(--pill-work-text); }
+  .p-hook { background: var(--warn-bg); color: var(--warn-text); }
+  .p-cli { background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+  table { border-collapse: collapse; width: 100%; margin: .4rem 0; font-size: 13px; }
+  th, td { border: 1px solid var(--border); padding: .35rem .55rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  thead th { background: var(--bg-subtle); }
+  .scroll { overflow-x: auto; }
+  .note { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); border-radius: 6px; padding: .5rem .8rem; font-size: 13px; }
+  figure { margin: .8rem 0; }
+  figcaption { color: var(--text-muted); font-size: 12.5px; margin-top: .3rem; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  ol li, ul li { margin: .2rem 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
+  .two > * { min-width: 0; }
+</style>
+</head>
+<body>
+
+<h1>bank.mjs - toàn bộ chức năng</h1>
+<p class="muted">Câu hỏi trang này trả lời: <code>bin/bank.mjs</code> làm được gì, ai gọi nó, nó đọc/ghi gì trong bank.</p>
+
+<p class="lead" id="answer">
+<strong>Một CLI zero-dep (768 dòng) là cầu nối giữa agent và memory bank</strong> (<code>$MEMORY_BANK</code>, mặc định <code>~/bank</code>).
+Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code hooks (nạp rules/index lúc start, ghi log stub lúc end, cảnh báo context, chặn git sai), và <strong>manual commands</strong> do người hoặc agent gọi (<code>check</code>, <code>backlog</code>, <code>curate prep</code>, <code>ui</code>).
+</p>
+
+<nav>
+  <a href="#lifecycle">Lifecycle</a>
+  <a href="#hooks">Hook commands</a>
+  <a href="#manual">Manual commands</a>
+  <a href="#backlog">backlog</a>
+  <a href="#check">check</a>
+  <a href="#context">context output</a>
+  <a href="#layout">Bank layout</a>
+  <a href="#budgets">Budgets</a>
+  <a href="#ui">UI server</a>
+  <a href="#out">Không có ở đây</a>
+</nav>
+
+<!-- ============ LIFECYCLE ============ -->
+<h2 id="lifecycle">1. Lifecycle: hook nào gọi command nào</h2>
+<p>Một session Claude Code đi từ trái sang phải. Mỗi hook event trong <code>hooks/hooks.json</code> gọi <code>node bin/bank.mjs &lt;cmd&gt;</code>; command đọc/ghi thư mục bank bên dưới.</p>
+
+<figure id="fig-lifecycle">
+<svg viewBox="0 0 1100 430" width="100%" role="img" aria-labelledby="lc-title">
+  <title id="lc-title">Session lifecycle: hook events, bank.mjs commands, bank directories</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--text-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- timeline -->
+  <line x1="20" y1="60" x2="1080" y2="60" stroke="var(--border)" stroke-width="3" marker-end="url(#arr)"/>
+  <text x="20" y="30" fill="var(--text-muted)" font-size="13">session timeline</text>
+
+  <!-- hook events -->
+  <g id="ev-start"><title>SessionStart (startup|resume|clear|compact)</title>
+    <rect x="20" y="45" width="150" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="95" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">SessionStart</text></g>
+  <g id="ev-prompt"><title>UserPromptSubmit</title>
+    <rect x="200" y="45" width="160" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="280" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">UserPromptSubmit</text></g>
+  <g id="ev-pretool"><title>PreToolUse, matcher Bash</title>
+    <rect x="390" y="45" width="160" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="470" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">PreToolUse (Bash)</text></g>
+  <g id="ev-stop"><title>Stop</title>
+    <rect x="580" y="45" width="100" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="630" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">Stop</text></g>
+  <g id="ev-compact"><title>PreCompact</title>
+    <rect x="710" y="45" width="130" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="775" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">PreCompact</text></g>
+  <g id="ev-end"><title>SessionEnd</title>
+    <rect x="870" y="45" width="130" height="30" rx="15" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+    <text x="935" y="65" text-anchor="middle" fill="var(--warn-text)" font-size="13" font-weight="600">SessionEnd</text></g>
+
+  <!-- commands -->
+  <g id="cmd-rules"><title>context rules: protocol + rules + backlog + log counts</title>
+    <rect x="20" y="140" width="150" height="34" rx="6" fill="var(--card-bg)" stroke="var(--primary)"/>
+    <text x="95" y="162" text-anchor="middle" fill="var(--primary)" font-size="13" class="mono">context rules</text></g>
+  <g id="cmd-index"><title>context index: knowledge INDEX</title>
+    <rect x="20" y="185" width="150" height="34" rx="6" fill="var(--card-bg)" stroke="var(--primary)"/>
+    <text x="95" y="207" text-anchor="middle" fill="var(--primary)" font-size="13">context index</text></g>
+  <g id="cmd-guard"><title>context-guard: warn at 150k tokens</title>
+    <rect x="200" y="140" width="640" height="34" rx="6" fill="var(--card-bg)" stroke="var(--primary)"/>
+    <text x="520" y="162" text-anchor="middle" fill="var(--primary)" font-size="13">context-guard (UserPromptSubmit, Stop, PreCompact)</text></g>
+  <g id="cmd-git"><title>git-guard: deny branch switch in main checkout, deny push on merged PR branch</title>
+    <rect x="390" y="185" width="160" height="34" rx="6" fill="var(--card-bg)" stroke="var(--danger)"/>
+    <text x="470" y="207" text-anchor="middle" fill="var(--danger)" font-size="13">git-guard</text></g>
+  <g id="cmd-stub"><title>log-stub: pointer stub + friction signals</title>
+    <rect x="710" y="185" width="290" height="34" rx="6" fill="var(--card-bg)" stroke="var(--primary)"/>
+    <text x="855" y="207" text-anchor="middle" fill="var(--primary)" font-size="13">log-stub (PreCompact, SessionEnd)</text></g>
+
+  <!-- event to command arrows -->
+  <line x1="95" y1="77" x2="95" y2="138" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="280" y1="77" x2="280" y2="138" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="630" y1="77" x2="630" y2="138" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="775" y1="77" x2="775" y2="138" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="470" y1="77" x2="470" y2="183" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="935" y1="77" x2="935" y2="183" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+  <line x1="815" y1="77" x2="815" y2="183" stroke="var(--text-muted)" marker-end="url(#arr)"/>
+
+  <!-- outputs to agent -->
+  <text x="20" y="245" fill="var(--text-muted)" font-size="12">stdout vào context agent</text>
+  <text x="200" y="196" fill="var(--text-muted)" font-size="12">additionalContext khi ≥150k</text>
+  <text x="390" y="238" fill="var(--text-muted)" font-size="12">permissionDecision: deny</text>
+
+  <!-- bank directories -->
+  <text x="20" y="300" fill="var(--text-muted)" font-size="13">$MEMORY_BANK (~/bank)</text>
+  <g id="dir-rules"><title>rules/ global + project, plain or paths-scoped</title>
+    <rect x="20" y="310" width="200" height="90" rx="8" fill="var(--pill-rules-bg)" stroke="var(--pill-rules-text)"/>
+    <text x="120" y="340" text-anchor="middle" fill="var(--pill-rules-text)" font-size="14" font-weight="700">rules/</text>
+    <text x="120" y="362" text-anchor="middle" fill="var(--pill-rules-text)" font-size="12">global, &lt;project&gt;</text>
+    <text x="120" y="382" text-anchor="middle" fill="var(--pill-rules-text)" font-size="12">chỉ đọc</text></g>
+  <g id="dir-knowledge"><title>knowledge/ global + project notes</title>
+    <rect x="250" y="310" width="200" height="90" rx="8" fill="var(--pill-knowledge-bg)" stroke="var(--pill-knowledge-text)"/>
+    <text x="350" y="340" text-anchor="middle" fill="var(--pill-knowledge-text)" font-size="14" font-weight="700">knowledge/</text>
+    <text x="350" y="362" text-anchor="middle" fill="var(--pill-knowledge-text)" font-size="12">notes + frontmatter</text>
+    <text x="350" y="382" text-anchor="middle" fill="var(--pill-knowledge-text)" font-size="12">chỉ đọc</text></g>
+  <g id="dir-work"><title>work/project: log, backlog, handoff</title>
+    <rect x="480" y="310" width="300" height="90" rx="8" fill="var(--pill-work-bg)" stroke="var(--pill-work-text)"/>
+    <text x="630" y="340" text-anchor="middle" fill="var(--pill-work-text)" font-size="14" font-weight="700">work/&lt;project&gt;/</text>
+    <text x="630" y="362" text-anchor="middle" fill="var(--pill-work-text)" font-size="12">log/ backlog/ handoff/</text>
+    <text x="630" y="382" text-anchor="middle" fill="var(--pill-work-text)" font-size="12">đọc + ghi</text></g>
+  <g id="dir-mirror"><title>repo .claude/rules/bank mirror of paths-scoped rules</title>
+    <rect x="810" y="310" width="270" height="90" rx="8" fill="var(--bg-subtle)" stroke="var(--border)" stroke-dasharray="5 4"/>
+    <text x="945" y="340" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">&lt;repo&gt;/.claude/rules/bank/</text>
+    <text x="945" y="362" text-anchor="middle" fill="var(--text-muted)" font-size="12">mirror paths: rules (0444)</text>
+    <text x="945" y="382" text-anchor="middle" fill="var(--text-muted)" font-size="12">ghi bởi context rules</text></g>
+
+  <!-- command to dir arrows -->
+  <path d="M60,221 C60,270 100,280 110,308" fill="none" stroke="var(--text-muted)" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <path d="M140,221 C160,270 300,280 330,308" fill="none" stroke="var(--text-muted)" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <path d="M170,157 C700,160 900,250 940,308" fill="none" stroke="var(--text-muted)" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <path d="M855,221 C855,270 700,280 680,308" fill="none" stroke="var(--pill-work-text)" marker-end="url(#arr)"/>
+</svg>
+<figcaption>Mũi tên nét liền = ghi, nét đứt = đọc. Nguồn: <code>hooks/hooks.json:3-72</code>, dispatch <code>bin/bank.mjs:700-764</code>.</figcaption>
+</figure>
+
+<!-- ============ HOOK COMMANDS ============ -->
+<h2 id="hooks">2. Hook commands <span class="pill p-hook">tự động</span></h2>
+<p>Đọc JSON từ stdin (hook payload). <strong>Luôn exit 0</strong>: lỗi chỉ ra stderr, không bao giờ làm hỏng session.</p>
+<div class="cards">
+  <div class="card" id="c-rules">
+    <h3>context rules</h3>
+    <span class="sig">bank.mjs context rules [--global] [--no-mirror]</span>
+    <p>Nạp protocol + rules dạng plain + backlog item đang claim + danh sách backlog + số log chưa curate.</p>
+    <dl>
+      <dt>Hook</dt><dd>SessionStart</dd>
+      <dt>Đọc</dt><dd><code>rules/</code>, <code>work/&lt;p&gt;/backlog/</code>, <code>work/&lt;p&gt;/log/</code></dd>
+      <dt>Ghi</dt><dd>mirror <code>paths:</code> rules vào <code>.claude/rules/bank/</code> + <code>.git/info/exclude</code></dd>
+      <dt>Cap</dt><dd>10,000 chars (<code>OUT_MAX</code>)</dd>
+      <dt>Code</dt><dd><code>bank.mjs:410</code>, mirror <code>:435</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-index">
+    <h3>context index</h3>
+    <span class="sig">bank.mjs context index</span>
+    <p>In INDEX knowledge notes: <code>- slug: summary</code>, nhóm theo project rồi global. Note có <code>invalid_at</code> bị bỏ. Quá 120 dòng thì gộp thành 1 dòng/scope.</p>
+    <dl>
+      <dt>Hook</dt><dd>SessionStart</dd>
+      <dt>Đọc</dt><dd><code>knowledge/&lt;p&gt;/</code>, <code>knowledge/global/</code></dd>
+      <dt>Cap</dt><dd>120 dòng, 80 chars/dòng, 10k chars</dd>
+      <dt>Code</dt><dd><code>bank.mjs:473</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-stub">
+    <h3>log-stub</h3>
+    <span class="sig">bank.mjs log-stub &lt; hook.json</span>
+    <p>Session không tự viết log thì để lại stub trỏ tới transcript. Kèm <strong>friction signals</strong>: lệnh bash lặp ≥3, auto-mode deny ≥3, interrupt ≥3, tool chờ ≥120s. Session đã viết log và không có signal thì xoá stub.</p>
+    <dl>
+      <dt>Hook</dt><dd>PreCompact, SessionEnd</dd>
+      <dt>Đọc</dt><dd>transcript JSONL (hoặc opencode export)</dd>
+      <dt>Ghi</dt><dd><code>work/&lt;p&gt;/log/&lt;date&gt;-&lt;time&gt;-stub-&lt;sid&gt;.md</code></dd>
+      <dt>Code</dt><dd><code>bank.mjs:506</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-guard">
+    <h3>context-guard</h3>
+    <span class="sig">bank.mjs context-guard &lt; hook.json</span>
+    <p>Đọc 1MB cuối transcript, ước lượng token. Khi ≥150k thì chèn <code>additionalContext</code> cảnh báo. Marker <code>/tmp/bank-ctx-guard-&lt;sid&gt;</code> chống cảnh báo lặp; PreCompact xoá marker.</p>
+    <dl>
+      <dt>Hook</dt><dd>UserPromptSubmit, Stop, PreCompact</dd>
+      <dt>Ngưỡng</dt><dd><code>CTX_WARN = 150000</code> (user chọn 2026-10-17)</dd>
+      <dt>Code</dt><dd><code>bank.mjs:592</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-git">
+    <h3>git-guard</h3>
+    <span class="sig">bank.mjs git-guard &lt; hook.json</span>
+    <p>Chỉ xét lệnh <code>git push|checkout|switch</code>. Trả <code>permissionDecision: deny</code> khi:</p>
+    <ul>
+      <li><strong>Branch switch ở main checkout</strong>: main checkout dùng chung giữa các session song song; bảo dùng worktree. Vẫn cho <code>checkout -- &lt;file&gt;</code>.</li>
+      <li><strong>Push lên branch có PR đã merge</strong> (qua <code>gh pr view</code>); bảo tạo branch mới từ <code>origin/main</code>.</li>
+    </ul>
+    <dl>
+      <dt>Hook</dt><dd>PreToolUse, matcher <code>Bash</code></dd>
+      <dt>Giới hạn</dt><dd>xét theo cwd của hook, không theo dõi <code>cd x &amp;&amp;</code></dd>
+      <dt>Code</dt><dd><code>bank.mjs:617</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-paths">
+    <h3>context paths</h3>
+    <span class="sig">bank.mjs context paths &lt;file&gt;</span>
+    <p>In các rule có frontmatter <code>paths:</code> khớp glob với <code>&lt;file&gt;</code> (dùng <code>matchesGlob</code>, lý do cần Node ≥22.5). Không gắn hook mặc định; dùng cho adapter (opencode) hoặc gọi tay.</p>
+    <dl>
+      <dt>Code</dt><dd><code>bank.mjs:465</code></dd>
+    </dl>
+  </div>
+</div>
+
+<!-- ============ MANUAL ============ -->
+<h2 id="manual">3. Manual commands <span class="pill p-cli">gọi tay</span></h2>
+<p>Ba lệnh <code>check</code>, <code>backlog</code>, <code>curate</code> cần bank tồn tại; không có thì exit 1 (check) hoặc 2.</p>
+<div class="cards">
+  <div class="card" id="c-check">
+    <h3>check</h3>
+    <span class="sig">bank.mjs check</span>
+    <p>Lint toàn bank: frontmatter, budget, kích thước output, secret. Chi tiết ở <a href="#check">mục 5</a>.</p>
+    <dl>
+      <dt>Exit</dt><dd>0 = ok hoặc chỉ warning; 1 = có error</dd>
+      <dt>Code</dt><dd><code>bank.mjs:661</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-backlog">
+    <h3>backlog</h3>
+    <span class="sig">bank.mjs backlog list|add|claim|drop|done|clean [--project p]</span>
+    <p>Quản lý việc mở theo project. Claim nguyên tử bằng hardlink <code>&lt;id&gt;.claim</code>. Chi tiết ở <a href="#backlog">mục 4</a>.</p>
+    <dl>
+      <dt>Project</dt><dd>từ git common dir, hoặc <code>--project</code></dd>
+      <dt>Code</dt><dd><code>bank.mjs:294</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-curate">
+    <h3>curate prep</h3>
+    <span class="sig">bank.mjs curate prep [--dry] [--all] [--project p]</span>
+    <p>Chuẩn bị cho skill <code>/curate</code>: liệt kê chỉ những file cần đọc (log, transcript, signals), snapshot commit log trong bank (<code>logs: snapshot</code>), <code>git rm</code> stub không còn transcript (<code>logs: drop no-transcript</code>).</p>
+    <dl>
+      <dt>Bỏ qua</dt><dd>log sửa &lt;45 phút, transcript sửa &lt;1 giờ (session còn sống)</dd>
+      <dt><code>--dry</code></dt><dd>không commit</dd>
+      <dt>Code</dt><dd><code>bank.mjs:140-262</code></dd>
+    </dl>
+  </div>
+  <div class="card" id="c-ui">
+    <h3>ui</h3>
+    <span class="sig">bank.mjs ui [port] [--no-open]</span>
+    <p>Mở web UI local để duyệt bank, xem cross-ref, xoá vào trash và restore. Chi tiết ở <a href="#ui">mục 9</a>.</p>
+    <dl>
+      <dt>Port</dt><dd>4777</dd>
+      <dt>Code</dt><dd><code>bin/serve.mjs</code>, <code>bin/serve.html</code></dd>
+    </dl>
+  </div>
+</div>
+
+<!-- ============ BACKLOG ============ -->
+<h2 id="backlog">4. backlog subcommands</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Lệnh</th><th>Làm gì</th><th>Ghi</th><th>Exit</th></tr></thead>
+  <tbody>
+    <tr id="b-list"><td><code>list</code></td><td>In <code>- id: title [taken: owner] [blocked] [parked: when ...]</code>, sort taken trước, rồi prio, rồi id.</td><td>-</td><td>0</td></tr>
+    <tr id="b-add"><td><code>add "&lt;title&gt;" [--id] [--prio 1|2|3] [--source]</code></td><td>Tạo item với frontmatter <code>created</code>, <code>prio</code>, skeleton. In ra id.</td><td><code>backlog/&lt;id&gt;.md</code></td><td>2 nếu id sai / đã có / thiếu title</td></tr>
+    <tr id="b-claim"><td><code>claim &lt;id&gt;</code></td><td>Claim nguyên tử bằng hardlink, owner = branch (hoặc <code>dir:&lt;path&gt;</code>). Re-claim cùng owner là idempotent.</td><td><code>backlog/&lt;id&gt;.claim</code></td><td>1 nếu ở main checkout hoặc người khác giữ; 2 nếu item không có</td></tr>
+    <tr id="b-drop"><td><code>drop &lt;id&gt; [--force]</code></td><td>Nhả claim.</td><td>xoá <code>.claim</code></td><td>1 nếu branch khác giữ mà không <code>--force</code></td></tr>
+    <tr id="b-done"><td><code>done &lt;id&gt; [--force]</code></td><td>Archive item, xoá claim, xoá handoff của branch.</td><td><code>backlog/done/&lt;id&gt;-&lt;date&gt;.md</code>, xoá <code>handoff/&lt;branch&gt;.md</code></td><td>1 nếu người khác giữ; 2 nếu đích đã có</td></tr>
+    <tr id="b-clean"><td><code>clean [--apply]</code></td><td>Quét claim cũ: branch có PR đã merge thì <code>done</code>, worktree mất thì <code>drop</code>. Không <code>--apply</code> = dry run.</td><td>qua done/drop</td><td>1 nếu <code>gh</code>/<code>git worktree</code> lỗi</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note"><strong>Không có lệnh <code>park</code>.</strong> Item được coi là parked khi mọi dòng todo chưa xong đều chứa <code> when </code> (<code>bank.mjs:281-282</code>).</p>
+
+<!-- ============ CHECK ============ -->
+<h2 id="check">5. <code>check</code> kiểm tra gì</h2>
+<ol>
+  <li id="k1"><strong>Protocol</strong>: <code>docs/spec/memory/protocol.md</code> tồn tại, không rỗng.</li>
+  <li id="k2"><strong>Knowledge frontmatter</strong>: mọi note trong <code>knowledge/{global,&lt;p&gt;}/</code> có <code>source</code>, <code>created</code>, <code>summary</code>.</li>
+  <li id="k3"><strong>Rule frontmatter</strong>: rule có frontmatter phải có <code>source</code> + <code>created</code>; <code>source</code> không được là URL.</li>
+  <li id="k4"><strong>Backlog item dài</strong>: &gt;20 dòng (không tính <code>- [x]</code>) thì warning.</li>
+  <li id="k5"><strong>Secret scan</strong>: 12 regex (AWS, GitHub token, <code>sk-</code>, Slack, private key, JWT, GCP, Stripe, npm, URL credentials, Bearer, credential assignment). In <code>file:line</code> và tên pattern, không in giá trị.</li>
+  <li id="k6"><strong>Rules budget</strong>: protocol + plain rules global + project ≤ 100 dòng, cho mọi scope.</li>
+  <li id="k7"><strong>Output size</strong>: <code>context rules</code> và <code>context index</code> &lt; 10,000 chars; index ≤ 120 dòng.</li>
+</ol>
+<p class="muted">Nguồn: <code>bin/bank.mjs:661-698</code>, secret list <code>:494-502</code>.</p>
+
+<!-- ============ CONTEXT OUTPUT ============ -->
+<h2 id="context">6. Agent nhận gì lúc session start</h2>
+<div class="two">
+  <div class="card">
+    <h3>context rules (theo thứ tự)</h3>
+    <ol>
+      <li>Protocol (<code>docs/spec/memory/protocol.md</code>)</li>
+      <li>Global plain rules (chỉ khi <code>--global</code>; hook mặc định không bật)</li>
+      <li>Project plain rules (file không có <code>paths:</code>)</li>
+      <li>Backlog item đang claim bởi branch hiện tại (≤20 dòng, bỏ <code>[x]</code>)</li>
+      <li>Danh sách backlog (≤30 item)</li>
+      <li>Số log chưa curate, ngày cũ nhất, số stub; nhắc curate khi ≥5 log thật</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>context index</h3>
+<pre><code># INDEX: knowledge notes under ~/bank/knowledge (...)
+## luna-bank-framework
+- overview: Memory bank code (bank.mjs, ...)
+- ...
+## global
+- user-profile: User An: Data Engineer ...</code></pre>
+    <p class="muted">Quá 120 dòng: <code>- knowledge/&lt;scope&gt;: N notes (...)</code>.</p>
+  </div>
+</div>
+
+<!-- ============ LAYOUT ============ -->
+<h2 id="layout">7. Bank layout theo bank.mjs</h2>
+<pre><code>$MEMORY_BANK/                 (mặc định ~/bank)
+├── rules/
+│   ├── global/*.md           plain rule, hoặc lesson có paths:
+│   └── &lt;project&gt;/*.md
+├── knowledge/
+│   ├── global/*.md           frontmatter: source, created, summary
+│   └── &lt;project&gt;/*.md        overview.md
+└── work/&lt;project&gt;/
+    ├── log/                  &lt;date&gt;-&lt;time&gt;-&lt;slug&gt;.md, *-stub-&lt;sid&gt;.md
+    ├── handoff/&lt;branch&gt;.md
+    └── backlog/&lt;id&gt;.md + &lt;id&gt;.claim
+        └── done/&lt;id&gt;-&lt;date&gt;.md
+
+&lt;repo&gt;/.claude/rules/bank/    mirror paths: rules (0444, git-excluded)
+$BANK_TRASH/&lt;ts&gt;/...          trash của ui (mặc định ~/.cache/bank-ui-trash)</code></pre>
+<p><strong>Project name</strong> = basename của thư mục cha của <code>git rev-parse --git-common-dir</code>, nên mọi worktree của cùng repo dùng chung project.</p>
+
+<!-- ============ BUDGETS ============ -->
+<h2 id="budgets">8. Budgets (constants đầu file)</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Constant</th><th>Giá trị</th><th>Dùng cho</th></tr></thead>
+  <tbody>
+    <tr><td><code>RULES_MAX</code></td><td>100</td><td>dòng protocol + plain rules (check)</td></tr>
+    <tr><td><code>INDEX_MAX</code></td><td>120</td><td>dòng tối đa của index trước khi gộp</td></tr>
+    <tr><td><code>INDEX_W</code></td><td>80</td><td>chars mỗi dòng note trong index</td></tr>
+    <tr><td><code>ITEM_WARN</code></td><td>20</td><td>dòng backlog item (warning, và slice khi in item claim)</td></tr>
+    <tr><td><code>BACKLOG_MAX</code></td><td>30</td><td>item hiển thị trong context rules</td></tr>
+    <tr><td><code>OUT_MAX</code></td><td>10,000</td><td>chars output context, quá thì <code>[truncated...]</code></td></tr>
+    <tr><td><code>CURATE_AT</code></td><td>5</td><td>log thật chưa curate để nhắc curate</td></tr>
+    <tr><td><code>REPEAT_AT</code> / <code>DENY_AT</code> / <code>INTERRUPT_AT</code></td><td>3 / 3 / 3</td><td>ngưỡng friction signal trong stub</td></tr>
+    <tr><td><code>WAIT_AT</code></td><td>120 s</td><td>tool chờ lâu nhất để thành signal</td></tr>
+    <tr><td><code>CTX_WARN</code> / <code>CTX_TAIL</code></td><td>150,000 / 1 MB</td><td>context-guard: ngưỡng token / bytes đọc từ cuối transcript</td></tr>
+    <tr><td><code>LOG_FRESH</code> / <code>TRANSCRIPT_FRESH</code></td><td>45 phút / 1 giờ</td><td>curate prep bỏ qua file còn mới</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="muted">Nguồn: <code>bin/bank.mjs:9-14</code>. Env: <code>MEMORY_BANK</code>, <code>BANK_TRASH</code>, <code>BANK_FRAMEWORK</code> (hooks).</p>
+
+<!-- ============ UI ============ -->
+<h2 id="ui">9. UI server (<code>bank.mjs ui</code>)</h2>
+<div class="two">
+  <div>
+    <table>
+      <thead><tr><th>Endpoint</th><th>Làm gì</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /</code></td><td><code>serve.html</code> (đọc lại mỗi request)</td></tr>
+        <tr><td><code>GET /api/state</code></td><td><code>{ bank, files, trash, dirty }</code> + refs</td></tr>
+        <tr><td><code>GET /api/file?p=</code></td><td>nội dung markdown</td></tr>
+        <tr><td><code>DELETE /api/file?p=</code></td><td>chuyển vào <code>$BANK_TRASH/&lt;ts&gt;/</code></td></tr>
+        <tr><td><code>POST /api/restore?id=&amp;p=</code></td><td>khôi phục từ trash</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Guards</h3>
+    <ul>
+      <li><strong>Host header</strong> phải là <code>127.0.0.1:&lt;port&gt;</code> hoặc <code>localhost:&lt;port&gt;</code> (chống DNS rebinding).</li>
+      <li><strong>Mutating request</strong> cần header <code>x-bank: 1</code>.</li>
+      <li><strong>Path</strong>: chặn traversal và symlink qua <code>realpathSync</code>.</li>
+      <li><strong><code>X-Frame-Options: DENY</code></strong>.</li>
+    </ul>
+    <p class="muted"><code>bin/serve.mjs:43-72</code></p>
+  </div>
+</div>
+
+<!-- ============ OUT OF SCOPE ============ -->
+<h2 id="out">10. Không có ở đây, xem ở đâu</h2>
+<ul>
+  <li><strong>Skills</strong> (<code>/curate</code>, <code>/handoff</code>, <code>/log</code>, <code>/pr</code>): <code>agent-skills/</code>. bank.mjs chỉ cung cấp <code>curate prep</code>; việc viết knowledge/rules do skill làm.</li>
+  <li><strong>opencode port</strong>: <code>adapters/opencode/</code> gọi lại cùng các command.</li>
+  <li><strong>Eval</strong>: <code>eval/run.mjs</code>, <code>eval/README.md</code>.</li>
+  <li><strong>Lý do thiết kế</strong>: ADR 0032, <code>docs/spec/memory/</code>, <code>docs/proposals/</code>.</li>
+</ul>
+<p class="muted">Inventory lấy từ đọc <code>bin/bank.mjs</code>, <code>bin/serve.mjs</code>, <code>hooks/hooks.json</code> ngày 2026-10-18 (commit 4110c1a). Line numbers đã spot-check cho dispatch, constants và các handler chính.</p>
+
+</body>
+</html>

@@ -6,7 +6,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 - Manual only: the user runs `/curate`, or runs it at handoff. There is no session-end hook: crashes and Ctrl-C skip it and CLIs differ.
 - Runs in a fresh context.
-- Idempotent: running twice with no new logs changes nothing. A run with no logs also skips the backlog prune (step 3); stale backlog items wait for the next run with logs.
+- Idempotent: running twice with no new logs changes nothing.
 - Consumes processed logs: commits them first (`logs: snapshot`), then deletes them after their items are resolved; git keeps them.
 - Skips its own session's log, any log modified in the last 45 minutes (half-written, or a live session may still update it), and a plain stub whose transcript was modified in the last hour (live session; no transcript file, as in opencode: the stub's mtime). Session end is not detectable (crash, `--resume`), so re-reading a log is made harmless instead (step 5).
 - Edits are small itemized diffs, never whole-file rewrites (avoids context collapse).
@@ -14,14 +14,30 @@ The curator turns session logs into durable memory. It is the only committer to 
 
 ## Steps
 
-1. List uncurated logs under `work/*/log/`, minus the skipped ones (none left: stop, no commits); commit them as `logs: snapshot` (no change since an earlier run: no commit), then read them. Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large); a `*-stub-*.md` log points to it (transcript file gone: `dropped:no-transcript`). A stub may sit next to a log of the same session and carry a `signals:` section (header: transcript is for signals only): read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
+1. Run `bank curate prep` (or `bank curate prep --all` for `/curate all`).
+   It lists uncurated logs under `work/<project>/log/`, printing only lines the agent must read (`read`, `signals`; `drop` only as a fallback).
+   Fresh logs and live transcripts are skipped without per-file output, with aggregated counts reported in the summary line.
+   It snapshots uncurated files into bank git as `logs: snapshot` (no change since an earlier run: no commit), then reads them.
+   Any stub with a `signals:` section emits `signals <file>: <inlined signals>`, whatever the transcript or `cwd:` state.
+   A no-log stub without signals that passed the liveness checks is removed by prep via `git rm` and committed as `logs: drop no-log` (file names in the body) right after snapshot, recoverable from the snapshot commit.
+   If that `git rm` or commit fails, prep prints `drop <file> no-log` for those files so the curator records them in the ledger.
+   Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
+   With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
+   Never read the transcript path or run the `opencode session export <id>` it names (too costly; no subagent).
+   A stub with signals emits `signals <file>: <inlined signals>`: read only the inlined signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
-3. Write ledger backlog items as new items via `bank.mjs backlog add "<title>"` or as `- [ ]` lines into an existing item's Todo (outcome `backlog:<id>`). Prune each item in `work/<project>/backlog/<id>.md` (≤~20 lines) to the [backlog item format](README.md#backlog-item-format): delete `[x]` lines; turn other sections into `- [ ]` Todo lines, or delete an item only if it is recorded elsewhere. Release an item's claim (`bank.mjs backlog drop <id>`) only when its branch is gone (`git branch --list <b>` empty) **and** cwd is that project's repo; delete the abandoned `handoff/<branch>.md` if any.
+3. Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); write ledger backlog items as new items via `bank.mjs backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or as `- [ ]` lines into an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.
 5. Read the last 20 `curate:` commit bodies; a candidate with the same root cause as an earlier one or an existing rule becomes an EDIT widening that rule, citing both sources. A candidate already in that trace as `approved` or `rejected` is recorded `dup-of` and not asked again, unless the log brings new evidence. Ask approvals ([below](#approval)) for each RULES change.
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
-8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`). Push without a credential prompt; report a failure. No remote: skip the push.
+8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
+   Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.
+   Sync runs after commit in step 8.
+   Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
+   If no remote is configured, sync skips cleanly.
+   If sync fails (dirty tracked files, rebase conflict, or push failure), report the failure and do not retry.
+   A conflicting rebase is automatically aborted, leaving the repository clean for manual resolution.
 
 Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and `curate:` commits exist. If the run is interrupted, approved changes are already on disk; the next run commits them.
 
@@ -46,6 +62,6 @@ RULES changes that need approval: new lesson, promote to global, merge or edit, 
 | Item | Value |
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
-| Inputs | `$MEMORY_BANK`, `work/*/log/*.md` |
+| Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
 | Outputs | `backlog/**`, `knowledge/**`, `rules/**`, a `logs: snapshot` commit and a `curate:` commit |
 | Script | `$BANK_FRAMEWORK/bin/bank.mjs check` ([adapters](adapters.md#script)) |

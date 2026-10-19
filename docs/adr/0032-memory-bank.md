@@ -21,7 +21,7 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 
 ## Rejected options
 - **Scope split personal/company:** the folder scope (`global` vs `<project>`) already separates what is loaded; two banks double the curation.
-- **Company data boundary ([0003](0003-company-memory-never-leaves-company-machines.md)):** dropped by the user; no remote allowlist. The bank syncs through any remote the user picks.
+- **Company data boundary ([0003](https://github.com/thanthanhan93/personal-agent-teams/blob/main/docs/adr/0003-company-memory-never-leaves-company-machines.md)):** dropped by the user; no remote allowlist. The bank syncs through any remote the user picks.
 - **SQLite as source of truth:** not diffable or reviewable in git; an FTS5 index stays an optional, rebuildable cache.
 - **Onyx:** about 10 GB RAM for a standard install, ignores YAML frontmatter, no local folder watch.
 - **Per-type folders (`decisions/`, `facts/`, `lessons/`):** a type does not say how a note loads; layer folders do.

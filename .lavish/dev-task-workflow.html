@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đề xuất: workflow dev-task cho DE (dbt, orchestration, IaC, MLOps)</title>
+<style>
+  :root { --ink: #222; --muted: #666; --line: #888; --soft: #f5f7fa; --good: #2e7d32; --bad: #c62828; --acc: #1565c0; --warn: #b26a00; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: #fff; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; color: var(--ink); }
+  h1 { margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #ddd; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+  th, td { border: 1px solid #ccc; padding: .35rem .5rem; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+  thead th { background: #f0f0f0; }
+  .box { background: var(--soft); border-left: 4px solid var(--acc); padding: .6rem 1rem; }
+  .box.warn { border-left-color: var(--warn); background: #fffaf0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+  .cards > * { min-width: 0; }
+  .card { border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; }
+  .card h3 { margin-top: 0; }
+  .muted, small { color: var(--muted); }
+  code { background: #f3f3f3; padding: 0 .2rem; overflow-wrap: anywhere; }
+  figure { margin: 1rem 0; } figcaption { color: var(--muted); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  svg { width: 100%; height: auto; display: block; color: var(--ink); }
+  svg text { font: 13px system-ui, sans-serif; fill: currentColor; }
+  svg .b { font-weight: 600; } svg .s { font-size: 11px; fill: var(--muted); }
+  svg .lane { fill: #fafafa; stroke: #e3e3e3; }
+  svg .lane2 { fill: #fff; stroke: #e3e3e3; }
+  svg .step { fill: #fff; stroke: var(--acc); stroke-width: 1.4; }
+  svg .gate { fill: #fff8e1; stroke: var(--warn); stroke-width: 1.8; }
+  svg .bank { fill: #e8f0fb; stroke: var(--acc); stroke-width: 1.1; }
+  svg .repo { fill: #eef6ee; stroke: var(--good); stroke-width: 1.1; }
+  svg .ext { fill: #f3f3f3; stroke: var(--line); stroke-width: 1.1; }
+  svg .edge { stroke: var(--line); stroke-width: 1.4; fill: none; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .t-warn { fill: var(--warn); } svg .t-bad { fill: var(--bad); }
+  .sev { font-size: 12px; padding: 0 .4rem; border-radius: 3px; white-space: nowrap; }
+  .high { background: #fdecea; color: var(--bad); } .med { background: #fff8e1; color: var(--warn); } .low { background: #eee; color: #555; }
+  .tag { font-size: 12px; padding: 0 .4rem; border-radius: 3px; white-space: nowrap; }
+  .mvp1 { background: #e8f5e9; color: var(--good); } .later { background: #eee; color: #555; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: 13px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: .3rem; vertical-align: -1px; border: 1px solid; }
+  .lg-bank::before { background: #e8f0fb; border-color: var(--acc) !important; }
+  .lg-repo::before { background: #eef6ee; border-color: var(--good) !important; }
+  .lg-ext::before { background: #f3f3f3; border-color: var(--line) !important; }
+  .lg-gate::before { background: #fff8e1; border-color: var(--warn) !important; }
+  form { border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; }
+  form label { display: block; margin: .25rem 0; }
+  form input[type=text], form textarea { width: 100%; font: inherit; padding: .3rem .4rem; }
+  form textarea { min-height: 2.5rem; }
+  form button { margin-top: .4rem; }
+  .rec { color: var(--good); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Đề xuất: workflow <code>dev-task</code> cho Data/ML Engineer</h1>
+<p class="muted">2026-10-18 · trạng thái: <b>proposal, chờ bạn duyệt</b> · đã qua 2 critic (sonnet reviewer, opus red-team gaps), mỗi finding đã được main re-check</p>
+
+<div class="box">
+  <b>Bạn hỏi:</b> "tôi muốn có 1 development workflow để nhận 1 task trong các domain trên, để áp dụng vào agentic workflow" · "workflow dùng bank như adr, task, verify thì nó nằm ở đâu trong bank hay ngoài bank, các bước cần dùng bank làm gì" · "1 đề xuất cơ bản nhận task, thực hiện task, hay 1 topic của 1 domain".<br>
+  <b>Trả lời ngắn:</b> một workflow chung 8 bước (skill <code>dev-task</code>), phần riêng mỗi domain là <em>playbook</em> cắm vào bước 4. Thứ team phải thấy (spec, ADR, test, code) nằm trong <b>work repo</b>. Bank giữ <b>lock/handoff, facts, gates, bài học</b>. Framework giữ <b>cách làm</b> (skill, playbook, <code>bank verify</code>, guard).
+</div>
+
+<h2>1. Luồng một task: bước nào chạm vào đâu</h2>
+<div class="legend"><span class="lg-bank">Bank (~/bank)</span><span class="lg-repo">Work repo (team thấy)</span><span class="lg-ext">Jira / CI</span><span class="lg-gate">Bạn duyệt</span></div>
+<figure class="scroll">
+<svg viewBox="0 0 1100 405" role="img" aria-labelledby="f1t" style="min-width:820px">
+  <title id="f1t">8 bước của dev-task và nơi mỗi bước đọc/ghi</title>
+  <rect class="lane" x="0" y="10" width="1100" height="95"/>
+  <rect class="lane2" x="0" y="105" width="1100" height="95"/>
+  <rect class="lane" x="0" y="200" width="1100" height="95"/>
+  <rect class="lane2" x="0" y="295" width="1100" height="100"/>
+  <text x="10" y="52" class="b">Agent</text><text x="10" y="70" class="s">skill dev-task</text><text x="10" y="86" class="s">(framework)</text>
+  <text x="10" y="150" class="b">Bank</text><text x="10" y="168" class="s">~/bank</text>
+  <text x="10" y="245" class="b">Work repo</text><text x="10" y="263" class="s">da-etl, morpheus…</text>
+  <text x="10" y="340" class="b">Jira / CI</text><text x="10" y="358" class="s">team</text>
+
+  <g id="steps">
+    <g id="s1"><title>1 Nhận task</title><rect class="step" x="140" y="38" width="112" height="50" rx="5"/><text x="150" y="58" class="b">1 Nhận</text><text x="150" y="76" class="s">/dev-task FC-1234</text></g>
+    <g id="s2"><title>2 Context</title><rect class="step" x="260" y="38" width="112" height="50" rx="5"/><text x="270" y="58" class="b">2 Context</text><text x="270" y="76" class="s">đọc trước khi làm</text></g>
+    <g id="s3"><title>3 Spec / ADR, bạn duyệt AC</title><rect class="gate" x="380" y="38" width="112" height="50" rx="5"/><text x="390" y="58" class="b">3 Spec / ADR</text><text x="390" y="76" class="s">AC → check</text><text x="386" y="30" class="s t-warn">⏸ bạn duyệt AC</text></g>
+    <g id="s4"><title>4 Test trước theo playbook domain</title><rect class="step" x="500" y="38" width="112" height="50" rx="5"/><text x="510" y="58" class="b">4 Test trước</text><text x="510" y="76" class="s">playbook domain</text></g>
+    <g id="s5"><title>5 Implement + reviewer</title><rect class="step" x="620" y="38" width="112" height="50" rx="5"/><text x="630" y="58" class="b">5 Implement</text><text x="630" y="76" class="s">+ reviewer</text></g>
+    <g id="s6"><title>6 Verify</title><rect class="step" x="740" y="38" width="112" height="50" rx="5"/><text x="750" y="58" class="b">6 Verify</text><text x="750" y="76" class="s">bank verify</text></g>
+    <g id="s7"><title>7 Deliver</title><rect class="step" x="860" y="38" width="112" height="50" rx="5"/><text x="870" y="58" class="b">7 Deliver</text><text x="870" y="76" class="s">PR</text></g>
+    <g id="s8"><title>8 Learn</title><rect class="step" x="980" y="38" width="112" height="50" rx="5"/><text x="990" y="58" class="b">8 Learn</text><text x="990" y="76" class="s">/curate</text></g>
+    <path class="edge" d="M252 63h8M372 63h8M492 63h8M612 63h8M732 63h8M852 63h8M972 63h8"/>
+  </g>
+
+  <g id="bank-lane">
+    <g><title>backlog item: lock + handoff</title><rect class="bank" x="140" y="128" width="112" height="50" rx="4"/><text x="148" y="148" class="s">backlog add →</text><text x="148" y="166" class="s">claim (lock)</text></g>
+    <g><title>knowledge facts</title><rect class="bank" x="260" y="128" width="112" height="50" rx="4"/><text x="268" y="148" class="s">knowledge/&lt;p&gt;</text><text x="268" y="166" class="s">lệnh, giới hạn creds</text></g>
+    <g><title>item ghi spec path</title><rect class="bank" x="380" y="128" width="112" height="50" rx="4"/><text x="388" y="148" class="s">item: spec path</text><text x="388" y="166" class="s">+ Jira key</text></g>
+    <g><title>gates do bạn duyệt</title><rect class="bank" x="740" y="128" width="112" height="50" rx="4"/><text x="748" y="148" class="s">pipeline.md</text><text x="748" y="166" class="s">gates (bạn duyệt)</text></g>
+    <g><title>log + Todo</title><rect class="bank" x="860" y="128" width="112" height="50" rx="4"/><text x="868" y="148" class="s">session log</text><text x="868" y="166" class="s">Todo: check prod</text></g>
+    <g><title>curate</title><rect class="bank" x="980" y="128" width="112" height="50" rx="4"/><text x="988" y="148" class="s">log → curate →</text><text x="988" y="166" class="s">knowledge, rules</text></g>
+  </g>
+
+  <g id="repo-lane">
+    <g><title>worktree có Jira key</title><rect class="repo" x="140" y="222" width="112" height="50" rx="4"/><text x="148" y="242" class="s">worktree</text><text x="148" y="260" class="s">FC-1234-slug</text></g>
+    <g><title>repo conventions</title><rect class="repo" x="260" y="222" width="112" height="50" rx="4"/><text x="268" y="242" class="s">CLAUDE.md,</text><text x="268" y="260" class="s">agents, skills</text></g>
+    <g><title>spec, ADR</title><rect class="repo" x="380" y="222" width="112" height="50" rx="4"/><text x="388" y="242" class="s">docs/specs</text><text x="388" y="260" class="s">docs/adr nếu cần</text></g>
+    <g><title>tests</title><rect class="repo" x="500" y="222" width="112" height="50" rx="4"/><text x="508" y="242" class="s">unit_tests,</text><text x="508" y="260" class="s">dag.yaml ACs</text></g>
+    <g><title>code</title><rect class="repo" x="620" y="222" width="112" height="50" rx="4"/><text x="628" y="242" class="s">SQL, dag.yaml</text><text x="628" y="260" class="s">(agent của repo)</text></g>
+    <g><title>chạy check</title><rect class="repo" x="740" y="222" width="112" height="50" rx="4"/><text x="748" y="242" class="s">chạy check</text><text x="748" y="260" class="s">local | gcloud</text></g>
+    <g><title>PR</title><rect class="repo" x="860" y="222" width="112" height="50" rx="4"/><text x="868" y="242" class="s">PR + bảng AC</text><text x="868" y="260" class="s">+ Jira key</text></g>
+  </g>
+
+  <g id="ext-lane">
+    <g><title>Jira là nguồn sự thật</title><rect class="ext" x="140" y="318" width="112" height="50" rx="4"/><text x="148" y="338" class="s">Jira FC-1234</text><text x="148" y="356" class="s">acli hoặc paste</text></g>
+    <g><title>check cần creds chạy ở CI</title><rect class="ext" x="740" y="318" width="112" height="50" rx="4"/><text x="748" y="338" class="s">CI: mdg dry-run,</text><text x="748" y="356" class="s">dbt (cần creds)</text></g>
+    <g><title>CI trên PR</title><rect class="ext" x="860" y="318" width="112" height="50" rx="4"/><text x="868" y="338" class="s">CI trên PR</text><text x="868" y="356" class="s">→ merge</text></g>
+  </g>
+  <path class="edge dash" d="M196 88v40M316 88v40M436 88v40M796 88v40M916 88v40M1036 88v40"/>
+</svg>
+<figcaption>Cột không có ô trong lane Bank = bước đó không cần bank. Bank chỉ xuất hiện ở 6/8 bước, và không bao giờ giữ spec, code hay status Jira.</figcaption>
+</figure>
+
+<h2>2. Các bước cần bank để làm gì</h2>
+<div class="cards">
+  <div class="card"><h3>Dùng bank</h3>
+    <ul>
+      <li><b>Lock + handoff</b> (backlog item): 2 session không cùng làm 1 task; session sau đọc Todo và làm tiếp. Item chỉ giữ lock, handoff, spec path, Jira key.</li>
+      <li><b>Context</b> (<code>knowledge/&lt;p&gt;</code>): lệnh, giới hạn creds, lỗi đã gặp. Agent không phải đoán. Hôm nay agent đã đoán sai 3 fact repo (<code>start_date</code>, region eval, Airflow DagBag).</li>
+      <li><b>Gates</b> (<code>rules/&lt;p&gt;/pipeline.md</code>): bạn quyết "done" là gì; agent không sửa được rules, nên không tự hạ chuẩn.</li>
+      <li><b>Learn</b> (log → <code>/curate</code>): lỗi lần này thành fact/lesson cho lần sau.</li>
+    </ul>
+  </div>
+  <div class="card"><h3>Không để trong bank</h3>
+    <ul>
+      <li><b>Spec, ADR, test, code</b>: work repo, vì team review qua PR.</li>
+      <li><b>Status, mô tả task</b>: Jira là nguồn sự thật; không copy, khỏi lệch.</li>
+      <li><b>Verify record</b>: cache trong <code>&lt;git-common-dir&gt;/bank/verify/&lt;tree&gt;.json</code>, không commit (thiết kế agent-workflow, report:139).</li>
+      <li><b>Spec khi repo không có quy ước specs</b> (vd monorepo morpheus): để <code>~/bank/work/&lt;p&gt;/specs</code>. Xem câu hỏi Q1.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>3. Ba loại task, cùng một skill</h2>
+<table>
+  <thead><tr><th>Loại</th><th>Khi nào</th><th>Các bước</th><th>Kết quả</th></tr></thead>
+  <tbody>
+    <tr><td><b>Change</b></td><td>sửa dbt model, DAG, IaC, ML pipeline</td><td>1 → 2 → 3b spec+AC → ⏸ → 4 → 5 → 6 → 7 → 8</td><td>PR có bảng AC pass/fail/unverified; Todo parked "check lần chạy prod đầu / backfill"</td></tr>
+    <tr><td><b>Decision</b></td><td>chọn hướng khó đảo ngược (vd snapshot timestamp vs check)</td><td>1 → 2 → 3a ADR (1–3 câu) → 7 → 8</td><td><code>docs/adr/NNNN-slug.md</code>; hệ quả kiểm chứng được thành AC của task change sau</td></tr>
+    <tr><td><b>Topic</b></td><td>tìm hiểu một chủ đề của domain</td><td>1 (claim) → 2 → research có nguồn → 8</td><td>note <code>knowledge/&lt;p|global&gt;/&lt;slug&gt;.md</code> có <code>source</code> + backlog item hoặc ADR proposal tiếp theo</td></tr>
+  </tbody>
+</table>
+<p class="muted">Task không có Jira key chỉ làm topic/decision, ghi vào bank. Work repo từ chối branch không có ticket (lỗi thật hôm nay: "Push rejected: branch must contain a ticket").</p>
+
+<h2>4. Chi tiết 8 bước</h2>
+<table>
+  <thead><tr><th style="width:12%">Bước</th><th>Agent làm gì</th><th style="width:28%">Bank</th></tr></thead>
+  <tbody>
+    <tr><td>1 Nhận</td><td><code>/dev-task FC-1234</code> (hoặc backlog id, topic). Đọc Jira bằng <code>acli</code> (đã cài, subcommand chưa verify) hoặc bạn paste. Thứ tự: <code>backlog add "&lt;KEY&gt; …" --id fc-1234-&lt;slug&gt;</code> → <code>git worktree add .worktrees/FC-1234-&lt;slug&gt;</code> → <code>backlog claim</code> trong worktree (claim từ chối main checkout, <code>bin/bank.mjs:173</code>; id phải là <code>a-z0-9-</code>, <code>:157</code>). Phân loại type + domain theo file: <code>dbt_project.yml</code>, <code>dag.yaml</code>, <code>*.tf</code>/<code>*.rego</code>, eval/training.</td><td>item = lock + Jira key</td></tr>
+    <tr><td>2 Context</td><td>Đọc CLAUDE.md của repo, agents/skills có sẵn (da-etl có <code>implementer</code>, reviewer, <code>cds-morpheus-dag</code>), spec/ADR liên quan. Ra: facts đã biết + unknowns.</td><td>đọc <code>knowledge/&lt;p&gt;</code>, handoff, log gần nhất</td></tr>
+    <tr><td>3 Spec / ADR</td><td>Decision cần trước → ADR. Rồi spec: goal, AC đánh số, mỗi AC = lệnh check + nơi chạy (<code>local | local-gcloud | ci</code>). <b>Bạn duyệt AC trước khi code</b> (trừ thay đổi trivial theo luật của repo, da-etl CLAUDE.md:100). AC không ai duyệt thì agent tự chấm bài mình.</td><td>item Todo: <code>spec: &lt;path&gt;</code></td></tr>
+    <tr><td>4 Test trước</td><td>Theo playbook domain (mục 5). Chạy được thì phải thấy <b>đỏ</b> trước khi viết code.</td><td>—</td></tr>
+    <tr><td>5 Implement</td><td>Dùng agent của repo nếu có (da-etl: implementer haiku/sonnet theo CLAUDE.md:79-101). Reviewer đối chiếu diff với AC, kiểm tra không xoá/làm yếu test.</td><td>—</td></tr>
+    <tr><td>6 Verify</td><td>Chạy từng check → bảng <b>pass / fail / unverified (lý do)</b>. <code>unverified</code> chỉ hợp lệ cho stage bạn đánh dấu <code>ci</code> trong pipeline.md.</td><td><code>rules/&lt;p&gt;/pipeline.md</code> gates; record cache theo tree hash</td></tr>
+    <tr><td>7 Deliver</td><td>PR: bảng AC, link spec/ADR, Jira key. Thêm Todo parked "check lần chạy prod đầu / backfill khi merge" (data "done" ≠ merge).</td><td>session log, Todo</td></tr>
+    <tr><td>8 Learn</td><td><code>/curate</code>: fact → knowledge, lesson → rules (bạn duyệt). Sửa playbook qua PR framework.</td><td>knowledge, rules</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Playbook theo domain (bước 4 + 6)</h2>
+<table>
+  <thead><tr><th style="width:13%">Domain</th><th>Viết gì trước code</th><th>Check</th><th style="width:16%">Chạy ở đâu</th><th style="width:10%">MVP1</th></tr></thead>
+  <tbody>
+    <tr><td><b>dbt</b><br><small>TDD + contract</small></td><td><code>unit_tests:</code> given/expect rows (da-etl đang có 0; dbt-core 1.11.11, <code>uv.lock:434</code>) + grain test <code>dbt_utils.unique_combination_of_columns</code>; contract đã bật (<code>dbt_project.yml:90</code>)</td><td><code>dbt run -s &lt;parents&gt; --empty</code> (unit test cần parent trong warehouse) → <code>dbt test -s &lt;model&gt;</code>; <code>task lint-check</code> (sqlfluff + yamllint)</td><td>local-gcloud (BigQuery sandbox); CI <code>test.yml</code> đang comment</td><td><span class="tag mvp1">đủ</span></td></tr>
+    <tr><td><b>Orchestration</b><br><small>morpheus dag.yaml</small></td><td>AC cho <code>schedule</code>, <code>retries</code>, <code>start_date</code> (key top-level, 43 dag.yaml dùng), <code>test_config</code>; không có key <code>catchup</code> → ghi backfill trong PR</td><td>parse YAML + <code>dbt ls -s &lt;select&gt;</code> ở da-etl (selector tồn tại); <code>mdg generate -b &lt;dir&gt; -dry -d &lt;dir&gt;</code></td><td>local; mdg = ci (Artifactory token, <code>dag_check.yml:138</code>)</td><td><span class="tag mvp1">đủ</span></td></tr>
+    <tr><td><b>ADR</b></td><td>1–3 câu (domain-modeling ADR-FORMAT), chỉ khi khó đảo ngược</td><td>hệ quả kiểm chứng được → AC của task sau</td><td>—</td><td><span class="tag mvp1">đủ</span></td></tr>
+    <tr><td><b>Topic</b></td><td>câu hỏi + nguồn primary</td><td>mỗi claim có URL/file:line; note có <code>source</code></td><td>local</td><td><span class="tag mvp1">đủ</span></td></tr>
+    <tr><td><b>IaC</b><br><small>DbC + policy</small></td><td>conftest/OPA policy trước; variable validation, pre/postcondition; <code>terraform test</code> cho module</td><td><code>conftest test</code> trên plan JSON</td><td>infra repo; plan cần creds (data-platform-pipelines có 0 file .tf)</td><td><span class="tag later">đoạn ngắn</span></td></tr>
+    <tr><td><b>MLOps</b><br><small>eval-driven</small></td><td>eval set + ngưỡng metric vs baseline đã pin version</td><td>eval task exit ≠ 0 khi dưới ngưỡng (ml_crosssell_evals hiện chưa có gate)</td><td>ci / prod</td><td><span class="tag later">đoạn ngắn</span></td></tr>
+  </tbody>
+</table>
+<p class="muted">IaC và MLOps viết đầy đủ khi có task thật đầu tiên: playbook viết khi chưa có task dễ sai fact.</p>
+
+<h2>6. Task trải 2 repo (dbt model + DAG)</h2>
+<figure>
+<svg viewBox="0 0 1000 190" role="img" aria-labelledby="f2t">
+  <title id="f2t">FC-1234 tách thành 2 backlog item, item DAG bị block tới khi PR dbt merge</title>
+  <g id="jira"><title>Jira FC-1234</title><rect class="ext" x="10" y="70" width="150" height="50" rx="5"/><text x="22" y="92" class="b">Jira FC-1234</text><text x="22" y="110" class="s">model + lịch chạy</text></g>
+  <g id="it1"><title>item fc-1234-dbt</title><rect class="bank" x="230" y="20" width="230" height="56" rx="5"/><text x="242" y="42" class="b">fc-1234-dbt</text><text x="242" y="62" class="s">project da-etl · spec ở đây</text></g>
+  <g id="it2"><title>item fc-1234-dag blocked</title><rect class="bank" x="230" y="114" width="230" height="56" rx="5"/><text x="242" y="136" class="b">fc-1234-dag</text><text x="242" y="156" class="s t-warn">(blocked: fc-1234-dbt merged)</text></g>
+  <g id="pr1"><title>PR da-etl</title><rect class="repo" x="560" y="20" width="200" height="56" rx="5"/><text x="572" y="42" class="b">PR da-etl</text><text x="572" y="62" class="s">model + unit_tests</text></g>
+  <g id="pr2"><title>PR morpheus</title><rect class="repo" x="560" y="114" width="200" height="56" rx="5"/><text x="572" y="136" class="b">PR morpheus-jobs</text><text x="572" y="156" class="s">dag.yaml, link spec</text></g>
+  <g id="prod"><title>check prod</title><rect class="ext" x="830" y="70" width="160" height="50" rx="5"/><text x="842" y="92" class="b">check prod run</text><text x="842" y="110" class="s">Todo parked</text></g>
+  <path class="edge" d="M160 88L230 48M160 102L230 142M460 48h100M460 142h100M760 48L830 88M760 142L830 102"/>
+  <path class="edge dash" d="M660 76v38"/><text x="668" y="100" class="s">merge trước</text>
+</svg>
+<figcaption>Project trong bank = repo, nên một task 2 repo thành 2 item cùng Jira key. Cú pháp <code>(blocked: …)</code> ở Todo đầu tiên đã có (<code>bin/bank.mjs:90</code>).</figcaption>
+</figure>
+
+<h2>7. Critic tìm ra gì, đã sửa thế nào</h2>
+<table>
+  <thead><tr><th></th><th>Finding</th><th>Sửa trong bản này</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sev high">high</span></td><td>Bước 1 sai thứ tự: claim từ chối main checkout và cần item có sẵn</td><td>add → worktree → claim</td></tr>
+    <tr><td><span class="sev high">high</span></td><td>Task 2 repo làm hỏng backlog (project = repo; <code>backlog clean</code> xoá item lạc)</td><td>mỗi repo 1 item, cùng Jira key, blocked link (mục 6)</td></tr>
+    <tr><td><span class="sev high">high</span></td><td>Check cần creds sẽ kẹt với guard (dbt cần BigQuery, mdg chỉ chạy CI)</td><td>stage khai báo <code>runs: local | local-gcloud | ci</code>; chỉ stage <code>ci</code> được <code>unverified</code></td></tr>
+    <tr><td><span class="sev med">med</span></td><td>da-etl đã có implementer/reviewer/skill DAG</td><td>bước 5 dùng agent của repo</td></tr>
+    <tr><td><span class="sev med">med</span></td><td>Data "done" ≠ merge PR</td><td>Todo parked "check prod run / backfill"</td></tr>
+    <tr><td><span class="sev med">med</span></td><td>Verify record không thuộc bank</td><td>cache trong git-common-dir</td></tr>
+    <tr><td><span class="sev low">low</span></td><td>ADR và spec chồng nhau; DagBag không áp dụng cho dag.yaml</td><td>tách 3a ADR / 3b spec; bỏ DagBag khỏi playbook morpheus</td></tr>
+  </tbody>
+</table>
+
+<h2>8. Nằm ở đâu và thứ tự build</h2>
+<div class="cards">
+  <div class="card"><h3>MVP1 <span class="tag mvp1">build trước</span></h3>
+    <p>Framework: <code>agent-skills/dev-task/SKILL.md</code> + <code>playbooks/{dbt,orchestration,adr,topic}.md</code> (markdown, mỗi fact có file:line). Cập nhật proposal agent-workflow: D4 thêm <code>runs:</code>, D5 spec ở work repo.</p>
+    <p><b>Thử trên 1 task thật</b> (Jira key của bạn) tới PR.</p></div>
+  <div class="card"><h3>MVP2</h3>
+    <p>Bank: <code>rules/da-etl-catalogue-discovery/pipeline.md</code> (bạn viết/duyệt) với stage + <code>runs:</code>. Framework: lệnh <code>bank verify</code> chạy stage, ghi record theo tree hash.</p></div>
+  <div class="card"><h3>MVP3</h3>
+    <p>Guard: hook chặn <code>git push</code> / <code>gh pr create</code> khi chưa có record pass cho HEAD; chấp nhận <code>unverified</code> chỉ cho stage <code>ci</code>.</p></div>
+</div>
+
+<h2>9. Rủi ro</h2>
+<ul>
+  <li><b>Playbook sai fact</b> → agent làm sai một cách tự tin. Chặn: viết từ task thật, mỗi fact có file:line, critic re-check.</li>
+  <li><b><code>unverified</code> bị lạm dụng</b> → chỉ stage <code>ci</code> được phép; PR liệt kê rõ.</li>
+  <li><b>Skill không tự trigger</b> → gọi rõ <code>/dev-task &lt;KEY&gt;</code>.</li>
+  <li><b><code>acli</code> subcommand chưa verify</b> → fallback: bạn paste nội dung Jira.</li>
+  <li><b>MVP1 chưa có guard</b> → agent vẫn có thể bỏ verify; bảng AC trong PR là chỗ bạn kiểm tra.</li>
+</ul>
+
+<h2>10. Bạn quyết định</h2>
+
+<form data-lavish-question="Q1 spec location" onsubmit="event.preventDefault(); const v = new FormData(event.currentTarget).get('q1'); if (v) window.lavish?.queuePrompt('Q1 spec location: ' + v, { tag: 'choice', text: 'Q1: ' + v, element: event.currentTarget, data: { question: 'Q1', answer: v } });">
+  <b>Q1. Spec nằm ở đâu?</b>
+  <label><input type="radio" name="q1" value="A: work repo nếu repo có quy ước docs/specs, ngược lại bank work/<p>/specs"> <span class="rec">A (khuyến nghị, opus)</span>: work repo nếu repo đã có quy ước <code>docs/specs</code> (da-etl), ngược lại <code>~/bank/work/&lt;p&gt;/specs</code>; không nhét vào monorepo morpheus</label>
+  <label><input type="radio" name="q1" value="B: luôn trong work repo"> B (sonnet): luôn trong work repo</label>
+  <label><input type="radio" name="q1" value="C: luôn trong bank"> C: luôn trong bank</label>
+  <button type="submit">Queue answer</button>
+</form>
+
+<form data-lavish-question="Q2 MVP1 playbooks" onsubmit="event.preventDefault(); const v = new FormData(event.currentTarget).get('q2'); if (v) window.lavish?.queuePrompt('Q2 MVP1 playbooks: ' + v, { tag: 'choice', text: 'Q2: ' + v, element: event.currentTarget, data: { question: 'Q2', answer: v } });">
+  <b>Q2. Playbook cho MVP1?</b>
+  <label><input type="radio" name="q2" value="A: dbt, orchestration, adr, topic đủ; IaC/ML đoạn ngắn"> <span class="rec">A (khuyến nghị)</span>: dbt, orchestration, ADR, topic đầy đủ; IaC và MLOps một đoạn ngắn tới khi có task thật</label>
+  <label><input type="radio" name="q2" value="B: đủ cả 6 playbook ngay"> B: viết đủ 6 playbook ngay</label>
+  <button type="submit">Queue answer</button>
+</form>
+
+<form data-lavish-question="Q3 trial task" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget); const k = (f.get('jira') || '').trim(), d = (f.get('task') || '').trim(); if (k || d) window.lavish?.queuePrompt('Q3 trial task: Jira ' + (k || '(none)') + ' — ' + (d || '(no description)'), { tag: 'input', text: 'Q3: ' + (k || d), element: event.currentTarget, data: { question: 'Q3', jira: k, task: d } });">
+  <b>Q3. Task thật để thử MVP1</b> <small>(dbt hoặc DAG; có thể dùng luôn ticket cho PR da-etl đang bị chặn)</small>
+  <label>Jira key <input type="text" name="jira" placeholder="FC-1234"></label>
+  <label>Mô tả task <textarea name="task" placeholder="vd: thêm model catalogue_item_daily, grain item_id+date…"></textarea></label>
+  <button type="submit">Queue answer</button>
+</form>
+
+<form data-lavish-question="Q4 go-ahead" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget); const v = f.get('q4'), n = (f.get('notes') || '').trim(); if (v) window.lavish?.queuePrompt('Q4: ' + v + (n ? ' — notes: ' + n : ''), { tag: 'choice', text: 'Q4: ' + v, element: event.currentTarget, data: { question: 'Q4', answer: v, notes: n } });">
+  <b>Q4. Bắt đầu build MVP1?</b> <small>(subagent implement → critic review → PR luna-bank-framework)</small>
+  <label><input type="radio" name="q4" value="Build MVP1"> Build MVP1</label>
+  <label><input type="radio" name="q4" value="Sửa đề xuất trước"> Sửa đề xuất trước</label>
+  <label>Ghi chú <textarea name="notes"></textarea></label>
+  <button type="submit">Queue answer</button>
+</form>
+
+<div>
+  <button type="button" onclick="(async (btn) => {
+    const copyRun = btn._lavishCopyRun = (btn._lavishCopyRun || 0) + 1;
+    const qs = [...document.querySelectorAll('[data-lavish-question]')];
+    const status = btn.parentElement.querySelector('[data-lavish-copy-all-status]');
+    btn.parentElement.querySelector('[data-lavish-copy-all-manual]')?.remove();
+    const out = [];
+    for (const q of qs) {
+      const key = q.getAttribute('data-lavish-question')?.trim() || 'Question';
+      const lines = [];
+      for (const el of q.querySelectorAll('input, select, textarea')) {
+        if (el.matches(':disabled')) continue;
+        if (el.closest('[data-lavish-question]') !== q) continue;
+        const isChoice = el.matches('input[type=checkbox], input[type=radio]');
+        if (isChoice && !el.checked) continue;
+        if (el.matches('input[type=button], input[type=submit], input[type=reset], input[type=image], input[type=hidden], input[type=file], input[type=range], input[type=color]')) continue;
+        let vals;
+        if (el instanceof HTMLSelectElement) {
+          vals = [...el.selectedOptions].filter((o) => !o.disabled && !o.closest('optgroup[disabled]')).map((o) => o.value.trim()).filter(Boolean);
+        } else {
+          const v = isChoice && (!el.hasAttribute('value') || !el.value.trim())
+            ? el.labels?.[0]?.textContent?.trim() || el.getAttribute('aria-label')?.trim() || el.name || ''
+            : el.value.trim();
+          vals = v ? [v] : [];
+        }
+        const label = el.name || el.labels?.[0]?.textContent?.trim() || el.getAttribute('aria-label')?.trim() || el.getAttribute('placeholder')?.trim() || el.tagName.toLowerCase();
+        for (const v of vals) lines.push('  ' + label + ': ' + v.split('\n').join('\n    '));
+      }
+      if (lines.length) out.push(key + ':\n' + lines.join('\n'));
+    }
+    const text = out.join('\n\n');
+    if (!text) {
+      status.textContent = qs.length ? 'No answers to copy yet.' : 'No questions or answers to copy.';
+      return;
+    }
+    status.textContent = '';
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('Clipboard API unavailable');
+      await navigator.clipboard.writeText(text);
+      if (copyRun !== btn._lavishCopyRun) return;
+      status.textContent = 'Answers copied.';
+      return;
+    } catch {}
+    if (copyRun !== btn._lavishCopyRun) return;
+    const tmp = document.createElement('textarea');
+    tmp.value = text;
+    tmp.readOnly = true;
+    tmp.setAttribute('aria-hidden', 'true');
+    tmp.style.position = 'fixed';
+    tmp.style.left = '-10000px';
+    document.body.append(tmp);
+    tmp.focus();
+    tmp.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    tmp.remove();
+    if (ok) {
+      status.textContent = 'Answers copied.';
+      return;
+    }
+    btn.parentElement.querySelector('[data-lavish-copy-all-manual]')?.remove();
+    const man = document.createElement('textarea');
+    man.value = text;
+    man.readOnly = true;
+    man.rows = Math.min(12, Math.max(3, text.split('\n').length));
+    man.setAttribute('aria-label', 'Answers to copy manually');
+    man.dataset.lavishCopyAllManual = '';
+    btn.insertAdjacentElement('afterend', man);
+    man.focus();
+    man.select();
+    status.textContent = 'Clipboard unavailable. Copy the answers below manually.';
+  })(this)">Copy all answers</button>
+  <span data-lavish-copy-all-status role="status" aria-live="polite"></span>
+</div>
+
+<p class="muted" style="margin-top:2rem">Nguồn: critic sonnet + opus (2026-10-18), re-check: <code>bin/bank.mjs:90,157,173</code>; agent-workflow report:134-140; da-etl <code>CLAUDE.md:79-109</code>, <code>uv.lock:434</code>, <code>dbt_project.yml:90</code>; morpheus <code>dag_check.yml:138</code>, <code>rg '^start_date:'</code> → 43 dag.yaml.</p>
+</body>
+</html>
