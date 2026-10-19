@@ -69,7 +69,7 @@ Labels and the account are in the user's language; rule text stays English.
 
 ## Spec edits pending
 - [ ] `agent-skills/curate/SKILL.md` step 5: replace the template (lines ~53-62) with the format above, including the y and e handling.
-- [ ] `agent-skills/curate/SKILL.md` step 7 ledger: add `approved (edited)` to the outcome list (line ~71).
+- [ ] `agent-skills/curate/SKILL.md` step 8 ledger: add `approved (edited)` to the outcome list (line ~71).
 - [ ] `docs/spec/memory/curator.md`: update the prompt example (lines ~46-60) and add `e` handling.
 - [ ] `eval/`: add a case checking that the rule prompt includes "Chuyện gì" and a diff block.
 - No ADR: reversible, no real trade-off against an accepted decision.
