@@ -44,7 +44,7 @@ Labels are English, the account is in the user's language, rule text English.
 `+1 lines · always · 81/100`
 
 **What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
-*Source: log 10-19, mục Failures*
+*Source: log 10-19, Failures section*
 
 **Change:**
 ```diff
