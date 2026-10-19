@@ -15,16 +15,16 @@ The curator turns session logs into durable memory. It is the only committer to 
 ## Steps
 
 1. Run `bank curate prep` (or `bank curate prep --all` for `/curate all`).
-   It lists uncurated logs under `work/<project>/log/`, printing only lines the agent must read (`read`, `transcript`, `signals`, `drop`).
+   It lists uncurated logs under `work/<project>/log/`, printing only lines the agent must read (`read`, `signals`; `drop` only as a fallback).
    Fresh logs and live transcripts are skipped without per-file output, with aggregated counts reported in the summary line.
    It snapshots uncurated files into bank git as `logs: snapshot` (no change since an earlier run: no commit), then reads them.
-   Gone-transcript stubs whose `cwd:` exists locally are removed by prep via `git rm` and committed as `logs: drop no-transcript` right after snapshot, recoverable from the snapshot commit.
-   Gone-transcript stubs whose `cwd:` is missing locally are emitted as `drop <file> no-transcript` for the curator ledger.
+   Any stub with a `signals:` section emits `signals <file>: <inlined signals>`, whatever the transcript or `cwd:` state.
+   A no-log stub without signals that passed the liveness checks is removed by prep via `git rm` and committed as `logs: drop no-log` (file names in the body) right after snapshot, recoverable from the snapshot commit.
+   If that `git rm` or commit fails, prep prints `drop <file> no-log` for those files so the curator records them in the ledger.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
    With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
-   When a session left no log, read only its stub; never read the transcript path or run the `opencode session export <id>` it names (a subagent read cost ~50-60 tool calls per run).
-   A stub with `session left no log` emits `transcript <file>` plus ` | signals: ...` when it has signals; the transcript path and size are printed only with `--enable-transcript` (off by default, kept for a future return to transcript reads).
-   A stub next to a log of the same session carries `transcript for signals only`: read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
+   Never read the transcript path or run the `opencode session export <id>` it names (too costly; no subagent).
+   A stub with signals emits `signals <file>: <inlined signals>`: read only the inlined signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
 3. Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); write ledger backlog items as new items via `bank.mjs backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or as `- [ ]` lines into an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.

@@ -70,12 +70,6 @@ function logs(proj) {
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
-const humanSize = b => {
-  if (b < 1024) return `${b}B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)}K`;
-  return `${(b / (1024 * 1024)).toFixed(1)}M`;
-};
-
 function findRepoRoot(proj) {
   const logDir = join(BANK, 'work', proj, 'log');
   for (const f of mds(logDir)) {
@@ -135,11 +129,11 @@ function extractSignals(content) {
   return sigs.join('; ');
 }
 
-function curatePrepProject(proj, dry = false, withTranscript = false) {
+function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
-  const kept = [], droppedLocal = [], droppedMissingCwd = [];
+  const kept = [], dropped = [];
   const skipCounts = {};
   const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
 
@@ -154,54 +148,30 @@ function curatePrepProject(proj, dry = false, withTranscript = false) {
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
       const content = load2(fullPath);
-      const header = content.split('\n')[0] || '';
       const sigs = extractSignals(content);
-      const isSignalsOnly = header.includes('transcript for signals only');
-      if (isSignalsOnly) {
+      if (sigs) {
         kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
+        continue;
+      }
+      const header = content.split('\n')[0] || '';
+      const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
+      if (hasLog) {
         continue;
       }
       const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
       const tr = content.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
       const isOpencode = tr.startsWith('opencode ') || (sid.startsWith('ses_') && tr.includes('opencode'));
-      const sigSuffix = sigs ? ` | signals: ${sigs}` : '';
-      if (isOpencode) {
-        if (fileAgeMs < TRANSCRIPT_FRESH) {
-          addSkip('live-transcript');
-          continue;
-        }
-        const ocId = sid || tr.replace(/^opencode session export\s+/, '').trim();
-        kept.push({ f, relPath, line: `transcript ${f}${withTranscript ? ` opencode:${ocId} -` : ''}${sigSuffix}` });
-        continue;
-      }
-      const trExpanded = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+      const trExpanded = !isOpencode && tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
       let trStat = null;
-      if (tr && tr !== '?' && existsSync(trExpanded)) {
+      if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
         try { trStat = statSync(trExpanded); } catch {}
       }
-      if (trStat) {
-        if (now - trStat.mtimeMs < TRANSCRIPT_FRESH) {
-          addSkip('live-transcript');
-          continue;
-        }
-        kept.push({ f, relPath, line: `transcript ${f}${withTranscript ? ` ${tr} ${humanSize(trStat.size)}` : ''}${sigSuffix}` });
-      } else {
-        if (fileAgeMs < TRANSCRIPT_FRESH) {
-          addSkip('live-transcript');
-          continue;
-        }
-        const cwd = content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim() || '';
-        const cwdExpanded = cwd.startsWith('~') ? join(homedir(), cwd.slice(1)) : cwd;
-        let cwdExists = false;
-        if (cwdExpanded) {
-          try { cwdExists = statSync(cwdExpanded).isDirectory(); } catch {}
-        }
-        if (cwdExists) {
-          droppedLocal.push({ f, relPath, line: `drop ${f} no-transcript` });
-        } else {
-          droppedMissingCwd.push({ f, relPath, line: `drop ${f} no-transcript` });
-        }
+      const fresh = (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+      if (fresh) {
+        addSkip('live-transcript');
+        continue;
       }
+      dropped.push({ f, relPath, line: `drop ${f} no-log` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
     }
@@ -209,9 +179,8 @@ function curatePrepProject(proj, dry = false, withTranscript = false) {
 
   for (const k of kept) console.log(k.line);
   if (dry) {
-    for (const d of droppedLocal) console.log(d.line);
+    for (const d of dropped) console.log(d.line);
   }
-  for (const d of droppedMissingCwd) console.log(d.line);
 
   let snapshotSha = 'none';
   if (dry) {
@@ -219,8 +188,7 @@ function curatePrepProject(proj, dry = false, withTranscript = false) {
   } else {
     const allSnapshotRelPaths = [
       ...kept.map(k => k.relPath),
-      ...droppedMissingCwd.map(d => d.relPath),
-      ...droppedLocal.map(d => d.relPath),
+      ...dropped.map(d => d.relPath),
     ];
     if (allSnapshotRelPaths.length > 0) {
       try {
@@ -240,19 +208,20 @@ function curatePrepProject(proj, dry = false, withTranscript = false) {
         snapshotSha = 'none';
       }
     }
-    if (droppedLocal.length > 0) {
-      const dropRelPaths = droppedLocal.map(d => d.relPath);
+    if (dropped.length > 0) {
+      const dropRelPaths = dropped.map(d => d.relPath);
       try {
         execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-        const commitBody = droppedLocal.map(d => d.f).join('\n');
-        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-transcript', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-      } catch {}
+        const commitBody = dropped.map(d => d.f).join('\n');
+        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-log', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
+      } catch {
+        for (const d of dropped) console.log(d.line);
+      }
     }
   }
 
   const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
-  const totalDropped = droppedLocal.length + droppedMissingCwd.length;
-  const dropStr = totalDropped ? `, ${totalDropped} dropped` : '';
+  const dropStr = dropped.length ? `, ${dropped.length} dropped` : '';
   const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
   const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
   const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
@@ -797,7 +766,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] [--enable-transcript] | sync [--dry] | ui [port] [--no-open]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -853,11 +822,10 @@ if (cmd === 'backlog') {
 }
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] [--enable-transcript]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');
-  const withTranscript = rest.includes('--enable-transcript'); // off by default: path and size invite a costly transcript read
   const all = rest.includes('--all');
   const pi = rest.indexOf('--project');
   const optProj = pi >= 0 ? rest[pi + 1] : '';
@@ -875,7 +843,7 @@ if (cmd === 'curate') {
           continue;
         }
         console.log(`project ${p} ${repoRoot}`);
-        curatePrepProject(p, dry, withTranscript);
+        curatePrepProject(p, dry);
       }
       process.exit(0);
     } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
@@ -886,7 +854,7 @@ if (cmd === 'curate') {
     process.exit(2);
   }
   try {
-    curatePrepProject(proj, dry, withTranscript);
+    curatePrepProject(proj, dry);
     process.exit(0);
   } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
 }
