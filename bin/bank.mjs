@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
-const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120; // log-stub signal thresholds (counts; wait in seconds)
+const REPEAT_AT = 3, DENY_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
@@ -479,7 +479,7 @@ function logStub(input) {
   const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
   // "wrote a log" = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
-  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
   // Bash `>`/tee: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/log/` with `VAR=<that dir>` in the same
   // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no log: a false match loses the session.
@@ -490,22 +490,33 @@ function logStub(input) {
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const records = oc || (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
-  const runs = {}, ts = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0;
+  const runs = {}, ts = {}, tools = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0; const errLines = [];
   for (const o of records) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (o.type === 'user' && x.type === 'text') { user = true; if (String(x.text).startsWith('[Request interrupted')) intr++; }
       if (x.type === 'tool_use') {
-        const i = x.input || {}; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
+        const i = x.input || {}; tools[x.id] = x.name; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
         if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) wrote = true;
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashWrote(i.command)) wrote = true; }
       }
       if (x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
-        if (x.is_error && /denied by the Claude Code auto mode classifier|permission\.rejected/.test(JSON.stringify(x.content))) deny++;
-        if (x.is_error && x.content === 'aborted') intr++;
+        if (x.is_error) {
+          const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
+          if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) outage++;
+          else if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) deny++;
+          else if (x.content === 'aborted') intr++;
+          else if (tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) { /* skip */ }
+          else {
+            errCount++;
+            const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
+            const line = one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw)).slice(0, 100);
+            if (line && !errLines.includes(line) && errLines.length < 3) errLines.push(line);
+          }
+        }
       }
     }
   }
@@ -518,9 +529,8 @@ function logStub(input) {
   }
   // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
-  const one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-  const sig = (h.hook_event_name === 'SessionEnd' || oc) && (reps.length || deny >= DENY_AT || intr >= INTERRUPT_AT || wait >= WAIT_AT)
-    ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- auto-mode denials: ${deny}\n- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
+  const sig = (h.hook_event_name === 'SessionEnd' || oc) && (reps.length || deny >= DENY_AT || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
+    ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
@@ -548,7 +558,8 @@ function opencodeRecords(sid) {
       if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });
       else if (n === 'write' || n === 'edit') use(n === 'write' ? 'Write' : 'Edit', { file_path: resolve(String(i.path || i.filePath || '')), content: i.content });
       else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
-      rec('assistant', c.time?.completed, { type: 'tool_result', tool_use_id: c.id, is_error: c.state?.status === 'error', content: c.state?.error?.type || '' });
+      const err = c.state?.error, errText = typeof err === 'string' ? err : (/^(permission\.rejected|aborted)$/.test(err?.type) ? err.type : (err?.message || err?.type || c.state?.output || ''));
+      rec('assistant', c.time?.completed, { type: 'tool_result', tool_use_id: c.id, is_error: c.state?.status === 'error', content: errText });
     }
   }
   return out;

@@ -123,7 +123,7 @@ Context is about 5-6k tokens:
 | User | answer y/n on every RULES change |
 | [Curator](curator.md) | runs `backlog clean --apply`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
-| `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, denials, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
+| `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, classifier outage, denials, tool errors, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
 The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep` drops a stub without signals (`logs: drop no-log`).

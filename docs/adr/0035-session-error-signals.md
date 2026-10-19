@@ -1,6 +1,6 @@
 # 0035: Stub signals carry tool error text; session log uses a fixed template
 
-- **Status:** accepted 2026-10-19 (spec and code edits pending)
+- **Status:** accepted 2026-10-19
 - **Date:** 2026-10-19
 - **Source:** discussion with the user (2026-10-19), critics sonnet + opus; amends [0033](0033-curate-trace-and-signals.md) decision 4 and revisits its rejected "Friction line in the log template"
 

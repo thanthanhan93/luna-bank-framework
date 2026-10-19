@@ -38,7 +38,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Act on each output line:
    - `nothing to read` (or no kept files left) → run backlog clean --apply (step 3), then stop: no commits; report "nothing to read".
    - `read <file>`: read it.
-   - `signals <file>: <inlined signals>`: read only the inlined signals; no file read, no transcript, no re-curation of that session; signals (loops, denials, interrupts, long waits) are pattern candidates.
+   - `signals <file>: <inlined signals>`: read only the inlined signals; no file read, no transcript, no re-curation of that session; signals (loops, classifier outage, denials, tool errors, interrupts, long waits) are pattern candidates; classifier outage drops fast (infra, not a lesson); judge each tool error line and drop with `dropped:` when noise.
    - `drop <file> no-log` (only when prep's git drop failed): candidate `dropped:no-log` in the ledger.
    Never read a transcript or run an opencode export (too costly; no subagent).
    No-log stubs without signals need nothing: prep git-rm'd them (`logs: drop no-log`).
