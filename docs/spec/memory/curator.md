@@ -24,7 +24,9 @@ The curator turns session logs into durable memory. It is the only committer to 
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
    With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
    Never read the transcript path or run the `opencode session export <id>` it names (too costly; no subagent).
-   A stub with signals emits `signals <file>: <inlined signals>`: read only the inlined signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
+   A stub with signals emits `signals <file>: <inlined signals>`: read only the inlined signals, do not re-curate that session.
+   Treat signals (loops, classifier outage, denials, tool errors, interrupts, long waits) as pattern candidates.
+   Classifier outage drops fast (infra, not a lesson); judge each tool error line and drop with `dropped:` when noise.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
 3. Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); write ledger backlog items as new items via `bank.mjs backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or as `- [ ]` lines into an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.

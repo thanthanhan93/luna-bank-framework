@@ -13,7 +13,17 @@ Use `date +%Y-%m-%d-%H%M` for the stamp.
 
 If this session already wrote a log, update that file (never add a second one).
 
-Content: what was done, failures with evidence (test output, user correction quoted with date), candidate lessons, facts worth keeping.
+Template (five headings in this order, `none` when empty):
+
+```
+Done: <what was done>
+Failures: <what failed> - <evidence: cmd+output | file:line | user "<quote>" YYYY-MM-DD> | none
+Lessons: <candidate lesson> | none
+Facts: <fact> (source: file:line | URL | cmd) | none
+Open: <left undone, waiting on the user, unresolved critic point> | none
+```
+
+Free headings (e.g. `Findings:` for a research session) may follow the five.
 Reference specs, PRs, and commits by path or URL instead of copying.
 
 Write it with the file write tool (Write/write) at the absolute path, so the log-stub hook recognises it and removes the session's stub.
