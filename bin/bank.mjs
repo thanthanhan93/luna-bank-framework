@@ -65,7 +65,7 @@ function rulesOf(scope) {
 const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-const isStub = f => /-stub-[\w-]+\.md$/.test(f);
+const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
 function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log'));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };

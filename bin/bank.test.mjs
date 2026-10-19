@@ -475,6 +475,13 @@ test('curate prompt only at threshold', () => {
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
 });
 
+test('stub name is anchored: a real log with "-stub-" in its slug is a log, not a stub', () => {
+  const bank = tmp(), repo = mkrepo('p3');
+  put(bank, 'work/p3/log/2026-10-18-0615-opencode-log-stub-export.md', 'x');
+  put(bank, 'work/p3/log/2026-10-18-0616-stub-abcdef12.md', 'x');
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /1 session logs not curated \(oldest 2026-10-18\), 1 stubs →/);
+});
+
 test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
