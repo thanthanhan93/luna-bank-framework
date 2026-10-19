@@ -56,4 +56,4 @@ Error classes in an agent session (used below):
 - **Friction section in the log only:** the worst session wrote no log; the agent misses its own loops (0033).
 - **Curate reads a flattened transcript per session (subagent):** about 10k tokens per session, transcripts expire after 30 days; revisit for class 8 if logs keep missing user corrections.
 - **`Findings:` as a required heading:** overlaps `Facts` (durable) and `Done` (what the session produced); stays a free heading for research sessions.
-- **`bank check` lint on log headings:** the template may be enough; add the lint if the next curate still finds logs without the four headings.
+- **`bank check` lint on log headings:** the template may be enough; add the lint if the next curate still finds logs without the five headings.
