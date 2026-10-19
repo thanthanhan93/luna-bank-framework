@@ -781,6 +781,7 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   assert.equal(out1.filter(l => l.startsWith('read ')).length, 16);
   assert.ok(out1.some(l => l === 'signals 2026-01-01-0300-stub-sig12345.md: repeated 3x: `make test`; auto-mode denials: 0; interrupts: 0; longest tool wait: 0s'));
   assert.ok(out1.some(l => l.startsWith('transcript 2026-01-01-0400-stub-nologsig.md') && l.includes('| signals: auto-mode denials: 0; interrupts: 4; longest tool wait: 2s')));
+  assert.ok(!out1.some(l => l.includes('.jsonl')), 'default output has no transcript path');
   assert.ok(out1.some(l => l === 'drop 2026-01-01-0201-stub-missingcwd.md no-transcript'));
   assert.equal(out1.filter(l => l.startsWith('skip ')).length, 0, 'no per-file skip lines');
 
@@ -821,4 +822,9 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   assert.match(rAll.stdout, new RegExp(`project p2 ${repo2}`));
   assert.match(rAll.stdout, /skip p3 no-repo/);
   assert.doesNotMatch(rAll.stdout, /project p3/);
+
+  // --enable-transcript includes path and size in transcript lines
+  const rTr = run(bank, repo1, 'curate', 'prep', '--dry', '--enable-transcript');
+  assert.equal(rTr.status, 0);
+  assert.ok(rTr.stdout.includes('.jsonl'), 'with flag, transcript path is printed');
 });

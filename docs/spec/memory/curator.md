@@ -22,8 +22,8 @@ The curator turns session logs into durable memory. It is the only committer to 
    Gone-transcript stubs whose `cwd:` is missing locally are emitted as `drop <file> no-transcript` for the curator ledger.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
    With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
-   Fallback: when a session left no log, read the transcript path, or run the `opencode session export <id>` command it names, through a subagent (the transcript is large).
-   A stub with `session left no log` that has signals emits a `transcript` line with its inlined signals appended.
+   When a session left no log, read only its stub; never read the transcript path or run the `opencode session export <id>` it names (a subagent read cost ~50-60 tool calls per run).
+   A stub with `session left no log` emits `transcript <file>` plus ` | signals: ...` when it has signals; the transcript path and size are printed only with `--enable-transcript` (off by default, kept for a future return to transcript reads).
    A stub next to a log of the same session carries `transcript for signals only`: read only the signals, do not re-curate that session; treat signals (loops, denials, interrupts, long waits) as pattern candidates.
 2. List every candidate once (the ledger) with its kind: fact, lesson, backlog item or drop; a file with no candidates gets `dropped:empty`. A lesson without external `source` becomes a fact or a drop here, before knowledge is written. Later steps set each outcome.
 3. Run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" backlog clean --apply` once (also when no logs are left; printed lines into commit body / report; gh failure → report, continue); write ledger backlog items as new items via `bank.mjs backlog add "<title>" --source work/<project>/log/<file>` (stubs: stub path) or as `- [ ]` lines into an existing item's Todo ending with `(src: <log file name>)` (outcome `backlog:<id>`).
