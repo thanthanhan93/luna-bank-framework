@@ -30,39 +30,40 @@ Disagreements, kept visible:
 
 ## Decision
 A, trimmed per opus.
-- Evidence: one italic source line after "Chuyện gì".
+- Evidence: one italic source line after "What happened:".
 - Cost: inline code line under the heading.
 - B overview table: deferred until a curate run has more than 3 rule prompts.
+- Labels in English: user 2026-10-19 "format nên bằng tiếng anh".
 
 ## Format
 Items are separated by `---`.
-Labels and the account are in the user's language; rule text stays English.
+Labels are English, the account is in the user's language, rule text English.
 
 ````markdown
 ### [2/4] EDIT `rules/global/pushback.md`
-`+1 dòng · luôn nạp · 81/100`
+`+1 lines · always · 81/100`
 
-**Chuyện gì:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
-*Nguồn: log 10-19, mục Failures*
+**What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
+*Source: log 10-19, mục Failures*
 
-**Thay đổi:**
+**Change:**
 ```diff
 - User says I'm wrong on a fact: re-check the source before conceding.
 + User says I'm wrong on a fact: re-check the source (rerun, file:line) before conceding or holding; cite it.
 ```
 
-**Từng bị từ chối:** 10-12 "always re-run tests before conceding" (quá hẹp)
+**Previously rejected:** 10-12 "always re-run tests before conceding" (quá hẹp)
 
-> **y** ghi · **n** bỏ · **e** sửa text
+> **y** write · **n** skip · **e** edit text
 ````
 
 - Header: `### [i/n] <NEW|PROMOTE|EDIT|DEMOTE> \`path\``.
-- Cost line: `+N dòng · luôn nạp|paths · <total>/100` (`paths` when the rule has `paths:` frontmatter).
-- **Chuyện gì:** 1-2 lines in the user's language, then an italic source line.
-- **Thay đổi:** a ```diff block with the exact rule text; NEW shows body `+` lines only, no frontmatter.
-- **Từng bị từ chối:** only when a near-duplicate was rejected before.
+- Cost line: `+N lines · always|paths · <total>/100` (`paths` when the rule has `paths:` frontmatter).
+- **What happened:** 1-2 lines in the user's language, then an italic source line.
+- **Change:** a ```diff block with the exact rule text; NEW shows body `+` lines only, no frontmatter.
+- **Previously rejected:** only when a near-duplicate was rejected before.
 - After `y`: write to disk, then print the written diff of that file before the next item.
-- After `e`: the user gives new text; the agent re-renders **Thay đổi** and asks y / n again; on y the ledger outcome is `approved (edited)`.
+- After `e`: the user gives new text; the agent re-renders **Change:** and asks y / n again; on y the ledger outcome is `approved (edited)`.
 
 ## Unverified
 - Diff color rendering (red `-`, green `+`) in the user's terminal.
@@ -71,5 +72,5 @@ Labels and the account are in the user's language; rule text stays English.
 - [x] `agent-skills/curate/SKILL.md` step 5: replace the template (lines ~53-62) with the format above, including the y and e handling.
 - [x] `agent-skills/curate/SKILL.md` step 8 ledger: add `approved (edited)` to the outcome list (line ~71).
 - [x] `docs/spec/memory/curator.md`: update the prompt example (lines ~46-60) and add `e` handling.
-- [x] `eval/`: add a case checking that the rule prompt includes "Chuyện gì" and a diff block.
+- [x] `eval/`: add a case checking that the rule prompt includes "What happened:" and a diff block.
 - No ADR: reversible, no real trade-off against an accepted decision.

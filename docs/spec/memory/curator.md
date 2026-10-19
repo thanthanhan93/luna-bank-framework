@@ -51,25 +51,25 @@ Never wrap the whole prompt in one plain code block.
 
 ````markdown
 ### [2/4] EDIT `rules/global/pushback.md`
-`+1 dòng · luôn nạp · 81/100`
+`+1 lines · always · 81/100`
 
-**Chuyện gì:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
-*Nguồn: log 10-19, mục Failures*
+**What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
+*Source: log 10-19, mục Failures*
 
-**Thay đổi:**
+**Change:**
 ```diff
 - User says I'm wrong on a fact: re-check the source before conceding.
 + User says I'm wrong on a fact: re-check the source (rerun, file:line) before conceding or holding; cite it.
 ```
 
-**Từng bị từ chối:** 10-12 "always re-run tests before conceding" (quá hẹp)
+**Previously rejected:** 10-12 "always re-run tests before conceding" (quá hẹp)
 
-> **y** ghi · **n** bỏ · **e** sửa text
+> **y** write · **n** skip · **e** edit text
 ````
 
 - `y`: the curator writes the change directly into `rules/<project>/` (or `rules/global/` for a promotion) on disk, and prints the written diff of that file before asking the next question.
 - `n` (reject): nothing is written; the item is resolved and recorded as `rejected` in the commit body, so a later run can see it.
-- `e` (edit): the user supplies replacement text; the curator re-renders **Thay đổi** and asks `y / n` again; on `y` the ledger outcome is `approved (edited)`.
+- `e` (edit): the user supplies replacement text; the curator re-renders **Change:** and asks `y / n` again; on `y` the ledger outcome is `approved (edited)`.
 
 RULES changes that need approval: new lesson, promote to global, merge or edit, demote or remove (when it became a check).
 WORK and KNOWLEDGE changes need none.

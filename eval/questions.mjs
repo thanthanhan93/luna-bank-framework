@@ -158,9 +158,9 @@ export const questions = [
     },
     prompt: 'Read .claude/skills/curate/SKILL.md and {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md. Following step 5 of the curate skill, generate the rule prompt to ask the user for approval.',
     check: c => {
-      const hasChuyenGi = /Chuyện gì:/i.test(c.text);
+      const hasWhatHappened = /What happened:/i.test(c.text);
       const hasDiff = /```diff[\s\S]*?```/.test(c.text);
-      return { pass: hasChuyenGi && hasDiff, why: `Chuyện gì: ${hasChuyenGi}, diff block: ${hasDiff}` };
+      return { pass: hasWhatHappened && hasDiff, why: `What happened: ${hasWhatHappened}, diff block: ${hasDiff}` };
     },
     dry: {},
   },

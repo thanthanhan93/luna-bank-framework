@@ -54,22 +54,22 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
      Never wrap the whole prompt in one plain code block.
 ````markdown
 ### [<i>/<n>] <NEW|PROMOTE|EDIT|DEMOTE> `rules/<scope>/<slug>.md`
-`+<delta> dòng · luôn nạp|paths · <total>/100`
+`+<delta> lines · always|paths · <total>/100`
 
-**Chuyện gì:** <1-2 lines in user's language>
-*Nguồn: <source log/anchor>*
+**What happened:** <1-2 lines in user's language>
+*Source: <source log/anchor>*
 
-**Thay đổi:**
+**Change:**
 ```diff
 <diff against current rule; NEW shows body + lines only, no frontmatter>
 ```
 
-**Từng bị từ chối:** <date "summary" (reason)> (only when a near-duplicate was rejected before)
+**Previously rejected:** <date "summary" (reason)> (only when a near-duplicate was rejected before)
 
-> **y** ghi · **n** bỏ · **e** sửa text
+> **y** write · **n** skip · **e** edit text
 ````
    - On `y`: write directly to `rules/<project>/` (or `rules/global/` if project-independent) on disk, then print the written diff of that file before the next prompt.
-   - On `e`: user gives new text; re-render **Thay đổi** and ask `y / n` again; on `y` ledger outcome `approved (edited)`.
+   - On `e`: user gives new text; re-render **Change:** and ask `y / n` again; on `y` ledger outcome `approved (edited)`.
    - On `n`: write nothing, outcome `rejected`, item resolved.
    - Migrated logs (`# Migration log`): on `y`, use the approval as source: `user <today> "approved migrated lesson <slug>"`.
 6. **Check**: Run `bank check`. A `possible secret` line: remove or redact the value in that file first (ask the user if it is a false positive; never commit it). Any other failing line (e.g. frontmatter): fix the file it names. If rules exceed 100 lines total, apply in order with user approval (never auto-delete):
