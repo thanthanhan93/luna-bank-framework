@@ -64,6 +64,7 @@ mkdir -p ~/.claude/skills
 ln -s "$BANK_FRAMEWORK/agent-skills/curate" ~/.claude/skills/curate
 ln -s "$BANK_FRAMEWORK/agent-skills/handoff" ~/.claude/skills/handoff
 ln -s "$BANK_FRAMEWORK/agent-skills/log" ~/.claude/skills/log
+ln -s "$BANK_FRAMEWORK/agent-skills/redesign" ~/.claude/skills/redesign
 ln -s "$BANK_FRAMEWORK/agent-skills/visual-doc" ~/.claude/skills/visual-doc   # optional, any repo
 ```
 
