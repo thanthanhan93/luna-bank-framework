@@ -122,6 +122,22 @@ test('check: budget, frontmatter, url source failures', () => {
   for (const re of [/rules\/.*trim rules/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
+test('check: rules budget counts body lines, not frontmatter', () => {
+  const bank = tmp();
+  const proto = readFileSync(new URL('../docs/spec/memory/protocol.md', import.meta.url), 'utf8').trim().split('\n').length;
+  const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
+  put(bank, 'rules/global/r.md', longFm + 'short body\n');
+  let r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  const limit = 100 - proto;
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit));
+  r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit + 1));
+  r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0); assert.match(r.stdout, /rules\/global: 101\/100 lines; trim rules/);
+});
+
 test('output cap: context truncated, check flags it', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));

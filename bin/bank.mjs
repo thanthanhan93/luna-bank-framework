@@ -664,7 +664,7 @@ function check() {
   }
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.raw), lines(protocol()));
+    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), lines(protocol()));
     if (n > RULES_MAX) bad.push(`rules/${tag}: ${n}/${RULES_MAX} lines; trim rules`);
     const r = rulesOutput(p, true), i = indexOutput(p);
     if (r.length >= OUT_MAX) bad.push(`context rules (${tag}): ${r.length} chars, limit ${OUT_MAX}`);
