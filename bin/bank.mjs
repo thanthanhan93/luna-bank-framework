@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | ui`. Spec: docs/spec/memory/{README,adapters}.md
+// Memory bank CLI: `context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] [--enable-transcript] | ui`. Spec: docs/spec/memory/{README,adapters}.md
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -137,7 +137,7 @@ function extractSignals(content) {
   return sigs.join('; ');
 }
 
-function curatePrepProject(proj, dry = false) {
+function curatePrepProject(proj, dry = false, withTranscript = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
@@ -173,7 +173,7 @@ function curatePrepProject(proj, dry = false) {
           continue;
         }
         const ocId = sid || tr.replace(/^opencode session export\s+/, '').trim();
-        kept.push({ f, relPath, line: `transcript ${f} opencode:${ocId} -${sigSuffix}` });
+        kept.push({ f, relPath, line: `transcript ${f}${withTranscript ? ` opencode:${ocId} -` : ''}${sigSuffix}` });
         continue;
       }
       const trExpanded = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
@@ -186,7 +186,7 @@ function curatePrepProject(proj, dry = false) {
           addSkip('live-transcript');
           continue;
         }
-        kept.push({ f, relPath, line: `transcript ${f} ${tr} ${humanSize(trStat.size)}${sigSuffix}` });
+        kept.push({ f, relPath, line: `transcript ${f}${withTranscript ? ` ${tr} ${humanSize(trStat.size)}` : ''}${sigSuffix}` });
       } else {
         if (fileAgeMs < TRANSCRIPT_FRESH) {
           addSkip('live-transcript');
@@ -726,10 +726,11 @@ if (cmd === 'backlog') {
 }
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] [--enable-transcript]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');
+  const withTranscript = rest.includes('--enable-transcript'); // off by default: path and size invite a costly transcript read
   const all = rest.includes('--all');
   const pi = rest.indexOf('--project');
   const optProj = pi >= 0 ? rest[pi + 1] : '';
@@ -747,7 +748,7 @@ if (cmd === 'curate') {
           continue;
         }
         console.log(`project ${p} ${repoRoot}`);
-        curatePrepProject(p, dry);
+        curatePrepProject(p, dry, withTranscript);
       }
       process.exit(0);
     } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
@@ -758,11 +759,11 @@ if (cmd === 'curate') {
     process.exit(2);
   }
   try {
-    curatePrepProject(proj, dry);
+    curatePrepProject(proj, dry, withTranscript);
     process.exit(0);
   } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
 }
 if (isMain && cmd !== 'ui') {
-  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | ui [port] [--no-open]');
+  console.error('usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] [--enable-transcript] | ui [port] [--no-open]');
   process.exit(cmd === 'context' ? 0 : 2);
 }

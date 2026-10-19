@@ -38,7 +38,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Act on each output line:
    - `nothing to read` (or no kept files left) → run backlog clean --apply (step 3), then stop: no commits; report "nothing to read".
    - `read <file>`: read it.
-   - `transcript <file> <path|opencode:sid> <size>`: read only the stub file itself, never the transcript or opencode export it points to (too costly; no subagent). Its signals are pattern candidates; a stub without signals is `dropped:no-log`.
+   - `transcript <file> [| signals: ...]`: read only the stub file itself; prep prints no transcript path (the stub keeps it for humans). Never read the transcript or run an opencode export (too costly; no subagent). Its signals are pattern candidates; a stub without signals is `dropped:no-log`.
    - `signals <file>: <inlined signals>`: read only the inlined signals; no file read, no transcript, no re-curation of that session; signals (loops, denials, interrupts, long waits) are pattern candidates.
    - `drop <file> no-transcript`: candidate `dropped:no-transcript` in the ledger.
    Files prep removed need nothing (prep git-rm'd gone stubs when cwd is local).
