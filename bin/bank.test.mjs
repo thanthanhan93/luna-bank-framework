@@ -119,7 +119,7 @@ test('check: budget, frontmatter, url source failures', () => {
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/rules\/\{global,.*over budget/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/rules\/.*trim rules/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
 test('output cap: context truncated, check flags it', () => {
@@ -203,6 +203,16 @@ test('opencode: --global adds global rules, --no-mirror, context paths matches g
   assert.match(run(bank, join(repo), 'context', 'paths', 'cmd/main.go').stdout, /GO LESSON/);
   assert.equal(run(bank, repo, 'context', 'paths', join(repo, 'README.md')).stdout, '');
   assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
+  // context always exits 0 even on invalid args
+  const cpNoArg = run(bank, repo, 'context', 'paths');
+  assert.equal(cpNoArg.status, 0);
+  assert.match(cpNoArg.stderr, /usage: bank context paths <file>/);
+  const cBadSub = run(bank, repo, 'context', 'nope');
+  assert.equal(cBadSub.status, 0);
+  assert.match(cBadSub.stderr, /usage: bank context <rules/);
+  const cNoSub = run(bank, repo, 'context');
+  assert.equal(cNoSub.status, 0);
+  assert.match(cNoSub.stderr, /usage: bank context <rules/);
 });
 
 test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
@@ -290,7 +300,7 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
   const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
-  assert.equal(dn2.status, 2); assert.match(dn2.stderr, /exists/);
+  assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/);
 });
 
 test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run vs apply, fake gh failure', () => {
@@ -324,7 +334,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   assert.equal(dry.status, 0);
   assert.match(dry.stdout, /would done m-item \(PR #42\)/);
   assert.match(dry.stdout, /would drop drop-item \(no worktree: br-orphan\)/);
-  assert.match(dry.stdout, /dry run: rerun with --apply to move\/drop/);
+  assert.match(dry.stdout, /dry run; rerun with --apply/);
   assert.doesNotMatch(dry.stdout, /wt-item/);
   assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
   assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
@@ -345,7 +355,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   assert.equal(app.status, 0);
   assert.match(app.stdout, /done m-item -> done\/m-item-/);
   assert.match(app.stdout, /dropped drop-item \(br-orphan\)/);
-  assert.doesNotMatch(app.stdout, /dry run: rerun with --apply to move\/drop/);
+  assert.doesNotMatch(app.stdout, /dry run; rerun with --apply/);
   const today = new Date().toISOString().slice(0, 10);
   assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
   assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
@@ -358,7 +368,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   // Second run: nothing to do
   const again = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
   assert.equal(again.status, 0);
-  assert.match(again.stdout, /clean: nothing to do/);
+  assert.match(again.stdout, /clean: all claims active/);
 
   // Non-matching project exits 0 without changes
   const skipped = runWithGh(repo, {}, 'backlog', 'clean', '--project', 'other');
@@ -622,7 +632,7 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
   const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input, encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
-  assert.match(JSON.parse(guard([a(40000), a(160000)])).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.match(JSON.parse(guard([a(40000), a(160000)])).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(guard([a(160000), a(40000)]), '');
   assert.equal(guard([a(40000), a(160000, true), '{bad']), '', 'sidechain and junk ignored');
   assert.equal(guard([a(160000)], { hook_event_name: 'Stop' }), '', 'Stop outside a hook loop would force a continue');
@@ -631,7 +641,7 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
   rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`));
   assert.match(guard([a(160000), a(0)]), /160k/, 'zero-usage synthetic message skipped');
-  assert.match(JSON.parse(cg(JSON.stringify({ tokens: 160000 })).stdout).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.match(JSON.parse(cg(JSON.stringify({ tokens: 160000 })).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(cg(JSON.stringify({ tokens: 1000 })).stdout, '');
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
@@ -643,15 +653,15 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
   const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
   assert.equal(guard([a(160000), cb(10000)]), '');
-  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /155k tokens >= 150k/);
+  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/);
   const sid = `loop-compact-${process.pid}`;
   const stopH = { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid };
-  assert.match(JSON.parse(guard([a(160000)], stopH)).hookSpecificOutput.additionalContext, /160k tokens >= 150k/);
+  assert.match(JSON.parse(guard([a(160000)], stopH)).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(guard([a(160000)], stopH), '', 'second Stop is silent');
   const pc = cg({ hook_event_name: 'PreCompact', session_id: sid });
   assert.equal(pc.status, 0);
   assert.equal(pc.stdout, '');
-  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /155k tokens >= 150k/);
+  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /Context 155k tokens/);
   rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`), { force: true });
 });
 
