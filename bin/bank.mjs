@@ -769,8 +769,12 @@ export function syncBank(dry = false) {
   if (pulled > 0) {
     const rebaseRes = runGit(['rebase', `origin/${branch}`]);
     if (rebaseRes.status !== 0) {
+      const conflictRes = runGit(['diff', '--name-only', '--diff-filter=U']);
+      const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       runGit(['rebase', '--abort']);
-      console.error('bank sync: conflict, aborted (resolve by hand)');
+      const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
+      const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
+      console.error(`bank sync: ${detail}`);
       process.exit(1);
     }
   }
@@ -796,7 +800,6 @@ const rawArgs = isMain ? process.argv.slice(2) : [];
 const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] [--enable-transcript] | sync [--dry] | ui [port] [--no-open]';
 export function printUsage() {
   console.log(USAGE);
-  //   bank sync [--dry]                           rebase and push the bank against origin
 }
 if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
   printUsage();
@@ -807,13 +810,7 @@ const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or se
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
-switch (cmd) {
-  case 'sync': {
-    const dry = [sub, ...rest].includes('--dry');
-    syncBank(dry);
-    break;
-  }
-}
+if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);

@@ -940,6 +940,10 @@ test('bank sync: diverged', () => {
     g(env.peer, 'fetch', '-q', 'origin', 'main');
     const behind = g(env.peer, 'rev-list', '--count', 'HEAD..origin/main').trim();
     assert.equal(behind, '1');
+
+    const r2 = run(env.bank, env.bank, 'sync');
+    assert.equal(r2.status, 0);
+    assert.equal(r2.stdout.trim(), 'bank sync: up to date');
   } finally {
     env.cleanup();
   }
@@ -959,7 +963,9 @@ test('bank sync: conflict', () => {
 
     const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /bank sync: conflict, aborted \(resolve by hand\)/);
+    assert.match(r.stderr, /bank sync: conflict in /);
+    assert.match(r.stderr, /rules\/global\/init\.md/);
+    assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted \(resolve by hand\)/);
     assert.equal(g(env.bank, 'status', '--porcelain').trim(), '');
     assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Conflict Local\n');
     assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
