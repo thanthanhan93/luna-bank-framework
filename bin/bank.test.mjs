@@ -855,3 +855,236 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   assert.equal(rUsage.status, 2);
   assert.doesNotMatch(rUsage.stderr, /--enable-transcript/);
 });
+
+function mkSyncRepos() {
+  const root = tmp();
+  const remote = join(root, 'remote.git');
+  const bank = join(root, 'bank');
+  const peer = join(root, 'peer');
+
+  mkdirSync(bank);
+  g(bank, 'init', '-q', '-b', 'main');
+  g(bank, 'config', 'user.name', 'bank');
+  g(bank, 'config', 'user.email', 'bank@example.com');
+  put(bank, 'rules/global/init.md', '# Init\n');
+  g(bank, 'add', '.');
+  g(bank, 'commit', '-q', '-m', 'initial');
+
+  mkdirSync(remote);
+  g(remote, 'init', '--bare', '-q', '-b', 'main');
+  g(bank, 'remote', 'add', 'origin', remote);
+  g(bank, 'push', '-q', '-u', 'origin', 'main');
+
+  g(root, 'clone', '-q', remote, peer);
+  g(peer, 'config', 'user.name', 'peer');
+  g(peer, 'config', 'user.email', 'peer@example.com');
+
+  return {
+    root, remote, bank, peer,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+test('bank sync: up to date', () => {
+  const env = mkSyncRepos();
+  try {
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: up to date');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: behind only', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote1.md', '# R1\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'r1');
+    put(env.peer, 'rules/global/remote2.md', '# R2\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'r2');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: pulled 2, pushed 0');
+    assert.ok(existsSync(join(env.bank, 'rules/global/remote2.md')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: ahead only', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'rules/global/local1.md', '# L1\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'l1');
+    put(env.bank, 'rules/global/local2.md', '# L2\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'l2');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: pulled 0, pushed 2');
+    g(env.peer, 'fetch', '-q', 'origin', 'main');
+    const behind = g(env.peer, 'rev-list', '--count', 'HEAD..origin/main').trim();
+    assert.equal(behind, '2');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: diverged', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/local.md', '# Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local commit');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: pulled 1, pushed 1');
+    assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
+    assert.ok(existsSync(join(env.bank, 'rules/global/local.md')));
+    g(env.peer, 'fetch', '-q', 'origin', 'main');
+    const behind = g(env.peer, 'rev-list', '--count', 'HEAD..origin/main').trim();
+    assert.equal(behind, '1');
+
+    const r2 = run(env.bank, env.bank, 'sync');
+    assert.equal(r2.status, 0);
+    assert.equal(r2.stdout.trim(), 'bank sync: up to date');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: conflict', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/init.md', '# Conflict Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote conflict');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/init.md', '# Conflict Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local conflict');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /bank sync: conflict in /);
+    assert.match(r.stderr, /rules\/global\/init\.md/);
+    assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted \(resolve by hand\)/);
+    assert.equal(g(env.bank, 'status', '--porcelain').trim(), '');
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Conflict Local\n');
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: untracked log kept uncommitted', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'work/myproj/log/2026-10-19-session.md', '# Active log\n');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: pulled 1, pushed 0');
+    assert.ok(existsSync(join(env.bank, 'work/myproj/log/2026-10-19-session.md')));
+    assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/log\/2026-10-19-session\.md/);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: dirty tracked files', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /bank sync: dirty tracked files .*init\.md.*, skipped/);
+    assert.ok(!existsSync(join(env.bank, 'rules/global/remote.md')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: no remote', () => {
+  const repo = mkrepo('noremote');
+  try {
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: no remote, skipped');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('bank sync: --dry flag', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/local.md', '# Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local commit');
+
+    const dry = run(env.bank, env.bank, 'sync', '--dry');
+    assert.equal(dry.status, 0);
+    assert.equal(dry.stdout.trim(), 'bank sync: would pull 1, push 1');
+    assert.ok(!existsSync(join(env.bank, 'rules/global/remote.md')));
+
+    const sync = run(env.bank, env.bank, 'sync');
+    assert.equal(sync.status, 0);
+    assert.equal(sync.stdout.trim(), 'bank sync: pulled 1, pushed 1');
+    assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: not a git repo or detached HEAD', () => {
+  const plainDir = tmp();
+  try {
+    const r1 = run(plainDir, plainDir, 'sync');
+    assert.equal(r1.status, 1);
+    assert.equal(r1.stderr.trim(), 'bank sync: not a git repository');
+
+    const repo = mkrepo('detached');
+    try {
+      g(repo, 'checkout', '-q', '--detach', 'HEAD');
+      const r2 = run(repo, repo, 'sync');
+      assert.equal(r2.status, 1);
+      assert.equal(r2.stderr.trim(), 'bank sync: detached HEAD');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(plainDir, { recursive: true, force: true });
+  }
+});

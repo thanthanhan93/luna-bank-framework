@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, CURATE_AT = 5;
@@ -664,11 +664,114 @@ function check() {
   return bad.length ? 1 : 0;
 }
 
+export function syncBank(dry = false) {
+  if (!existsSync(BANK) || !isDir(BANK)) {
+    console.error('bank sync: not a git repository');
+    process.exit(1);
+  }
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+
+  const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
+  if (isRepo.status !== 0 || isRepo.stdout.trim() !== 'true') {
+    console.error('bank sync: not a git repository');
+    process.exit(1);
+  }
+
+  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = branchRes.stdout.trim();
+  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+    console.error('bank sync: detached HEAD');
+    process.exit(1);
+  }
+
+  const remoteRes = runGit(['remote', 'get-url', 'origin']);
+  if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
+    console.log('bank sync: no remote, skipped');
+    process.exit(0);
+  }
+
+  const diffUnstaged = runGit(['diff', '--quiet']);
+  const diffStaged = runGit(['diff', '--cached', '--quiet']);
+  if (diffUnstaged.status !== 0 || diffStaged.status !== 0) {
+    const u = runGit(['diff', '--name-only']);
+    const c = runGit(['diff', '--cached', '--name-only']);
+    const files = [...new Set([...u.stdout.split(/\r?\n/), ...c.stdout.split(/\r?\n/)].map(s => s.trim()).filter(Boolean))];
+    console.error(`bank sync: dirty tracked files ${files.join(', ')}, skipped`);
+    process.exit(1);
+  }
+
+  const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
+  if (fetchRes.status !== 0) {
+    const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+
+  const pulledRes = runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
+  if (pulledRes.status !== 0) {
+    const errLine = (pulledRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+  const pulled = parseInt(pulledRes.stdout.trim(), 10) || 0;
+
+  const pushedRes = runGit(['rev-list', '--count', `origin/${branch}..HEAD`]);
+  if (pushedRes.status !== 0) {
+    const errLine = (pushedRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
+    console.error(`bank sync: ${errLine}`);
+    process.exit(1);
+  }
+  let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
+
+  if (dry) {
+    if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
+    else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
+    process.exit(0);
+  }
+
+  if (pulled === 0 && pushed === 0) {
+    console.log('bank sync: up to date');
+    process.exit(0);
+  }
+
+  if (pulled > 0) {
+    const rebaseRes = runGit(['rebase', `origin/${branch}`]);
+    if (rebaseRes.status !== 0) {
+      const conflictRes = runGit(['diff', '--name-only', '--diff-filter=U']);
+      const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      runGit(['rebase', '--abort']);
+      const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
+      const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
+      console.error(`bank sync: ${detail}`);
+      process.exit(1);
+    }
+  }
+
+  const repushedRes = runGit(['rev-list', '--count', `origin/${branch}..HEAD`]);
+  pushed = parseInt(repushedRes.stdout.trim(), 10) || 0;
+
+  if (pushed > 0) {
+    const pushRes = runGit(['push', 'origin', branch]);
+    if (pushRes.status !== 0) {
+      const errLine = (pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed';
+      console.error(`bank sync: ${errLine}`);
+      process.exit(1);
+    }
+  }
+
+  console.log(`bank sync: pulled ${pulled}, pushed ${pushed}`);
+  process.exit(0);
+}
+
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | ui [port] [--no-open]';
-if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
+export function printUsage() {
   console.log(USAGE);
+}
+if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
+  printUsage();
   process.exit(0);
 }
 const [cmd, sub, ...rest] = rawArgs;
@@ -676,6 +779,7 @@ const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or se
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
+if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
