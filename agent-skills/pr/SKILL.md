@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Use when writing a PR body."
+description: "PR body template. Use when writing a PR body."
 metadata:
   credits:
     skill: show-me
@@ -9,7 +9,7 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
-Use this template for writing the PR body:
+Write the PR body from this template:
 
 ```markdown
 ## Summary
@@ -46,27 +46,22 @@ Request: <the request in plain words>
 <optional: **Breaking:** / **Migration:** first, then other ramifications of merge>
 ```
 
+## Voice
+
+The reader is a reviewer ("you") who audits the PR in 30 seconds before asking about details: write at the level of intent and behaviour, not code.
+Use the user's domain language from `GLOSSARY.md`.
+Open each section with its content.
+Each bullet or row is one plain sentence that stands alone: replace internal codes (option E, G1, ticket shorthand) with a few plain words.
+One idea per section; never pack several fields into one line.
+Summary and "Asked vs delivered" always stay; drop any other section or line with nothing to say rather than writing "none".
+
 ## Sections
-
-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`. The reader audits the PR in 30 seconds before asking about details: write at the level of intent and behaviour, not code.
-
-Drop any section or line with nothing to say; never write "none". Summary and "Asked vs delivered" always stay.
-
-Write for the reviewer ("you"). Each bullet or row is one sentence that stands alone: replace internal codes (option E, G1, ticket shorthand) with a few plain words. One idea per section; never pack several fields into one line.
-
-### Asked vs delivered
-
-Find the request that started the work (user message, backlog item, ticket) and split it into its items. One row per item, in plain words, with its result. Items the request asked for but this PR does not deliver stay in the table as "not done".
-
-### Not asked, but done
-
-Every change the request did not ask for, each with why and who decided. Required whenever the diff touches ADRs, specs, skills or a proposal's Status that the request did not name.
 
 ### Summary
 
-Pick the smallest view that makes the key point clear.
+Pick the smallest view(s) that make the key point clear; usually one, sometimes several, rarely all.
 
-- Show logic or an algorithm as pseudocode:
+- Logic or an algorithm as pseudocode:
 
 ```text
 on(save)
@@ -76,7 +71,7 @@ on(save)
   return fresh result
 ```
 
-- Show runtime control flow as a call tree:
+- Runtime control flow as a call tree:
 
 ```text
 submitForm
@@ -86,7 +81,7 @@ submitForm
   navigateToSession
 ```
 
-- Show UI structure as a component tree, including state and module boundaries that matter:
+- UI structure as a component tree, including state and module boundaries that matter:
 
 ```text
 <SessionPage> (apps/example/src/routes/session.tsx)
@@ -95,7 +90,7 @@ submitForm
     <RunSkillButton> (packages/ui)
 ```
 
-- Show file responsibility or a broad refactor as a shallow file tree:
+- File responsibility or a broad refactor as a shallow file tree:
 
 ```text
 src/
@@ -104,7 +99,7 @@ src/
 └── transport/      # sends API requests
 ```
 
-- Show component interaction, control flow, or data flow with Mermaid:
+- Component interaction, control flow, or data flow with Mermaid:
 
 ```mermaid
 sequenceDiagram
@@ -116,9 +111,9 @@ sequenceDiagram
     Daemon-->>UI: stream result
 ```
 
-- Use `diff` when the point is what changes and the surrounding shape already exists. Match the diff shape to the topic.
+- A `diff` when the point is what changes and the surrounding shape already exists, shaped like the topic.
 
-For a component change:
+Component change:
 
 ```diff
  <SessionPage>
@@ -129,7 +124,7 @@ For a component change:
 +    <SkillResultCard />
 ```
 
-For a file-layout change:
+File-layout change:
 
 ```diff
  src/
@@ -142,7 +137,7 @@ For a file-layout change:
 +    └── stream.ts
 ```
 
-For a call-tree or call-stack change:
+Call-tree or call-stack change:
 
 ```diff
  submitForm
@@ -155,7 +150,7 @@ For a call-tree or call-stack change:
 +    subscribeToEvents
 ```
 
-For a state or control-flow change:
+State or control-flow change:
 
 ```diff
  on(save)
@@ -166,7 +161,7 @@ For a state or control-flow change:
 +  invalidate cache
 ```
 
-- Show the whole block when most of it is new, when omitted context would hide ownership or order, or when the user needs a copyable target shape:
+- The whole block when most of it is new, when omitted context would hide ownership or order, or when the reviewer needs a copyable target shape:
 
 ```ts
 function expandSkill(command: string): string {
@@ -175,24 +170,31 @@ function expandSkill(command: string): string {
 }
 ```
 
-#### Guidance
+Place each visual next to the short text it supports.
+Keep only the calls, files, props, states, and boundaries needed to make the PR's key point.
 
-Place each visual next to the short text it supports. Keep only the calls, files, props, states, and boundaries needed to answer the user's current question or the options to resolve the current discussion point.
+### Asked vs delivered
 
-You may use one of these, you may use several, it is unlikely you will use all of them. Use your judgement and don't overwhelm the user.
+Find the request that started the work (user message, backlog item, ticket) and split it into its items.
+One row per item, in plain words, with its result.
+Items the request asked for but this PR does not deliver stay in the table as "not done".
+
+### Not asked, but done
+
+List every change the request did not ask for, each with why and who decided.
+Required whenever the diff touches ADRs, specs, skills or a proposal's Status that the request did not name.
 
 ### Evidence
 
-Concrete evidence that the change works. Show a before and after.
-
-Screenshots are S-tier - when the environment is set up for it and the change is visual.
-
-Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+Show concrete before and after proof that the change works.
+Best: screenshots, when the change is visual and the environment can take them.
+Next: execution output (test results, console output), naming the exact test that failed before and passes now, in pseudocode.
 
 ### Merge Danger
 
-Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
+**Door**: two-way when the change is cheap to roll back (lower risk); one-way when it involves destructive actions or hard-to-reverse decisions.
+**Blast radius**: the scope the change can affect, considering every possibility (layout shift, breakage for consumers, mobile responsiveness).
+Lead the ramifications with **Breaking:** (behaviour or contract a caller, user or other skill relies on that now changes) and **Migration:** (steps for existing data or setups), each in bold.
+Include touched integrations here: other commands, skills, hooks, docs.
 
-The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
-
-Lead the ramifications with **Breaking:** (behaviour or contract a caller, user or other skill relies on that now changes) and **Migration:** (steps for existing data or setups), each in bold. Include touched integrations here: other commands, skills, hooks, docs.
+Done when every template section is filled or dropped by the rule in Voice, and every request item has a row.
