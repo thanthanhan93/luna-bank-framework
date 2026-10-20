@@ -5,18 +5,16 @@ argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---
 
-Write a handoff document summarising the current conversation so a fresh agent can continue the work.
+Arguments, when given, name what the next session will focus on; tailor the doc to that.
 
-First do the `/log` steps (the `log` skill), unless this session's log already covers its last change.
-
-Where: bank `$MEMORY_BANK` (default `~/bank`), file `work/<project>/handoff/<branch>.md`; overwrite it. Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`; branch = `git branch --show-current` (slashes = subdirs; detached HEAD: `HEAD`).
-
-Then rewrite the claimed backlog item (`work/<project>/backlog/<id>.md`): update its `Todo:` (keep `[x]` lines; `- [ ]` lines, first = next) and set `Handoff: work/<project>/handoff/<branch>.md`. If no item is claimed but there is a Todo to carry, add one (`bank.mjs backlog add "<title>"`) and, in a worktree, claim it (`bank.mjs backlog claim <id>`); in the main checkout claim refuses, so only add and claim later from the worktree. The backlog item holds intent and the Todo; the doc holds the rest, never a copy of the Todo. Do not commit in the bank; no more state file writes.
-
-Include a "suggested skills" section in the document, naming which skills the next agent should call the Skill tool for.
-
-Do not duplicate content already captured in other artifacts (specs, plans, ADRs, issues, commits, diffs). Reference them by path or URL instead.
-
-Redact any sensitive information, such as API keys, passwords, or personally identifiable information.
-
-If the user passed arguments, treat them as a description of what the next session will focus on and tailor the doc accordingly.
+1. **Log.** Do the `/log` steps.
+   Done when this session's log covers its last change (skip if it already does).
+2. **Doc.** Overwrite `work/<project>/handoff/<branch>.md` in the bank (path and project per the bank protocol).
+   Branch = `git branch --show-current`; slashes become subdirs; detached HEAD is `HEAD`.
+   The doc holds everything a fresh agent needs to continue that the Todo does not: state, decisions, gotchas, a "Suggested skills" section naming the skills to call with the Skill tool.
+   Reference specs, plans, ADRs, issues, commits and diffs by path or URL; copy none of them, and leave the Todo to the backlog item.
+   Redact secrets and personal data (API keys, passwords, PII).
+   Done when the file exists and every section points at, rather than repeats, existing artifacts.
+3. **Backlog item.** Rewrite the claimed item `work/<project>/backlog/<id>.md`: its `Todo:` per the protocol format, plus `Handoff: work/<project>/handoff/<branch>.md`.
+   No claimed item but a Todo to carry: `bank.mjs backlog add "<title>"`, then `bank.mjs backlog claim <id>` from the worktree (claim refuses in the main checkout; there, only add).
+   Done when the item's Todo matches the remaining work and its `Handoff:` line names the doc.

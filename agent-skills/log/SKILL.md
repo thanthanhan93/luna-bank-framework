@@ -5,36 +5,18 @@ argument-hint: "[final] What to stress in the log"
 disable-model-invocation: true
 ---
 
-Write the session log now per the bank protocol.
+Write the session log now; path, length, headings, evidence and the one-log-per-session rule are in the Memory bank protocol (session-start context).
+Arguments, when given, name what to stress; a first argument `final` means the session is done (step 3).
 
-Where: bank `$MEMORY_BANK` (default `~/bank`), file `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` (≤30 lines).
-Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`.
-Use `date +%Y-%m-%d-%H%M` for the stamp.
-
-If this session already wrote a log, update that file (never add a second one).
-
-Template (five headings in this order, `none` when empty):
-
-```
-Done: <what was done>
-Failures: <what failed> - <evidence: cmd+output | file:line | user "<quote>" YYYY-MM-DD> | none
-Lessons: <candidate lesson> | none
-Facts: <fact> (source: file:line | URL | cmd) | none
-Open: <left undone, waiting on the user, unresolved critic point> | none
-```
-
-Free headings (e.g. `Findings:` for a research session) may follow the five.
-Reference specs, PRs, and commits by path or URL instead of copying.
-
-Write it with the file write tool (Write/write) at the absolute path, so the log-stub hook recognises it and removes the session's stub.
-
-Then update the Todo of the claimed backlog item `work/<project>/backlog/<id>.md` if one is claimed (keep `[x]` lines; `- [ ]` lines first = next).
-
-If the user passed arguments, treat them as what to stress in the log.
-
-If the first argument is `final`, the session is done: after writing or updating the log (and the backlog Todo), run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes it at once. Do not edit the log afterwards.
-
-Do not commit in the bank.
-Redact sensitive information, such as API keys, passwords, or personally identifiable information.
-
-Reply with the log path only, one line.
+1. **Write.** Stamp with `date +%Y-%m-%d-%H%M`; if this session already has a log, update that file.
+   Lessons are candidates for `/curate`.
+   `Open:` lists work left undone, anything waiting on the user, and unresolved critic points.
+   Reference specs, PRs and commits by path or URL.
+   Redact secrets and personal data (API keys, passwords, PII).
+   Use the file write tool (Write/write) at the absolute path: the log-stub hook recognises that write and removes the session's stub.
+   Done when the file has the five headings in order, each failure with evidence and each fact with a source.
+2. **Todo.** If a backlog item is claimed, update its Todo per the protocol.
+   Done when the Todo matches the remaining work (or no item is claimed).
+3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
+   The log is final from here; leave it unedited.
+4. **Reply** with the log path only, one line.
