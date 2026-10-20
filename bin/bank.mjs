@@ -167,14 +167,13 @@ function curatePrepProject(proj, dry = false) {
     }
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
-      const content = p?.raw || load2(fullPath);
+      const content = p?.raw ?? '';
       const sigs = extractSignals(content);
       if (sigs) {
         kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
         continue;
       }
-      const body = p?.body || content;
-      const header = body.split('\n').find(l => l.trim()) || '';
+      const header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
       const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
       if (hasLog) {
         continue;
@@ -512,7 +511,7 @@ function logStub(input) {
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const records = oc || (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
   const runs = {}, ts = {}, tools = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0; const errLines = [];
-  let wroteLogPath = null;
+  const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   for (const o of records) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
@@ -520,7 +519,7 @@ function logStub(input) {
       if (o.type === 'user' && x.type === 'text') { user = true; if (String(x.text).startsWith('[Request interrupted')) intr++; }
       if (x.type === 'tool_use') {
         const i = x.input || {}; tools[x.id] = x.name; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
-        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) { wrote = true; wroteLogPath = i.file_path; }
+        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashWrote(i.command)) wrote = true; }
       }
@@ -544,25 +543,15 @@ function logStub(input) {
   }
   // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
   if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !user) return;
-  if (!wroteLogPath && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) {
+  if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
     const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
-    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; wroteLogPath = join(dir, f); break; }
-  }
-  if (wrote && !wroteLogPath) {
-    let newest = null, maxMtime = (start === Infinity ? 0 : start);
-    for (const f of mds(dir).filter(f => !isStub(f))) {
-      try {
-        const mt = statSync(join(dir, f)).mtimeMs;
-        if (mt >= maxMtime) { maxMtime = mt; newest = join(dir, f); }
-      } catch {}
-    }
-    if (newest) wroteLogPath = newest;
+    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; break; }
   }
   const isSessionEnd = h.hook_event_name === 'SessionEnd';
   const iso = new Date().toISOString();
-  if (isSessionEnd && wrote && wroteLogPath) {
-    try { closeLogFile(wroteLogPath, iso); } catch {}
+  if (isSessionEnd) for (const f of writtenLogs) {
+    try { if (existsSync(f)) closeLogFile(f, iso); } catch {}
   }
   if (isSessionEnd && !wrote && stub) {
     try { closeLogFile(join(dir, stub), iso); } catch {}

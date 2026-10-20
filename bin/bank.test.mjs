@@ -1259,6 +1259,29 @@ test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () 
   assert.match(readFileSync(stubFile, 'utf8'), /^---\nclosed: \d{4}-\d\d-\d\dT/);
 });
 
+test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', () => {
+  const bank = tmp(), repo = mkrepo('p_own'), dir = join(bank, 'work/p_own/log'), elsewhere = tmp();
+  const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const end = (sid, lines) => {
+    const tr = join(tmp(), 't.jsonl'); writeFileSync(tr, say + lines.join('\n') + '\n');
+    const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+  };
+  const f = n => join(dir, n), closed = n => /^closed:/m.test(readFileSync(f(n), 'utf8'));
+  for (const n of ['a.md', 'b.md', 'other.md', 'bash.md']) put(bank, `work/p_own/log/2026-01-01-0000-${n}`, '# heading of a log\nDone: x\n');
+  // two Write-logged logs both closed; a parallel session's log is untouched; a deleted path does not crash
+  end('aaaa0001-1', [use('Write', { file_path: f('2026-01-01-0000-a.md') }, 'w1'), use('Edit', { file_path: f('2026-01-01-0000-b.md') }, 'w2'), use('Write', { file_path: f('2026-01-01-0000-gone.md') }, 'w3')]);
+  assert.ok(closed('2026-01-01-0000-a.md')); assert.ok(closed('2026-01-01-0000-b.md')); assert.ok(!closed('2026-01-01-0000-other.md'));
+  // written only via Bash: not closed
+  end('aaaa0002-2', [use('Bash', { command: `cat > ${f('2026-01-01-0000-bash.md')} <<'EOF'` })]);
+  assert.ok(!closed('2026-01-01-0000-bash.md'));
+  // matched only by heading text in a Write content: stub suppressed, log not closed
+  end('aaaa0003-3', [use('Write', { file_path: '/tmp/elsewhere.md', content: '# heading of a log\nDone: x\n' })]);
+  assert.ok(!closed('2026-01-01-0000-other.md'));
+  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 0);
+});
+
 test('log-close: CLI sets marker idempotently without duplicate key', () => {
   const bank = tmp();
   const file = join(bank, 'log.md');
