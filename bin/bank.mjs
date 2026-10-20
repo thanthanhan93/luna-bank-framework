@@ -10,6 +10,7 @@ const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MA
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
+const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
 const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
@@ -48,6 +49,22 @@ export function parse(t) {
     fm[k[1]] = v;
   }
   return { fm, body: t.slice(m[0].length), raw: t };
+}
+
+export function setClosedFrontmatter(content, iso = new Date().toISOString()) {
+  const m = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return `---\nclosed: ${iso}\n---\n${content}`;
+  const fm = m[1];
+  const newFm = /^closed:[^\r\n]*/m.test(fm)
+    ? fm.replace(/^closed:[^\r\n]*/m, `closed: ${iso}`)
+    : (fm.trimEnd() ? `${fm.trimEnd()}\nclosed: ${iso}\n` : `closed: ${iso}\n`);
+  return `---\n${newFm.trimEnd()}\n---\n${content.slice(m[0].length)}`;
+}
+
+export function closeLogFile(file, iso = new Date().toISOString()) {
+  if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
+  const content = readFileSync(file, 'utf8');
+  writeFileSync(file, setClosedFrontmatter(content, iso));
 }
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
 const cap = s => { // must stay < OUT_MAX chars (check fails at >=)
@@ -141,19 +158,23 @@ function curatePrepProject(proj, dry = false) {
     const fullPath = join(logDir, f);
     let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
     const fileAgeMs = now - st.mtimeMs;
-    if (fileAgeMs < LOG_FRESH) {
+    const p = load(fullPath);
+    const closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
+    const isClosed = Number.isFinite(closedMs) && st.mtimeMs <= closedMs + CLOSED_TOLERANCE;
+    if (!isClosed && fileAgeMs < LOG_FRESH) {
       addSkip('fresh');
       continue;
     }
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
-      const content = load2(fullPath);
+      const content = p?.raw || load2(fullPath);
       const sigs = extractSignals(content);
       if (sigs) {
         kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
         continue;
       }
-      const header = content.split('\n')[0] || '';
+      const body = p?.body || content;
+      const header = body.split('\n').find(l => l.trim()) || '';
       const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
       if (hasLog) {
         continue;
@@ -166,7 +187,7 @@ function curatePrepProject(proj, dry = false) {
       if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
         try { trStat = statSync(trExpanded); } catch {}
       }
-      const fresh = (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+      const fresh = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
       if (fresh) {
         addSkip('live-transcript');
         continue;
@@ -491,6 +512,7 @@ function logStub(input) {
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const records = oc || (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
   const runs = {}, ts = {}, tools = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0; const errLines = [];
+  let wroteLogPath = null;
   for (const o of records) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
@@ -498,7 +520,7 @@ function logStub(input) {
       if (o.type === 'user' && x.type === 'text') { user = true; if (String(x.text).startsWith('[Request interrupted')) intr++; }
       if (x.type === 'tool_use') {
         const i = x.input || {}; tools[x.id] = x.name; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
-        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) wrote = true;
+        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) { wrote = true; wroteLogPath = i.file_path; }
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashWrote(i.command)) wrote = true; }
       }
@@ -522,21 +544,40 @@ function logStub(input) {
   }
   // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
   if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !user) return;
-  if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) {
+  if (!wroteLogPath && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) {
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
     const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
-    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; break; }
+    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; wroteLogPath = join(dir, f); break; }
+  }
+  if (wrote && !wroteLogPath) {
+    let newest = null, maxMtime = (start === Infinity ? 0 : start);
+    for (const f of mds(dir).filter(f => !isStub(f))) {
+      try {
+        const mt = statSync(join(dir, f)).mtimeMs;
+        if (mt >= maxMtime) { maxMtime = mt; newest = join(dir, f); }
+      } catch {}
+    }
+    if (newest) wroteLogPath = newest;
+  }
+  const isSessionEnd = h.hook_event_name === 'SessionEnd';
+  const iso = new Date().toISOString();
+  if (isSessionEnd && wrote && wroteLogPath) {
+    try { closeLogFile(wroteLogPath, iso); } catch {}
+  }
+  if (isSessionEnd && !wrote && stub) {
+    try { closeLogFile(join(dir, stub), iso); } catch {}
   }
   // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
-  const sig = (h.hook_event_name === 'SessionEnd' || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
+  const sig = (isSessionEnd || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
     ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
-  writeFileSync(join(dir, name), `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read only the signals, not the transcript, then delete this stub.'}\n`);
+  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read only the signals, not the transcript, then delete this stub.'}\n`;
+  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
@@ -777,7 +818,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -798,6 +839,19 @@ if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   }
 }
 if (cmd === 'log-stub') { try { logStub(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: log-stub: ${e.message}`); } process.exit(0); }
+if (cmd === 'log-close') {
+  const file = sub;
+  if (!file) {
+    console.error('usage: bank.mjs log-close <file>');
+    process.exit(0);
+  }
+  try {
+    closeLogFile(file);
+  } catch (e) {
+    console.error(`bank: log-close: ${e.message}`);
+  }
+  process.exit(0);
+}
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context') {

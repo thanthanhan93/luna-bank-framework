@@ -74,6 +74,9 @@ A lesson (a note under `rules/`) uses the same fields, with:
 - `source` must be external evidence: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts.
 - `paths: [globs]` optional. The lesson loads only when the agent touches a matching file; it is not counted in the budget.
 
+A session log (`work/<project>/log/*.md`, stubs included) may carry frontmatter `closed: <ISO timestamp>`, set by `bank.mjs log-stub` at `SessionEnd` or `bank.mjs log-close <file>` (`/log final`).
+`curate prep` takes a log whose mtime is within 5 seconds of `closed` without the 45-minute and 1-hour waits ([curator](curator.md)).
+
 ## Backlog item format
 <a id="state-format"></a>
 

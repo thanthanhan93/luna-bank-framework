@@ -1173,3 +1173,115 @@ test('bank sync: not a git repo or detached HEAD', () => {
     rmSync(plainDir, { recursive: true, force: true });
   }
 });
+
+test('curate prep: closed log within tolerance skips wait, edited >5s falls back to 45m wait', () => {
+  const bank = tmp(), repo = mkrepo('p_closed');
+  g(bank, 'init', '-q');
+  g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const freshLogSec = nowSec - 60; // 1m ago (<45m threshold)
+  const isoWithin = new Date((freshLogSec - 2) * 1000).toISOString(); // closed 2s before mtime (within 5s tolerance)
+  const isoOld = new Date((freshLogSec - 10) * 1000).toISOString(); // closed 10s before mtime (>5s tolerance)
+
+  // (a) fresh log with closed set and mtime within tolerance (mtime <= closed + 5s)
+  const logA = 'work/p_closed/log/2026-01-01-0001.md';
+  put(bank, logA, `---\nclosed: ${isoWithin}\n---\n# Log A\n`);
+  utimesSync(join(bank, logA), freshLogSec, freshLogSec);
+
+  // (b) fresh log edited >5s after closed (mtime > closed + 5s)
+  const logB = 'work/p_closed/log/2026-01-01-0002.md';
+  put(bank, logB, `---\nclosed: ${isoOld}\n---\n# Log B\n`);
+  utimesSync(join(bank, logB), freshLogSec, freshLogSec);
+
+  const r = run(bank, repo, 'curate', 'prep', '--dry');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /read 2026-01-01-0001\.md/);
+  assert.doesNotMatch(r.stdout, /read 2026-01-01-0002\.md/);
+  assert.match(r.stdout, /1 skipped \(1 fresh\)/);
+});
+
+test('curate prep: stub with closed skips transcript wait', () => {
+  const bank = tmp(), repo = mkrepo('p_stub_closed');
+  g(bank, 'init', '-q');
+  g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const oldSec = nowSec - 2 * 3600; // 2h ago
+  const liveSec = nowSec - 10 * 60; // 10m ago (<1h TRANSCRIPT_FRESH)
+
+  // Live transcript file
+  const trLive = join(tmp(), 'live.jsonl');
+  writeFileSync(trLive, '{"type":"user","message":{"content":"hi"}}\n');
+  utimesSync(trLive, liveSec, liveSec);
+
+  // Stub with closed within tolerance
+  const isoClosed = new Date((oldSec - 1) * 1000).toISOString();
+  const stubClosed = 'work/p_stub_closed/log/2026-01-01-0100-stub-cls1234.md';
+  put(bank, stubClosed, `---\nclosed: ${isoClosed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${trLive}\ncwd: ${repo}\nbranch: main\nCurator: read only the signals, not the transcript, then delete this stub.\n`);
+  utimesSync(join(bank, stubClosed), oldSec, oldSec);
+
+  const r = run(bank, repo, 'curate', 'prep', '--dry');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md no-log/);
+  assert.doesNotMatch(r.stdout, /live-transcript/);
+});
+
+test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () => {
+  const bank = tmp(), repo = mkrepo('p_end'), dir = join(bank, 'work/p_end/log'), elsewhere = tmp();
+  const tr = join(tmp(), 't_end.jsonl');
+  const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  const logFile = `${dir}/2026-01-01-0000-log.md`;
+  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  writeFileSync(tr, say + use('Write', { file_path: logFile, content: 'Done: work' }) + '\n');
+  put(bank, 'work/p_end/log/2026-01-01-0000-log.md', 'Done: work\n');
+
+  const stub = h => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
+
+  // PreCompact: does not set closed
+  const hPre = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
+  assert.equal(stub(hPre).status, 0);
+  assert.doesNotMatch(readFileSync(logFile, 'utf8'), /^closed:/m);
+
+  // SessionEnd: sets closed on the log
+  const hEnd = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
+  assert.equal(stub(hEnd).status, 0);
+  const contentAfter = readFileSync(logFile, 'utf8');
+  assert.match(contentAfter, /^---\nclosed: \d{4}-\d\d-\d\dT/);
+  assert.match(contentAfter, /Done: work/);
+
+  // SessionEnd with no log: sets closed on the stub it writes
+  const trNoLog = join(tmp(), 't_nolog.jsonl');
+  writeFileSync(trNoLog, say);
+  const hNoLog = { session_id: 'bbbb2222-3333', transcript_path: trNoLog, cwd: repo, hook_event_name: 'SessionEnd' };
+  assert.equal(stub(hNoLog).status, 0);
+  const stubFile = join(dir, readdirSync(dir).find(f => f.includes('bbbb2222')));
+  assert.match(readFileSync(stubFile, 'utf8'), /^---\nclosed: \d{4}-\d\d-\d\dT/);
+});
+
+test('log-close: CLI sets marker idempotently without duplicate key', () => {
+  const bank = tmp();
+  const file = join(bank, 'log.md');
+  put(bank, 'log.md', '# Head\nDone: test\n');
+
+  // First call adds closed
+  const r1 = run(bank, bank, 'log-close', file);
+  assert.equal(r1.status, 0);
+  const c1 = readFileSync(file, 'utf8');
+  assert.match(c1, /^---\nclosed: \d{4}-\d\d-\d\dT/);
+  assert.match(c1, /# Head\nDone: test/);
+
+  // Second call updates closed, does not duplicate key or frontmatter
+  const r2 = run(bank, bank, 'log-close', file);
+  assert.equal(r2.status, 0);
+  const c2 = readFileSync(file, 'utf8');
+  const closedMatches = c2.match(/^closed:/gm);
+  assert.equal(closedMatches.length, 1);
+  const sepMatches = c2.match(/^---/gm);
+  assert.equal(sepMatches.length, 2);
+
+  // Missing file prints stderr, exits 0
+  const r3 = run(bank, bank, 'log-close', join(bank, 'nonexistent.md'));
+  assert.equal(r3.status, 0);
+  assert.match(r3.stderr, /bank: log-close: file not found/);
+});
