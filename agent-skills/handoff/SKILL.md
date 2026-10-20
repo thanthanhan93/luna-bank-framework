@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 Write a handoff document summarising the current conversation so a fresh agent can continue the work.
 
-First do the `/log` steps (`agent-skills/log/SKILL.md`), unless this session's log already covers its last change.
+First do the `/log` steps (the `log` skill), unless this session's log already covers its last change.
 
 Where: bank `$MEMORY_BANK` (default `~/bank`), file `work/<project>/handoff/<branch>.md`; overwrite it. Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`; branch = `git branch --show-current` (slashes = subdirs; detached HEAD: `HEAD`).
 
