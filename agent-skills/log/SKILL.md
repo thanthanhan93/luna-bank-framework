@@ -1,7 +1,7 @@
 ---
 name: log
 description: Write or update the session log in the memory bank now.
-argument-hint: "What to stress in the log"
+argument-hint: "[final] What to stress in the log"
 disable-model-invocation: true
 ---
 
@@ -31,6 +31,8 @@ Write it with the file write tool (Write/write) at the absolute path, so the log
 Then update the Todo of the claimed backlog item `work/<project>/backlog/<id>.md` if one is claimed (keep `[x]` lines; `- [ ]` lines first = next).
 
 If the user passed arguments, treat them as what to stress in the log.
+
+If the first argument is `final`, the session is done: after writing or updating the log (and the backlog Todo), run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes it at once. Do not edit the log afterwards.
 
 Do not commit in the bank.
 Redact sensitive information, such as API keys, passwords, or personally identifiable information.
