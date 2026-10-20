@@ -1,6 +1,6 @@
 # Proposal: protocol.md cleanup (spec conflicts, log bullet size)
 
-- **Status:** accepted 2026-10-19; spec edits pending.
+- **Status:** accepted 2026-10-19; implemented.
 - **Date:** 2026-10-19
 - **Source:** discussion with the user 2026-10-19.
 
@@ -23,3 +23,4 @@ Two lines conflict with the spec:
    Rejected B (log format only in the `log` skill, drop its `disable-model-invocation`): model-invocable skills rarely fire (`knowledge/global/claude-code-skill-loading.md:10`), and no skill holds claim/done or the backlog item format.
    B would win if an eval showed logs written via the skill match C on heading order, with skills installed and after /compact.
    Eval `rule-4` does not measure this: it injects its own fixture rule and checks only that a log file exists (`eval/questions.mjs:93-96`); the eval tool list has no `Skill` (`eval/run.mjs:11`).
+4. `agent-skills/handoff/SKILL.md:10` pointed to `agent-skills/log/SKILL.md`, a repo-relative path that does not resolve from other repos; it now names the `log` skill.
