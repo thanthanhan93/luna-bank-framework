@@ -77,6 +77,13 @@ export function table(summary, groups) {
   return lines.join('\n');
 }
 
+// Runner for one mode. Per query: a warning matching "embeddings unavailable" makes sem/hybrid n/a (null) for that query only; other warnings (busy, partial embed) do not.
+export const searchRunner = (search, bank, k, mode) => async q => {
+  let noEmbed = false;
+  const r = await search(bank, q, { k, mode, warn: m => { if (/embeddings unavailable/.test(m)) noEmbed = true; } });
+  return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
+};
+
 async function main() {
   const argv = process.argv.slice(2);
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
@@ -85,11 +92,7 @@ async function main() {
   const qfile = flag('queries', fileURLToPath(new URL('./search-queries.jsonl', import.meta.url)));
   const queries = readFileSync(qfile, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
   const { search } = await import('../bin/search.mjs');
-  let noEmbed = false;
-  const mk = mode => async q => {
-    const r = await search(bank, q, { k, mode, warn: () => { noEmbed = true; } });
-    return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
-  };
+  const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);
   if (rg) runners.rg = rg; else console.error('eval/search: rg not found; baseline skipped');

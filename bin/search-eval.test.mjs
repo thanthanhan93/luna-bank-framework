@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, score } from '../eval/search.mjs';
+import { evaluate, score, searchRunner } from '../eval/search.mjs';
 
 test('score: recall, hit@1, mrr', () => {
   const s = score(['x', 'a', 'b'], ['a', 'c'], 3);
@@ -20,4 +20,18 @@ test('evaluate: aggregates by kind, n/a runner, empty expected', async () => {
   assert.equal(all.n, 2); assert.equal(all.recall, 0.75); assert.equal(all.hit1, 0.5); assert.equal(all.mrr, 0.75);
   assert.equal(all.answered, 1); assert.equal(summary.good['lang:vi'].recall, 0.5);
   assert.equal(summary.sem.all, null);
+});
+
+test('searchRunner: noEmbed resets per query; only "embeddings unavailable" marks n/a', async () => {
+  const fake = async (b, q, { warn }) => {
+    if (q === 'down') warn('bank: search: embeddings unavailable (x); keyword only');
+    if (q === 'busy') warn('bank: search: index busy (x); using existing index');
+    return [{ path: `${q}.md` }];
+  };
+  const run = searchRunner(fake, '/b', 5, 'hybrid');
+  assert.deepEqual(await run('ok1'), ['ok1.md']);
+  assert.equal(await run('down'), null);
+  assert.deepEqual(await run('ok2'), ['ok2.md']); // flag reset
+  assert.deepEqual(await run('busy'), ['busy.md']); // other warnings keep results
+  assert.deepEqual(await searchRunner(fake, '/b', 5, 'fts')('down'), ['down.md']);
 });

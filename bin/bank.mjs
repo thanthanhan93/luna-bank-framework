@@ -23,7 +23,8 @@ const project = () => {
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
 const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
-const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : [];
+// .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
+const mdsDeep = (d, rel = '') => existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), `${rel}${e.name}/`) : e.name.endsWith('.md') ? [rel + e.name] : []).sort() : [];
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
@@ -861,7 +862,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -881,11 +882,12 @@ if (cmd === 'search') {
   const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
   if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
   try {
-    const { searchFull, ftsQuery } = await import('./search.mjs');
-    if (!ftsQuery(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json]'); process.exit(0); } // like log-close: usage error exits 0
-    const { mode: used, hits } = await searchFull(BANK, q, { k, mode });
-    if (a.includes('--json')) console.log(JSON.stringify({ mode: used, results: hits }));
-    else for (const h of hits) console.log(`${h.path}\t${h.score.toFixed(3)}\t${h.summary}`);
+    const { searchFull, indexAll, formatPlain, ftsQuery } = await import('./search.mjs');
+    if (a.includes('--index')) { const r = await indexAll(BANK); console.log(`indexed ${r.notes} notes, ${r.chunks} chunks embedded`); process.exit(0); }
+    if (!ftsQuery(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json] | search --index (exit 0 on usage error, 2 on unexpected error)'); process.exit(0); } // like log-close: usage error exits 0
+    const r = await searchFull(BANK, q, { k, mode });
+    if (a.includes('--json')) console.log(JSON.stringify({ mode: r.mode, status: r.status, results: r.hits }));
+    else if (r.hits.length || r.status) console.log(formatPlain(r));
   } catch (e) { console.error(`bank: search: ${e.message}`); process.exit(2); }
   process.exit(0);
 }

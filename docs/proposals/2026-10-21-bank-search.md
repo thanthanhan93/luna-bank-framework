@@ -27,10 +27,10 @@ Risk: added complexity and an ollama dependency with no measured gain at 49 note
 Carried out without relitigating.
 
 ## Defaults (chosen by the main session; the user did not object)
-- **Storage:** one file `$MEMORY_BANK/.cache/bank.db` (`node:sqlite`): `notes`, an FTS5 table (includes `source:` and `summary:`), `vecs` per (path, chunk) (BLOB Float32Array plus model name; `user_version` schema check). WAL, `busy_timeout`, `BEGIN IMMEDIATE`; a corrupt cache is deleted and rebuilt.
+- **Storage:** one file `$MEMORY_BANK/.cache/bank.db` (`node:sqlite`): `notes`, an FTS5 table (includes `source:` and `summary:`), `vecs` per (path, chunk) (BLOB Float32Array plus model name, first line of the chunk for sem-only snippets); no schema versioning: a stale cache that fails with "no such column/table" is deleted and rebuilt once; unwritable cache dir falls back to an in-memory index for the call. WAL, `busy_timeout`, `BEGIN IMMEDIATE`; a corrupt cache is deleted and rebuilt.
 - **Update:** incremental by content hash.
-- **Ranking:** RRF `1/(60+rank)` over FTS5 and cosine lists; brute-force cosine (note score = best chunk, floor 0.43), no ANN, no npm deps.
-- **Output:** default k 5.
+- **Ranking:** RRF `1/(60+rank)` over FTS5 and cosine lists; brute-force cosine (note score = best chunk; floor 0.43 filters semantic-only hits only, as a noise filter, not a no-match guard: positives p5 0.433 vs negatives p90 0.481; a note matched by FTS is never dropped by it). Embed time capped at 5 s per call (`BANK_EMBED_BUDGET_MS`), remainder embedded on later calls; `bank search --index` embeds everything. Mixed Vietnamese/English queries OR only the ASCII words, no ANN, no npm deps.
+- **Output:** default k 5. `path<TAB>via<TAB>score<TAB>summary` plus `  > snippet`; `--json` adds `cos`, `bm25`, `mode`, `status`; degraded runs print `# mode: ...` first. Exit 0 on usage error, 2 on unexpected error.
 - **Ollama down:** FTS5 only, warning on stderr, exit 0.
 - **Known weak spots from the trial to cover in the eval:** exact ids (SHA, paths) and fusion when one list misses (`advocate-hybrid.md`: rg lane or id routing, score gating; not built there).
 

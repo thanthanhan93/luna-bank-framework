@@ -15,7 +15,7 @@ const KINDS = ['rules', 'knowledge', 'work'];
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
-const walk = d => { try { return readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')); } catch { return []; } };
+const walk = (d, rel = '') => { try { return readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name), `${rel}${e.name}/`) : e.name.endsWith('.md') ? [rel + e.name] : []); } catch { return []; } }; // symlinked dirs not followed (loops)
 const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
 
 function state() {

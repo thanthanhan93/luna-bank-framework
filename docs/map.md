@@ -66,7 +66,7 @@ Entry points:
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
-  - `search`: dynamic import of `bin/search.mjs`; `search()` hybrid FTS5 BM25 + ollama embeddings merged by `rrf()`, falls back to FTS only; index `bank:.cache/bank.db` (`search <terms...> [--k N] [--fts-only|--sem-only] [--json]`; env `BANK_EMBED_MODEL`, `OLLAMA_HOST`).
+  - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>score<TAB>summary` + `  > snippet`; a `# mode: ...` line first when degraded (fts fallback or partial index). `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs.
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.

@@ -1,11 +1,11 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync, realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-const TOP_N = 20, RRF_K = 60, BATCH = 32, CLIP = 4000, WINDOW = 2000, MIN_CHUNK = 200, SCHEMA = 2;
-export const MIN_COS = 0.43; // vector hits below this cosine are dropped; bge-m3 on real bank: positives min 0.411 p5 0.433, nonsense max 0.35-0.475
+const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
+export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
 const BUDGET_MS = 5000; // total embedding time per search call; BANK_EMBED_BUDGET_MS overrides
 export const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
 
@@ -17,7 +17,7 @@ export async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel
   for (let i = 0; i < texts.length; i += BATCH) {
     const part = texts.slice(i, i + BATCH), left = end - Date.now();
     if (left <= 0) throw new Error('embed: timeout');
-    const r = await fetch(`${base}/api/embed`, { method: 'POST', signal: AbortSignal.timeout(left), body: JSON.stringify({ model, input: part.map(t => t.slice(0, CLIP)) }) });
+    const r = await fetch(`${base}/api/embed`, { method: 'POST', signal: AbortSignal.timeout(left), body: JSON.stringify({ model, input: part }) });
     if (!r.ok) throw new Error(`ollama ${r.status}`);
     const e = (await r.json()).embeddings;
     if (e?.length !== part.length) throw new Error('ollama: bad embeddings reply');
@@ -33,7 +33,11 @@ export function cosine(a, b) {
 }
 
 // OR of quoted terms: agent queries are bags of terms, BM25 ranks notes matching more/rarer terms first. Quoting neutralises FTS operators, `*`, `:`, parens; `jet-bq` becomes "jet" OR "bq".
-export const ftsQuery = q => (String(q).match(/[\p{L}\p{N}]+/gu) || []).map(w => `"${w}"`).join(' OR ');
+// Mixed query (words with non-ASCII letters plus pure-ASCII words, e.g. Vietnamese prose around an English term): OR only the ASCII words, the Vietnamese function words match too much. No ASCII words: keep all.
+export const ftsQuery = q => {
+  const ws = String(q).match(/[\p{L}\p{N}]+/gu) || [], ascii = ws.filter(w => !/[^\x00-\x7f]/.test(w));
+  return (ascii.length && ascii.length < ws.length ? ascii : ws).map(w => `"${w}"`).join(' OR ');
+};
 
 // RRF over ranked path lists: sum 1/(60+rank), rank from 1.
 export function rrf(lists) {
@@ -42,8 +46,29 @@ export function rrf(lists) {
   return [...s].sort((a, b) => b[1] - a[1]).map(([path, score]) => ({ path, score }));
 }
 
-const knowledgeFiles = bank => { const d = join(bank, 'knowledge'); return existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : []; };
+// Notes under knowledge/: symlinked dirs are not followed (loops); symlinked .md files count only when their realpath is inside knowledge/, once per realpath.
+function knowledgeFiles(bank) {
+  const root = join(bank, 'knowledge'); if (!existsSync(root)) return [];
+  const real = realpathSync(root), files = [], links = [];
+  const go = (dir, rel) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) go(join(dir, e.name), r);
+      else if (e.name.endsWith('.md')) (e.isSymbolicLink() ? links : files).push(r);
+    }
+  };
+  go(root, '');
+  const seen = new Set(files.map(f => join(real, f))), out = [...files];
+  for (const f of links) {
+    let rp; try { rp = realpathSync(join(root, f)); if (!statSync(rp).isFile()) continue; } catch { continue; }
+    if (!rp.startsWith(real + sep) || seen.has(rp)) continue;
+    seen.add(rp); out.push(f);
+  }
+  return out.sort();
+}
 const summaryOf = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/); const s = m && m[1].match(/^summary:\s*(.*)$/m); return s ? s[1].trim().replace(/^["']|["']$/g, '') : ''; };
+const oneLine = (s, n = 140) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const headOf = c => oneLine(c.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '').split('\n').find(l => l.trim()) || '');
 const vecBlob = v => new Uint8Array(Float32Array.from(v).buffer);
 const blobVec = b => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 
@@ -60,24 +85,34 @@ export function chunkNote(text) {
   return out.filter(c => c.trim());
 }
 
-function open(bank) {
-  mkdirSync(join(bank, '.cache'), { recursive: true }); writeFileSync(join(bank, '.cache', '.gitignore'), '*\n');
-  const db = new DatabaseSync(join(bank, '.cache', 'bank.db'));
+const isBusy = e => /locked|busy/i.test(e.message);
+// Corrupt file or a stale dev schema (missing table/column): both are fixed by deleting the cache and rebuilding once.
+const isCorrupt = e => /not a database|malformed|corrupt|no such (column|table)|no column named/i.test(e.message);
+const NO_WRITE = /unable to open|readonly|read-only|EACCES|EPERM|EROFS|permission|disk I\/O/i;
+
+const schema = db => db.exec(`CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY KEY, hash TEXT, summary TEXT);
+  CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(path UNINDEXED, summary, body, tokenize="porter unicode61 remove_diacritics 2");
+  CREATE TABLE IF NOT EXISTS vecs(path TEXT, chunk INTEGER, model TEXT, dim INTEGER, vec BLOB, head TEXT, PRIMARY KEY(path, chunk))`);
+
+// Opens the cache; when it cannot be written (read-only dir/file) uses an in-memory index for this call.
+function open(bank, warn) {
+  let db;
   try {
-    db.exec('PRAGMA busy_timeout=5000'); db.exec('PRAGMA journal_mode=WAL');
-    db.exec(`CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY KEY, hash TEXT, summary TEXT);
-      CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(path UNINDEXED, summary, body, tokenize="porter unicode61 remove_diacritics 2")`);
-    if (db.prepare('PRAGMA user_version').get().user_version !== SCHEMA) { // old caches: vecs are per note, now per chunk
-      db.exec('BEGIN IMMEDIATE'); db.exec('DROP TABLE IF EXISTS vecs');
-      db.exec('CREATE TABLE vecs(path TEXT, chunk INTEGER, model TEXT, dim INTEGER, vec BLOB, PRIMARY KEY(path, chunk))'); db.exec(`PRAGMA user_version=${SCHEMA}`); db.exec('COMMIT');
-    }
-  } catch (e) { db.close(); throw e; }
+    mkdirSync(join(bank, '.cache'), { recursive: true });
+    try { writeFileSync(join(bank, '.cache', '.gitignore'), '*\n'); } catch { /* checked below */ }
+    db = new DatabaseSync(join(bank, '.cache', 'bank.db'));
+    db.exec('PRAGMA busy_timeout=5000'); db.exec('PRAGMA journal_mode=WAL'); schema(db);
+    db.exec('BEGIN IMMEDIATE'); db.exec('COMMIT'); // write probe
+  } catch (e) {
+    try { db?.close(); } catch { /* ignore */ }
+    if (isCorrupt(e) || isBusy(e) || !NO_WRITE.test(e.message)) throw e;
+    warn(`bank: search: cache not writable (${e.message}); using an in-memory index for this call`);
+    db = new DatabaseSync(':memory:'); schema(db);
+  }
   return db;
 }
 
 const tx = (db, fn) => { db.exec('BEGIN IMMEDIATE'); try { fn(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } };
-const isBusy = e => /locked|busy/i.test(e.message);
-const isCorrupt = e => /not a database|malformed|corrupt/i.test(e.message);
 
 // Content-hash sync of notes + fts; one transaction per note.
 function syncNotes(db, bank) {
@@ -107,11 +142,10 @@ async function syncVecs(db, bank, embed, model) {
   const flush = async () => {
     if (!group.length) return;
     const vs = await embed(group.flatMap(g => g.chunks));
-    if (vs?.length !== group.reduce((n, g) => n + g.chunks.length, 0)) throw new Error('embed: bad reply');
     let o = 0;
     for (const g of group) {
       const mine = vs.slice(o, o += g.chunks.length);
-      tx(db, () => mine.forEach((v, c) => db.prepare('INSERT OR REPLACE INTO vecs VALUES(?,?,?,?,?)').run(g.path, c, model, v.length, vecBlob(v))));
+      tx(db, () => mine.forEach((v, c) => db.prepare('INSERT OR REPLACE INTO vecs(path, chunk, model, dim, vec, head) VALUES(?,?,?,?,?,?)').run(g.path, c, model, v.length, vecBlob(v), headOf(g.chunks[c]))));
     }
     group = []; size = 0;
   };
@@ -123,6 +157,13 @@ async function syncVecs(db, bank, embed, model) {
   }
   await flush();
 }
+
+// Rejects non-array replies, wrong count, and null / empty / non-finite vectors.
+const checked = embed => async (texts, o) => {
+  const vs = await embed(texts, o);
+  if (!Array.isArray(vs) || vs.length !== texts.length || vs.some(v => !(Array.isArray(v) || ArrayBuffer.isView(v)) || !v.length || Array.prototype.some.call(v, x => typeof x !== 'number' || !Number.isFinite(x)))) throw new Error('embed: invalid vectors');
+  return vs;
+};
 
 class Budget extends Error {}
 // Wrap embed with one shared time budget: each call gets the remaining time, and is abandoned when it runs out.
@@ -136,42 +177,86 @@ const budgeted = (embed, model, ms) => {
 };
 
 async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
-  const db = open(bank);
+  const db = open(bank, warn);
   try {
     try { syncNotes(db, bank); } catch (e) { if (!isBusy(e)) throw e; warn(`bank: search: index busy (${e.message}); using existing index`); }
-    const q = ftsQuery(query); if (!q) return { mode, hits: [] };
-    const sum = new Map(db.prepare('SELECT path, summary FROM notes').all().map(r => [r.path, r.summary]));
-    const fts = () => db.prepare('SELECT path, bm25(fts, 0, 5, 1) r FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?').all(q, TOP_N).map(r => ({ path: r.path, score: -r.r }));
-    let sem = [];
+    const q = ftsQuery(query); if (!q) return { mode, status: '', hits: [] };
+    const summaries = new Map(db.prepare('SELECT path, summary FROM notes').all().map(r => [r.path, r.summary]));
+    let sem = null, status = '';
     if (mode !== 'fts') {
-      const emb = budgeted(embed, model, budgetMs);
+      const emb = budgeted(checked(embed), model, budgetMs);
       try {
         const [qv] = await emb([String(query)]); // query first: it counts in the budget and must not starve
         try { await syncVecs(db, bank, emb, model); }
-        catch (e) { warn(`bank: search: embedding stopped (${e.message}); notes not yet embedded are retried next call`); }
-        const best = new Map();
-        for (const r of db.prepare('SELECT path, dim, vec FROM vecs WHERE model=?').all(model)) {
+        catch (e) { if (isCorrupt(e)) throw e; warn(`bank: search: embedding stopped (${e.message}); notes not yet embedded are retried next call`); }
+        sem = new Map();
+        for (const r of db.prepare('SELECT path, dim, vec, head FROM vecs WHERE model=?').all(model)) {
           if (r.dim !== qv.length) continue;
-          const c = cosine(qv, blobVec(r.vec)); if (c > (best.get(r.path) ?? -2)) best.set(r.path, c);
+          const cos = cosine(qv, blobVec(r.vec)); if (cos > (sem.get(r.path)?.cos ?? -2)) sem.set(r.path, { cos, head: r.head });
         }
-        sem = [...best].map(([path, score]) => ({ path, score })).filter(h => h.score >= MIN_COS).sort((a, b) => b.score - a.score).slice(0, TOP_N);
-      } catch (e) { warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; }
+        const missing = db.prepare('SELECT count(*) n FROM notes WHERE path NOT IN (SELECT path FROM vecs WHERE model=?)').get(model).n;
+        if (missing) status = `${mode} (partial index: ${missing} notes not embedded)`;
+      } catch (e) {
+        if (isCorrupt(e)) throw e;
+        warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; sem = null; status = `fts (embeddings unavailable: ${e.message})`;
+      }
     }
-    const hits = mode === 'sem' ? sem : mode === 'fts' ? fts() : rrf([fts().map(h => h.path), sem.map(h => h.path)]);
-    return { mode, hits: hits.slice(0, k).map(h => ({ path: h.path, summary: sum.get(h.path) || '', score: h.score })) };
+    const fmap = new Map(mode === 'sem' ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, snippet(fts, -1, '', '', '...', 24) s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: r.s }]));
+    // semantic list: the cosine floor only filters hits that FTS did not match
+    const semList = sem ? [...sem].filter(([p, v]) => v.cos >= MIN_COS).sort((a, b) => b[1].cos - a[1].cos).slice(0, TOP_N).map(x => x[0]) : [];
+    const inSem = new Set(semList);
+    const ranked = mode === 'sem' ? semList.map(path => ({ path, score: sem.get(path).cos }))
+      : mode === 'fts' ? [...fmap].map(([path, v]) => ({ path, score: v.bm25 }))
+      : rrf([[...fmap.keys()], semList]);
+    const hits = ranked.slice(0, k).map(h => {
+      const f = fmap.get(h.path), v = sem?.get(h.path);
+      const o = { path: h.path, via: f && inSem.has(h.path) ? 'fts+sem' : f ? 'fts' : 'sem', score: h.score, summary: oneLine(summaries.get(h.path), 1e4) };
+      if (v) o.cos = v.cos;
+      if (f) o.bm25 = f.bm25;
+      o.snippet = oneLine(f ? f.snippet : v?.head);
+      return o;
+    });
+    return { mode, status, hits };
   } finally { db.close(); }
 }
 
-// searchFull(bankDir, query, { k=5, mode='hybrid'|'fts'|'sem', embed=ollamaEmbed, model, warn, budgetMs }) -> { mode (actual, after fallback), hits: [{path, summary, score}] }
-// embed(texts: string[], { timeoutMs, model }) -> Promise<number[][]>. If it throws, falls back to FTS only and calls warn(message).
-export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = +process.env.BANK_EMBED_BUDGET_MS || BUDGET_MS } = {}) {
-  const o = { k, mode, embed, model, warn, budgetMs };
-  try { return await run(bank, query, o); }
+// Corrupt or stale-schema cache: delete and retry once.
+async function withRebuild(bank, warn, fn) {
+  try { return await fn(); }
   catch (e) {
     if (!isCorrupt(e)) throw e;
-    warn('bank: search: cache corrupt; rebuilding');
+    warn('bank: search: cache corrupt or outdated; rebuilding');
     for (const f of ['bank.db', 'bank.db-wal', 'bank.db-shm']) rmSync(join(bank, '.cache', f), { force: true });
-    return run(bank, query, o);
+    return fn();
   }
 }
+
+// searchFull(bankDir, query, { k=5, mode='hybrid'|'fts'|'sem', embed=ollamaEmbed, model, warn, budgetMs })
+//   -> { mode (actual, after fallback), status ('' normally; 'fts (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?}] }
+// cos = best chunk cosine (when semantic ran); bm25 = BM25 score, higher is better (when FTS matched).
+// embed(texts: string[], { timeoutMs, model }) -> Promise<number[][]>. If it throws or returns invalid vectors, falls back to FTS only and calls warn(message).
+export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = +process.env.BANK_EMBED_BUDGET_MS || BUDGET_MS } = {}) {
+  const o = { k, mode, embed, model, warn, budgetMs };
+  return withRebuild(bank, warn, () => run(bank, query, o));
+}
 export const search = async (bank, query, opts) => (await searchFull(bank, query, opts)).hits;
+
+// Full index with no embed budget (`bank search --index`). Embedding failure warns; FTS stays indexed.
+export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m) } = {}) {
+  return withRebuild(bank, warn, async () => {
+    const db = open(bank, warn);
+    try {
+      syncNotes(db, bank);
+      const emb = checked(embed);
+      try { await syncVecs(db, bank, t => emb(t, { timeoutMs: 120000, model }), model); }
+      catch (e) { if (isCorrupt(e)) throw e; warn(`bank: search: embedding stopped (${e.message}); rerun --index to retry`); }
+      return { notes: db.prepare('SELECT count(*) n FROM notes').get().n, chunks: db.prepare('SELECT count(*) n FROM vecs WHERE model=?').get(model).n };
+    } finally { db.close(); }
+  });
+}
+
+// Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>score<TAB>summary` and an indented `  > snippet`.
+export const formatPlain = ({ status, hits }) => [
+  ...(status ? [`# mode: ${status}`] : []),
+  ...hits.flatMap(h => [`${h.path}\t${h.via}\t${h.score.toPrecision(3)}\t${h.summary}`, `  > ${h.snippet}`]),
+].join('\n');

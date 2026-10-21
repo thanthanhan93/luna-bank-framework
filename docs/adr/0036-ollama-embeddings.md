@@ -22,8 +22,9 @@ Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
 - Latency: ~25 ms query embed, 80-110 ms per RRF query warm; cold index of 1010 notes took 15 s, incremental after (`advocate-hybrid.md`). First call after idle loads the model (seconds).
 - Network: localhost only; note text never leaves the machine.
 - Changing the model re-embeds all notes; vectors store the model name to detect it.
-- Notes are chunked by markdown heading (fallback 2000-char windows); each chunk is embedded (input clipped at 4000 chars) and a note scores as its best chunk.
-- Vector hits below cosine 0.43 are dropped, so nonsense queries return nothing. Embedding time is capped per call (5 s, `BANK_EMBED_BUDGET_MS`); the rest is embedded on later calls.
+- Notes are chunked by markdown heading (fallback 2000-char windows); tiny sections merge into the previous one; each chunk is embedded whole and a note scores as its best chunk.
+- Semantic-only hits below cosine 0.43 are dropped (`MIN_COS`); a note matched by FTS is never dropped by it. This is a noise filter, not a no-match guard: its calibration does not separate negatives (positives p5 0.433, negatives p90 0.481), so nonsense queries can still return hits. Embedding time is capped per call (5 s, `BANK_EMBED_BUDGET_MS`); the rest is embedded on later calls.
+- Each hit carries provenance (`via` fts|sem|fts+sem, raw `cos`, raw `bm25`, snippet). Degraded runs (FTS fallback, partial index) print `# mode: ...` first on stdout. `bank search --index` builds the full index with no embed budget.
 - Zero-npm-deps rule holds; ollama is a soft runtime dependency (`advocate-hybrid.md`).
 
 ## Alternatives considered
