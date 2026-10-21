@@ -1,0 +1,116 @@
+# Luna Bank Framework Map
+
+Paths prefixed `bank:` are in the memory bank repo, not in this repo.
+Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` (symlink made by `bank setup`), then `~/bank` (`BANK` at the top of `bin/bank.mjs`).
+
+## Start here by task
+
+| Task | Read first | Verify |
+|---|---|---|
+| set up a new machine | `README.md`, `bin/setup.mjs` | `node bin/bank.mjs setup --dry` |
+| fix a CLI bug | `bin/bank.mjs` | `node --test bin/` |
+| add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
+| change protocol text | `docs/spec/memory/protocol.md` | `node bin/bank.mjs check` |
+| port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
+| change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
+| change the session audit | `bin/session-audit.mjs` | `node --test bin/` |
+| run the eval | `eval/README.md`, `docs/spec/memory/eval.md` | `node eval/run.mjs --dry` |
+| add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
+
+## Mental model and main flows
+
+Single-file Node CLI (`bin/bank.mjs`, no npm deps) driven by Claude Code hook events and an opencode plugin.
+Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
+Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
+
+- `SessionStart`: `hooks/hooks.json` runs `bank.mjs context rules` then `context index`; `rulesOutput()` and `indexOutput()` print rules, the claimed backlog item and the knowledge index to stdout (injected into the session); `mirror()` also writes path-scoped rules to `<repo>/.claude/rules/bank/` (read-only copies). See `docs/spec/memory/protocol.md`.
+- `UserPromptSubmit` and `Stop`: `context-guard` reads hook JSON on stdin; `contextGuard()` warns on stdout once the transcript passes `CTX_WARN` tokens and keeps a per-session marker file.
+- `PreCompact`: `log-stub` then `context-guard`; `contextGuard()` clears the session marker.
+- `PreToolUse`: `git-guard`; `gitGuard()` answers with JSON `permissionDecision: deny` on stdout.
+- `SessionEnd` (also `PreCompact`, opencode turn end): `log-stub`; `logStub()` writes `bank:work/<p>/log/<date>-<hhmm>-stub-<sid8>.md` pointing at the transcript, with `extractSignals()` error markers, unless the agent already wrote a real log this session (`docs/adr/0035-session-error-signals.md`).
+- /log and /handoff skills (agent writes): `bank:work/<p>/log/*.md`, `bank:work/<p>/handoff/*.md`. The /log skill (`agent-skills/log/SKILL.md`) runs `bank.mjs log-close <logfile>` after a final log; `closeLogFile()` stamps a closed time so the curator takes the log at once.
+- /curate: the skill runs `bank.mjs curate prep`; `curatePrepProject()` snapshots uncurated logs, commits them in the bank ("logs: snapshot"), skips live sessions and drops no-log stubs; the agent then writes `bank:knowledge/` and `bank:rules/` after user approval (`docs/spec/memory/curator.md`, `docs/adr/0033-curate-trace-and-signals.md`).
+- Backlog: `backlogCmd()` add writes `bank:work/<p>/backlog/<id>.md`; claim writes `<id>.claim` (owner = `claimKey()`, the branch or `dir:<repo>`); done moves the item to `backlog/done/<id>-<date>.md`; `clean` uses `gh pr list` and `git worktree list` to release merged claims (`docs/adr/0034-backlog-replaces-state.md`).
+- `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin; ends with `check()`.
+- `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
+- opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`).
+- Session audit: `bin/session-audit.mjs` reads Claude Code transcripts under `~/.claude/projects` and optionally USD cost from the 9router sqlite db (`--router-db`, default `~/.9router/db/data.sqlite`); it never touches the bank.
+
+## Data and storage layout
+
+No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
+- `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`.
+- `bank:work/<p>/log/`: session logs and stubs.
+- `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
+- `bank:work/<p>/handoff/`: handoff notes.
+- `bank:rules/`: `global/` and per-project rules loaded at session start.
+- Format and budgets: `docs/spec/memory/protocol.md`; `bank check` enforces them.
+
+## Annotated directory tree
+
+- `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
+- `agent-skills/`: skills (list in `CLAUDE.md`); touch to change an agent workflow.
+- `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
+- `.claude/`: repo-local skills (changelog, orchestrate), used only in this repo.
+- `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
+- `bin/`: CLI, `bin/setup.mjs`, `bin/serve.mjs`, `bin/session-audit.mjs` and their tests; touch for any behavior change.
+- `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
+- `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
+- `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
+
+## Entry points and external dependencies
+
+Entry points:
+- `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
+  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`), frontmatter, sources, secrets.
+  - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
+  - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|drop|clean`).
+  - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
+  - `sync`: `syncBank()` rebases and pushes the bank.
+  - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
+  - `ui`: dynamic import of `bin/serve.mjs`.
+  - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
+  - `context-guard`: `contextGuard()`; `git-guard`: `gitGuard()`.
+- `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
+- `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
+- `adapters/opencode/bank.js`: opencode v2 plugin.
+- `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`.
+- `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--json] [--root] [--router-db]`.
+
+External CLIs shelled out to:
+- `git`: bank commits (`curatePrepProject()`), repo root and branch lookup, `syncBank()`, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
+- `gh`: `backlog clean` lists merged PRs to release claims; `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
+- `opencode`: `opencodeRecords()` runs `opencode session export` for stubs.
+- `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
+
+Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test).
+
+## Boundaries and conventions
+
+- `adapters/opencode/bank.js` talks to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout applies to the `execFile` calls only; `log-stub` is spawned detached without a timeout.
+- Hook commands (`log-stub`, `context-guard`, `git-guard`) read JSON from stdin; `git-guard` answers by JSON on stdout.
+- Exit codes:
+  - `check`: 1 on problems or a missing bank.
+  - Other commands that need a bank (`backlog`, `curate`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
+  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
+  - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
+  - `log-close`: always 0.
+- Tests: `*.test.mjs` next to the code, `node:test`; `bin/map.test.mjs` guards this map.
+- Log files: `<yyyy-mm-dd>-<hhmm>-<slug>.md`; stubs `<yyyy-mm-dd>-<hhmm>-stub-<sid8>.md`. Backlog: `<id>.md`, `<id>.claim`.
+- Workflow rules (worktrees, no npm deps, Node version) are in `CLAUDE.md`.
+
+## Invariants and gotchas
+
+- `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import without `await`; `bin/serve.mjs` imports `bin/bank.mjs` back, so a top-level await deadlocks. `bin/bank.mjs` skips its CLI when imported (`isMain`).
+- `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free. It denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
+- `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
+
+## Docs map
+
+| Folder | Holds | Naming |
+|---|---|---|
+| `docs/spec/memory/` | the bank spec: protocol, curator, adapters, eval | `<topic>.md` |
+| `docs/adr/` | accepted decisions | `<NNNN>-<slug>.md` |
+| `docs/proposals/` | discussion outcomes with decisions and rejected options | `<date>-<slug>.md` |
+| `docs/reports/` | spikes, options, critic output | loose `<date>-<topic>.<ext>` files plus topic folder `2026-10-17-backlog/`; planned layout in `docs/proposals/2026-10-19-docs-layout.md` |
+| `docs/overview/` | HTML explainer pages | `NN-<topic>.html` or `<topic>.html` |

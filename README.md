@@ -24,6 +24,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
+| `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
@@ -113,6 +114,8 @@ Page: `bin/serve.html`, edit and reload.
 - CLI differences: [docs/spec/memory/adapters.md](docs/spec/memory/adapters.md).
 
 ## Development
+
+Project map for agents: [docs/map.md](docs/map.md).
 
 ```sh
 node --test bin/ adapters/
