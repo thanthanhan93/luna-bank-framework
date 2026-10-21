@@ -62,7 +62,7 @@ No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
 
 Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
-  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`), frontmatter, sources, secrets.
+  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`), frontmatter, sources, secrets; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).

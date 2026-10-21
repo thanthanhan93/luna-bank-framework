@@ -65,7 +65,7 @@ Every `knowledge/` note has frontmatter:
 
 | Field | Rule |
 |---|---|
-| `source` | required: `file:line`, url, commit, or `user <date> "<quote>"` |
+| `source` | required: file path (no line), url, commit, or `user <date> "<quote>"` |
 | `created` | date |
 | `summary` | one line; `context index` copies it into the INDEX |
 | `invalid_at` | optional; date the note stopped being true |
@@ -141,7 +141,7 @@ Where a project's ADRs and specs live is per project or company. WORK is always 
 - In the bank: `knowledge/<project>/`.
 - In Confluence or Jira: a pointer note `knowledge/<project>/links.md` whose `source` is the URL.
 
-Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md:1`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
+Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
 
 ## Retrieval
 
