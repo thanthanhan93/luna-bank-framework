@@ -765,6 +765,22 @@ test('backlog list: long title clipped, status tags whole; missing title says wh
   }
 });
 
+test('git-guard: denies git commit with Co-Authored-By: Claude trailer, allows human co-author and plain commit', () => {
+  const gg = command => spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: tmp() }), encoding: 'utf8' });
+  const deny = command => {
+    const r = gg(command);
+    assert.equal(r.status, 0);
+    const o = JSON.parse(r.stdout);
+    assert.equal(o.hookSpecificOutput?.permissionDecision, 'deny');
+    assert.match(o.hookSpecificOutput?.permissionDecisionReason, /Co-Authored-By: Claude/);
+  };
+  deny('git commit -m "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>"');
+  deny('git commit -m "fix\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>"');
+  deny('git commit -m "$(cat <<\'EOF\'\nfix\n\nCo-authored-by: claude <noreply@anthropic.com>\nEOF\n)"');
+  assert.equal(gg('git commit -m "fix"').stdout, '');
+  assert.equal(gg('git commit -m "fix\n\nCo-Authored-By: Alice <a@x>"').stdout, '');
+});
+
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
   const repo = join(tmp(), 'r'); mkdirSync(repo);
   g(repo, 'init', '-q', '-b', 'main');
