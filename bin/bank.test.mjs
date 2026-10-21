@@ -775,6 +775,7 @@ test('git-guard: denies git commit with Co-Authored-By: Claude trailer, allows h
     assert.match(o.hookSpecificOutput?.permissionDecisionReason, /Co-Authored-By: Claude/);
   };
   deny('git commit -m "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>"');
+  deny('git commit -m "fix\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>"');
   deny('git commit -m "$(cat <<\'EOF\'\nfix\n\nCo-authored-by: claude <noreply@anthropic.com>\nEOF\n)"');
   assert.equal(gg('git commit -m "fix"').stdout, '');
   assert.equal(gg('git commit -m "fix\n\nCo-Authored-By: Alice <a@x>"').stdout, '');
