@@ -231,7 +231,7 @@ test('opencode: --global adds global rules, --no-mirror, context paths matches g
   assert.match(cNoSub.stderr, /usage: bank context <rules/);
 });
 
-test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
+test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () => {
   const bank = tmp(), repo = mkrepo('bl1');
   // bad id exit 2 before any path use
   assert.equal(run(bank, repo, 'backlog', 'claim', '../x').status, 2);
@@ -288,12 +288,22 @@ test('backlog: add, duplicate exit 2, claim, drop, done, bad id', () => {
   const late = run(bank, wt2, 'backlog', 'claim', 'do-x');
   assert.equal(late.status, 1); assert.match(late.stdout, new RegExp(`do-x taken by ${br}`));
 
-  // drop/done of another branch's claim: refused without --force
+  // release/drop/done of another branch's claim: refused without --force
+  assert.equal(run(bank, wt2, 'backlog', 'release', 'do-x').status, 1);
   assert.equal(run(bank, wt2, 'backlog', 'drop', 'do-x').status, 1);
   assert.equal(run(bank, wt2, 'backlog', 'done', 'do-x').status, 1);
-  const dr = run(bank, wt2, 'backlog', 'drop', 'do-x', '--force');
-  assert.equal(dr.status, 0); assert.match(dr.stdout, /dropped do-x/);
+  const dr = run(bank, wt2, 'backlog', 'release', 'do-x', '--force');
+  assert.equal(dr.status, 0); assert.match(dr.stdout, /released do-x/);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
+  assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.md')), true);
+  // drop deletes item, claim, handoff; guard applies
+  run(bank, wt, 'backlog', 'claim', 'do-x');
+  put(bank, `work/bl1/handoff/${br}.md`, 'h\n');
+  assert.equal(run(bank, wt2, 'backlog', 'drop', 'do-x').status, 1);
+  const dd = run(bank, wt, 'backlog', 'drop', 'do-x');
+  assert.equal(dd.status, 0); assert.match(dd.stdout, /dropped do-x/);
+  for (const f of ['backlog/do-x.md', 'backlog/do-x.claim', `handoff/${br}.md`]) assert.equal(existsSync(join(bank, 'work/bl1', f)), false);
+  put(bank, 'work/bl1/backlog/do-x.md', '# do x\n');
 
   // done moves to dated file and removes claim
   run(bank, wt, 'backlog', 'claim', 'do-x');
@@ -349,7 +359,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   const dry = runWithGh(repo, {}, 'backlog', 'clean');
   assert.equal(dry.status, 0);
   assert.match(dry.stdout, /would done m-item \(PR #42\)/);
-  assert.match(dry.stdout, /would drop drop-item \(no worktree: br-orphan\)/);
+  assert.match(dry.stdout, /would release drop-item \(no worktree: br-orphan\)/);
   assert.match(dry.stdout, /dry run; rerun with --apply/);
   assert.doesNotMatch(dry.stdout, /wt-item/);
   assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
@@ -370,7 +380,7 @@ test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run v
   const app = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
   assert.equal(app.status, 0);
   assert.match(app.stdout, /done m-item -> done\/m-item-/);
-  assert.match(app.stdout, /dropped drop-item \(br-orphan\)/);
+  assert.match(app.stdout, /released drop-item \(br-orphan\)/);
   assert.doesNotMatch(app.stdout, /dry run; rerun with --apply/);
   const today = new Date().toISOString().slice(0, 10);
   assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));

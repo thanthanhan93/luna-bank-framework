@@ -317,16 +317,16 @@ function backlogCmd(proj, [verb, ...args]) {
       let mtime = 0; try { mtime = statSync(cfile).mtimeMs; } catch {}
       const pr = prs.find(x => x.headRefName === branch && Date.parse(x.mergedAt) > mtime);
       if (pr) actions.push({ type: 'done', id, branch, pr: pr.number });
-      else if (!wtBranches.has(branch)) actions.push({ type: 'drop', id, branch });
+      else if (!wtBranches.has(branch)) actions.push({ type: 'release', id, branch });
     }
     if (!actions.length) { console.log('clean: all claims active'); return 0; }
     for (const act of actions) {
       if (act.type === 'done') {
         if (apply) backlogCmd(proj, ['done', act.id, '--force']);
         else console.log(`would done ${act.id} (PR #${act.pr})`);
-      } else if (act.type === 'drop') {
-        if (apply) backlogCmd(proj, ['drop', act.id, '--force']);
-        else console.log(`would drop ${act.id} (no worktree: ${act.branch})`);
+      } else if (act.type === 'release') {
+        if (apply) backlogCmd(proj, ['release', act.id, '--force']);
+        else console.log(`would release ${act.id} (no worktree: ${act.branch})`);
       }
     }
     if (!apply) console.log('dry run; rerun with --apply');
@@ -372,9 +372,22 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   const prev = load2(c(a)).trim();
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
-  if (verb === 'drop') {
+  const rmHandoff = () => {
+    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
+    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
+    if (hasH) rmSync(h, { force: true });
+    return hasH;
+  };
+  if (verb === 'release') {
     rmSync(c(a), { force: true });
-    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
+    console.log(`released ${a}${prev ? ` (${prev})` : ''}`);
+    return 0;
+  }
+  if (verb === 'drop') {
+    rmSync(p(a), { force: true });
+    rmSync(c(a), { force: true });
+    const hasH = rmHandoff();
+    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}${hasH ? ' (handoff removed)' : ''}`);
     return 0;
   }
   if (verb === 'done') {
@@ -385,9 +398,7 @@ function backlogCmd(proj, [verb, ...args]) {
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);
     rmSync(c(a), { force: true });
-    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
-    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
-    if (hasH) rmSync(h, { force: true });
+    const hasH = rmHandoff();
     console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
     return 0;
   }
@@ -411,7 +422,7 @@ function rulesOutput(proj, global = false) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also drop|list|clean:\n` + ls.join('\n'));
+          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also release|drop|list|clean (release frees the claim; drop deletes the item):\n` + ls.join('\n'));
         }
       } catch { out.push('backlog: unavailable'); }
     }
@@ -810,7 +821,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -871,8 +882,8 @@ if (cmd === 'backlog') {
   const allRest = [sub, ...rest].filter(Boolean);
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
-  if (!verb || !['list', 'add', 'claim', 'done', 'drop', 'clean'].includes(verb)) {
-    console.error('usage: bank backlog <list|add|claim|done|drop|clean> [args]');
+  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'drop', 'clean'].includes(verb)) {
+    console.error('usage: bank backlog <list|add|claim|done|release|drop|clean> [args]');
     process.exit(2);
   }
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }

@@ -291,7 +291,7 @@ BANK_FRAMEWORK=~/workspace/luna-bank-framework   # code location (default shown)
 <table>
 <thead><tr><th>Weak point</th><th>Where</th><th>Lever</th><th>Test to extend</th></tr></thead>
 <tbody>
-<tr><td>A claim works on one machine only (hard link on one filesystem) and never expires: an idle branch keeps it until <code>backlog drop</code></td><td><code>bin/bank.mjs:137</code></td><td>an issue tracker if work spans machines</td><td>test 'backlog: concurrent claimants, ...' (bin/bank.test.mjs)</td></tr>
+<tr><td>A claim works on one machine only (hard link on one filesystem) and never expires: an idle branch keeps it until <code>backlog release</code></td><td><code>bin/bank.mjs:137</code></td><td>an issue tracker if work spans machines</td><td>test 'backlog: concurrent claimants, ...' (bin/bank.test.mjs)</td></tr>
 <tr><td>Frontmatter parser is flat: <code>key: value</code>, inline and block lists only</td><td><code>bin/bank.mjs:30</code></td><td>a real YAML parser if notes need nesting</td><td>test 'frontmatter: block lists and quoted items'</td></tr>
 <tr><td><code>paths:</code> globs use <code>node:path</code> <code>matchesGlob</code> (experimental) on opencode, not Claude Code's matcher</td><td><code>bin/bank.mjs:120</code></td><td>own matcher if the two diverge</td><td>test 'opencode: --global adds global rules, --no-mirror, context paths matches globs'</td></tr>
 <tr><td>INDEX over the cap collapses per folder, not per topic</td><td><code>bin/bank.mjs:144</code></td><td>sub-topic grouping</td><td>test 'index: collapses over 120 lines'</td></tr>
