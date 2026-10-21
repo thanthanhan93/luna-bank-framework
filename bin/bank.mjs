@@ -628,7 +628,7 @@ function gitGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
   const cmd = String(h.tool_input.command);
-  if (!/\bgit\s+(push|checkout|switch)\b/.test(cmd)) return;
+  if (!/\bgit\s+(push|checkout|switch|commit)\b/.test(cmd)) return;
   const cwd = h.cwd || process.cwd();
   const run = (bin, args, timeout = 2000) => {
     try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
@@ -637,6 +637,7 @@ function gitGuard(input) {
   const deny = reason => process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
   }));
+  if (/\bgit\s+commit\b/.test(cmd) && /co-authored-by:\s*claude/i.test(cmd)) return deny('git-guard: drop the Co-Authored-By: Claude trailer (user rule: no agent co-author); commit again without it.');
   const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
   if (m) {
     // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.

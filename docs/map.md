@@ -102,7 +102,9 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 ## Invariants and gotchas
 
 - `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import without `await`; `bin/serve.mjs` imports `bin/bank.mjs` back, so a top-level await deadlocks. `bin/bank.mjs` skips its CLI when imported (`isMain`).
-- `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free. It denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
+- `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
+- `gitGuard()` denies `git commit` whose command has `Co-Authored-By: Claude` (case-insensitive, any form); other commits are allowed.
+- `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
 
 ## Docs map
