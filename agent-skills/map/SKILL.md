@@ -7,7 +7,6 @@ disable-model-invocation: true
 # Project map for agents
 
 `docs/map.md` tells an agent that has not read the code where to go for a task and what it must not break.
-It is read on demand; `CLAUDE.md` or `AGENTS.md` (always loaded) points to it.
 Done when the required headings exist in the order below, every claim is verified at its source or marked `UNVERIFIED`, and every `UNVERIFIED` is listed in the final message to the user, every line passes the inclusion test, and the repo's map test (if any) passes.
 
 ## Frame
@@ -39,7 +38,6 @@ Leave out:
 - Leave implementation detail in the code.
 - Link ADRs for rationale and history.
 - Link the README for human install and usage.
-- Point to `CLAUDE.md` or `AGENTS.md` for anything they already say.
 
 ## Writing rules
 
