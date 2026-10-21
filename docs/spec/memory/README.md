@@ -11,7 +11,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 ## Principles
 
 - Git files are the source of truth. No database is required; any index is rebuildable.
-- Nothing is committed into project repos; local files hidden by `.git/info/exclude` are allowed. The bank is a separate repo at `$MEMORY_BANK` (default `~/bank`).
+- Nothing is committed into project repos; local files hidden by `.git/info/exclude` are allowed. The bank is a separate repo at `$MEMORY_BANK` (default `~/.config/luna-bank/bank`, then `~/bank`; see adapters.md).
 - Layer = folder = load mode. Scope = folder. No `type`, `scope`, `project` or `load` fields.
 - Do not store what the project repo already shows (structure, entities).
 - Project name = basename of the parent directory of `git rev-parse --path-format=absolute --git-common-dir`: the same name in every worktree of a repo. Not a git repo: no project, only global content.
