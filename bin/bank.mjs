@@ -738,13 +738,13 @@ function staleRefs(projects) {
       const src = /^source:/.test(l) && i < 10;
       const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
       for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
-      for (const m of l.matchAll(PATH)) {
+      if (src) for (const m of l.matchAll(PATH)) {
         let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
         if (!t || /^[<*{]/.test(l.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
         const abs = t.startsWith('/') || t.startsWith('~/');
         if (!abs && (!mine || !root || !(/\.[A-Za-z]\w*$/.test(t) || t.endsWith('/')))) continue;
         if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
-        if (!abs && (!src || /^\.\.?\//.test(t))) continue;
+        if (!abs && /^\.\.?\//.test(t)) continue;
         const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
         if (!exists(full)) w(t, 'missing path');
       }

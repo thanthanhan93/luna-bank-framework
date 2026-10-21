@@ -16,13 +16,16 @@ Bank today: ~59 absolute or `~` paths, ~64 relative `file:line` refs, ~10 commit
 1. **Knowledge notes ref files, never lines (`source:` and body).**
    User 2026-10-21: "knowledge ko nên ref đúng dòng chỉ ref file, nếu file thì check đc".
    - Code or doc in a repo: bare path (`bin/bank.mjs`); no `:line`, no `#symbol`.
+   - Commit-pinned `<commit>:<path>` is a valid file ref; the checker skips it.
    - Commit hashes, transcripts, logs, user quotes, URLs: unchanged; only commits are checked.
    - Considered and dropped: `path#symbol` (detects content drift, but adds syntax and grep rules); commit-pinned `<commit>:<path>:<line>`.
    Accepted cost: a file that still exists but whose content changed is not caught here; that is the knowledge-staleness pass.
 2. **`bank check` warns, never fails, on stale refs.**
    Line format: `warn: knowledge/<p>/<note>:<line>: <ref> (<reason>)`, reasons `missing path`, `unknown commit`, `line ref; ref the file only`.
    Exit code unchanged.
-   Scope: absolute and `~` paths in `source` and body (only if the first segment exists at `/`, never under `/tmp`); relative paths in the `source` line only, never `./` or `../`.
+   Scope: `missing path` is checked on the frontmatter `source:` line only (absolute only if the first segment exists at `/`, never under `/tmp`; no `./` or `../`).
+   Body describes other tools and machines (e.g. `~/.pi/agent/skills/`) and the checker cannot tell a mention from a ref; user chose 1A 2026-10-21.
+   `line ref` and `unknown commit` still scan the body.
 3. **Where relative refs resolve.**
    Relative paths and commits resolve against the git root of the current directory, only for notes of the project with the same name (protocol project-name rule); notes of other projects skip relative refs.
    Absolute and `~` paths are checked for every note.
