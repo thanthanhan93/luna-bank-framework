@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -40,6 +40,13 @@ test('v2 default export: id + setup only', async () => {
 test('system prompt: global rules, state, INDEX from the session dir', async () => {
   const p = await load();
   assert.match(await p.system('s1'), /GLOBAL RULE[\s\S]*STATE P4[\s\S]*NOTE SUMMARY/);
+});
+
+test('system prompt: global rules over 10k are not truncated', async () => {
+  put('rules/global/big.md', 'y'.repeat(11000) + '\nTAIL MARK\n');
+  const p = await load(), out = await p.system('s1');
+  rmSync(join(bank, 'rules/global/big.md'));
+  assert.ok(out.length > 10000); assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /truncated to output cap/);
 });
 
 test('paths lessons: match, once per session, again after compaction', async () => {
