@@ -1,0 +1,25 @@
+{"q": "giới hạn 10k mỗi hook output", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "c861dd71-5f2e-43b3-a29f-f6e4507e67cf.jsonl"}
+{"q": "hệ thống dùng ChromaDB + SQLite + FTS + graph", "expected": ["knowledge/luna-bank-framework/vc-memory-internals.md", "knowledge/virtualcolleague/overview.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "c861dd71-5f2e-43b3-a29f-f6e4507e67cf.jsonl"}
+{"q": "hermes agent so với opencode mạnh hơn điểm nào", "expected": ["knowledge/global/hermes-agent-vs-opencode.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "e94426e2-c9c8-4284-87b2-21c7f58c43cd.jsonl"}
+{"q": "acli đã auth cá nhân", "expected": ["knowledge/global/jet-acli-auth.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "2889c3a4-1747-4375-b624-1701ed051548.jsonl"}
+{"q": "wayfinder thiếu symlink nên Claude Code không nhận", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/global/claude-code-skill-loading.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "9b87496f-0fd9-4432-80f4-a693f6ef254f.jsonl"}
+{"q": "jev đã research trước đây", "expected": ["knowledge/global/jev-decision-engine.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "83540183-a07b-4048-a262-000507f38e3a.jsonl"}
+{"q": "sau /compact thì cái gì còn nhớ", "expected": ["knowledge/global/claude-code-instruction-persistence.md"], "lang": "vi", "kind": "cross-lang", "origin": "transcript", "src": "19d5ff1e-5ca6-45e2-954a-b1f677160a88.jsonl"}
+{"q": "lỗi 401 khi cài package từ kho nội bộ, token dán từ chat", "expected": ["knowledge/global/jet-artifactory-uv-auth.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "nhiều session cùng dùng chung danh sách stash, làm sao không mất việc", "expected": ["knowledge/global/git-stash-shared.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "xoá liên kết mềm bị hỏng trên máy Mac", "expected": ["knowledge/global/macos-find-no-xtype.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "kết nối bị từ chối tới cổng gateway cục bộ 20128", "expected": ["knowledge/global/9router-localhost-ipv6.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "job nào chạy trên pod nào, ghép với metric Datadog thế nào", "expected": ["knowledge/global/jet-ghes-datadog-observability.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "cấu hình file YAML cho job đẩy dữ liệu ra S3 theo lịch", "expected": ["knowledge/batch-egress-jobs/batch-egress-config.md", "knowledge/batch-egress-jobs/overview.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "push bị từ chối vì tên nhánh thiếu mã ticket", "expected": ["knowledge/global/jet-github-branch-ticket.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "why is each model parse step so slow in the Airflow deploy workflow", "expected": ["knowledge/data-platform-pipelines/dbt-compile-cost-and-partial-parse-cache.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "how to prove a refactor yields identical generated configs", "expected": ["knowledge/data-platform-pipelines/ab-verification-harness-compose-orchestrator-config.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "test a lock by also starting a contender after the winner already holds it", "expected": ["knowledge/global/race-test-late-claimant.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "assistant refuses to publish code or open review requests automatically", "expected": ["knowledge/global/claude-code-auto-mode-classifier.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "which self-hosted CI machine sizes can a team use", "expected": ["knowledge/global/jet-github-runners.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "GH_HOST", "expected": ["knowledge/global/gh-cli-host-resolution.md", "knowledge/global/gh-axi.md"], "lang": "en", "kind": "exact", "origin": "derived", "src": "derived"}
+{"q": "dags.yaml", "expected": ["knowledge/batch-egress-jobs/batch-egress-config.md", "knowledge/batch-egress-jobs/overview.md"], "lang": "en", "kind": "exact", "origin": "derived", "src": "derived"}
+{"q": "disable-model-invocation", "expected": ["knowledge/global/skills-disable-model-invocation.md"], "lang": "en", "kind": "exact", "origin": "derived", "src": "derived"}
+{"q": "redis cache eviction policy", "expected": [], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "cấu hình pytest fixture scope", "expected": [], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
+{"q": "graphql schema federation gateway", "expected": [], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
