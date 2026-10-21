@@ -861,7 +861,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only] [--json] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -881,9 +881,10 @@ if (cmd === 'search') {
   const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
   if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
   try {
-    const { search } = await import('./search.mjs');
-    const hits = await search(BANK, q, { k, mode });
-    if (a.includes('--json')) console.log(JSON.stringify(hits));
+    const { searchFull, ftsQuery } = await import('./search.mjs');
+    if (!ftsQuery(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json]'); process.exit(0); } // like log-close: usage error exits 0
+    const { mode: used, hits } = await searchFull(BANK, q, { k, mode });
+    if (a.includes('--json')) console.log(JSON.stringify({ mode: used, results: hits }));
     else for (const h of hits) console.log(`${h.path}\t${h.score.toFixed(3)}\t${h.summary}`);
   } catch (e) { console.error(`bank: search: ${e.message}`); process.exit(2); }
   process.exit(0);

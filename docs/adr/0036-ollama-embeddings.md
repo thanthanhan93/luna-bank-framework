@@ -22,7 +22,8 @@ Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
 - Latency: ~25 ms query embed, 80-110 ms per RRF query warm; cold index of 1010 notes took 15 s, incremental after (`advocate-hybrid.md`). First call after idle loads the model (seconds).
 - Network: localhost only; note text never leaves the machine.
 - Changing the model re-embeds all notes; vectors store the model name to detect it.
-- Embedding input was truncated at 4000 chars in the spike; long notes are partly indexed (`advocate-hybrid.md`).
+- Notes are chunked by markdown heading (fallback 2000-char windows); each chunk is embedded (input clipped at 4000 chars) and a note scores as its best chunk.
+- Vector hits below cosine 0.43 are dropped, so nonsense queries return nothing. Embedding time is capped per call (5 s, `BANK_EMBED_BUDGET_MS`); the rest is embedded on later calls.
 - Zero-npm-deps rule holds; ollama is a soft runtime dependency (`advocate-hybrid.md`).
 
 ## Alternatives considered

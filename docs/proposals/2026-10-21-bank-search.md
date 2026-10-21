@@ -27,9 +27,9 @@ Risk: added complexity and an ollama dependency with no measured gain at 49 note
 Carried out without relitigating.
 
 ## Defaults (chosen by the main session; the user did not object)
-- **Storage:** one file `$MEMORY_BANK/.cache/bank.db` (`node:sqlite`): `notes`, an FTS5 table (includes `source:` and `summary:`), `vecs` (BLOB Float32Array plus model name).
+- **Storage:** one file `$MEMORY_BANK/.cache/bank.db` (`node:sqlite`): `notes`, an FTS5 table (includes `source:` and `summary:`), `vecs` per (path, chunk) (BLOB Float32Array plus model name; `user_version` schema check). WAL, `busy_timeout`, `BEGIN IMMEDIATE`; a corrupt cache is deleted and rebuilt.
 - **Update:** incremental by content hash.
-- **Ranking:** RRF `1/(60+rank)` over FTS5 and cosine lists; brute-force cosine, no ANN, no npm deps.
+- **Ranking:** RRF `1/(60+rank)` over FTS5 and cosine lists; brute-force cosine (note score = best chunk, floor 0.43), no ANN, no npm deps.
 - **Output:** default k 5.
 - **Ollama down:** FTS5 only, warning on stderr, exit 0.
 - **Known weak spots from the trial to cover in the eval:** exact ids (SHA, paths) and fusion when one list misses (`advocate-hybrid.md`: rg lane or id routing, score gating; not built there).

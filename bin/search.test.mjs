@@ -73,7 +73,7 @@ test('RRF merge order with stubbed embed', async () => {
   // fts for "backoff": retry only; sem for "backoff": retry first. hybrid and sem start with retry.
   assert.equal((await search(b, 'backoff', { embed: e }))[0].path, 'knowledge/p/retry.md');
   const s = await search(b, 'pool', { embed: e, mode: 'sem' });
-  assert.equal(s[0].path, 'knowledge/global/pool.md'); assert.ok(s[0].score > s[1].score);
+  assert.equal(s[0].path, 'knowledge/global/pool.md'); assert.ok(s[0].score > 0.9);
   // a semantic-only hit (no keyword match) still shows in hybrid
   const h = await search(b, 'pool zzz', { embed: e, k: 5 });
   assert.equal(h[0].path, 'knowledge/global/pool.md');
@@ -92,7 +92,7 @@ test('cli: dead ollama -> exit 0, stderr warning, results on stdout; --json; --k
   const run = (...a) => spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
   const r = run('backoff', 'jitter');
   assert.equal(r.status, 0); assert.match(r.stderr, /keyword only/); assert.match(r.stdout, /^knowledge\/p\/retry\.md\t/);
-  assert.equal(JSON.parse(run('pool', '--json', '--k', '1').stdout).length, 1);
+  assert.equal(JSON.parse(run('pool', '--json', '--k', '1').stdout).results.length, 1);
   assert.equal(run('pool', '--fts-only').stderr, '');
   assert.equal(run('"', '(').status, 0);
   rmSync(b, { recursive: true });
