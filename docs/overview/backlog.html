@@ -126,7 +126,7 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
   <g id="lc-parked"><title>parked: every Todo line is a when line</title><rect class="node dash" x="40" y="170" width="150" height="54" rx="27"/><text x="115" y="195" text-anchor="middle" class="b">parked</text><text x="115" y="213" text-anchor="middle" class="s">all Todo "when …"</text></g>
   <path class="edge" d="M190,64 L328,64" marker-end="url(#ar3)"/><text x="259" y="54" text-anchor="middle" class="s">backlog claim</text>
   <path class="edge" d="M480,72 L618,72" marker-end="url(#ar3)"/><text x="549" y="62" text-anchor="middle" class="s">backlog done</text>
-  <path class="edge" d="M330,88 C280,140 240,140 190,92" marker-end="url(#ar3)"/><text x="260" y="148" text-anchor="middle" class="s">backlog drop · backlog clean (no worktree)</text>
+  <path class="edge" d="M330,88 C280,140 240,140 190,92" marker-end="url(#ar3)"/><text x="260" y="148" text-anchor="middle" class="s">backlog release · backlog clean (no worktree)</text>
   <path class="edge" d="M100,99 L100,168" marker-end="url(#ar3)"/><path class="edge" d="M130,168 L130,101" marker-end="url(#ar3)"/>
   <text x="150" y="128" class="s">trigger not yet / fired</text>
   <text x="330" y="195" class="s">blocked = a flag on open or taken (first Todo line), not a state.</text>
@@ -177,7 +177,8 @@ Handoff: work/luna-bank-framework/handoff/capture.md</pre></div>
 <pre>bank.mjs backlog list                 [--project p]   one line per open item
 bank.mjs backlog add "&lt;title&gt;"       [--project p]   prints the id; exit 2 if it exists
 bank.mjs backlog claim &lt;id&gt;                          exit 1 + owner if taken by another branch; exit 1 in the main checkout (worktree first)
-bank.mjs backlog drop &lt;id&gt;                           release the claim
+bank.mjs backlog release &lt;id&gt;                        release the claim
+bank.mjs backlog drop &lt;id&gt;                           delete item, claim, handoff
 bank.mjs backlog done &lt;id&gt;                           move to done/&lt;id&gt;-&lt;date&gt;.md, drop claim</pre>
 <p class="muted">Project defaults to the current repo. Ids must match <code>^[a-z0-9][a-z0-9-]*$</code>. Editing Todo lines is a plain file edit.</p>
 
@@ -193,7 +194,7 @@ bank.mjs backlog done &lt;id&gt;                           move to done/&lt;id&g
 <ul>
 <li>Single machine only (hard links on one filesystem).</li>
 <li>No board, no mobile add, no comment thread.</li>
-<li>A claim on a live but idle branch never expires; use <code>backlog drop</code>.</li>
+<li>A claim on a live but idle branch never expires; use <code>backlog release</code>.</li>
 </ul>
 <p class="muted">Upgrade paths: board view in <code>bank.mjs ui</code>; claim expiry; GitHub Issues if remote add is missed (ADR 0034).</p></div>
 </div>

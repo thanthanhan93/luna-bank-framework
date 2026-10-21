@@ -64,7 +64,7 @@ Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
   - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`), frontmatter, sources, secrets.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
-  - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|drop|clean`).
+  - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.

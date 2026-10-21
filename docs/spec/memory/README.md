@@ -22,7 +22,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|drop|done|clean | curate prep | sync
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
@@ -106,6 +106,8 @@ Status is derived, not a field:
 - **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
 - **parked:** every Todo line is a `when <trigger>` line.
 - **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
+- **release:** claim removed; the item stays in the backlog. `clean` uses it for stale claims.
+- **drop:** item file, claim and `handoff/<branch>.md` of the claiming branch deleted; same guard as done.
 - **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md`, claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
 
 ## Session start
