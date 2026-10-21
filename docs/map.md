@@ -38,7 +38,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
 ## Data and storage layout
 
-No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
+No DB of record. State is the bank git repo plus links under `~/.config/luna-bank`; `bank search` keeps a rebuildable, self-gitignored cache `bank:.cache/bank.db`.
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`.
 - `bank:work/<p>/log/`: session logs and stubs.
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
@@ -66,6 +66,7 @@ Entry points:
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
+  - `search`: dynamic import of `bin/search.mjs`; `search()` hybrid FTS5 BM25 + ollama embeddings merged by `rrf()`, falls back to FTS only; index `bank:.cache/bank.db` (`search <terms...> [--k N] [--fts-only|--sem-only] [--json]`; env `BANK_EMBED_MODEL`, `OLLAMA_HOST`).
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.

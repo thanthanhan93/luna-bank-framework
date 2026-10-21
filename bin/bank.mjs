@@ -861,7 +861,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only] [--json] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -874,6 +874,20 @@ const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or se
 if (cmd === 'setup') import('./setup.mjs'); // bank may not exist yet; no await (TLA cycle, like ui)
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
+if (cmd === 'search') {
+  const a = [sub, ...rest].filter(x => x !== undefined), ki = a.indexOf('--k');
+  const k = ki >= 0 ? Math.max(1, parseInt(a[ki + 1]) || 5) : 5;
+  const q = a.filter((x, i) => !x.startsWith('--') && !(ki >= 0 && i === ki + 1)).join(' ');
+  const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
+  if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
+  try {
+    const { search } = await import('./search.mjs');
+    const hits = await search(BANK, q, { k, mode });
+    if (a.includes('--json')) console.log(JSON.stringify(hits));
+    else for (const h of hits) console.log(`${h.path}\t${h.score.toFixed(3)}\t${h.summary}`);
+  } catch (e) { console.error(`bank: search: ${e.message}`); process.exit(2); }
+  process.exit(0);
+}
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {

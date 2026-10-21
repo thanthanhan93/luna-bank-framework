@@ -1,0 +1,32 @@
+# 0036: Ollama as an optional external tool for note embeddings
+
+- **Status:** accepted 2026-10-21
+- **Date:** 2026-10-21
+- **Source:** decision of the user 2026-10-21; [proposal](../proposals/2026-10-21-bank-search.md); report `retrieval-options:docs/reports/2026-10-17-retrieval/` (`compare.md`, `external.md`, `advocate-hybrid.md`); `CLAUDE.md` ("external tools the bank uses are an ADR decision")
+
+## Context
+`bank search` (hybrid FTS5 + semantic) needs a text embedding model.
+Only semantic search fixes cross-language queries (VI query, EN note); FTS5 helps via stemming and diacritics only (`retrieval-spikes.md`).
+Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
+
+## Decision
+- Use ollama running on localhost, endpoint `/api/embed`.
+- Model `bge-m3` by default; override with `BANK_EMBED_MODEL`.
+- Host from `OLLAMA_HOST`.
+- Optional: ollama absent or down means FTS5 only, a stderr warning, exit 0.
+- No npm dependency is added; the bank calls ollama over HTTP.
+
+## Consequences
+- Setup: the user installs ollama and pulls the model; `bank setup` does not.
+- Size: `bge-m3` is 1.2 GB (`retrieval-spikes.md`).
+- Latency: ~25 ms query embed, 80-110 ms per RRF query warm; cold index of 1010 notes took 15 s, incremental after (`advocate-hybrid.md`). First call after idle loads the model (seconds).
+- Network: localhost only; note text never leaves the machine.
+- Changing the model re-embeds all notes; vectors store the model name to detect it.
+- Embedding input was truncated at 4000 chars in the spike; long notes are partly indexed (`advocate-hybrid.md`).
+- Zero-npm-deps rule holds; ollama is a soft runtime dependency (`advocate-hybrid.md`).
+
+## Alternatives considered
+- **FTS5 only, no embeddings:** no setup, but no cross-language match (VI 0.80 vs rg 0.50 recall@5 on the synthetic spike).
+- **qmd (external hybrid CLI):** 6/6 in its trial, 1-3 s per query, cold start 94 s, 2.3 GB models, MIT, one maintainer, VI untested (`compare.md`, `external.md`). Adds an npm dependency and a second model stack.
+- **LLM retriever (haiku over summaries):** 6/6, 11-56 s per lookup, only sees `summary:` (`compare.md`).
+- Cloud embedding API and in-process ONNX: not covered by the report; not evaluated.
