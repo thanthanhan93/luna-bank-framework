@@ -5,7 +5,7 @@ CLI specifics live in adapters; the logic is in one CLI-neutral script. Any CLI 
 ## Script
 
 One script, `$BANK_FRAMEWORK/bin/bank.mjs`. Budgets are constants in it; there is no config file.
-Reads data from `$MEMORY_BANK` (default `~/bank`); code lives at `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`).
+Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symlink made by `bank setup`), else `~/bank`. Code lives at `$BANK_FRAMEWORK`, else `~/.config/luna-bank/framework` (symlink). `bank setup [--dry]` creates the bank skeleton, these links, `~/.local/bin/bank`, skill/rules links, installs the plugin via `claude plugin` and, when `~/.config/opencode` exists, the opencode links; idempotent, never overwrites, exit 1 on conflict or failed `check`.
 
 | Subcommand | Does | Exit |
 |---|---|---|
@@ -63,4 +63,4 @@ A plugin calls the same script at session start, and `log-stub` (JSON `{session_
 
 - Memory docs: https://code.claude.com/docs/en/memory
 - SessionStart hook: https://code.claude.com/docs/en/hooks#sessionstart
-- Env: `BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`), `MEMORY_BANK` (default `~/bank`).
+- Env (optional overrides): `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`), `MEMORY_BANK` (default `~/.config/luna-bank/bank`, then `~/bank`).

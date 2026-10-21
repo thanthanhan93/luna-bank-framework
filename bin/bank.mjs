@@ -11,7 +11,9 @@ const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub 
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
-const BANK = process.env.MEMORY_BANK || join(homedir(), 'bank');
+// Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
+const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
+export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
@@ -25,7 +27,7 @@ const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
-const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
+export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
@@ -394,7 +396,7 @@ function backlogCmd(proj, [verb, ...args]) {
 
 // Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
-const protocol = () => load2(PROTOCOL).trim();
+const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK); // print the resolved path
 function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
@@ -666,7 +668,7 @@ function gitGuard(input) {
   }
 }
 
-function check() {
+export function check() {
   const bad = [], warn = [];
   if (!protocol()) bad.push('docs/spec/memory/protocol.md: missing or empty');
   const projects = new Set();
@@ -807,7 +809,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -816,7 +818,8 @@ if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
   process.exit(0);
 }
 const [cmd, sub, ...rest] = rawArgs;
-const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK`;
+const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
+if (cmd === 'setup') import('./setup.mjs'); // bank may not exist yet; no await (TLA cycle, like ui)
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
@@ -912,7 +915,7 @@ if (cmd === 'curate') {
     process.exit(0);
   } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
 }
-if (isMain && cmd !== 'ui') {
+if (isMain && cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);
   process.exit(cmd === 'context' ? 0 : 2);
 }

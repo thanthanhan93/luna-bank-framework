@@ -5,10 +5,10 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { items, parse } from './bank.mjs';
+import { items, parse, BANK as BANK0 } from './bank.mjs';
 import { execFileSync, execFile } from 'node:child_process';
 
-const BANK = realpathSync(process.env.MEMORY_BANK || join(homedir(), 'bank'));
+const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
 const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
 const KINDS = ['rules', 'knowledge', 'work'];

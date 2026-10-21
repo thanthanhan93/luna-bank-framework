@@ -6,11 +6,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context rules"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules"
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context index"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context index"
           }
         ]
       }
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-stub"
           }
         ]
       }
@@ -30,11 +30,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" log-stub"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-stub"
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
           }
         ]
       }
@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
           }
         ]
       }
@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
           }
         ]
       }
@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs\" git-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" git-guard"
           }
         ]
       }

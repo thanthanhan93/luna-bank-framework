@@ -3,6 +3,14 @@
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
 
+## 2026-10-21 · bank setup
+### Added
+- setup: `bank setup [--dry]` does the new-machine install (bank skeleton, `~/.config/luna-bank` links, `~/.local/bin/bank`, skills, rules, plugin, opencode) (pending)
+### Changed
+- config: bank resolves `$MEMORY_BANK` > `~/.config/luna-bank/bank` > `~/bank`; hooks default to `~/.config/luna-bank/framework`; no shell export needed (pending)
+- context: protocol prints the resolved absolute bank path (pending)
+- upgrade: run `bank setup` once; old `$HOME/workspace/luna-bank-framework` hook default is gone
+
 ## 2026-10-18 · protocol in framework
 ### Changed
 - context: prints the bank protocol (`docs/spec/memory/protocol.md`) first, always (with or without `--global`, non-git, empty bank) (pending)

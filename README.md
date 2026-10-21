@@ -33,84 +33,82 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
 | `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
 | **Install and tooling** | | | |
-| plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
-| `critic` agent | shared reviewer subagent | `agents/critic.md` (copy in `~/.claude/agents`) | symlink `agents/critic.md` |
+| plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
+| `critic` agent | shared reviewer subagent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
 | eval | 23 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
 Needs Node 22.5+ and git.
+Clone the framework anywhere, then run setup:
 
 ```sh
-export BANK_FRAMEWORK=~/workspace/luna-bank-framework MEMORY_BANK=~/bank   # also add to your shell profile
-git clone https://github.com/thanthanhan93/luna-bank-framework "$BANK_FRAMEWORK"
+git clone https://github.com/thanthanhan93/luna-bank-framework
+cd luna-bank-framework
+node bin/bank.mjs setup          # `--dry` previews
 ```
 
-Then get a bank, one of:
+Setup is idempotent and never overwrites.
+It prints `ok|created|conflict <path> -> <target>` per item and exits 1 on a conflict or a failed `check`.
+It does these steps:
 
-```sh
-# a) access to the owner's bank (gh auth login first)
-git clone https://github.com/thanthanhan93/luna-knowledge-bank "$MEMORY_BANK"
-# b) your own, empty bank
-mkdir -p "$MEMORY_BANK"/{rules/global,knowledge/global,work} && git -C "$MEMORY_BANK" init
-```
+1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `work`, `git init`) if none exists.
+   To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
+2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
+3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
+4. Links every dir of `agent-skills/` into `~/.claude/skills/` (opencode reads them too).
+5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
+6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships the critic agent as `luna-bank:critic`.
+7. Only when `~/.config/opencode` exists: links the plugin, critic agent and the `handoff`/`log` commands.
 
 An empty bank works; the protocol ([docs/spec/memory/protocol.md](docs/spec/memory/protocol.md)) is printed by `context rules`, so the agent is told to write logs.
 
-Shared by both CLIs (opencode also reads `~/.claude/skills`):
+Optional overrides (no shell profile needed otherwise):
+
+- `BANK_FRAMEWORK`: framework path used by hooks (default `~/.config/luna-bank/framework`).
+- `MEMORY_BANK`: bank path (default `~/.config/luna-bank/bank`, then `~/bank`).
+
+## 2. Manual setup (and Windows)
+
+Do the same by hand:
 
 ```sh
-mkdir -p ~/.claude/skills
-ln -s "$BANK_FRAMEWORK/agent-skills/curate" ~/.claude/skills/curate
-ln -s "$BANK_FRAMEWORK/agent-skills/handoff" ~/.claude/skills/handoff
-ln -s "$BANK_FRAMEWORK/agent-skills/log" ~/.claude/skills/log
-ln -s "$BANK_FRAMEWORK/agent-skills/redesign" ~/.claude/skills/redesign
-ln -s "$BANK_FRAMEWORK/agent-skills/visual-doc" ~/.claude/skills/visual-doc   # optional, any repo
-```
-
-## 2. Claude Code
-
-```sh
-claude plugin marketplace add "$BANK_FRAMEWORK"
+mkdir -p ~/.config/luna-bank ~/.claude/skills ~/.claude/rules
+ln -s "$PWD" ~/.config/luna-bank/framework
+ln -s ~/bank ~/.config/luna-bank/bank
+for s in agent-skills/*/; do ln -s "$PWD/$s" ~/.claude/skills/$(basename "$s"); done
+ln -s ~/bank/rules/global ~/.claude/rules/bank
+claude plugin marketplace add "$PWD"
 claude plugin install luna-bank@luna-bank
-mkdir -p ~/.claude/rules ~/.claude/agents
-ln -s "$MEMORY_BANK/rules/global" ~/.claude/rules/bank     # plugins can't ship rules
-ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.claude/agents/critic.md   # optional reviewer agent
 ```
 
-## 3. opencode
-
-```sh
-mkdir -p ~/.config/opencode/plugins ~/.config/opencode/agents ~/.config/opencode/commands
-ln -s "$BANK_FRAMEWORK/adapters/opencode/bank.js" ~/.config/opencode/plugins/memory-bank.js
-ln -s "$BANK_FRAMEWORK/agents/critic.md" ~/.config/opencode/agents/critic.md   # optional
-ln -s ~/.claude/skills/handoff/SKILL.md ~/.config/opencode/commands/handoff.md   # opencode: user-only skills need a command
-ln -s ~/.claude/skills/log/SKILL.md ~/.config/opencode/commands/log.md
-```
-
+On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, `agents/critic.md` to `~/.config/opencode/agents/critic.md`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
-## 4. Verify
+## 3. Verify
 
 ```sh
-node "$BANK_FRAMEWORK/bin/bank.mjs" check                 # exit 0
+bank check                                                  # exit 0
 claude plugin list | grep luna-bank                         # Claude: plugin enabled
 ```
 
 In a git repo, start a session in either CLI and ask "what memory bank rules do you have?". It should quote the protocol and your `rules/global` files.
 
-Browse/delete bank files: `node "$BANK_FRAMEWORK/bin/bank.mjs" ui` opens http://127.0.0.1:4777 (localhost only; tip: `alias bank-ui='node "$BANK_FRAMEWORK/bin/bank.mjs" ui'`). Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page). The UI never commits: commit in `~/bank` yourself, then run `bank.mjs check`. Page: `bin/serve.html`, edit and reload.
+Browse/delete bank files: `bank ui` opens http://127.0.0.1:4777 (localhost only).
+Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page).
+The UI never commits: commit in `~/bank` yourself, then run `bank check`.
+Page: `bin/serve.html`, edit and reload.
 
-## 5. Daily use
+## 4. Daily use
 
 - Work as usual. Rules, claimed backlog item and the knowledge index load by themselves.
 - Past 150k tokens of context the agent is told to write its log and hand off. Then `/clear`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
-## 6. Notes
+## 5. Notes
 
 - Claude auto-memory is a second memory writer. Once the bank works, turn it off: `autoMemoryEnabled: false` in settings, or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
-- Windows: use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %MEMORY_BANK%\rules\global`.
 - Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `agent-skills/curate`.
 - CLI differences: [docs/spec/memory/adapters.md](docs/spec/memory/adapters.md).
 
