@@ -204,7 +204,7 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
       <dt>Hook</dt><dd>SessionStart</dd>
       <dt>Đọc</dt><dd><code>rules/</code>, <code>work/&lt;p&gt;/backlog/</code>, <code>work/&lt;p&gt;/log/</code></dd>
       <dt>Ghi</dt><dd>mirror <code>paths:</code> rules vào <code>.claude/rules/bank/</code> + <code>.git/info/exclude</code></dd>
-      <dt>Cap</dt><dd>10,000 chars (<code>OUT_MAX</code>)</dd>
+      <dt>Cap</dt><dd>10,000 chars (<code>OUT_MAX</code>, CC hook); opencode <code>--global</code>: 20,000 (<code>OC_MAX</code>)</dd>
       <dt>Code</dt><dd><code>bank.mjs:410</code>, mirror <code>:435</code></dd>
     </dl>
   </div>
@@ -333,7 +333,7 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
   <li id="k4"><strong>Backlog item dài</strong>: &gt;20 dòng (không tính <code>- [x]</code>) thì warning.</li>
   <li id="k5"><strong>Secret scan</strong>: 12 regex (AWS, GitHub token, <code>sk-</code>, Slack, private key, JWT, GCP, Stripe, npm, URL credentials, Bearer, credential assignment). In <code>file:line</code> và tên pattern, không in giá trị.</li>
   <li id="k6"><strong>Rules budget</strong>: protocol + plain rules global + project ≤ 100 dòng, cho mọi scope.</li>
-  <li id="k7"><strong>Output size</strong>: <code>context rules</code> và <code>context index</code> &lt; 10,000 chars; index ≤ 120 dòng.</li>
+  <li id="k7"><strong>Output size</strong>: <code>context rules</code> và <code>context index</code> &lt; 10,000 chars (CC hook; check warn từ 9,000); opencode <code>rules --global</code> + index tổng &lt; 20,000 (warn từ 16,000); index ≤ 120 dòng.</li>
 </ol>
 <p class="muted">Nguồn: <code>bin/bank.mjs:661-698</code>, secret list <code>:494-502</code>.</p>
 
@@ -393,7 +393,7 @@ $BANK_TRASH/&lt;ts&gt;/...          trash của ui (mặc định ~/.cache/bank-
     <tr><td><code>INDEX_W</code></td><td>80</td><td>chars mỗi dòng note trong index</td></tr>
     <tr><td><code>ITEM_WARN</code></td><td>20</td><td>dòng backlog item (warning, và slice khi in item claim)</td></tr>
     <tr><td><code>BACKLOG_MAX</code></td><td>30</td><td>item hiển thị trong context rules</td></tr>
-    <tr><td><code>OUT_MAX</code></td><td>10,000</td><td>chars output context, quá thì <code>[truncated...]</code></td></tr>
+    <tr><td><code>OUT_MAX</code></td><td>10,000</td><td>chars output context CC hook, quá thì <code>[truncated...]</code>; opencode <code>rules --global</code> + index dùng <code>OC_MAX</code> 20,000</td></tr>
     <tr><td><code>CURATE_AT</code></td><td>5</td><td>log thật chưa curate để nhắc curate</td></tr>
     <tr><td><code>REPEAT_AT</code> / <code>DENY_AT</code> / <code>INTERRUPT_AT</code></td><td>3 / 3 / 3</td><td>ngưỡng friction signal trong stub</td></tr>
     <tr><td><code>WAIT_AT</code></td><td>120 s</td><td>tool chờ lâu nhất để thành signal</td></tr>

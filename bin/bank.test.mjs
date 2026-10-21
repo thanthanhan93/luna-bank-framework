@@ -200,6 +200,26 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
   assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
 });
 
+test('budget: --global rules above 10k not truncated; CC rules warn at OUT_WARN, fail at OUT_MAX; opencode total warn/fail', () => {
+  const bank = tmp(), repo = mkrepo('p6');
+  const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
+  const chk = () => run(bank, repo, 'check').stdout;
+  put(bank, 'knowledge/p6/a.md', note('ok'));
+  put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
+  const g = run(bank, repo, 'context', 'rules', '--global').stdout;
+  assert.ok(g.length > 10000 && g.length < 20000); assert.doesNotMatch(g, /truncated/);
+  assert.doesNotMatch(chk(), /context rules|opencode context/);
+  put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
+  assert.match(chk(), /warn: opencode context \(p6\): .* warn at 16000/);
+  put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
+  const r = run(bank, repo, 'check'); assert.notEqual(r.status, 0); assert.match(r.stdout, /opencode context \(p6\): .* limit 20000/);
+  assert.match(run(bank, repo, 'context', 'rules', '--global').stdout, /truncated to output cap/);
+  put(bank, 'rules/global/big.md', 'ok\n');
+  const pb = run(bank, repo, 'context', 'rules').stdout.length;
+  put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
+  const w = run(bank, repo, 'check'); assert.equal(w.status, 0); assert.match(w.stdout, /warn: context rules \(p6\): \d+ chars, warn at 9000/);
+});
+
 test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
