@@ -83,19 +83,22 @@ claude plugin install luna-bank@luna-bank
 ```
 
 On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
-opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, `agents/critic.md` to `~/.config/opencode/agents/critic.md`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
 ## 3. Verify
 
 ```sh
-node "$BANK_FRAMEWORK/bin/bank.mjs" check                 # exit 0
+bank check                                                  # exit 0
 claude plugin list | grep luna-bank                         # Claude: plugin enabled
 ```
 
 In a git repo, start a session in either CLI and ask "what memory bank rules do you have?". It should quote the protocol and your `rules/global` files.
 
-Browse/delete bank files: `node "$BANK_FRAMEWORK/bin/bank.mjs" ui` opens http://127.0.0.1:4777 (localhost only; tip: `alias bank-ui='node "$BANK_FRAMEWORK/bin/bank.mjs" ui'`). Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page). The UI never commits: commit in `~/bank` yourself, then run `bank.mjs check`. Page: `bin/serve.html`, edit and reload.
+Browse/delete bank files: `bank ui` opens http://127.0.0.1:4777 (localhost only).
+Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page).
+The UI never commits: commit in `~/bank` yourself, then run `bank check`.
+Page: `bin/serve.html`, edit and reload.
 
 ## 4. Daily use
 
