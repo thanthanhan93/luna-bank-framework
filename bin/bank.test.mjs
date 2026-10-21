@@ -11,7 +11,7 @@ const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..
 const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const mkrepo = name => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q'); g(r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
-const note = (s, extra = '') => `---\nsource: src/a.ts:1\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
+const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
 
 test('project identity: repo, worktree, non-git', () => {
   const bank = tmp(), repo = mkrepo('myproj');
@@ -1333,4 +1333,24 @@ test('log-close: CLI sets marker idempotently without duplicate key', () => {
   const r3 = run(bank, bank, 'log-close', join(bank, 'nonexistent.md'));
   assert.equal(r3.status, 0);
   assert.match(r3.stderr, /bank: log-close: file not found/);
+});
+
+test('check: stale refs in knowledge warn, exit stays 0', () => {
+  const bank = tmp(), repo = mkrepo('proj'), other = mkrepo('other');
+  put(repo, 'src/real.ts', 'x\n');
+  const body = (s, extra) => `---\nsource: ${s}\ncreated: 2026-01-01\nsummary: x\n---\n${extra}\n`;
+  put(bank, 'knowledge/proj/a.md', body('src/real.ts src/src-missing.ts', [
+    'line ref src/real.ts:7,30 and bin/x.mjs:76-86,517-518',
+    'gone /Users/nonexistent-zz/file.txt and ~/nonexistent-zz/f.md.',
+    `ok ${repo}/src/real.ts and src/real.ts and src/missing.ts`,
+    'url https://example.com/a.js:3 host 127.0.0.1:20128 at 12:30 <file>:12',
+    'commit deadbee0000',
+    '${BANK_FRAMEWORK:-~/x}/bin/bank.mjs /api/health /tmp/zz/a.md ./serve.mjs src/body-missing.ts',
+    '```', 'fenced src/q.ts:9', '```'].join('\n')));
+  put(bank, 'knowledge/third/b.md', body('src/a.ts', 'src/missing.ts commit deadbee0000'));
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  for (const re of [/a\.md:6: src\/real\.ts:7,30 \(line ref/, /a\.md:6: bin\/x\.mjs:76-86,517-518 \(line ref/, /\/Users\/nonexistent-zz\/file\.txt \(missing path/, /~\/nonexistent-zz\/f\.md \(missing path/, /deadbee0000 \(unknown commit/, /a\.md:2: src\/src-missing\.ts \(missing path/]) assert.match(r.stdout, re);
+  for (const re of [/example\.com/, /20128/, /12:30/, /<file>/, /q\.ts/, /\/bin\/bank\.mjs \(missing/, /api\/health/, /tmp\/zz/, /serve\.mjs/, /body-missing/, /real\.ts \(missing/, /b\.md.*(missing path|unknown commit)/]) assert.doesNotMatch(r.stdout, re);
+  assert.equal(run(bank, other, 'check').stdout.includes('src/missing.ts (missing'), false);
 });

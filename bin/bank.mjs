@@ -715,8 +715,43 @@ export function check() {
     if (i.length >= OUT_MAX) bad.push(`context index (${tag}): ${i.length} chars, limit ${OUT_MAX}`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
+  warn.push(...staleRefs([...projects]));
   for (const l of [...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
+}
+
+// Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project.
+function staleRefs(projects) {
+  const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
+  const seen = new Map(), ok = new Map();
+  const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
+  const commit = h => { if (!ok.has(h)) ok.set(h, !!root && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: root, stdio: 'ignore' }).status === 0); return ok.get(h); };
+  const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
+  const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
+  const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
+  for (const p of ['global', ...projects]) for (const f of mds(join(BANK, 'knowledge', p))) {
+    const rel = join('knowledge', p, f), mine = p === cur;
+    let fence = false;
+    load2(join(BANK, rel)).split('\n').forEach((l, i) => {
+      if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }
+      if (fence) return;
+      const src = /^source:/.test(l) && i < 10;
+      const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
+      for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
+      for (const m of l.matchAll(PATH)) {
+        let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
+        if (!t || /^[<*{]/.test(l.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
+        const abs = t.startsWith('/') || t.startsWith('~/');
+        if (!abs && (!mine || !root || !(/\.[A-Za-z]\w*$/.test(t) || t.endsWith('/')))) continue;
+        if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
+        if (!abs && (!src || /^\.\.?\//.test(t))) continue;
+        const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
+        if (!exists(full)) w(t, 'missing path');
+      }
+      if (mine) for (const m of l.matchAll(COMMIT)) if (!commit(m[1])) w(m[1], 'unknown commit');
+    });
+  }
+  return out;
 }
 
 export function syncBank(dry = false) {
