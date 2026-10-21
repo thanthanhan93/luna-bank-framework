@@ -147,7 +147,7 @@ node "$BANK_FRAMEWORK/bin/bank.mjs" context paths path/to/file.ts</code></pre>
 <div class="cards">
 <div class="card">
 <h3>Character output cap</h3>
-<p>Each command output is capped at 10,000 characters (<code>bin/bank.mjs:8</code>). Output exceeding this cap is truncated with a warning notice. The check command fails if output exceeds the cap.</p>
+<p>Each CC hook command output is capped at 10,000 characters (<code>bin/bank.mjs:8</code>). Output exceeding this cap is truncated with a warning notice. The check command fails at 10,000 or more (warns from 9,000). opencode <code>rules --global</code> is not hook-capped: <code>check</code> bounds its total with the index at 20,000 (warns from 16,000).</p>
 </div>
 <div class="card">
 <h3>Line budgets</h3>
