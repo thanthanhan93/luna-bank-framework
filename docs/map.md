@@ -49,7 +49,7 @@ No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
 ## Annotated directory tree
 
 - `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
-- `agent-skills/`: skills (list in `CLAUDE.md`); touch to change an agent workflow.
+- `agent-skills/`: skills (list: `ls agent-skills/`); touch to change an agent workflow.
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
 - `.claude/`: repo-local skills (changelog, orchestrate), used only in this repo.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
