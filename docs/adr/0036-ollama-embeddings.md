@@ -27,6 +27,8 @@ Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
 - Each hit carries provenance (`via` fts|sem|fts+sem, raw `cos`, raw `bm25`, snippet). Degraded runs (FTS fallback, partial index) print `# mode: ...` first on stdout. `bank search --index` builds the full index with no embed budget.
 - Zero-npm-deps rule holds; ollama is a soft runtime dependency (`advocate-hybrid.md`).
 
+Sessions with different `BANK_EMBED_MODEL` re-embed each other's vectors (the last writer wins), so one model per bank is the expected setup.
+
 ## Alternatives considered
 - **FTS5 only, no embeddings:** no setup, but no cross-language match (VI 0.80 vs rg 0.50 recall@5 on the synthetic spike).
 - **qmd (external hybrid CLI):** 6/6 in its trial, 1-3 s per query, cold start 94 s, 2.3 GB models, MIT, one maintainer, VI untested (`compare.md`, `external.md`). Adds an npm dependency and a second model stack.

@@ -64,6 +64,12 @@ export function rgBaseline(bank, k) {
   };
 }
 
+// Values of every `--queries FILE` (repeatable); default file when none.
+export const queryFiles = argv => {
+  const fs = argv.flatMap((x, i) => x === '--queries' && argv[i + 1] ? [argv[i + 1]] : []);
+  return fs.length ? fs : [fileURLToPath(new URL('./search-queries.jsonl', import.meta.url))];
+};
+
 const pct = x => (x * 100).toFixed(0).padStart(3);
 export function table(summary, groups) {
   const names = Object.keys(summary), lines = [];
@@ -89,8 +95,8 @@ async function main() {
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const k = +flag('k', 5);
   const bank = flag('bank', process.env.MEMORY_BANK || join(homedir(), 'bank'));
-  const qfile = flag('queries', fileURLToPath(new URL('./search-queries.jsonl', import.meta.url)));
-  const queries = readFileSync(qfile, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+  const qfiles = queryFiles(argv);
+  const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
   const { search } = await import('../bin/search.mjs');
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };

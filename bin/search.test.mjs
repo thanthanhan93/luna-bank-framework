@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
-import { search, searchFull, indexAll, formatPlain, chunkNote, ftsQuery, rrf, MIN_COS } from './search.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { search, searchFull, indexAll, formatPlain, chunkNote, ftsQuery, hasTerms, rrf, MIN_COS } from './search.mjs';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-')));
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
@@ -72,7 +73,7 @@ test('rrf: sums reciprocal ranks', () => {
 });
 
 test('hybrid: semantic-only hit (zero token overlap) present in hybrid, absent in fts-only', async () => {
-  const b = mk(), e = stub();
+  const b = mk();
   // query "pool" matches pool.md by token; "connections zzz" shares no token with any note title but stub vector (has "pool") needs text with "pool"
   const q = 'Pool'; // sanity: fts finds it
   assert.ok((await search(b, q, { mode: 'fts' })).length);
@@ -80,7 +81,7 @@ test('hybrid: semantic-only hit (zero token overlap) present in hybrid, absent i
   const h = await search(b, 'xqzv', { embed, k: 5 });
   assert.equal(h[0].path, 'knowledge/global/pool.md'); assert.equal(h[0].via, 'sem');
   assert.deepEqual(await search(b, 'xqzv', { mode: 'fts' }), []);
-  void e; rmSync(b, { recursive: true });
+  rmSync(b, { recursive: true });
 });
 
 test('hybrid: fts and sem disagree -> RRF rank order asserted', async () => {
@@ -93,11 +94,10 @@ test('hybrid: fts and sem disagree -> RRF rank order asserted', async () => {
   const fts = (await search(b, 'kiwi', { mode: 'fts' })).map(h => h.path);
   assert.deepEqual(fts, ['knowledge/p/a.md', 'knowledge/p/b.md']);
   const h = await search(b, 'kiwi', { embed, k: 5 });
-  // fts: a,b ; sem (cos 1.0 c, 0.6 b, 0 a filtered unless fts-matched -> a kept via fts): c, b, a => b in both lists wins
-  assert.deepEqual(h.map(x => x.path), ['knowledge/p/b.md', 'knowledge/p/c.md', 'knowledge/p/a.md'].filter(p => h.some(x => x.path === p)).length === 3 ? h.map(x => x.path) : []);
-  assert.equal(h[0].path, 'knowledge/p/b.md'); assert.equal(h[0].via, 'fts+sem');
-  assert.equal(h.find(x => x.path === 'knowledge/p/c.md').via, 'sem');
-  assert.ok(h.findIndex(x => x.path.endsWith('c.md')) < h.findIndex(x => x.path.endsWith('a.md')) || true);
+  // fts list: a,b ; sem list: c (cos 1), b (0.6); a has cos 0 and is below the floor but FTS-matched. RRF: b in both wins, then c (sem rank 1), then a (fts rank 1) -> b, a, c by score? computed: b=1/62+1/62, a=1/61, c=1/61; tie a/c resolved by insertion order (a first)
+  assert.deepEqual(h.map(x => x.path), ['knowledge/p/b.md', 'knowledge/p/a.md', 'knowledge/p/c.md']);
+  assert.equal(h[0].via, 'fts+sem');
+  assert.equal(h[2].via, 'sem');
   rmSync(b, { recursive: true });
 });
 
@@ -146,7 +146,7 @@ test('match provenance: output shape for fts, sem-only and both; tab in summary 
   assert.ok(!both.summary.includes('\n'));
   const plain = formatPlain(res);
   const lines = plain.split('\n');
-  assert.match(lines[0], /^knowledge\/p\/[^\t]+\t(fts|sem|fts\+sem)\t\d+(\.\d+)?\t/);
+  assert.match(lines[0], /^knowledge\/p\/[^\t]+\t(fts|sem|fts\+sem)\t(cos=\d\.\d{3}|bm25=\d+\.\d{2})\t/);
   assert.match(lines[1], /^\s\s>\s/);
   rmSync(b, { recursive: true });
 });
@@ -155,7 +155,6 @@ test('MIN_COS: sem-only hit below floor dropped; fts hit with low cos kept', asy
   const b = tmp();
   put(b, 'knowledge/p/f.md', note('FTS hit', 's', 'target'));
   put(b, 'knowledge/p/s.md', note('Sem low', 's', 'low cosine candidate'));
-  const embed = async ts => ts.map(t => /target/i.test(t) ? [1, 0] : /candidate/i.test(t) ? [0.2, 0.98] : [0.2, 0.98]); // query -> [0.2, 0.98], cos with target is 0.2 < 0.43, cos with candidate is 1.0
   // query: "target" -> FTS matches f.md. candidate s.md is not matched by FTS.
   // target f.md has low cos (~0.2 < MIN_COS 0.43) but is an FTS hit so it must be KEPT.
   // candidate s.md: let target have cos 0.2 and candidate have cos 0.3 (< MIN_COS). Then sem-only candidate dropped!
@@ -202,8 +201,6 @@ test('symlinks: loop symlink bank yields each note once', async () => {
   const res = await search(b, 'real', { mode: 'fts' });
   assert.equal(res.length, 1);
   assert.equal(res[0].path, 'knowledge/p/real.md');
-  // mdsDeep in bank.mjs consumer check
-  const { spawnSync } = await import('node:child_process');
   const cli = spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', 'real', '--fts-only'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(cli.status, 0);
   assert.equal(cli.stdout.trim().split('\n').filter(l => l.startsWith('knowledge/')).length, 1);
@@ -270,6 +267,10 @@ test('chunkNote: heading split, tiny-section merge, 2000-char windows', () => {
   assert.ok(chunks.some(c => c.length > 200 && c.length <= 2000));
 });
 
+test('chunkNote: one 2500-char section without headings gives windows of [2000, 500]', () => {
+  assert.deepEqual(chunkNote('x'.repeat(2500)).map(c => c.length), [2000, 500]);
+});
+
 test('embed budget: embed that never resolves, budgetMs 50 -> returns fts results quickly, next call embeds', async () => {
   const b = tmp(), w = [];
   put(b, 'knowledge/p/a.md', note('Alpha note', 's', 'alpha target'));
@@ -289,16 +290,21 @@ test('embed budget: embed that never resolves, budgetMs 50 -> returns fts result
   rmSync(b, { recursive: true });
 });
 
-test('concurrency: 4+ concurrent CLI --fts-only processes on fresh 200-note temp bank all exit 0', () => {
+test('concurrency: 6 parallel CLI processes (--index and --fts-only) on a fresh 200-note bank: all exit 0, no duplicate rows, integrity ok', async () => {
   const b = tmp();
   for (let i = 0; i < 200; i++) put(b, `knowledge/p/n${i}.md`, note(`Note ${i}`, 's', `keyword term ${i % 10}`));
   const script = new URL('./bank.mjs', import.meta.url).pathname;
-  const procs = Array.from({ length: 5 }, () => spawnSync('node', [script, 'search', 'keyword', '--fts-only'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' }));
-  for (const p of procs) {
-    assert.equal(p.status, 0, p.stderr);
-    assert.match(p.stdout, /^knowledge\/p\//);
-  }
-  rmSync(b, { recursive: true });
+  const env = { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' };
+  const go = args => new Promise(res => { const c = spawn('node', [script, 'search', ...args], { env }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', code => res({ code, out, err })); });
+  const rs = await Promise.all(['--index', '--fts-only', '--index', '--fts-only', '--index', '--fts-only', '--fts-only'].map(a => go(a === '--index' ? [a] : ['keyword', a])));
+  for (const r of rs) assert.equal(r.code, 0, r.err);
+  const db = new DatabaseSync(join(b, '.cache', 'bank.db'));
+  assert.equal(db.prepare('SELECT count(*) n FROM notes').get().n, 200);
+  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path FROM notes GROUP BY path HAVING count(*)>1)').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path, chunk FROM vecs GROUP BY path, chunk HAVING count(*)>1)').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path FROM fts GROUP BY path HAVING count(*)>1)').get().n, 0);
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  db.close(); rmSync(b, { recursive: true });
 });
 
 test('mid-sync embed failure then retry: stops on error, retried next call', async () => {
@@ -343,4 +349,93 @@ test('embed response validation: reject non-array / wrong-length / null / NaN ve
   assert.equal(r2.mode, 'fts');
   assert.ok(w.some(m => /invalid vectors/i.test(m)));
   rmSync(b, { recursive: true });
+});
+
+test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vectors exist; bm25 when fts-only mode', async () => {
+  const b = tmp();
+  put(b, 'knowledge/p/both.md', note('Both', 's', 'both common kw'));
+  put(b, 'knowledge/p/fts.md', note('Only FTS', 's', 'common other'));
+  put(b, 'knowledge/p/sem.md', note('Only Sem', 's', 'distinct text'));
+  const embed = async ts => ts.map(t => /query/i.test(t) ? [1, 0] : /both/i.test(t) ? [0.9, 0.1] : /distinct/i.test(t) ? [0.8, 0.2] : [0, 1]);
+  const lines = formatPlain(await searchFull(b, 'query common', { embed, k: 5 })).split('\n');
+  const row = n => lines.find(l => l.startsWith(`knowledge/p/${n}.md`)).split('\t');
+  assert.match(row('both')[1], /^fts\+sem$/); assert.match(row('both')[2], /^cos=0\.\d{3}$/);
+  assert.equal(row('fts')[1], 'fts'); assert.match(row('fts')[2], /^cos=0\.\d{3}$/);
+  assert.equal(row('sem')[1], 'sem'); assert.match(row('sem')[2], /^cos=0\.\d{3}$/);
+  assert.equal(row('both')[3], 'Both');
+  assert.ok(lines.every((l, i) => !l.startsWith('knowledge/') || /^  > /.test(lines[i + 1])));
+  const f = formatPlain(await searchFull(b, 'common', { mode: 'fts' })).split('\n');
+  assert.match(f[0].split('\t')[2], /^bm25=\d+\.\d{2}$/);
+  assert.equal(formatPlain({ status: '', hits: [] }), '# no matches');
+  rmSync(b, { recursive: true });
+});
+
+test('cli: no matches prints "# no matches"; operator-only query prints usage on stderr, exit 0', () => {
+  const b = mk();
+  const run = (...a) => spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const r = run('zzzznomatch', '--fts-only');
+  assert.equal(r.status, 0); assert.equal(r.stdout.trim(), '# no matches');
+  const u = run('AND', 'OR', 'NOT');
+  assert.equal(u.status, 0); assert.match(u.stderr, /usage/); assert.equal(u.stdout, '');
+  assert.ok(!hasTerms('AND OR NOT')); assert.ok(hasTerms('AND git'));
+  rmSync(b, { recursive: true });
+});
+
+test('--k: non-integer or < 1 uses 5 with a stderr warning', () => {
+  const b = tmp();
+  for (let i = 0; i < 8; i++) put(b, `knowledge/p/n${i}.md`, note(`N${i}`, 's', 'common'));
+  const run = (...a) => spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', 'common', '--fts-only', '--json', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  for (const v of ['abc', '0', '-2', '2.5']) {
+    const r = run('--k', v);
+    assert.equal(JSON.parse(r.stdout).results.length, 5, v); assert.match(r.stderr, /--k needs an integer/, v);
+  }
+  const ok = run('--k', '2'); assert.equal(JSON.parse(ok.stdout).results.length, 2); assert.equal(ok.stderr, '');
+  rmSync(b, { recursive: true });
+});
+
+test('snippets come from the body: summary-only match does not echo frontmatter; sem chunk line too', async () => {
+  const b = tmp();
+  put(b, 'knowledge/p/a.md', note('zebraword summary', 'src/a.ts', 'unrelated body text'));
+  const r = await searchFull(b, 'zebraword', { mode: 'fts' });
+  assert.ok(!/source:|created:|summary:|---/.test(r.hits[0].snippet), r.hits[0].snippet);
+  assert.equal(r.hits[0].snippet, 'unrelated body text');
+  const s = await searchFull(b, 'qqq', { embed: async ts => ts.map(() => [1, 0]), mode: 'sem' });
+  assert.equal(s.hits[0].snippet, 'unrelated body text');
+  rmSync(b, { recursive: true });
+});
+
+test('wrong-dimension embeddings are an embed error: warn and fall back', async () => {
+  const b = tmp(), w = [];
+  put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
+  put(b, 'knowledge/p/b.md', note('Beta', 's', 'alpha two'));
+  // first vector sets dim 3, second batch element has dim 2
+  const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
+  assert.equal(r.mode, 'fts'); assert.ok(w.some(m => /dimension mismatch/.test(m)), w.join('|'));
+  // stored dim 3, later reply of dim 2
+  const b2 = tmp(), w2 = [];
+  put(b2, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
+  await searchFull(b2, 'alpha', { embed: async ts => ts.map(() => [1, 0, 0]) });
+  const r2 = await searchFull(b2, 'alpha', { embed: async ts => ts.map(() => [1, 0]), warn: m => w2.push(m) });
+  assert.equal(r2.mode, 'fts'); assert.ok(w2.some(m => /dimension mismatch/.test(m)));
+  rmSync(b, { recursive: true }); rmSync(b2, { recursive: true });
+});
+
+test('whitespace-only note is not "not embedded": no partial-index status', async () => {
+  const b = tmp();
+  put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
+  put(b, 'knowledge/p/blank.md', '   \n\n  \n');
+  const embed = async ts => ts.map(() => [1, 0, 0]);
+  const r1 = await searchFull(b, 'alpha', { embed }), r2 = await searchFull(b, 'alpha', { embed });
+  assert.equal(r1.status, ''); assert.equal(r2.status, '');
+  rmSync(b, { recursive: true });
+});
+
+test('bank check: symlinked .md pointing outside the bank is not walked (no frontmatter error)', () => {
+  const b = tmp(), out = tmp();
+  put(out, 'outside.md', 'no frontmatter here\ntoken ghp_' + 'a'.repeat(36) + '\n');
+  put(b, 'knowledge/p/ok.md', note('Ok', 's', 'fine'));
+  symlinkSync(join(out, 'outside.md'), join(b, 'knowledge/p/link.md'));
+  const r = spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'check'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.ok(!/link\.md|secret/.test(r.stdout + r.stderr), r.stdout + r.stderr);
+  rmSync(b, { recursive: true }); rmSync(out, { recursive: true });
 });

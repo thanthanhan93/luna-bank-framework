@@ -15,5 +15,5 @@ Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pas
 
 ## Search eval
 
-`node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE] [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
+`node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
 Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/search-eval.test.mjs`.

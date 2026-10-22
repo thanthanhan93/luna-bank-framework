@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, score, searchRunner } from '../eval/search.mjs';
+import { evaluate, score, searchRunner, queryFiles } from '../eval/search.mjs';
 
 test('score: recall, hit@1, mrr', () => {
   const s = score(['x', 'a', 'b'], ['a', 'c'], 3);
@@ -34,4 +34,12 @@ test('searchRunner: noEmbed resets per query; only "embeddings unavailable" mark
   assert.deepEqual(await run('ok2'), ['ok2.md']); // flag reset
   assert.deepEqual(await run('busy'), ['busy.md']); // other warnings keep results
   assert.deepEqual(await searchRunner(fake, '/b', 5, 'fts')('down'), ['down.md']);
+});
+
+test('evaluate: any kind value (mixed) gets its own group; --queries repeats', async () => {
+  const queries = [{ q: 'one', expected: ['a.md'], lang: 'en', kind: 'mixed' }, { q: 'two', expected: ['b.md'], lang: 'vi', kind: 'weird-kind' }];
+  const { summary } = await evaluate(queries, { r: async q => (q === 'one' ? ['a.md'] : ['x.md']) }, 1);
+  assert.equal(summary.r['kind:mixed'].recall, 1); assert.equal(summary.r['kind:weird-kind'].recall, 0);
+  assert.deepEqual(queryFiles(['--k', '5', '--queries', 'a.jsonl', '--queries', 'b.jsonl']), ['a.jsonl', 'b.jsonl']);
+  assert.equal(queryFiles([]).length, 1);
 });

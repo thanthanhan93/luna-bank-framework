@@ -39,6 +39,9 @@ export const ftsQuery = q => {
   return (ascii.length && ascii.length < ws.length ? ascii : ws).map(w => `"${w}"`).join(' OR ');
 };
 
+// False when the query has no usable term: empty, or only FTS operator words (AND OR NOT NEAR).
+export const hasTerms = q => (String(q).match(/[\p{L}\p{N}]+/gu) || []).some(w => !/^(AND|OR|NOT|NEAR)$/.test(w));
+
 // RRF over ranked path lists: sum 1/(60+rank), rank from 1.
 export function rrf(lists) {
   const s = new Map();
@@ -69,6 +72,14 @@ function knowledgeFiles(bank) {
 const summaryOf = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/); const s = m && m[1].match(/^summary:\s*(.*)$/m); return s ? s[1].trim().replace(/^["']|["']$/g, '') : ''; };
 const oneLine = (s, n = 140) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const headOf = c => oneLine(c.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '').split('\n').find(l => l.trim()) || '');
+const bodyOf = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+// Snippet from the body (frontmatter stripped): window around the first query word, else the first body line.
+function snippetOf(bank, path, query) {
+  let body; try { body = bodyOf(readFileSync(join(bank, path), 'utf8')); } catch { return ''; }
+  const low = body.toLowerCase();
+  const at = Math.min(...(String(query).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(w => low.indexOf(w)).filter(i => i >= 0), Infinity);
+  return at === Infinity ? headOf(body) : oneLine(body.slice(Math.max(0, at - 50)));
+}
 const vecBlob = v => new Uint8Array(Float32Array.from(v).buffer);
 const blobVec = b => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 
@@ -95,7 +106,14 @@ const schema = db => db.exec(`CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY
   CREATE TABLE IF NOT EXISTS vecs(path TEXT, chunk INTEGER, model TEXT, dim INTEGER, vec BLOB, head TEXT, PRIMARY KEY(path, chunk))`);
 
 // Opens the cache; when it cannot be written (read-only dir/file) uses an in-memory index for this call.
+// First-open races (WAL switch, schema create on a fresh file) can return "locked" without honouring busy_timeout, so busy errors are retried for up to ~5 s.
 function open(bank, warn) {
+  for (let i = 0; ; i++) {
+    try { return open1(bank, warn); }
+    catch (e) { if (!isBusy(e) || i >= 50) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+  }
+}
+function open1(bank, warn) {
   let db;
   try {
     mkdirSync(join(bank, '.cache'), { recursive: true });
@@ -135,13 +153,17 @@ function syncNotes(db, bank) {
 
 // Embed notes lacking vectors (all chunks of a note land in one transaction); model change drops other-model vectors first.
 // Stops at the first embed failure; the rest is retried on the next call.
-async function syncVecs(db, bank, embed, model) {
+// Notes whose chunks are all empty (whitespace only) get no vectors; their paths are added to `empty` so they do not count as "not embedded".
+async function syncVecs(db, bank, embed, model, empty = new Set()) {
+  const stored = db.prepare('SELECT dim FROM vecs WHERE model=? LIMIT 1').get(model)?.dim;
   tx(db, () => db.prepare('DELETE FROM vecs WHERE model<>?').run(model));
   const todo = db.prepare('SELECT path FROM notes WHERE path NOT IN (SELECT path FROM vecs)').all().map(r => r.path);
   let group = [], size = 0;
   const flush = async () => {
     if (!group.length) return;
     const vs = await embed(group.flatMap(g => g.chunks));
+    const dim = stored ?? vs[0].length;
+    if (vs.some(v => v.length !== dim)) throw new Error('embed: dimension mismatch');
     let o = 0;
     for (const g of group) {
       const mine = vs.slice(o, o += g.chunks.length);
@@ -151,7 +173,7 @@ async function syncVecs(db, bank, embed, model) {
   };
   for (const p of todo) {
     let text; try { text = readFileSync(join(bank, p), 'utf8'); } catch { continue; }
-    const chunks = chunkNote(text); if (!chunks.length) continue;
+    const chunks = chunkNote(text); if (!chunks.length) { empty.add(p); continue; }
     if (size && size + chunks.length > BATCH) await flush();
     group.push({ path: p, chunks }); size += chunks.length;
   }
@@ -162,16 +184,17 @@ async function syncVecs(db, bank, embed, model) {
 const checked = embed => async (texts, o) => {
   const vs = await embed(texts, o);
   if (!Array.isArray(vs) || vs.length !== texts.length || vs.some(v => !(Array.isArray(v) || ArrayBuffer.isView(v)) || !v.length || Array.prototype.some.call(v, x => typeof x !== 'number' || !Number.isFinite(x)))) throw new Error('embed: invalid vectors');
+  if (vs.length && vs.some(v => v.length !== vs[0].length)) throw new Error('embed: dimension mismatch');
   return vs;
 };
 
-class Budget extends Error {}
+const budgetError = () => Object.assign(new Error('embed budget spent'), { code: 'BUDGET' });
 // Wrap embed with one shared time budget: each call gets the remaining time, and is abandoned when it runs out.
 const budgeted = (embed, model, ms) => {
   const end = Date.now() + ms;
   return async texts => {
-    const left = end - Date.now(); if (left <= 0) throw new Budget('embed budget spent');
-    let t; const timer = new Promise((_, rej) => { t = setTimeout(() => rej(new Budget('embed budget spent')), left); });
+    const left = end - Date.now(); if (left <= 0) throw budgetError();
+    let t; const timer = new Promise((_, rej) => { t = setTimeout(() => rej(budgetError()), left); });
     try { return await Promise.race([embed(texts, { timeoutMs: left, model }), timer]); } finally { clearTimeout(t); }
   };
 };
@@ -180,28 +203,30 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
   const db = open(bank, warn);
   try {
     try { syncNotes(db, bank); } catch (e) { if (!isBusy(e)) throw e; warn(`bank: search: index busy (${e.message}); using existing index`); }
-    const q = ftsQuery(query); if (!q) return { mode, status: '', hits: [] };
+    const q = ftsQuery(query); if (!q || !hasTerms(query)) return { mode, status: '', hits: [] };
     const summaries = new Map(db.prepare('SELECT path, summary FROM notes').all().map(r => [r.path, r.summary]));
-    let sem = null, status = '';
+    let sem = null, status = ''; const empty = new Set();
     if (mode !== 'fts') {
       const emb = budgeted(checked(embed), model, budgetMs);
       try {
         const [qv] = await emb([String(query)]); // query first: it counts in the budget and must not starve
-        try { await syncVecs(db, bank, emb, model); }
-        catch (e) { if (isCorrupt(e)) throw e; warn(`bank: search: embedding stopped (${e.message}); notes not yet embedded are retried next call`); }
+        const storedDim = db.prepare('SELECT dim FROM vecs WHERE model=? LIMIT 1').get(model)?.dim;
+        if (storedDim !== undefined && qv.length !== storedDim) throw new Error('embed: dimension mismatch');
+        try { await syncVecs(db, bank, emb, model, empty); }
+        catch (e) { if (isCorrupt(e) || /dimension mismatch/.test(e.message)) throw e; warn(`bank: search: embedding stopped (${e.message}); notes not yet embedded are retried next call`); }
         sem = new Map();
         for (const r of db.prepare('SELECT path, dim, vec, head FROM vecs WHERE model=?').all(model)) {
-          if (r.dim !== qv.length) continue;
+          if (r.dim !== qv.length) throw new Error('embed: dimension mismatch');
           const cos = cosine(qv, blobVec(r.vec)); if (cos > (sem.get(r.path)?.cos ?? -2)) sem.set(r.path, { cos, head: r.head });
         }
-        const missing = db.prepare('SELECT count(*) n FROM notes WHERE path NOT IN (SELECT path FROM vecs WHERE model=?)').get(model).n;
+        const missing = db.prepare('SELECT path FROM notes WHERE path NOT IN (SELECT path FROM vecs WHERE model=?)').all(model).filter(r => !empty.has(r.path)).length;
         if (missing) status = `${mode} (partial index: ${missing} notes not embedded)`;
       } catch (e) {
         if (isCorrupt(e)) throw e;
         warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; sem = null; status = `fts (embeddings unavailable: ${e.message})`;
       }
     }
-    const fmap = new Map(mode === 'sem' ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, snippet(fts, -1, '', '', '...', 24) s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: r.s }]));
+    const fmap = new Map(mode === 'sem' ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
     // semantic list: the cosine floor only filters hits that FTS did not match
     const semList = sem ? [...sem].filter(([p, v]) => v.cos >= MIN_COS).sort((a, b) => b[1].cos - a[1].cos).slice(0, TOP_N).map(x => x[0]) : [];
     const inSem = new Set(semList);
@@ -213,7 +238,7 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
       const o = { path: h.path, via: f && inSem.has(h.path) ? 'fts+sem' : f ? 'fts' : 'sem', score: h.score, summary: oneLine(summaries.get(h.path), 1e4) };
       if (v) o.cos = v.cos;
       if (f) o.bm25 = f.bm25;
-      o.snippet = oneLine(f ? f.snippet : v?.head);
+      o.snippet = f ? snippetOf(bank, h.path, query) : oneLine(v?.head);
       return o;
     });
     return { mode, status, hits };
@@ -255,8 +280,10 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
   });
 }
 
-// Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>score<TAB>summary` and an indented `  > snippet`.
+// Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>strength<TAB>summary` and an indented `  > snippet`.
+// strength = `cos=0.612` (best-chunk cosine) when the semantic step ran for the note, else `bm25=4.31`. `# no matches` when empty. RRF score only in --json.
+export const strength = h => h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
 export const formatPlain = ({ status, hits }) => [
   ...(status ? [`# mode: ${status}`] : []),
-  ...hits.flatMap(h => [`${h.path}\t${h.via}\t${h.score.toPrecision(3)}\t${h.summary}`, `  > ${h.snippet}`]),
+  ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),
 ].join('\n');

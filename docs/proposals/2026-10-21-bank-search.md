@@ -44,3 +44,6 @@ pending
 
 ## What would change this
 Eval shows `bank search` recall not above the `rg` baseline: park the code, keep `rg`.
+
+## Follow-ups
+- Run `bank search --index` once after setup or after bulk note imports. Session-start hook indexing was rejected because of the per-session latency.
