@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
+const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
@@ -53,20 +53,21 @@ export function parse(t) {
   return { fm, body: t.slice(m[0].length), raw: t };
 }
 
-export function setClosedFrontmatter(content, iso = new Date().toISOString()) {
+// Set/replace flat frontmatter keys (creates the block when missing).
+export function setFm(content, kv) {
   const m = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!m) return `---\nclosed: ${iso}\n---\n${content}`;
-  const fm = m[1];
-  const newFm = /^closed:[^\r\n]*/m.test(fm)
-    ? fm.replace(/^closed:[^\r\n]*/m, `closed: ${iso}`)
-    : (fm.trimEnd() ? `${fm.trimEnd()}\nclosed: ${iso}\n` : `closed: ${iso}\n`);
-  return `---\n${newFm.trimEnd()}\n---\n${content.slice(m[0].length)}`;
+  let fm = m ? m[1] : '';
+  for (const [k, v] of Object.entries(kv)) {
+    const re = new RegExp(`^${k}:[^\\r\\n]*`, 'm');
+    fm = re.test(fm) ? fm.replace(re, () => `${k}: ${v}`) : (fm.trimEnd() ? `${fm.trimEnd()}\n${k}: ${v}` : `${k}: ${v}`);
+  }
+  return `---\n${fm.trimEnd()}\n---\n${m ? content.slice(m[0].length) : content}`;
 }
+export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });
 
-export function closeLogFile(file, iso = new Date().toISOString()) {
+export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
-  const content = readFileSync(file, 'utf8');
-  writeFileSync(file, setClosedFrontmatter(content, iso));
+  writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
 }
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
 const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
@@ -89,39 +90,31 @@ function logs(proj) {
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
-function findRepoRoot(proj) {
+function findRepoRoot(proj, noRel = false) {
   const logDir = join(BANK, 'work', proj, 'log');
-  for (const f of mds(logDir)) {
-    if (isStub(f)) {
-      const c = load2(join(logDir, f));
-      const m = c.match(/^cwd:\s*(.*)$/m);
-      if (m && m[1].trim()) {
-        const raw = m[1].trim();
-        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
-        let d = expanded;
-        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
-        if (d && existsSync(d)) {
-          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
-          if (root) return root;
-        }
-      }
-    }
+  const top = raw => { // nearest existing ancestor -> git toplevel
+    let d = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
+    while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
+    return d && existsSync(d) ? git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel') : '';
+  };
+  const files = mds(logDir).sort((x, y) => isStub(y) - isStub(x)); // stubs first, then any log's frontmatter cwd:
+  for (const f of files) {
+    const c = load2(join(logDir, f)), raw = (isStub(f) ? c.match(/^cwd:\s*(.*)$/m)?.[1] : parse(c).fm?.cwd)?.trim();
+    if (raw) { const root = top(raw); if (root) return root; }
   }
   const ovPath = join(BANK, 'knowledge', proj, 'overview.md');
   if (existsSync(ovPath)) {
-    const p = load(ovPath);
-    const src = [].concat(p?.fm?.source || []).join(' ');
-    if (src) {
-      const m = src.match(/(?:~|\/)[^\s;:,]+/);
-      if (m) {
-        const raw = m[0];
-        const expanded = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
-        let d = expanded;
-        while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
-        if (d && existsSync(d)) {
-          const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel');
-          if (root) return root;
-        }
+    const src = [].concat(load(ovPath)?.fm?.source || []).join(' ');
+    const m = src.match(/(?:~|\/)[^\s;:,]+/);
+    if (m) { const root = top(m[0]); if (root) return root; }
+    const rel = src.split(/[\s;,]+/).find(t => /^[\w.@-]+(?:\/[\w.@-]+)+$/.test(t));
+    if (rel && !noRel) { // relative source: try known clone roots
+      const bases = [join(homedir(), 'workspace'), homedir(), ...dirs(join(BANK, 'work')).filter(o => o !== proj).map(o => findRepoRoot(o, true)).filter(Boolean).map(r => dirname(r))];
+      const segs = rel.split('/'), tails = segs.map((_, i) => segs.slice(i).join('/')).filter(t => t.includes('/')); // also drop leading segments (group/repo/README.md -> repo/README.md)
+      for (const base of bases) for (const t of tails) {
+        let d = join(base, t);
+        while (d !== base && !existsSync(d)) d = dirname(d);
+        if (d !== base) { const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel'); if (root) return root; }
       }
     }
   }
@@ -148,6 +141,15 @@ function extractSignals(content) {
   return sigs.join('; ');
 }
 
+// Lines of a stub section (`user:`, `denied:`, `bank writes:`): the `- ` items right after the header.
+function stubSection(content, name) {
+  const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
+  if (!m) return [];
+  const out = [];
+  for (const l of content.slice(m.index + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
+  return out;
+}
+
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
@@ -162,22 +164,20 @@ function curatePrepProject(proj, dry = false) {
     const fileAgeMs = now - st.mtimeMs;
     const p = load(fullPath);
     const closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-    const isClosed = Number.isFinite(closedMs) && st.mtimeMs <= closedMs + CLOSED_TOLERANCE;
+    const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
     if (!isClosed && fileAgeMs < LOG_FRESH) {
       addSkip('fresh');
       continue;
     }
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
-      const content = p?.raw ?? '';
-      const sigs = extractSignals(content);
-      if (sigs) {
-        kept.push({ f, relPath, line: `signals ${f}: ${sigs}` });
-        continue;
-      }
-      const header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
+      let content = p?.raw ?? '';
+      const detail = c => ['user', 'denied', 'bank writes'].flatMap(n => stubSection(c, n).map(l => `\n  ${n}: ${l.slice(2)}`)).join('');
+      let header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
       const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
-      if (hasLog) {
+      if (hasLog) { // the log covers the session: only its signals matter
+        const sg = extractSignals(content);
+        if (sg) kept.push({ f, relPath, line: `signals ${f}: ${sg}${detail(content)}` });
         continue;
       }
       const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
@@ -188,12 +188,26 @@ function curatePrepProject(proj, dry = false) {
       if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
         try { trStat = statSync(trExpanded); } catch {}
       }
-      const fresh = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
-      if (fresh) {
-        addSkip('live-transcript');
-        continue;
+      const liveTr = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+      // Rescan from the transcript: late log (resumed/forked after SessionEnd, same id; transcript newer than `closed:`) or old-format stub (no `user turns:`).
+      const late = trStat && header.includes('session left no log') && Number.isFinite(closedMs) && trStat.mtimeMs > closedMs;
+      const rescan = trStat && sid && (late || !/^user turns:/m.test(content));
+      // A rescan runs a fake SessionEnd that closes the session's logs: never on a live/resumed session.
+      if (liveTr || (rescan && now - trStat.mtimeMs < TRANSCRIPT_FRESH)) { addSkip('live-transcript'); continue; }
+      if (rescan) {
+        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _rescan: true, _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
+        let sc = null; try { sc = scanSession(hk, proj, logDir); } catch {}
+        if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
+        if (sc) {
+          if (!dry && !extractSignals(content)) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; } // stub with signals: keep its recorded signals, show the fresh sections in memory only
+          else content = `user turns: ${sc.turns}\ntool uses: ${sc.toolUses}\n${[['user', sc.userLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}${content}`;
+        }
       }
-      dropped.push({ f, relPath, line: `drop ${f} no-log` });
+      const sigs2 = extractSignals(content);
+      if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
+      const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
+      if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
+      dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
     }
@@ -501,85 +515,151 @@ const SECRETS = [
   ['assignment', /\b(api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)[^\s"'<>]{12,}/i],
 ];
 
-// SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript
-// (for a human; the curator reads only the stub). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
+// (user text, denied commands, bank writes). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
-  const proj = project(), sid = String(h.session_id || '');
-  if (!proj || !/^[\w-]{8,}$/.test(sid)) return;
-  const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
-  // "wrote a log" = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
-  // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
-  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
+  const proj = project();
+  if (!proj) return;
+  // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
+  try { const c = realpathSync(process.cwd()), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
+  stubRun(h, proj);
+}
+
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
+const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
+const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
+
+// Reads the session records once: what it wrote (logs, bank files), user text, denials, mechanical friction. Pure: no bank writes; cwd-independent.
+function scanSession(h, proj, dir) {
+  const sid = String(h.session_id || '');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
-  // Bash `>`/tee: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/log/` with `VAR=<that dir>` in the same
-  // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no log: a false match loses the session.
+  // Bash `>`/tee into the bank: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/...` with `VAR=<bank path>` in the same
+  // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no write: a false match loses the session.
   const rel = BANK.startsWith(homedir() + '/') ? `|(?:~|\\$\\{?HOME\\}?)${esc(BANK.slice(homedir().length))}` : '';
-  const bankDir = `(?:${esc(BANK)}${rel}|\\$\\{?MEMORY_BANK(?::-[^}\\s]*)?\\}?)/work/${esc(proj)}`;
-  const bashLogRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?(?:${bankDir}/|\\$\\{?(\\w+)\\}?/)log/(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)(?:[^\\s'"]|\\$\\([^)]*\\))*\\.md`, 'g');
-  const bashWrote = cmd => [...cmd.matchAll(bashLogRe)].some(m => !m[1] || new RegExp(`\\b${m[1]}=['"]?${bankDir}/?['"]?(?:[\\s;&|]|$)`).test(cmd));
+  const root = `(?:${esc(BANK)}${rel}|\\$\\{?MEMORY_BANK(?::-[^}\\s]*)?\\}?)`;
+  const bashRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?(?:${root}/|\\$\\{?(\\w+)\\}?/)((?:\\$\\([^)]*\\)|[^\\s'"])*)`, 'g');
+  const bashPaths = cmd => [...cmd.matchAll(bashRe)].flatMap(m => {
+    if (!m[1]) return [m[2]];
+    const a = cmd.match(new RegExp(`\\b${m[1]}=['"]?${root}(/[^\\s'";&|]*?)?/?['"]?(?:[\\s;&|]|$)`));
+    return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
+  }).filter(r => r && !r.startsWith('..'));
+  const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !/^\d{4}-\d\d-\d\d-\d{4}-stub-/.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
-  const records = oc || (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
-  const runs = {}, ts = {}, tools = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0; const errLines = [];
+  const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
+  const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? jsonl(h.transcript_path) : []);
+  // Claude Code keeps subagent (Agent/Task) transcripts beside the main one at <stem>/subagents/agent-*.jsonl: their Write/Bash calls are this
+  // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
+  const subDir = h.transcript_path ? join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents') : '';
+  const subs = subDir && existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
+  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
-  for (const o of records) {
+  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
+  for (const o of records.concat(subs)) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
-      if (o.type === 'user' && x.type === 'text') { user = true; if (String(x.text).startsWith('[Request interrupted')) intr++; }
-      if (x.type === 'tool_use') {
-        const i = x.input || {}; tools[x.id] = x.name; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
-        if (/^(Write|Edit)$/.test(x.name) && logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
-        if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
-        if (x.name === 'Bash' && typeof i.command === 'string') { runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command); if (bashWrote(i.command)) wrote = true; }
+      if (!o._sub && o.type === 'user' && x.type === 'text') {
+        user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
+        if (isIntr) { intr++; afterIntr = 2; }
+        else if (!o.isMeta) {
+          const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/), ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
+          const cmdTxt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : '';
+          const control = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)\b|^\/goal\s+clear$/.test(cmdTxt); // session control: no task content
+          const txt = cm ? (control ? '' : cmdTxt) : (!tx.trimStart().startsWith('<') && tx.trim() ? tx : '');
+          if (txt) {
+            turns++;
+            if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
+            else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
+            if (afterIntr > 0) afterIntr--;
+          }
+        }
       }
-      if (x.type === 'tool_result') {
+      if (x.type === 'tool_use') {
+        const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
+        if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
+          if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
+          if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
+        }
+        if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
+        if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
+        if (x.name === 'Bash' && typeof i.command === 'string') {
+          if (!o._sub) runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
+          for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
+          for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
+        }
+      }
+      if (!o._sub && x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
         if (x.is_error) {
           const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
           if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) outage++;
-          else if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) deny++;
-          else if (raw === 'aborted') intr++;
+          else if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
+            deny++; const i = tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
+            if (what && denied.length < 10) denied.push(`- ${tools[x.tool_use_id]}: ${snip(what, 100)}`);
+          }
+          else if (raw === 'aborted') { intr++; afterIntr = 2; }
           else if (tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) { /* skip */ }
           else {
             errCount++;
             const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
-            const line = one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw)).slice(0, 100);
+            const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 100);
             if (line && !errLines.includes(line) && errLines.length < 3) errLines.push(line);
           }
         }
       }
     }
   }
-  // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
-  if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !user) return;
-  if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
+  // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
+  // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
+  const headLogs = new Set();
+  if ((!wrote || dateWrote) && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
-    const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
-    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; break; }
+    // heading = first non-empty line past YAML frontmatter: a `---` block heads half the bank's logs and is 3 chars < 8
+    const ls = load2(join(dir, f)).split('\n');
+    let li = ls.findIndex(s => s.trim());
+    if (li >= 0 && ls[li].trim() === '---') { const close = ls.findIndex((s, j) => j > li && s.trim() === '---'); li = close >= 0 ? ls.findIndex((s, j) => j > close && s.trim()) : -1; }
+    const head = li >= 0 ? ls[li].trim() : '';
+    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
+  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites] };
+}
+
+// Writes/updates/removes the stub for one session. h may carry _cwd/_branch overrides (curate prep has no live cwd).
+function stubRun(h, proj) {
+  const sid = String(h.session_id || '');
+  if (!/^[\w-]{8,}$/.test(sid)) return;
+  const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
+  const S = scanSession(h, proj, dir), { oc, wrote, runs, intr, wait, outage, deny, errCount, errLines } = S;
+  // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
+  if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !S.user) return;
   const isSessionEnd = h.hook_event_name === 'SessionEnd';
-  const iso = new Date().toISOString();
-  if (isSessionEnd) for (const f of writtenLogs) {
-    try { if (existsSync(f)) closeLogFile(f, iso); } catch {}
+  const iso = new Date().toISOString(), cwd = one(h._cwd || process.cwd());
+  if (isSessionEnd) {
+    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
+    for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
   }
-  if (isSessionEnd && !wrote && stub) {
+  if (isSessionEnd && !wrote && stub && !h._rescan) {
     try { closeLogFile(join(dir, stub), iso); } catch {}
   }
   // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
   const sig = (isSessionEnd || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
     ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
+  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if ((wrote || stub) && !(h._rescan && !wrote)) return; } // a prep rescan of a no-log stub rewrites it
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
-  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read only the signals, not the transcript, then delete this stub.'}\n`;
-  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent);
+  const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
+  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}`;
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
+  const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
+  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
@@ -701,6 +781,13 @@ export function check() {
     for (const f of mds(bdir(p))) {
       if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
+  }
+  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks
+    const b = (parse(load2(join(BANK, 'work', p, 'log', f))).body || '').replace(/\n$/, '').split('\n'), rel = `work/${p}/log/${f}`;
+    if (b.length > LOG_LINES) warn.push(`warn: ${rel} over ${LOG_LINES} lines`);
+    const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
+    if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) warn.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
+    if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) warn.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   }
   // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
@@ -859,7 +946,7 @@ export function syncBank(dry = false) {
   process.exit(0);
 }
 
-const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
+const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
 const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
