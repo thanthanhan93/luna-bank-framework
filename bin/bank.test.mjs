@@ -585,6 +585,58 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   assert.match(readFileSync(join(dir, sesStub), 'utf8'), new RegExp(`transcript: opencode session export ${sesId}`));
 });
 
+test('log-stub: mid-session user turns and bounded final-assistant excerpt; plain session unchanged', () => {
+  const bank = tmp(), repo = mkrepo('p10a'), dir = join(bank, 'work/p10a/log'), elsewhere = tmp();
+  const stub = h => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
+  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
+  const read = id => { const f = ls().find(f => f.endsWith(`-stub-${id.slice(0, 8)}.md`)); return f ? readFileSync(join(dir, f), 'utf8') : ''; };
+  const user = text => JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text }] } }) + '\n';
+  const asst = text => JSON.stringify({ type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text }] } }) + '\n';
+  const tr = join(tmp(), 'ta.jsonl');
+  const h = id => ({ session_id: id, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' });
+
+  // final assistant message: 12 lines (cap 10), one clipped at the 160-char snip, a superseded earlier answer stays out
+  const long = 'x'.repeat(200);
+  writeFileSync(tr, user('turn one: hãy phân tích stub format nhé') + asst('superseded first answer') + user('[Request interrupted by user]') + user('làm tiếp phần curate guard') + user('vẫn làm tiếp phần guard') + user('mid turn: xem lại delete guard') + asst(`final line 1\nfinal line 2\n${long}\n` + [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `final line ${i}`).join('\n')));
+  assert.equal(stub(h('aabbccdd-1234')).status, 0);
+  let s = read('aabbccdd-1234');
+  assert.match(s, /user turns: 4/);
+  assert.match(s, /user:\n- L1: turn one: hãy phân tích stub format nhé/);
+  assert.match(s, /- L4 after interrupt: làm tiếp phần curate guard/);
+  assert.match(s, /- L5 after interrupt: vẫn làm tiếp phần guard/);
+  assert.match(s, /- L6 mid: mid turn: xem lại delete guard/);
+  assert.doesNotMatch(s, /superseded first answer/);
+  assert.match(s, /assistant final:\n- L7: final line 1\n- L7: final line 2\n/);
+  const asstLines = s.split('assistant final:\n')[1].split('\n').filter(l => l.startsWith('- L7:'));
+  assert.equal(asstLines.length, 10, 'assistant excerpt capped at 10 lines');
+  assert.ok(!asstLines.some(l => /final line 1[12]/.test(l)), 'lines 11-12 out');
+  const clipped = asstLines.find(l => l.includes('xxx'));
+  assert.ok(clipped, 'long line kept');
+  assert.ok(clipped.endsWith('…') && clipped.length <= 160 + '- L7: '.length, 'long line clipped with ellipsis');
+  assert.doesNotMatch(s, /signals:/);
+
+  // user-turn cap: 12 content turns -> turn 1 + the latest 7 lines
+  writeFileSync(tr, [asst('q'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => user(`user turn ${i}`))].join(''));
+  assert.equal(stub(h('ddeeff00-1234')).status, 0);
+  s = read('ddeeff00-1234');
+  const userLines = s.split('user:\n')[1].split('\nassistant final:')[0].split('\n').filter(l => l.startsWith('- L'));
+  assert.equal(userLines.length, 8, 'user lines capped at 8');
+  assert.match(userLines[0], /- L2: user turn 1$/, 'turn 1 kept');
+  assert.match(userLines.at(-1), /- L13 mid: user turn 12$/, 'latest turn kept');
+  assert.ok(!userLines.some(l => /user turn 2$/.test(l)), 'middle turns dropped');
+
+  // plain session (one short turn, short answer): stub created as before, no mid/assistant surprises
+  writeFileSync(tr, user('hi') + asst('Hello! How can I help you today?'));
+  assert.equal(stub(h('ffeedd00-1234')).status, 0);
+  s = read('ffeedd00-1234');
+  assert.match(s, /user turns: 1/);
+  assert.match(s, /user:\n- L1: hi\n/);
+  assert.match(s, /assistant final:\n- L2: Hello! How can I help you today\?\n/);
+  assert.doesNotMatch(s, /mid:|after interrupt:/);
+  // plain noise stub still droppable by curate prep (guard test below): no signals keep it here
+  assert.doesNotMatch(s, /signals:/);
+});
+
 test('log-stub signals: outage, tool errors, ERROR_AT trigger, dedupe, cap 3, 100-char cut', () => {
   const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
   const tr = join(tmp(), 'te.jsonl');
@@ -721,6 +773,57 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   const s42 = ls().find(f => f.includes('44444445'));
   assert.ok(s42);
   assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
+
+  // (f) assistant text in the export maps into the stub's assistant final excerpt
+  const sidF = 'ses_aaaaaaaa66666666';
+  writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
+  setFix({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'what is the verdict' },
+    { type: 'assistant', time: { created: 1100 }, text: 'verdict: keep engram, adopt 3 ideas', content: [{ type: 'tool', id: 't6', name: 'shell', state: { status: 'completed', input: { command: 'echo done' } } }] }
+  ] });
+  stub({ session_id: sidF, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  const s6 = ls().find(f => f.includes('66666666'));
+  assert.ok(s6);
+  assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
+});
+
+test('curate prep delete guard: unique assistant excerpt keeps a noise stub, captured content drops, old-format noise unchanged', () => {
+  const bank = tmp(), repo = mkrepo('pg');
+  g(bank, 'init', '-q');
+  g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  const now = Date.now() / 1000, oldTime = now - 2 * 3600;
+  const mkStub = (id, asst, text) => {
+    const f = `work/pg/log/2026-01-01-0100-stub-${id}.md`;
+    put(bank, f, `# Log stub (SessionEnd): session left no log\n\nsession: ${id}\ntranscript: /tmp/missing-${id}.jsonl\ncwd: ${repo}\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hỏi nhanh về ${text}\n${asst ? `assistant final:\n- L2: ${text}\n` : ''}Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n`);
+    utimesSync(join(bank, f), oldTime, oldTime);
+    return f;
+  };
+  const uniqText = 'quyết định: giữ archify skill và html export, overview viết cho human đọc';
+  const captText = '5 cách load rules của opencode ngoài AGENTS.md: settings, plugin, agent frontmatter, skill, symlink';
+  const uniq = mkStub('uniq1234', true, uniqText);   // assistant excerpt appears nowhere else in the bank
+  const captured = mkStub('capt1234', true, captText); // same text already in a knowledge note
+  const plain = mkStub('plain1234', false, 'noise');  // old-format noise stub: no assistant section
+  put(bank, 'knowledge/pg/decisions.md', `---\nsource: work/pg/log/old.md\ncreated: 2026-01-01\nsummary: decisions\n---\n${captText}\n`);
+
+  const rDry = run(bank, repo, 'curate', 'prep', '--dry');
+  assert.equal(rDry.status, 0);
+  assert.match(rDry.stdout, /stub 2026-01-01-0100-stub-uniq1234\.md: unique content not in bank; backfill before delete/);
+  assert.ok(rDry.stdout.includes('  assistant final: L2: quyết định: giữ archify skill'), 'kept line inlines the excerpt');
+  assert.ok(rDry.stdout.includes('drop 2026-01-01-0100-stub-capt1234.md noise'));
+  assert.ok(rDry.stdout.includes('drop 2026-01-01-0100-stub-plain1234.md noise'));
+  assert.match(rDry.stdout, /pg: 1 to read, 2 dropped, 0 skipped/);
+
+  // live run: the unique stub survives the git rm, the other two are dropped and committed
+  const r1 = run(bank, repo, 'curate', 'prep');
+  assert.equal(r1.status, 0);
+  assert.equal(existsSync(join(bank, uniq)), true, 'unique-content stub kept');
+  assert.equal(existsSync(join(bank, captured)), false, 'content captured elsewhere dropped');
+  assert.equal(existsSync(join(bank, plain)), false, 'old-format noise stub dropped as before');
+  assert.equal(g(bank, 'log', '-1', '--format=%s').trim(), 'logs: drop no-log');
+  const body = g(bank, 'log', '-1', '--format=%b');
+  assert.match(body, /stub-capt1234\.md/);
+  assert.match(body, /stub-plain1234\.md/);
+  assert.doesNotMatch(body, /stub-uniq1234\.md/);
 });
 
 test('curate prompt only at threshold', () => {
@@ -1401,9 +1504,9 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
   ));
   stubIn(bank, repo, { session_id: 'k1k1k1k1-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
   const f = readdirSync(dir).find(n => /-stub-k1k1k1k1\.md$/.test(n)), t = readFileSync(join(dir, f), 'utf8');
-  assert.match(t, /branch: .*\nuser turns: 4\ntool uses: 6\nuser:\n- L1: first prompt x+…\n- L7 after interrupt: redirect with \[redacted\] inside\n- L8 after interrupt: later talk 1\ndenied:\n- Bash: rm -rf \/important\nbank writes:\n- knowledge\/k1\/n\.md\n- rules\/k1\/r\.md\n- work\/k1\/handoff\/h\.md\n- backlog add Fix the thing\n- backlog done fix-it\n/);
-  assert.doesNotMatch(t, /later talk 2|skip me|not-bank|abcdefghijklmnop1234/);
-  assert.match(t, /Curator: triage from user\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
+  assert.match(t, /branch: .*\nuser turns: 4\ntool uses: 6\nuser:\n- L1: first prompt x+…\n- L7 after interrupt: redirect with \[redacted\] inside\n- L8 after interrupt: later talk 1\n- L9 mid: later talk 2\ndenied:\n- Bash: rm -rf \/important\nbank writes:\n- knowledge\/k1\/n\.md\n- rules\/k1\/r\.md\n- work\/k1\/handoff\/h\.md\n- backlog add Fix the thing\n- backlog done fix-it\n/);
+  assert.doesNotMatch(t, /skip me|not-bank|abcdefghijklmnop1234/);
+  assert.match(t, /Curator: triage from user\/assistant\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
   assert.ok(t.split('\n').find(l => l.startsWith('- L1:')).length <= 170);
   // sections without content are omitted
   const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, jl(uMsg('only prompt')));

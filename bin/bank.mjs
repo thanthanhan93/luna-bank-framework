@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
+const USER_MAX = 8, ASSISTANT_MAX = 10, GUARD_MIN = 40, GUARD_WIN = 48; // stub bounds: user lines kept, assistant excerpt lines; delete guard: min snippet length, containment window
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
@@ -141,13 +142,30 @@ function extractSignals(content) {
   return sigs.join('; ');
 }
 
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`): the `- ` items right after the header.
+// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `assistant final:`): the `- ` items right after the header.
 function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];
   const out = [];
   for (const l of content.slice(m.index + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
   return out;
+}
+
+// Delete guard (audit 2026-10-22 §5.6): true when any snippet (normalized lowercase) already exists elsewhere in the
+// bank - knowledge/ (all projects) plus non-stub logs. Stubs never count as coverage: two stubs quoting the same
+// text can die together. Plain substring windows, no regex (snippet text is data).
+function bankHasText(self, snips) {
+  const files = [...mdsDeep(join(BANK, 'knowledge')).map(f => join('knowledge', f)), ...dirs(join(BANK, 'work')).flatMap(p => mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f)).map(f => join('work', p, 'log', f)))];
+  const hay = [];
+  for (const rel of files) {
+    const fp = join(BANK, rel);
+    if (fp === self) continue;
+    const c = load2(fp).toLowerCase().replace(/\s+/g, ' ');
+    if (c) hay.push(c);
+  }
+  if (!hay.length) return false;
+  const win = s => s.length <= GUARD_WIN ? [s] : [s.slice(0, GUARD_WIN), s.slice(Math.floor((s.length - GUARD_WIN) / 2), Math.floor((s.length - GUARD_WIN) / 2) + GUARD_WIN)];
+  return snips.some(s => win(s).some(w => hay.some(h => h.includes(w))));
 }
 
 function curatePrepProject(proj, dry = false) {
@@ -172,7 +190,7 @@ function curatePrepProject(proj, dry = false) {
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
       let content = p?.raw ?? '';
-      const detail = c => ['user', 'denied', 'bank writes'].flatMap(n => stubSection(c, n).map(l => `\n  ${n}: ${l.slice(2)}`)).join('');
+      const detail = c => ['user', 'assistant final', 'denied', 'bank writes'].flatMap(n => stubSection(c, n).map(l => `\n  ${n}: ${l.slice(2)}`)).join('');
       let header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
       const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
       if (hasLog) { // the log covers the session: only its signals matter
@@ -200,13 +218,17 @@ function curatePrepProject(proj, dry = false) {
         if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
         if (sc) {
           if (!dry && !extractSignals(content)) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; } // stub with signals: keep its recorded signals, show the fresh sections in memory only
-          else content = `user turns: ${sc.turns}\ntool uses: ${sc.toolUses}\n${[['user', sc.userLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}${content}`;
+          else content = `user turns: ${sc.turns}\ntool uses: ${sc.toolUses}\n${[['user', sc.userLines], ['assistant final', sc.asstLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}${content}`;
         }
       }
       const sigs2 = extractSignals(content);
       if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
       const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
       if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
+      // Delete guard: a droppable stub's assistant excerpt often holds the only copy of a decision/verdict; drop only
+      // when the same text exists elsewhere in the bank, otherwise keep it for backfill (unique content, audit §5.6).
+      const guardSnips = stubSection(content, 'assistant final').map(l => l.replace(/^- L\d+: /, '').replace(/…$/, '').toLowerCase().replace(/\s+/g, ' ').trim()).filter(s => s.length >= GUARD_MIN);
+      if (guardSnips.length && !bankHasText(fullPath, guardSnips)) { kept.push({ f, relPath, line: `stub ${f}: unique content not in bank; backfill before delete${detail(content)}` }); continue; }
       dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
@@ -516,7 +538,7 @@ const SECRETS = [
 ];
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -550,7 +572,7 @@ function scanSession(h, proj, dir) {
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
-  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
+  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   for (const o of records) {
@@ -569,10 +591,12 @@ function scanSession(h, proj, dir) {
             turns++;
             if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
             else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
+            else userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`); // mid-session turn: a decision there dies with the stub otherwise
             if (afterIntr > 0) afterIntr--;
           }
         }
       }
+      if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
       if (x.type === 'tool_use') {
         const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
@@ -615,7 +639,11 @@ function scanSession(h, proj, dir) {
     const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
-  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites] };
+  // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = first ASSISTANT_MAX non-empty
+  // lines of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
+  if (userLines.length > USER_MAX) userLines.splice(1, userLines.length - USER_MAX);
+  const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(0, ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
+  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
 }
 
 // Writes/updates/removes the stub for one session. h may carry _cwd/_branch overrides (curate prep has no live cwd).
@@ -645,8 +673,8 @@ function stubRun(h, proj) {
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}`;
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
   const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
   writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
@@ -665,6 +693,7 @@ function opencodeRecords(sid) {
   const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
   for (const m of Array.isArray(j?.messages) ? j.messages : []) {
     if (m.type === 'user' && m.text) rec('user', m.time?.created, { type: 'text', text: String(m.text) });
+    if (m.type === 'assistant' && m.text) rec('assistant', m.time?.created, { type: 'text', text: String(m.text) }); // final-message excerpt (absent in exports that carry text only on user messages)
     for (const c of Array.isArray(m.content) ? m.content : []) {
       if (c?.type !== 'tool') continue;
       const i = c.state?.input || {}, n = String(c.name).toLowerCase(), use = (name, input) => rec('assistant', c.time?.created, { type: 'tool_use', id: c.id, name, input });
