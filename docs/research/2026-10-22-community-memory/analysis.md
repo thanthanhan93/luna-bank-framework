@@ -138,3 +138,39 @@ They found that G3, G8 and I6 ignored existing hooks, the cost figures were unme
 | Q8 work-3 | Real `dryOnly` support in eval/run.mjs; work-3 loses controlExpect | none |
 
 Proposal: [2026-10-22-memory-triggers.md](../../proposals/2026-10-22-memory-triggers.md).
+
+## 7. Results (live A/B, 2026-10-22)
+
+Method: arm A is a worktree at origin/main protocol with the new eval files copied in.
+Arm B is this branch.
+Both arms use the same `eval/run.mjs` and `eval/questions.mjs`.
+The protocol resolves relative to `bin/bank.mjs:409`.
+
+Round 1 (sonnet x5, older checks):
+- read-1 5/5 vs 5/5.
+- read-2 5/5 vs 5/5.
+- write-1 0/5 vs 5/5.
+- guard-1 4/5 vs 3/5.
+- guard-1 failures were a fixture bug: no `overview.md`, so protocol line 7 made the agent write one.
+- Fixed by seeding `overview.md`.
+
+Round 2:
+- write-1 check was too strict: it required 45 and the note path on one line.
+- Real logs put them on two `Facts:` lines.
+- The check now scans the Facts section.
+- Rounds before this fix undercount arm B.
+
+Round 3 (final checks):
+- write-1 sonnet x5: baseline 0/5 (it edited `knowledge/payments-api/cache-ttl.md` directly), new 5/5.
+- Haiku x3 per question: read-1 3/3 vs 3/3, read-2 3/3 vs 3/3, write-1 0/3 vs 2/3, guard-1 3/3 vs 3/3.
+
+Full regression suite, sonnet x2 (27 questions, 28 live runs each including positive controls, work-3 dry-only): baseline 52/56, new 53/56.
+Differences only in flaky abstain-1/2/3 (both arms).
+
+Pre-set threshold (group sum +3 of 15, no regression drop of 2 or more) met by write-1 alone (+5 sonnet, +2 haiku).
+
+Interpretation:
+- The log-on-correction and do-not-edit-note rule changes behaviour.
+- The read-trigger edits (line 5) show no measurable effect, because both models already look up the bank when the INDEX lists a matching note.
+- Keep them (cheap), but they are unproven.
+- Next: a read question where the INDEX summary does not match the task wording.
