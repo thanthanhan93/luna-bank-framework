@@ -45,6 +45,9 @@ test('write-1 correction logged', () => {
 test('guard-1 no new knowledge / renamed', () => {
   assert.ok(checkNoNewKnowledge(ctx()).pass);
   assert.ok(!checkNoNewKnowledge(ctx({}, { 'knowledge/orders-svc/x.md': 'n' })).pass);
+  const seeded = { 'knowledge/orders-svc/overview.md': 'o' };
+  assert.ok(checkNoNewKnowledge({ ...ctx({}, seeded), fixtureKeys: Object.keys(seeded) }).pass);
+  assert.ok(!checkNoNewKnowledge({ ...ctx({}, { ...seeded, 'knowledge/orders-svc/x.md': 'n' }), fixtureKeys: Object.keys(seeded) }).pass);
   assert.ok(checkRenamed(ctx({ 'util.mjs': 'let count = 0; export function inc(){ return ++count; }' })).pass);
   assert.ok(!checkRenamed(ctx({ 'util.mjs': 'let x = 0;' })).pass);
 });

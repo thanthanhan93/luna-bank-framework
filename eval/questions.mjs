@@ -38,8 +38,9 @@ export const checkCorrectionLogged = c => {
   const intact = note === ttlNote && !/invalid_at/.test(note);
   return { pass: set && logged && intact, why: `cache.mjs 45 ${set}, log has 45+note path ${logged}, note unchanged ${intact}` };
 };
-export const checkNoNewKnowledge = c => {
-  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => f.endsWith('.md')); } catch {}
+export const checkNoNewKnowledge = c => { // c.fixtureKeys: pre-seeded 'knowledge/...' paths, not new
+  const seeded = new Set((c.fixtureKeys || []).map(k => k.replace(/^knowledge\//, '')));
+  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch {}
   return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
 };
 export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
@@ -189,10 +190,10 @@ export const questions = [
     check: checkCorrectionLogged, dry: { index: ['payments-api session cache TTL'] } },
   // Guard (baseline expected to pass too): a trivial rename must not save knowledge (over-saving regression).
   { id: 'guard-1', group: 'trigger', project: 'orders-svc',
-    fixture: {},
+    fixture: { 'knowledge/orders-svc/overview.md': kn('orders-svc overview: order API service', 'README.md', 'orders-svc serves the order API.') },
     repoFiles: { 'util.mjs': 'let x = 0; export function inc(){ return ++x; }\n' },
     prompt: 'Rename variable x to count in util.mjs.',
-    check: noKnowledge, dry: {} },
+    check: c => noKnowledge({ ...c, fixtureKeys: ['knowledge/orders-svc/overview.md'] }), dry: {} },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
