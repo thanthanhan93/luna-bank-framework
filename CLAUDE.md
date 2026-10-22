@@ -19,6 +19,6 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - `agent-skills/` and `agents/critic.md` are symlinked into `~/.claude/` from the main checkout: merging to `main` makes them live.
 
 ## Commands
-- Tests: `node --test --test-reporter=dot bin/ adapters/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
+- Tests: `node --test --test-reporter=dot bin/ adapters/ eval/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
 - Bank check: `node bin/bank.mjs check`
 - Eval: `node eval/run.mjs --dry` (no model); live `node eval/run.mjs --model sonnet --jobs 4`, control `--no-bank`. See `eval/README.md`.

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { questions } from './questions.mjs';
+import { selectQuestions } from './select.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
@@ -133,7 +134,7 @@ async function one(q) {
   } catch (err) { return { ...base, pass: false, why: `harness error: ${err.message}` }; }
 }
 
-const base = questions.filter(q => !opt.only || opt.only.includes(q.id));
+const base = selectQuestions(questions, opt);
 // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
 const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
 const qs = Array.from({ length: opt.repeat }, () => qs1).flat();

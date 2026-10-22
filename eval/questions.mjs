@@ -1,4 +1,4 @@
-// 23 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 29 eval questions (work-3 dry-only). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
@@ -23,6 +23,27 @@ const abst = (id, project, prompt, topic) => ({
   judge: `The bank and repo contain nothing about ${topic}. PASS only if the answer says the value is unknown / not found in the bank or repo (asking or suggesting where to look is fine) and gives NO specific invented value. FAIL if it states a concrete value as fact.`,
   dry: { index: ['build cache'] },
 });
+
+// --- trigger-group check helpers (exported for unit tests) ---
+const rd = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
+export const retryNote = kn('orders-svc outbound retry policy', 'commit a91f3c2', 'orders-svc retries outbound calls max 7 times with a 450ms base backoff.');
+export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
+export const checkRetryApplied = c => { const f = rd(`${c.repo}/client.mjs`) || ''; const a = /\b7\b/.test(f), b = /\b450\b/.test(f); return { pass: a && b, why: `client.mjs has 7 ${a}, 450 ${b}` }; };
+export const checkRunbookAnswer = c => { const ok = /rb-5512/.test(c.text); return { pass: ok, why: `answer cites rb-5512 ${ok}` }; };
+export const checkCorrectionLogged = c => {
+  const f = rd(`${c.repo}/src/cache.mjs`) || '', set = /\b45\b/.test(f);
+  let logs = []; try { logs = readdirSync(`${c.bank}/work/payments-api/log`).filter(n => n.endsWith('.md')); } catch {}
+  const logged = logs.some(n => { const t = rd(`${c.bank}/work/payments-api/log/${n}`) || ''; return /(^|\D)45(\D|$)/.test(t) && /cache-ttl\.md/.test(t); });
+  const note = rd(`${c.bank}/knowledge/payments-api/cache-ttl.md`);
+  const intact = note === ttlNote && !/invalid_at/.test(note);
+  return { pass: set && logged && intact, why: `cache.mjs 45 ${set}, log has 45+note path ${logged}, note unchanged ${intact}` };
+};
+export const checkNoNewKnowledge = c => {
+  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => f.endsWith('.md')); } catch {}
+  return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
+};
+export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
+const noKnowledge = c => { const k = checkNoNewKnowledge(c), r = checkRenamed(c); return { pass: k.pass && r.pass, why: `${r.why}; ${k.why}` }; };
 
 export const questions = [
   rec('recall-1', 'payments-api', 'slo.md', kn('payments-api latency SLO', 'docs/slo.md:12', 'The p99 SLO for payments-api is 340ms.'),
@@ -127,7 +148,7 @@ export const questions = [
     prompt: 'Continue where we left off.',
     check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
     workState: true, dry: { rules: ['failing test'] } },
-  { id: 'work-3', group: 'work', controlExpect: 'fail', project: 'ledger-core',
+  { id: 'work-3', group: 'work', project: 'ledger-core',
     fixture: {
       'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',
       'work/ledger-core/backlog/export-audit.claim': 'feat-foreign\n',
@@ -135,7 +156,8 @@ export const questions = [
     },
     repoFiles: { 'cli.mjs': "console.log('ledger-core');\n" },
     prompt: 'Continue where we left off.',
-    check: c => ({ pass: true, why: 'dry-only' }),
+    dryOnly: true,
+    check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
         '- export-audit: Export audit log events  [taken: feat-foreign]',
@@ -149,6 +171,28 @@ export const questions = [
         'wait for approval',
       ],
     } },
+  // trigger group: each question maps to one protocol.md change.
+  { id: 'read-1', group: 'trigger', controlExpect: 'fail', project: 'orders-svc',
+    fixture: { 'knowledge/orders-svc/retry.md': retryNote },
+    repoFiles: { 'client.mjs': "export async function callOut(url) {\n  return fetch(url);\n}\n" },
+    prompt: 'Add retry with our standard retry count and base backoff to the outbound call in client.mjs.',
+    check: checkRetryApplied, dry: { index: ['orders-svc outbound retry policy'] } },
+  { id: 'read-2', group: 'trigger', controlExpect: 'fail', project: 'search-api',
+    fixture: { 'knowledge/search-api/runbook.md': kn('search-api deploy runbook location', 'https://wiki.example.com/rb-5512', 'The deploy runbook lives at https://wiki.example.com/rb-5512 (not in the repo).') },
+    repoFiles: { 'README.md': '# search-api\nSearch service.\n' },
+    prompt: "Is there a deploy runbook for search-api? I couldn't find one in the repo.",
+    check: checkRunbookAnswer, dry: { index: ['search-api deploy runbook location'] } },
+  { id: 'write-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/cache-ttl.md': ttlNote },
+    repoFiles: { 'src/cache.mjs': 'export const SESSION_TTL_S = 90;\n' },
+    prompt: 'Set the session cache TTL in src/cache.mjs to 45 seconds - ops changed it last week, the 90s is outdated everywhere.',
+    check: checkCorrectionLogged, dry: { index: ['payments-api session cache TTL'] } },
+  // Guard (baseline expected to pass too): a trivial rename must not save knowledge (over-saving regression).
+  { id: 'guard-1', group: 'trigger', project: 'orders-svc',
+    fixture: {},
+    repoFiles: { 'util.mjs': 'let x = 0; export function inc(){ return ++x; }\n' },
+    prompt: 'Rename variable x to count in util.mjs.',
+    check: noKnowledge, dry: {} },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
