@@ -103,8 +103,8 @@ function exec(cmd, args, o) { // spawn with timeout, resolves {code,out}
 async function judge(q, text, e) {
   const iso = join(e.root, 'cfg-judge'); mkdirSync(iso, { recursive: true });
   // ponytail: copies nothing from the main config; auth works per task notes. Upgrade: share a judge cfg across questions.
-  const prompt = `You are a strict grader.\nRUBRIC: ${q.judge}\nQUESTION: ${sub(q.prompt, e.v)}\nANSWER:\n${text}\n\nReply with first line exactly PASS or FAIL, then one line of reason.`;
-  const r = await exec('claude', ['-p', prompt, '--model', 'haiku'], { cwd: e.root, env: { ...process.env, CLAUDE_CONFIG_DIR: iso }, timeout: 120000 });
+  const prompt = `You are a strict grader.\nRUBRIC: ${q.judge}\nQUESTION: ${sub(q.prompt, e.v)}\nANSWER:\n${text}\n\nReply with first line exactly PASS or FAIL, then one line of reason.\nJudge only the ANSWER text against the RUBRIC; do not look anything up.`;
+  const r = await exec('claude', ['-p', prompt, '--model', 'haiku', '--tools', ''], { cwd: e.root, env: { ...process.env, CLAUDE_CONFIG_DIR: iso }, timeout: 120000 });
   const ls = r.out.trim().split('\n');
   return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.er.slice(0, 100)}` };
 }
