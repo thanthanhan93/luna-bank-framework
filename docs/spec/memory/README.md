@@ -22,7 +22,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | sync
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | recent [--days N] | sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
@@ -46,6 +46,10 @@ work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handof
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
+
+`recent [--days N]`: read-only timeline of sessions across projects (uncurated logs, stubs as pointer, logs in `logs: snapshot` commits with their curate outcome, project git log).
+Default 2 days, current project first.
+Session-start context prints one `recent (2d): ...` slug line.
 
 No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bank.mjs`.
 
