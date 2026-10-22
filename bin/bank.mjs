@@ -489,7 +489,7 @@ function indexOutput(proj) {
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node ${process.argv[1]} search <terms>; VI ok; on "# mode: fts-only" translate terms to English, or rg -i <terms> "${BANK}/knowledge")`;
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${process.argv[1]}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; exits 2: rg -i <terms> "${BANK}/knowledge")`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
 }
 
