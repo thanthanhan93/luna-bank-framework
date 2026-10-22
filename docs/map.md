@@ -38,7 +38,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
 ## Data and storage layout
 
-No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
+No DB of record. State is the bank git repo plus links under `~/.config/luna-bank`; `bank search` keeps a rebuildable, self-gitignored cache `bank:.cache/bank.db`.
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`.
 - `bank:work/<p>/log/`: session logs and stubs.
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
@@ -66,6 +66,7 @@ Entry points:
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
+  - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>strength<TAB>summary` + `  > snippet` (strength `cos=0.612` best-chunk cosine when via includes sem, `bm25=4.31` when via is fts; RRF score only in `--json`; snippet from body without frontmatter; `# no matches` when empty; no usable terms: usage on stderr, exit 0); a `# mode: ...` line first when degraded (`fts-only (embeddings unavailable: ...)` or `fts-only (OLLAMA_HOST not loopback)`, or partial index); notes with `invalid_at` are not indexed (parser shared with `context index`); non-loopback `OLLAMA_HOST` is refused. `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs, and symlinked `.md` files count only if their target is inside the bank (behaviour change in this branch; applies to `check`, `ui`, `search`).
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.

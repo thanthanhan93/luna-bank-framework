@@ -63,6 +63,7 @@ test('rules output: backlog, nudge, paths excluded', () => {
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
 });
@@ -87,7 +88,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
   put(bank, 'knowledge/zzz/o.md', note('other project'));
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
+  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
@@ -165,6 +166,7 @@ test('frontmatter: block lists and quoted items', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /COND/);
   assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
 });
@@ -224,6 +226,7 @@ test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
@@ -775,6 +778,7 @@ test('curate prompt only at threshold', () => {
   // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);

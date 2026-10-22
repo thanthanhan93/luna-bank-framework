@@ -12,3 +12,8 @@ Budget tuning: run the rule + leakage questions at each budget and compare pass 
 `for n in 50 100 200; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
 Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/bank.mjs`. (`bank.mjs check` fails padded banks over 100 lines; the real run does not call it.)
 Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pass rates, flaky ids; results file gets `-xN`.
+
+## Search eval
+
+`node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
+Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/search-eval.test.mjs`.

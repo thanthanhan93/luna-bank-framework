@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// Bank search eval: rg baseline vs fts / sem / hybrid on eval/search-queries.jsonl. Usage: see README.md
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+
+// Score one ranked list against expected paths.
+export function score(got, expected, k) {
+  const top = got.slice(0, k);
+  const ranks = expected.map(e => top.indexOf(e)).filter(i => i >= 0);
+  return {
+    recall: expected.length ? ranks.length / expected.length : null,
+    hit1: expected.length ? (top[0] !== undefined && expected.includes(top[0]) ? 1 : 0) : null,
+    mrr: expected.length ? (ranks.length ? 1 / (Math.min(...ranks) + 1) : 0) : null,
+    answered: expected.length ? null : (top.length ? 1 : 0),
+  };
+}
+
+// runners: { name: async (q) => [path, ...] | null (n/a) }. Returns { perQuery, summary } where summary[name][group].
+export async function evaluate(queries, runners, k = 5) {
+  const perQuery = [];
+  for (const q of queries) {
+    const row = { q: q.q, expected: q.expected, lang: q.lang, kind: q.kind, modes: {} };
+    for (const [name, run] of Object.entries(runners)) {
+      const got = await run(q.q);
+      row.modes[name] = got ? { got: got.slice(0, k), ...score(got, q.expected, k) } : null;
+    }
+    perQuery.push(row);
+  }
+  const groups = { all: () => true };
+  for (const kind of new Set(queries.map(q => q.kind).filter(Boolean))) groups[`kind:${kind}`] = r => r.kind === kind;
+  for (const lang of new Set(queries.map(q => q.lang).filter(Boolean))) groups[`lang:${lang}`] = r => r.lang === lang;
+  const summary = {};
+  for (const name of Object.keys(runners)) {
+    summary[name] = {};
+    for (const [g, f] of Object.entries(groups)) {
+      const ms = perQuery.filter(f).map(r => r.modes[name]);
+      if (ms.some(m => !m)) { summary[name][g] = null; continue; }
+      const pos = ms.filter(m => m.recall !== null);
+      summary[name][g] = {
+        n: pos.length, recall: mean(pos.map(m => m.recall)), hit1: mean(pos.map(m => m.hit1)), mrr: mean(pos.map(m => m.mrr)),
+        answered: ms.filter(m => m.answered !== null).reduce((s, m) => s + m.answered, 0), empty: ms.length - pos.length,
+      };
+    }
+  }
+  return { perQuery, summary };
+}
+
+// What agents do today: files under knowledge/ ranked by number of query words matched by `rg -i -l -F`.
+export function rgBaseline(bank, k) {
+  try { execFileSync('rg', ['--version'], { stdio: 'ignore' }); } catch { return null; }
+  return async q => {
+    const counts = new Map();
+    for (const w of new Set(q.split(/\s+/).filter(w => w.length >= 3))) {
+      let out = '';
+      try { out = execFileSync('rg', ['-i', '-l', '-F', '--', w, 'knowledge'], { cwd: bank, encoding: 'utf8', maxBuffer: 1 << 26 }); } catch { /* no match */ }
+      for (const p of out.split('\n').filter(Boolean)) counts.set(p, (counts.get(p) || 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k).map(x => x[0]);
+  };
+}
+
+// Values of every `--queries FILE` (repeatable); default file when none.
+export const queryFiles = argv => {
+  const fs = argv.flatMap((x, i) => x === '--queries' && argv[i + 1] ? [argv[i + 1]] : []);
+  return fs.length ? fs : [fileURLToPath(new URL('./search-queries.jsonl', import.meta.url))];
+};
+
+const pct = x => (x * 100).toFixed(0).padStart(3);
+export function table(summary, groups) {
+  const names = Object.keys(summary), lines = [];
+  for (const g of groups) {
+    lines.push(`${g}`.padEnd(16) + 'recall@k  hit@1  MRR   (n / answered-of-empty)');
+    for (const n of names) {
+      const s = summary[n][g];
+      lines.push('  ' + n.padEnd(14) + (s ? `${pct(s.recall)}%      ${pct(s.hit1)}%   ${s.mrr.toFixed(2)}  (${s.n}${s.empty ? ` / ${s.answered} of ${s.empty}` : ''})` : 'n/a (no embeddings)'));
+    }
+  }
+  return lines.join('\n');
+}
+
+// Runner for one mode. Per query: a warning matching "embeddings unavailable" makes sem/hybrid n/a (null) for that query only; other warnings (busy, partial embed) do not.
+export const searchRunner = (search, bank, k, mode) => async q => {
+  let noEmbed = false;
+  const r = await search(bank, q, { k, mode, warn: m => { if (/embeddings unavailable/.test(m)) noEmbed = true; } });
+  return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
+};
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const k = +flag('k', 5);
+  const bank = flag('bank', process.env.MEMORY_BANK || join(homedir(), 'bank'));
+  const qfiles = queryFiles(argv);
+  const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
+  const { search } = await import('../bin/search.mjs');
+  const mk = mode => searchRunner(search, bank, k, mode);
+  const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
+  const rg = rgBaseline(bank, k);
+  if (rg) runners.rg = rg; else console.error('eval/search: rg not found; baseline skipped');
+  const order = Object.keys(runners).sort((a, b) => ['rg', 'fts', 'sem', 'hybrid'].indexOf(a) - ['rg', 'fts', 'sem', 'hybrid'].indexOf(b));
+  const { perQuery, summary } = await evaluate(queries, Object.fromEntries(order.map(n => [n, runners[n]])), k);
+  const groups = Object.keys(summary[order[0]]);
+  console.log(`bank ${bank}  queries ${queries.length}  k ${k}`);
+  console.log(table(summary, groups));
+  const jf = flag('json', null);
+  if (argv.includes('--json')) {
+    const out = jf && !jf.startsWith('--') ? jf : join(fileURLToPath(new URL('./results/', import.meta.url)), `search-${Date.now()}.json`);
+    writeFileSync(out, JSON.stringify({ k, bank, summary, perQuery }, null, 1)); console.log(`wrote ${out}`);
+  }
+  if (argv.includes('--fails')) {
+    console.log('\nhybrid misses:');
+    for (const r of perQuery) {
+      const m = r.modes.hybrid;
+      if (m && r.expected.length && r.expected.some(e => !m.got.includes(e))) {
+        console.log(`- ${r.q}\n    expected: ${r.expected.join(', ')}\n    got top3: ${m.got.slice(0, 3).join(', ')}`);
+      }
+    }
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

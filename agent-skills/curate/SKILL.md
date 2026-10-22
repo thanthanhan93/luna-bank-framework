@@ -55,7 +55,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 3. **Backlog**: run `bank backlog clean --apply` once (also when no logs are left); put its printed lines into the commit body or report; on gh failure, report and continue.
    Each backlog candidate becomes `bank backlog add "<title>" --source work/<project>/log/<file>` (stubs: the stub path), or `- [ ]` lines in an existing item's Todo ending with `(src: <log file name>)`.
 4. **Knowledge**: handle `CORRECTS` facts first: fix the note, and set `invalid_at` on it where the fact changed.
-   Then `rg -i` the fact's key terms (in English) in `knowledge/`.
+   Then `bank search` the fact's key terms (in English) in `knowledge/` (`bank search <terms>`; `rg -i` for exact words or if it exits non-zero).
    Same fact: update or skip.
    Changed fact: set `invalid_at` on the old note and write the new one; knowledge files are invalidated, never deleted.
    Otherwise write a new note from the template with a mandatory `source`.
