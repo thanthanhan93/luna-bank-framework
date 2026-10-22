@@ -33,10 +33,16 @@ export function cosine(a, b) {
 }
 
 // OR of quoted terms: agent queries are bags of terms, BM25 ranks notes matching more/rarer terms first. Quoting neutralises FTS operators, `*`, `:`, parens; `jet-bq` becomes "jet" OR "bq".
-// Mixed query (words with non-ASCII letters plus pure-ASCII words, e.g. Vietnamese prose around an English term): OR only the ASCII words, the Vietnamese function words match too much. No ASCII words: keep all.
+// Mixed query (words with non-ASCII letters, plus ASCII words): a lowercase ASCII word that fits Vietnamese syllable shape counts as Vietnamese; OR only the remaining (English) words, the Vietnamese function words match too much. All words Vietnamese: return VI_ONLY (hybrid skips the FTS list; FTS-only ORs every word).
+export const VI_ONLY = 'vi-only';
+const SYLLABLE = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?(uye|uya|ieu|uoi|uou|oai|oay|oeo|uay|ia|ie|ua|uo|ai|ao|au|ay|eo|eu|iu|oa|oe|oi|ui|uy|ue|[aeiouy])(ch|ng|nh|c|m|n|p|t)?$/;
+const wordsOf = q => String(q).match(/[\p{L}\p{N}]+/gu) || [], nonAscii = w => /[^\x00-\x7f]/.test(w);
+const orAll = ws => ws.map(w => `"${w}"`).join(' OR ');
 export const ftsQuery = q => {
-  const ws = String(q).match(/[\p{L}\p{N}]+/gu) || [], ascii = ws.filter(w => !/[^\x00-\x7f]/.test(w));
-  return (ascii.length && ascii.length < ws.length ? ascii : ws).map(w => `"${w}"`).join(' OR ');
+  const ws = wordsOf(q), vi = ws.some(nonAscii);
+  const en = ws.filter(w => !nonAscii(w) && !(vi && w === w.toLowerCase() && SYLLABLE.test(w)));
+  if (en.length) return orAll(en.length < ws.length ? en : ws);
+  return vi ? VI_ONLY : orAll(ws);
 };
 
 // False when the query has no usable term: empty, or only FTS operator words (AND OR NOT NEAR).
@@ -203,7 +209,8 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
   const db = open(bank, warn);
   try {
     try { syncNotes(db, bank); } catch (e) { if (!isBusy(e)) throw e; warn(`bank: search: index busy (${e.message}); using existing index`); }
-    const q = ftsQuery(query); if (!q || !hasTerms(query)) return { mode, status: '', hits: [] };
+    const fq = ftsQuery(query); if (!fq || !hasTerms(query)) return { mode, status: '', hits: [] };
+    const q = fq === VI_ONLY ? orAll(wordsOf(query)) : fq;
     const summaries = new Map(db.prepare('SELECT path, summary FROM notes').all().map(r => [r.path, r.summary]));
     let sem = null, status = ''; const empty = new Set();
     if (mode !== 'fts') {
@@ -226,7 +233,8 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
         warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; sem = null; status = `fts (embeddings unavailable: ${e.message})`;
       }
     }
-    const fmap = new Map(mode === 'sem' ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
+    const skipFts = fq === VI_ONLY && mode === 'hybrid' && sem;
+    const fmap = new Map(mode === 'sem' || skipFts ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
     // semantic list: the cosine floor only filters hits that FTS did not match
     const semList = sem ? [...sem].filter(([p, v]) => v.cos >= MIN_COS).sort((a, b) => b[1].cos - a[1].cos).slice(0, TOP_N).map(x => x[0]) : [];
     const inSem = new Set(semList);

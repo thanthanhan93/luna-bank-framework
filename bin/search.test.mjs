@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { search, searchFull, indexAll, formatPlain, chunkNote, ftsQuery, hasTerms, rrf, MIN_COS } from './search.mjs';
+import { search, searchFull, indexAll, formatPlain, chunkNote, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-')));
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
@@ -120,9 +120,31 @@ test('cli: dead ollama -> exit 0, stderr warning, results on stdout; --json; --k
 });
 
 test('ftsQuery: mixed VI query ORs only ASCII words; pure VI query keeps words', () => {
-  assert.equal(ftsQuery('kho tạm của git'), '"kho" OR "git"');
-  assert.equal(ftsQuery('tạm của'), '"tạm" OR "của"');
+  assert.equal(ftsQuery('tạm của'), VI_ONLY);
+  assert.equal(ftsQuery('kho tạm của Git'), '"Git"');
+  assert.equal(ftsQuery('kho tạm của cache'), '"cache"');
   assert.equal(ftsQuery('git status'), '"git" OR "status"');
+});
+
+test('ftsQuery: with accents, VI-shaped lowercase ASCII words are Vietnamese; others stay English', () => {
+  for (const w of 'git map bin can tin ban to do so chat ui pin hit top sem cat'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), VI_ONLY, w);
+  for (const w of 'cache token hook skill job dbt Git worktree FTS5'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), `"${w}"`, w);
+});
+
+test('ftsQuery: pure ASCII English query unchanged, syllable rule not applied', () => {
+  assert.equal(ftsQuery('git map cache'), '"git" OR "map" OR "cache"');
+  assert.equal(ftsQuery('map'), '"map"');
+});
+
+test('run: pure-VI hybrid skips FTS list; embed down falls back to FTS', async () => {
+  const b = tmp();
+  put(b, 'knowledge/p/vi.md', note('Kho', 's', 'tạm của kho'));
+  const embed = async ts => ts.map(t => /tạm/.test(t) ? [1, 0] : [0.9, 0]);
+  const h = await search(b, 'tạm của', { embed, k: 5 });
+  assert.ok(h.length && h.every(x => x.via === 'sem'));
+  const f = await search(b, 'tạm của', { embed: async () => { throw new Error('down'); }, warn: () => {}, k: 5 });
+  assert.ok(f.some(x => x.via === 'fts'));
+  rmSync(b, { recursive: true });
 });
 
 test('match provenance: output shape for fts, sem-only and both; tab in summary collapsed', async () => {
