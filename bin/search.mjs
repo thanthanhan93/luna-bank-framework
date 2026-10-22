@@ -56,9 +56,10 @@ export function rrf(lists) {
   return [...s].sort((a, b) => b[1] - a[1]).map(([path, score]) => ({ path, score }));
 }
 
-// Notes under knowledge/: symlinked dirs are not followed (loops); symlinked .md files count only when their realpath is inside knowledge/, once per realpath.
-function knowledgeFiles(bank) {
-  const root = join(bank, 'knowledge'); if (!existsSync(root)) return [];
+// Notes under knowledge/ and rules/: symlinked dirs are not followed (loops); symlinked .md files count only when their realpath is inside the same root, once per realpath.
+// rules/ entries are indexed like knowledge notes, under their bank-relative path (`rules/...`), so results are distinguishable by prefix; rules files usually have no frontmatter, so `summary` is empty and the snippet comes from the body. The INDEX stays knowledge-only.
+function bankFiles(bank, kind) {
+  const root = join(bank, kind); if (!existsSync(root)) return [];
   const real = realpathSync(root), files = [], links = [];
   const go = (dir, rel) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -143,8 +144,8 @@ const tx = (db, fn) => { db.exec('BEGIN IMMEDIATE'); try { fn(); db.exec('COMMIT
 function syncNotes(db, bank) {
   const have = new Map(db.prepare('SELECT path, hash FROM notes').all().map(r => [r.path, r.hash]));
   const seen = new Set();
-  for (const f of knowledgeFiles(bank)) {
-    const path = join('knowledge', f); seen.add(path);
+  for (const kind of ['knowledge', 'rules']) for (const f of bankFiles(bank, kind)) {
+    const path = join(kind, f); seen.add(path);
     let text; try { text = readFileSync(join(bank, path), 'utf8'); } catch { continue; }
     const hash = createHash('sha1').update(text).digest('hex');
     if (have.get(path) === hash) continue;

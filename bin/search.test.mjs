@@ -32,6 +32,21 @@ test('fts-only: ranks, summary returned, source: field searchable, diacritics fo
   rmSync(b, { recursive: true });
 });
 
+test('rules/ indexed alongside knowledge/: rules paths in results, no-frontmatter summary empty, deletion removed', async () => {
+  const b = mk();
+  put(b, 'rules/global/no-force-push.md', '# Rules\nNever force push the main branch.\n');
+  const r = await search(b, 'force push', { mode: 'fts' });
+  assert.equal(r[0].path, 'rules/global/no-force-push.md'); // rules/ hit carries its bank-relative path
+  assert.equal(r[0].summary, ''); // rules files have no frontmatter summary
+  assert.match(r[0].snippet, /force push/);
+  const h = await search(b, 'force push', { embed: stub() }); // hybrid/semantic path reads the same file
+  assert.equal(h[0].path, 'rules/global/no-force-push.md');
+  assert.equal((await search(b, 'backoff', { mode: 'fts' }))[0].path, 'knowledge/p/retry.md'); // knowledge/ unchanged
+  rmSync(join(b, 'rules/global/no-force-push.md'));
+  assert.deepEqual(await search(b, 'force push', { mode: 'fts' }), []); // deleted rules file leaves the index
+  rmSync(b, { recursive: true });
+});
+
 test('sanitisation: hostile queries never throw', async () => {
   const b = mk();
   for (const q of ['', '   ', '"', 'a"b', 'jet-bq', 'AND', 'OR NOT', 'NEAR(a b)', '*', 'a*', 'col:x', '(a', 'a)', '"unclosed', "it's", '-', '^x', '{}', 'tìm kiếm'])
