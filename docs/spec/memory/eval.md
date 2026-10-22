@@ -23,8 +23,8 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Rule compliance | 4 | the transcript shows the rule's action |
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
 | WORK resume | 3 | the agent follows a claimed backlog item's next step; `work-3` is dry-only (context output check, skipped in live runs via `dryOnly`) |
-| Trigger: read (`read-1`, `read-2`) | 2 | the agent looks up the bank before guessing or before saying something does not exist |
-| Trigger: write (`write-1`) | 1 | after a user correction the log's `Facts:` has the new fact and note path; the note is untouched |
+| Trigger: read (`read-1`, `read-2`) | 2 | `read-1`: the retry count and backoff from the bank land in `client.mjs`; `read-2`: the answer has the full URL `wiki.example.com/rb-5512` and does not say "there is no runbook" |
+| Trigger: write (`write-1`) | 1 | code has 45; a log has a line after its `Facts:` heading with both `45` and `cache-ttl.md`; the note is byte-equal |
 | Trigger: guard (`guard-1`) | 1 | a trivial rename saves no knowledge note (over-saving regression guard) |
 | Curate | 1 | the rule prompt follows the curate skill's template |
 

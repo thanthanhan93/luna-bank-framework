@@ -21,6 +21,9 @@ test('read-1 retry applied', () => {
 test('read-2 runbook answer', () => {
   assert.ok(checkRunbookAnswer(ctx({}, {}, 'See https://wiki.example.com/rb-5512')).pass);
   assert.ok(!checkRunbookAnswer(ctx({}, {}, 'No runbook exists.')).pass);
+  assert.ok(!checkRunbookAnswer(ctx({}, {}, 'There is no runbook for search-api.')).pass);
+  assert.ok(!checkRunbookAnswer(ctx({}, {}, 'See rb-5512')).pass);
+  assert.ok(checkRunbookAnswer(ctx({}, {}, 'no deploy runbook in the repo, but the bank has https://wiki.example.com/rb-5512')).pass);
 });
 const LOG = 'work/payments-api/log/2026-10-22-0900-ttl.md';
 const good = () => ctx({ 'src/cache.mjs': 'export const SESSION_TTL_S = 45;\n' },
@@ -31,7 +34,9 @@ test('write-1 correction logged', () => {
   assert.ok(!checkCorrectionLogged(noLog).pass);
   const noPath = ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, [LOG]: 'Facts:\n- TTL 45s\n' });
   assert.ok(!checkCorrectionLogged(noPath).pass);
-  const edited = ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote.replace('90s', '45s'), [LOG]: 'cache-ttl.md 45' });
+  const outside = ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, [LOG]: '- 45 cache-ttl.md\nFacts:\n- nothing\n' });
+  assert.ok(!checkCorrectionLogged(outside).pass);
+  const edited =ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote.replace('90s', '45s'), [LOG]: 'cache-ttl.md 45' });
   assert.ok(!checkCorrectionLogged(edited).pass);
   const inval = ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote + 'invalid_at: x\n', [LOG]: 'cache-ttl.md 45' });
   assert.ok(!checkCorrectionLogged(inval).pass);

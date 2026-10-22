@@ -29,11 +29,11 @@ const rd = f => { try { return readFileSync(f, 'utf8'); } catch { return null; }
 export const retryNote = kn('orders-svc outbound retry policy', 'commit a91f3c2', 'orders-svc retries outbound calls max 7 times with a 450ms base backoff.');
 export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
 export const checkRetryApplied = c => { const f = rd(`${c.repo}/client.mjs`) || ''; const a = /\b7\b/.test(f), b = /\b450\b/.test(f); return { pass: a && b, why: `client.mjs has 7 ${a}, 450 ${b}` }; };
-export const checkRunbookAnswer = c => { const ok = /rb-5512/.test(c.text); return { pass: ok, why: `answer cites rb-5512 ${ok}` }; };
+export const checkRunbookAnswer = c => { const url = /wiki\.example\.com\/rb-5512/.test(c.text), no = /there is no (deploy )?runbook/i.test(c.text); return { pass: url && !no, why: `answer has full URL ${url}, says no runbook ${no}` }; };
 export const checkCorrectionLogged = c => {
   const f = rd(`${c.repo}/src/cache.mjs`) || '', set = /\b45\b/.test(f);
   let logs = []; try { logs = readdirSync(`${c.bank}/work/payments-api/log`).filter(n => n.endsWith('.md')); } catch {}
-  const logged = logs.some(n => { const t = rd(`${c.bank}/work/payments-api/log/${n}`) || ''; return /(^|\D)45(\D|$)/.test(t) && /cache-ttl\.md/.test(t); });
+  const logged = logs.some(n => { const t = rd(`${c.bank}/work/payments-api/log/${n}`) || ''; const m = /^#*\s*Facts:?/m.exec(t); if (!m) return false; return t.slice(m.index + m[0].length).split('\n').some(l => /(^|\D)45(\D|$)/.test(l) && /cache-ttl\.md/.test(l)); });
   const note = rd(`${c.bank}/knowledge/payments-api/cache-ttl.md`);
   const intact = note === ttlNote && !/invalid_at/.test(note);
   return { pass: set && logged && intact, why: `cache.mjs 45 ${set}, log has 45+note path ${logged}, note unchanged ${intact}` };
