@@ -14,7 +14,11 @@ Arguments, when given, name what to stress; a first argument `final` means the s
    Reference specs, PRs and commits by path or URL.
    Redact secrets and personal data (API keys, passwords, PII).
    Use the file write tool (Write/write) at the absolute path: the log-stub hook recognises that write and removes the session's stub.
-   Done when the file has the five headings in order, each failure with evidence and each fact with a source.
+   A log written through Bash is also detected and stamped with `session:` and `cwd:`; the Write tool stays the safer path.
+   Lessons: tag each with its source and scope, and list every user correction, pushback and interrupt-then-redirect.
+   Done: one line per piece of work, PR or path, no SHAs or timings; mark bank files `(bank: <path>)` and backlogged Open items `(backlog <id>)`.
+   Facts that contradict a knowledge note use `CORRECTS knowledge/<p>/<note>.md: <wrong> -> <right> (<source>)`.
+   Done when the file has the five headings in order (plain `Done:`, not `## Done:`), at most 30 lines, each failure with evidence and each fact with a source.
 2. **Todo.** If a backlog item is claimed, update its Todo per the protocol.
    Done when the Todo matches the remaining work (or no item is claimed).
 3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
