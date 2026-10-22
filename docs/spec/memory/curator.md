@@ -38,10 +38,11 @@ The curator turns session logs into durable memory. It is the only committer to 
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
 8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
    Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.
+   Sync commits dirty tracked files (`bank sync: <date>`) and pushes them; untracked files stay uncommitted.
    Sync runs after commit in step 8.
    Pre-step-1 sync is omitted to avoid rebase conflicts before curate snapshots local session logs.
    If no remote is configured, sync skips cleanly.
-   If sync fails (dirty tracked files, rebase conflict, or push failure), report the failure and do not retry.
+   If sync fails (add/commit failure on dirty tracked files, rebase conflict, or push failure), report the failure and do not retry.
    A conflicting rebase is automatically aborted, leaving the repository clean for manual resolution.
 
 Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and `curate:` commits exist. If the run is interrupted, approved changes are already on disk; the next run commits them.

@@ -799,7 +799,12 @@ export function syncBank(dry = false) {
     if (dry) {
       console.log(`bank sync: would commit dirty tracked files ${files.join(', ')}`);
     } else {
-      runGit(['add', '-u']); // tracked modifications/deletions only; never stages untracked files
+      const addRes = runGit(['add', '-u']); // tracked modifications/deletions only; never stages untracked files
+      if (addRes.status !== 0) {
+        const errLine = (addRes.stderr || addRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'add failed';
+        console.error(`bank sync: ${errLine}; dirty files kept, commit by hand in ${BANK}`);
+        process.exit(1);
+      }
       const staged = runGit(['diff', '--cached', '--quiet']);
       if (staged.status !== 0) {
         const commitRes = runGit(['commit', '-m', `bank sync: ${new Date().toISOString().slice(0, 10)}`]);

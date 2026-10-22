@@ -1181,6 +1181,25 @@ test('bank sync: dirty tracked files dry run commits nothing', () => {
   }
 });
 
+test('bank sync: add failure exits 1 with commit-by-hand hint', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
+    // Hold the index lock so `git add -u` fails (simulates a concurrent hook/session)
+    writeFileSync(join(env.bank, '.git/index.lock'), '');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.doesNotMatch(r.stdout, /up to date/);
+    assert.match(r.stderr, /bank sync: .*commit by hand in /);
+    // dirty file kept, uncommitted, unpushed
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Modified tracked file\n');
+    assert.match(g(env.bank, 'status', '--porcelain'), /^ M rules\/global\/init\.md$/m);
+  } finally {
+    env.cleanup();
+  }
+});
+
 test('bank sync: push failure keeps local commit and warns', () => {
   const env = mkSyncRepos();
   try {
