@@ -66,6 +66,22 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   } finally { srv.kill(); }
 });
 
+test('serve: walk never follows a symlinked dir, and a symlinked .md whose target is inside the bank is not listed either', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/real.md', 'real note\n');
+  put(bank, 'knowledge/p/inner.md', 'inner note\n');
+  symlinkSync(join(bank, 'knowledge/p/real.md'), join(bank, 'knowledge/p/alias.md')); // symlink target inside the same root
+  symlinkSync(join(bank, 'knowledge/p'), join(bank, 'knowledge/loop'), 'dir'); // symlinked dir inside the root
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    // neither the alias (walk includes it, the lstat isFile check skips it) nor anything under the symlinked dir is listed; no duplicate of the target
+    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/inner.md', 'knowledge/p/real.md']);
+  } finally { srv.kill(); }
+});
+
 test('bank.mjs ui dispatch starts the server (import-cycle guard)', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
   const srv = spawn('node', [new URL('./bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
