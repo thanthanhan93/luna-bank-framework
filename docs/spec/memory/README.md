@@ -22,12 +22,12 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | sync
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | recent [--days N] | sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
-bin/session-audit.mjs                     # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; --json
+bin/session-audit.mjs                     # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
 agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs bin/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
@@ -47,6 +47,10 @@ knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
 
+`recent [--days N]`: read-only timeline of sessions across projects (uncurated logs, stubs as pointer, logs in `logs: snapshot` commits with their curate outcome, project git log).
+Default 2 days, current project first.
+Session-start context prints one `recent (2d): ...` slug line.
+
 No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bank.mjs`.
 
 ## Layers
@@ -57,7 +61,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 | WORK | `work/` | backlog + session logs | claimed item in full + list at session start; logs only read by the curator |
 | KNOWLEDGE | `knowledge/` | facts, decisions | computed INDEX at start (global + current project); notes by search |
 
-Lessons of other projects are not loaded; they stay searchable.
+Lessons of other projects are not loaded and `bank search` does not index them (it covers `knowledge/` only); find them with `rg -i` over `$MEMORY_BANK/rules/`.
 
 ## Note format
 
@@ -114,7 +118,7 @@ Status is derived, not a field:
 
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 body lines in total (frontmatter not counted), script-enforced.
-2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
+2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
 3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, `prio`, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
@@ -145,7 +149,7 @@ Every project has `knowledge/<project>/overview.md`: `summary` says what the pro
 
 ## Retrieval
 
-v1: `rg` over `knowledge/` (and the project repo's `docs/`); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English before `rg` (the INDEX header says so).
+`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
 `ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first ([roadmap](roadmap.md#fts5-index)); then semantic search on the same trigger.
 

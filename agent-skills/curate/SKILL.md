@@ -40,10 +40,12 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Act on each output line:
    - `nothing to read` (or no kept files left): run step 3's `backlog clean --apply`, then stop with no commit and report "nothing to read".
    - `read <file>`: read it.
-   - `signals <file>: <signals>`: the inlined signals are the whole input for that session; they are pattern candidates (loops, denials, tool errors, interrupts, long waits).
+   - `signals <file>: <signals>`: the inlined signals plus the stub's `user:`, `denied:` and `bank writes:` lines are the input for that session; signals are pattern candidates (loops, denials, tool errors, interrupts, long waits).
+     Triage from those lines: a decision, a bank write or a denial the user redirected is a candidate (`fact`, `lesson`, `backlog`).
+     Open the transcript only when bank writes or a decision show without a log: `sed -n '<n>p' <transcript> | jq .` at each `L<n>` pointer, nothing more.
      Drop a classifier outage (infra, not a lesson) and each tool error line you judge noise, as `dropped:<reason>`.
    - `drop <file> no-log` (printed only when prep's own git drop failed): ledger candidate `dropped:no-log`.
-   Logs and inlined signals are the only inputs: transcripts and opencode exports stay unread (too costly, also for subagents).
+   Logs and stubs are the inputs; transcripts are read only at stub `L<n>` pointers as above (opencode exports likewise by record index).
    With `--all`, steps 2-8 repeat per `project <p> <root>` line, run from and verified against that root; `skip <p> no-repo` projects are skipped.
    Done when every read, signals, or drop line is acted on.
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`).
@@ -52,7 +54,8 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Every later step sets the candidate's outcome here.
 3. **Backlog**: run `bank backlog clean --apply` once (also when no logs are left); put its printed lines into the commit body or report; on gh failure, report and continue.
    Each backlog candidate becomes `bank backlog add "<title>" --source work/<project>/log/<file>` (stubs: the stub path), or `- [ ]` lines in an existing item's Todo ending with `(src: <log file name>)`.
-4. **Knowledge**: first `rg -i` the fact's key terms (in English) in `knowledge/`.
+4. **Knowledge**: handle `CORRECTS` facts first: fix the note, and set `invalid_at` on it where the fact changed.
+   Then `bank search` the fact's key terms (in English) in `knowledge/` (`bank search <terms>`; `rg -i` for exact words or if it exits non-zero).
    Same fact: update or skip.
    Changed fact: set `invalid_at` on the old note and write the new one; knowledge files are invalidated, never deleted.
    Otherwise write a new note from the template with a mandatory `source`.
@@ -61,6 +64,8 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - Shared root cause with an earlier candidate or an existing rule: EDIT widening that rule, citing both sources; prefer EDIT over NEW (judge root cause, not keyword matches).
    - Candidate already approved or rejected in that trace: outcome `dup-of:<rule>` with no prompt, unless the log brings new evidence.
    - Lesson changing the bank protocol: outcome `framework:<summary>` with no prompt and no write to `rules/`; tell the user to open a framework PR.
+   - Each prompt's **What happened** states the scope reason: default `rules/<project>/`; `rules/global/` only when applying the lesson needs no specific repo's code or files.
+     `self` lessons follow step 2's evidence rule.
    - Every other RULES change (new lesson, promote to global, edit/merge, demote/remove) gets an in-session prompt, `i/n` counting this step's prompts, items separated by `---`, rendered as Markdown (headings and the diff block visible, not wrapped in one plain code block):
 ````markdown
 ### [<i>/<n>] <NEW|PROMOTE|EDIT|DEMOTE> `rules/<scope>/<slug>.md`
@@ -95,4 +100,5 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 7. **Clean logs**: delete logs and stubs whose candidates all have an outcome; keep files with any candidate still open.
 8. **Commit and sync**: create exactly one `curate:` commit in `$MEMORY_BANK` (data only), staging only the paths touched, deleted logs and stubs included (by path, not `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (the second `-m` makes the ledger the body).
    Body = the ledger without kinds, one line per candidate with its source log: `- <candidate> → approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
+   Also one line per log: `<log> -> <outcomes>` (knowledge slug, backlog id, rule, or `none`).
    Then run `bank sync` once; on failure, report it without retrying.
