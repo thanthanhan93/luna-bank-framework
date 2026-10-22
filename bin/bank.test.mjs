@@ -4,6 +4,7 @@ import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { staleLogLine } from './bank.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
@@ -1271,6 +1272,100 @@ test('curate prep: stub with closed skips transcript wait', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md no-log/);
   assert.doesNotMatch(r.stdout, /live-transcript/);
+});
+
+test('stale-log detection (pure): flag only a unique, dead transcript that outlived the log', () => {
+  const T = Date.parse('2026-10-22T06:30:00Z'); // curator run time
+  const H = 3600 * 1000, M = 60 * 1000;
+  const tr = (session, firstOff, lastOff, mtimeOff) => ({ session, first: T + firstOff * H, last: T + lastOff * H, mtimeMs: T + mtimeOff * M });
+  const f = '2026-10-22-0239-bank-search.md';
+  // Audit case: log born+written 02:39Z mid-session, dead transcript (mtime 05:00) ran on to 08:12Z
+  const dead = [tr('14a6fda2', -5, 1.7, -90)];
+  const midSession = { birthtimeMs: T - 3.85 * H, mtimeMs: T - 3.85 * H };
+  assert.match(staleLogLine(f, midSession, dead, T), /^stale 2026-10-22-0239-bank-search\.md: transcript 14a6fda2 ran on past the log's last write \(log 2026-10-22T02:39:00\.000Z -> last record 2026-10-22T08:12:00\.000Z, 5h33m lost\); update the log from the transcript tail before curation$/);
+  // Silent cases
+  assert.equal(staleLogLine(f, { birthtimeMs: T - 3.85 * H, mtimeMs: T - 1 * H }, [tr('14a6fda2', -5, -2, -90)], T), null, 'log updated at session end: last write covers the transcript');
+  assert.equal(staleLogLine(f, midSession, [tr('14a6fda2', -5, -3.9, -90)], T), null, 'transcript last record predates the log birth');
+  assert.equal(staleLogLine(f, midSession, [tr('14a6fda2', -5, -3.85 + 4 / 60, -90)], T), null, 'gap under 5m (stop-hook records just after the log write)');
+  assert.equal(staleLogLine(f, midSession, [tr('14a6fda2', -5, 1.7, -20)], T), null, 'transcript still live (mtime <1h: session may yet update its log)');
+  assert.match(staleLogLine(f, midSession, [tr('14a6fda2', -5, 1.7, -90), tr('690dd8f2', -4, 2.9, -90)], T), /^stale 2026-10-22-0239-bank-search\.md: 2 transcripts contain the log's birth and ran on past its last write \(14a6fda2 log [^)]+, 5h33m lost; 690dd8f2 log [^)]+, 6h45m lost\); update the log from the matching one's tail before curation$/, 'concurrent sessions: both dead and both outlive -> flag with all candidates');
+  assert.equal(staleLogLine(f, midSession, [tr('14a6fda2', -5, 1.7, -90), tr('690dd8f2', -4, -3.85 + 3 / 60, -90)], T), null, 'one candidate ended by the log write (its log likely covers its end): concurrent sibling cannot flag it');
+  assert.equal(staleLogLine(f, midSession, [tr('99999999', 1, 2, -90)], T), null, 'unmapped: no transcript window contains the birth');
+  assert.equal(staleLogLine('log.md', { birthtimeMs: NaN, mtimeMs: T - 3.85 * H }, dead, T), null, 'undated filename, unreliable birthtime');
+  // Dated filename = birth fallback when birthtime is 0 (platforms without birthtime)
+  assert.match(staleLogLine(f, { birthtimeMs: 0, mtimeMs: T - 3.85 * H }, dead, T), /^stale 2026-10-22-0239-bank-search\.md: /);
+  assert.equal(staleLogLine('log.md', { birthtimeMs: 0, mtimeMs: T - 3.85 * H }, dead, T), null);
+});
+
+test('curate prep: stale-log detection end-to-end - flagged log kept and untouched, live transcript silent, concurrent transcripts flagged together', () => {
+  const bank = tmp(); g(bank, 'init', '-q');
+  g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  const home = tmp(); // fake HOME: transcripts under home/.claude/projects, never the real ~/.claude
+  const now = Date.now();
+  const oldSec = Math.floor(now / 1000) - 2 * 3600; // log mtime 2h ago: past the 45m fresh skip
+  const trDeadSec = Math.floor(now / 1000) - 90 * 60; // transcript mtime 90m ago (>1h: session dead)
+  const trLiveSec = Math.floor(now / 1000) - 20 * 60; // transcript mtime 20m ago (<1h: session may still write)
+  // Claude Code layout: ~/.claude/projects/<cwd with / as ->/<session>.jsonl, `timestamp` per record.
+  // The flagged one is padded past the 64KB head/tail chunks with unstamped records, proving chunked stamp reading.
+  const mktranscript = (repo, sid, firstMs, lastMs, mtimeSec, pad = false) => {
+    const dir = join(home, '.claude', 'projects', repo.split(/[/.]/).join('-'));
+    const line = ts => JSON.stringify({ type: 'user', timestamp: new Date(ts).toISOString(), message: { content: 'hi' } });
+    const padLine = `{"type":"user","message":{"content":"${'p'.repeat(100 * 1024)}"}}`; // no timestamp: skipped by the stamp scan
+    const f = join(dir, `${sid}.jsonl`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(f, line(firstMs) + '\n' + (pad ? padLine + '\n' : '') + line(lastMs) + '\n');
+    utimesSync(f, mtimeSec, mtimeSec);
+  };
+  const prep = (repo, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, encoding: 'utf8' });
+  const logBody = 'Done: work\n';
+
+  // (a) Flagged: log born now (mid-session), transcript window [now-3h, now+90m], log last written 2h ago -> 3h30m lost.
+  // Repo name carries a dot: Claude Code slugs / and . as -, so the transcript dir is ...-p-stale-a (not p.stale_a).
+  const repoA = mkrepo('p.stale_a');
+  const logA = 'work/p.stale_a/log/2026-01-01-0239-stale-a.md';
+  put(bank, logA, logBody);
+  utimesSync(join(bank, logA), oldSec, oldSec);
+  mktranscript(repoA, 'aaa11111-2222-3333-4444-555566667777', now - 3 * 3600e3, now + 90 * 60e3, trDeadSec, true);
+  const rA = prep(repoA, 'curate', 'prep', '--dry');
+  assert.equal(rA.status, 0);
+  assert.match(rA.stdout, /read 2026-01-01-0239-stale-a\.md/);
+  assert.match(rA.stdout, /stale 2026-01-01-0239-stale-a\.md: transcript aaa11111 ran on past the log's last write \(log [^)]+ -> last record [^)]+, 3h30m lost\); update the log from the transcript tail before curation/);
+  assert.equal(readFileSync(join(bank, logA), 'utf8'), logBody, 'flag is a warning only: log untouched');
+  assert.ok(existsSync(join(bank, logA)), 'flagged log never deleted');
+
+  // (b) Silent: transcript window does not contain the log birth (session ended long before)
+  const repoB = mkrepo('p_stale_b');
+  const logB = 'work/p_stale_b/log/2026-01-01-0239-stale-b.md';
+  put(bank, logB, logBody);
+  utimesSync(join(bank, logB), oldSec, oldSec);
+  mktranscript(repoB, 'bbb22222-3333-4444-5555-666677778888', now - 5 * 3600e3, now - 4 * 3600e3, trDeadSec);
+  const rB = prep(repoB, 'curate', 'prep', '--dry');
+  assert.equal(rB.status, 0);
+  assert.match(rB.stdout, /read 2026-01-01-0239-stale-b\.md/);
+  assert.doesNotMatch(rB.stdout, /stale /);
+
+  // (c) Silent: transcript live (mtime 20m) though it outlives the log - the session may still update its log
+  const repoC = mkrepo('p_stale_c');
+  const logC = 'work/p_stale_c/log/2026-01-01-0239-stale-c.md';
+  put(bank, logC, logBody);
+  utimesSync(join(bank, logC), oldSec, oldSec);
+  mktranscript(repoC, 'ccc33333-4444-5555-6666-777788889999', now - 3 * 3600e3, now + 80 * 60e3, trLiveSec);
+  const rC = prep(repoC, 'curate', 'prep', '--dry');
+  assert.equal(rC.status, 0);
+  assert.match(rC.stdout, /read 2026-01-01-0239-stale-c\.md/);
+  assert.doesNotMatch(rC.stdout, /stale /);
+
+  // (d) Flagged with all candidates: two concurrent transcripts (dead fork copy) both contain the log's birth
+  const repoD = mkrepo('p_stale_d');
+  const logD = 'work/p_stale_d/log/2026-01-01-0239-stale-d.md';
+  put(bank, logD, logBody);
+  utimesSync(join(bank, logD), oldSec, oldSec);
+  mktranscript(repoD, 'ddd44444-5555-6666-7777-88889999aaaa', now - 3 * 3600e3, now + 90 * 60e3, trDeadSec);
+  mktranscript(repoD, 'ddd44445-5555-6666-7777-88889999aaab', now - 3 * 3600e3, now + 95 * 60e3, trDeadSec);
+  const rD = prep(repoD, 'curate', 'prep', '--dry');
+  assert.equal(rD.status, 0);
+  assert.match(rD.stdout, /read 2026-01-01-0239-stale-d\.md/);
+  assert.match(rD.stdout, /stale 2026-01-01-0239-stale-d\.md: 2 transcripts contain the log's birth and ran on past its last write \(ddd44444 log [^)]+, 3h30m lost; ddd44445 log [^)]+, 3h35m lost\); update the log from the matching one's tail before curation/);
 });
 
 test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () => {

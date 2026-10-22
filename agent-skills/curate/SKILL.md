@@ -43,9 +43,10 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - `signals <file>: <signals>`: the inlined signals are the whole input for that session; they are pattern candidates (loops, denials, tool errors, interrupts, long waits).
      Drop a classifier outage (infra, not a lesson) and each tool error line you judge noise, as `dropped:<reason>`.
    - `drop <file> no-log` (printed only when prep's own git drop failed): ledger candidate `dropped:no-log`.
-   Logs and inlined signals are the only inputs: transcripts and opencode exports stay unread (too costly, also for subagents).
+   - `stale <file>: transcript(s) ... ran on past the log's last write (log <time> -> last record <time>, <lost> lost)`: the log was written mid-session and its session kept running (stop-hook loop, interrupts), so the tail is missing. For each candidate transcript listed, read only its records between the two timestamps (jq recipe: bank knowledge `claude-code-transcript-extract`; pick the session matching the log's work - concurrent sessions all get listed), add the missing Done/Failures/Lessons/Facts to the log, then treat the log as `read`. The line is a warning: never delete the log or skip reading it.
+   Logs and inlined signals are the only inputs: transcripts and opencode exports stay unread (too costly, also for subagents) - except the tail of a `stale`-flagged log's transcript, above.
    With `--all`, steps 2-8 repeat per `project <p> <root>` line, run from and verified against that root; `skip <p> no-repo` projects are skipped.
-   Done when every read, signals, or drop line is acted on.
+   Done when every read, signals, stale, or drop line is acted on.
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`).
    A lesson needs external evidence (commit, file:line, user quote); without it, it is a `fact` if it states one, else `drop`.
    A file with no candidates gets one line `dropped:empty`.

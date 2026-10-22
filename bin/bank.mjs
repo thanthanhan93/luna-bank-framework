@@ -11,6 +11,7 @@ const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub 
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
+const STALE_MIN = 5 * 60 * 1000, STALE_SLOP = 60 * 1000, TR_CHUNK = 64 * 1024; // stale-log check: flag when a transcript outlives the log's last write by >5m; log birth may precede the first timestamped record by 60s; transcript head/tail chunk bytes for first/last record stamps
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
 const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
@@ -148,13 +149,94 @@ function extractSignals(content) {
   return sigs.join('; ');
 }
 
+// Stale-log detection (audit 2026-10-22 §5 item 2): a log written mid-session loses its tail when the session
+// keeps running (stop-hook loops, user interrupts). Claude Code stores transcripts at
+// ~/.claude/projects/<cwd with / as ->/<session>.jsonl with a `timestamp` per record; only the first and last
+// timestamped records are needed, so head/tail chunks are read (files reach MBs). null when no stamps parse.
+function transcriptStamps(file) {
+  try {
+    const fd = openSync(file, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      const chunk = (start, len) => { const b = Buffer.alloc(len); const n = readSync(fd, b, 0, len, start); return b.toString('utf8', 0, n); };
+      const head = chunk(0, Math.min(size, TR_CHUNK));
+      const tail = size > TR_CHUNK ? chunk(size - TR_CHUNK, TR_CHUNK) : head;
+      const stamp = line => { try { const t = Date.parse(JSON.parse(line).timestamp); return Number.isFinite(t) ? t : NaN; } catch { return NaN; } };
+      const headLs = head.split('\n'), tailLs = tail.split('\n');
+      let first = NaN;
+      for (const line of headLs) { const t = stamp(line); if (Number.isFinite(t)) { first = t; break; } } // cut/partial lines just fail to parse and are skipped
+      let last = NaN;
+      for (let i = tailLs.length - 1; i >= 0; i--) { const t = stamp(tailLs[i]); if (Number.isFinite(t)) { last = t; break; } }
+      return Number.isFinite(first) && Number.isFinite(last) && last >= first ? { first, last } : null;
+    } finally { closeSync(fd); }
+  } catch { return null; }
+}
+
+// Candidate transcripts of a project's sessions: every ~/.claude/projects dir at or under the repo root
+// (worktrees and subdirs share the project's log dir). Claude Code slugs the cwd with / and . as -
+// (/Users/than.an/x -> -Users-than-an-x, worktrees included). Top-level .jsonl only - subagent transcripts
+// live in <session>/subagents/ and would double-count a session. Empty on no match (opencode sessions excluded:
+// their store is not addressable by path; limitation of this check).
+function transcriptIndex(repoRoot) {
+  if (!repoRoot) return [];
+  const projectsDir = join(homedir(), '.claude', 'projects');
+  if (!isDir(projectsDir)) return [];
+  const slug = repoRoot.split(/[/.]/).join('-');
+  const out = [];
+  for (const d of dirs(projectsDir)) {
+    if (d !== slug && !d.startsWith(slug + '-')) continue;
+    for (const f of readdirSync(join(projectsDir, d)).filter(x => x.endsWith('.jsonl'))) {
+      const file = join(projectsDir, d, f);
+      let st; try { st = statSync(file); } catch { continue; }
+      const s = transcriptStamps(file);
+      if (s) out.push({ session: basename(f, '.jsonl').slice(0, 8), first: s.first, last: s.last, mtimeMs: st.mtimeMs });
+    }
+  }
+  return out;
+}
+
+// Repo root for the transcript lookup: cwd's own repo when prep runs inside it (worktree: common dir, so the
+// index covers main + worktrees), else findRepoRoot (stub cwd / overview source). '' when unresolvable.
+function repoRootOf(proj) {
+  if (project() === proj) {
+    const g = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+    if (g) {
+      const root = basename(g) === '.git' ? dirname(g) : g.replace(/\.git$/, ''); // worktree: main repo root; bare X.git -> X
+      if (root && existsSync(root)) return root;
+    }
+  }
+  return findRepoRoot(proj);
+}
+
+const fmtIso = ms => new Date(ms).toISOString();
+const fmtDur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m}m`; };
+const fileNameMs = f => { const m = f.match(/^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; }; // log filename = creation time (protocol)
+
+// Pure stale-log decision for one log file against candidate transcripts; null = no flag.
+// Candidates = transcript windows containing the log's birth; concurrent sessions can overlap, so uniqueness is
+// not required. Silent (no flag) when: no reliable birth time, no candidate window (unmapped - opencode sessions
+// and pruned transcripts never map), any candidate is still live (mtime <1h: the session may yet update its log,
+// same wait as the stub path), or any candidate ended by the log's last write (transcript outlived by <=5m:
+// stop-hook records land just after the log write - that session's log likely covers its end).
+export function staleLogLine(f, st, transcripts, now) {
+  const born = Number.isFinite(st?.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : fileNameMs(f);
+  if (!Number.isFinite(born)) return null;
+  const cands = transcripts.filter(t => born >= t.first - STALE_SLOP && born <= t.last);
+  if (!cands.length || cands.some(t => now - t.mtimeMs < TRANSCRIPT_FRESH) || cands.some(t => t.last - st.mtimeMs <= STALE_MIN)) return null;
+  const seg = (t, sid = false) => `${sid ? `${t.session} ` : ''}log ${fmtIso(st.mtimeMs)} -> last record ${fmtIso(t.last)}, ${fmtDur(t.last - st.mtimeMs)} lost`;
+  return cands.length === 1
+    ? `stale ${f}: transcript ${cands[0].session} ran on past the log's last write (${seg(cands[0])}); update the log from the transcript tail before curation`
+    : `stale ${f}: ${cands.length} transcripts contain the log's birth and ran on past its last write (${cands.map(t => seg(t, true)).join('; ')}); update the log from the matching one's tail before curation`;
+}
+
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
-  const kept = [], dropped = [];
+  const kept = [], dropped = [], stale = [];
   const skipCounts = {};
   const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
+  let transcripts = null; // lazy candidate transcripts for the stale-log check, built on first need
 
   for (const f of allFiles) {
     const fullPath = join(logDir, f);
@@ -196,10 +278,19 @@ function curatePrepProject(proj, dry = false) {
       dropped.push({ f, relPath, line: `drop ${f} no-log` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
+      // Stale-log check (audit 2026-10-22 §5 item 2): flag (never rewrite or delete) a log whose session
+      // transcript outlived its last write, so the curator updates the log from the transcript tail before
+      // curation. Candidates are built once per project; a closed log is finalized, skip it.
+      if (!isClosed) {
+        if (transcripts === null) transcripts = transcriptIndex(repoRootOf(proj));
+        const line = staleLogLine(f, st, transcripts, now);
+        if (line) stale.push(line);
+      }
     }
   }
 
   for (const k of kept) console.log(k.line);
+  for (const s of stale) console.log(s);
   if (dry) {
     for (const d of dropped) console.log(d.line);
   }
