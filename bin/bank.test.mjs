@@ -1328,6 +1328,76 @@ test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', (
   assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 0);
 });
 
+test('log-stub session tail: substantive transcript after the log write appends a bounded tail; current log no-op; once per session; Bash-written log out', () => {
+  const bank = tmp(), repo = mkrepo('p_tail'), dir = join(bank, 'work/p_tail/log'), elsewhere = tmp();
+  const now = Date.now(); // fixture log files land now: their mtime is "the session's last write"
+  const user = at => JSON.stringify({ type: 'user', timestamp: new Date(at).toISOString(), message: { content: 'do the work' } });
+  const use = (name, input, at, id = 'u') => JSON.stringify({ timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const say = (text, at) => JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'text', text }] } });
+  const end = (sid, records, hook_event_name = 'SessionEnd') => {
+    const tr = join(tmp(), 't_tail.jsonl');
+    writeFileSync(tr, [user(now - 120e3), ...records].map(r => r + '\n').join(''));
+    const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+  };
+  const marker = id => `<!-- bank: session tail ${id} -->`;
+  const longText = 'Found the root cause: while a log exists the stub writer stays silent, so a stop-hook loop or an interrupt that blocks the final log update loses the last minutes of the session. ' + 'x'.repeat(500);
+
+  // (1) substantive tail (assistant text + tool calls) after the log's mtime: tail appended after the body, then closed; excerpt clipped
+  const logFile = join(dir, '2026-01-01-0000-log.md');
+  put(bank, 'work/p_tail/log/2026-01-01-0000-log.md', 'Done: base work\n');
+  end('aaaa1111-2222', [
+    use('Write', { file_path: logFile, content: 'Done: base work\n' }, now - 60e3),
+    say(longText, now + 30e3),
+    use('Bash', { command: 'git status' }, now + 40e3, 'b1'),
+    use('Bash', { command: 'git log' }, now + 41e3, 'b2'),
+  ]);
+  let c = readFileSync(logFile, 'utf8');
+  assert.match(c, /^---\nclosed: \d{4}-\d\d-\d\dT/m);
+  assert.ok(c.includes('Done: base work\n'));
+  assert.ok(c.indexOf('Done: base work') < c.indexOf(marker('aaaa1111')), 'tail appended after the log body, never before');
+  assert.match(c, /## Session tail \(auto \d{4}-\d\d-\d\dT[^)]*\): log not updated after \d{4}-\d\d-\d\dT/);
+  assert.match(c, /chars assistant text, \d+ tool calls\)/);
+  assert.match(c, /- Found the root cause: while a log exists the stub writer stays silent/);
+  assert.ok(c.length - 'Done: base work\n'.length < 2500, 'bounded section');
+  assert.ok(c.match(/^- Found the root cause.*$/m)[0].length <= 502, 'excerpt line clipped to 500');
+  // (2) once per session: a second end with more tail content does not stack sections
+  end('aaaa1111-2222', [
+    use('Write', { file_path: logFile, content: 'Done: base work\n' }, now - 60e3),
+    say(longText + ' more findings', now + 50e3),
+  ]);
+  c = readFileSync(logFile, 'utf8');
+  assert.equal(c.split(marker('aaaa1111')).length, 2, 'one tail per session');
+  assert.equal(c.split('Done: base work').length, 2, 'log body untouched');
+  // (3) current log: only chatter after the write -> no tail, just closed
+  const log2 = join(dir, '2026-01-01-0100-log2.md');
+  put(bank, 'work/p_tail/log/2026-01-01-0100-log2.md', 'Done: second\n');
+  end('bbbb2222-3333', [
+    use('Write', { file_path: log2, content: 'Done: second\n' }, now - 60e3),
+    say('ok', now + 30e3),
+    user(now + 32e3),
+    use('Bash', { command: 'ls' }, now + 31e3, 'c1'),
+  ]);
+  const c2 = readFileSync(log2, 'utf8');
+  assert.match(c2, /^closed:/m);
+  assert.ok(!c2.includes('session tail'));
+  assert.ok(c2.includes('Done: second\n'));
+  // (4) PreCompact: the session continues -> no tail yet
+  const log3 = join(dir, '2026-01-01-0200-log3.md');
+  put(bank, 'work/p_tail/log/2026-01-01-0200-log3.md', 'Done: third\n');
+  end('cccc3333-4444', [use('Write', { file_path: log3, content: 'Done: third\n' }, now - 60e3), say(longText, now + 30e3)], 'PreCompact');
+  const c3 = readFileSync(log3, 'utf8');
+  assert.ok(!c3.includes('session tail'));
+  assert.ok(!/^closed:/m.test(c3));
+  // (5) Bash-written log: not in writtenLogs (same proof as closed) -> no tail, not closed
+  const log4 = join(dir, '2026-01-01-0300-bash.md');
+  put(bank, 'work/p_tail/log/2026-01-01-0300-bash.md', 'Done: bash\n');
+  end('dddd4444-5555', [use('Bash', { command: `cat > ${log4} <<'EOF'` }, now - 60e3), say(longText, now + 30e3)]);
+  const c4 = readFileSync(log4, 'utf8');
+  assert.ok(!c4.includes('session tail'));
+  assert.ok(!/^closed:/m.test(c4));
+});
+
 test('log-close: CLI sets marker idempotently without duplicate key', () => {
   const bank = tmp();
   const file = join(bank, 'log.md');

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
+const TAIL_TEXT = 400, TAIL_TOOLS = 3, TAIL_MAX = 2000; // session-tail: assistant text chars / tool calls after the log's mtime; appended-section cap
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
@@ -67,6 +68,43 @@ export function closeLogFile(file, iso = new Date().toISOString()) {
   if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
   const content = readFileSync(file, 'utf8');
   writeFileSync(file, setClosedFrontmatter(content, iso));
+}
+
+// Session tail (audit report 2026-10-22 §5 item 3): a session that already wrote its log may keep
+// working (stop-hook /goal loop, user interrupt) and never update it; while a log exists the stub
+// writer stays silent, so those final minutes were lost (bank logs 0500-bank-search, 0609-memory-triggers).
+// At SessionEnd (session-end trigger only: curate-time stale-log detection is the separate catch-all),
+// each Write/Edit-written log is compared against its own mtime: transcript records after it with
+// substantive content (thresholds above) append a bounded auto section the curator merges into the log.
+// Append-only (never a rewrite), once per session (marker), no-op when the log is current. Logs written
+// only via Bash or matched by heading stay out: same proof as `closed` (parallel sessions share the dir).
+export function sessionTail(records, mtimeMs) {
+  let text = 0, tools = 0; const msgs = [];
+  for (const o of records) {
+    const t = Date.parse(o.timestamp); if (!(t > mtimeMs)) continue;
+    const c = o.message?.content;
+    for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
+      if (o.type === 'assistant' && x.type === 'text' && typeof x.text === 'string') {
+        text += x.text.length;
+        const s = x.text.replace(/[\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (s.length >= 40) msgs.push(s);
+      } else if (x.type === 'tool_use') tools++;
+    }
+  }
+  return text < TAIL_TEXT && tools < TAIL_TOOLS ? null : { text, tools, msgs };
+}
+
+export function appendSessionTail(file, records, mtimeMs, { id, sid, tr, iso }) {
+  const mark = `<!-- bank: session tail ${id} -->`;
+  const content = load2(file);
+  if (!content || content.includes(mark)) return false; // unreadable, or this session already tailed
+  const tail = sessionTail(records, mtimeMs);
+  if (!tail) return false; // log is current: no-op
+  const excerpt = tail.msgs.slice(-3).map(s => `- ${clip(s, 500)}`).join('\n');
+  const body = `\n${mark}\n\n## Session tail (auto ${iso}): log not updated after ${new Date(mtimeMs).toISOString()}\n\n` +
+    `bank.mjs log-stub at SessionEnd: the transcript holds substantive content after this log's last write (${tail.text} chars assistant text, ${tail.tools} tool calls); the session ended without updating it (stop-hook loop / interrupt). Curator: merge what is missing into the log body, then delete this section.\nsession: ${sid} | full: ${tr}\n\n${excerpt}\n`;
+  appendFileSync(file, body.length > TAIL_MAX ? body.slice(0, TAIL_MAX - 1) + '…\n[session tail truncated; read the transcript]\n' : body);
+  return true;
 }
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
 const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
@@ -563,8 +601,14 @@ function logStub(input) {
   }
   const isSessionEnd = h.hook_event_name === 'SessionEnd';
   const iso = new Date().toISOString();
+  const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?'); // also printed in the stub below
   if (isSessionEnd) for (const f of writtenLogs) {
-    try { if (existsSync(f)) closeLogFile(f, iso); } catch {}
+    try {
+      if (!existsSync(f)) continue;
+      const mtimeMs = statSync(f).mtimeMs; // this run's writes must not count as the session's last write
+      appendSessionTail(f, records, mtimeMs, { id, sid, tr, iso });
+      closeLogFile(f, iso);
+    } catch {}
   }
   if (isSessionEnd && !wrote && stub) {
     try { closeLogFile(join(dir, stub), iso); } catch {}
@@ -577,7 +621,6 @@ function logStub(input) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
-  const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(process.cwd())}\nbranch: ${branch() || '?'}\n${sig}\n${wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: read only the signals, not the transcript, then delete this stub.'}\n`;
   writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent);
 }

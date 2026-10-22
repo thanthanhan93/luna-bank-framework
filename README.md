@@ -21,7 +21,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **During session** | | | |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
-| `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
+| `log-stub` | session ended without a log → pointer stub; session wrote a log but ended with uncaptured tail (stop-hook loop, interrupt) → bounded auto session-tail section appended to the log | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
