@@ -587,7 +587,7 @@ function scanSession(h, proj, dir) {
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
-          runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
+          if (!o._sub) runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }

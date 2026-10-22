@@ -619,6 +619,15 @@ test('log-stub: frontmatter log and subagent-written log never make a false no-l
   stub({ session_id: '33334444-5555-6666-7777888899990000aa', transcript_path: s3.tr, cwd: repo, hook_event_name: 'SessionEnd' });
   assert.equal(stubs().length, 1);
   assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session left no log/);
+
+  // (4) the same Bash command repeated only in a subagent transcript is not a main-session "repeated" signal
+  const s4 = mkSess('44445555-6666-7777-8888999900001111');
+  writeFileSync(s4.tr, say + use('Read', { file_path: '/x' }) + '\n');
+  s4.putSub('agent-cccc11112222.jsonl', [1, 2, 3, 4, 5].map(n => use('Bash', { command: 'npm test' }, `r${n}`)).join('\n') + '\n');
+  stub({ session_id: '44445555-6666-7777-8888999900001111', transcript_path: s4.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const f4 = stubs().map(f => readFileSync(join(dir, f), 'utf8')).find(c => c.includes('session: 44445555-6666-7777-8888999900001111'));
+  assert.ok(f4);
+  assert.doesNotMatch(f4, /repeated \d+x/);
 });
 
 test('log-stub signals: outage, tool errors, ERROR_AT trigger, dedupe, cap 3, 100-char cut', () => {
