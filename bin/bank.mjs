@@ -549,15 +549,20 @@ function scanSession(h, proj, dir) {
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !/^\d{4}-\d\d-\d\d-\d{4}-stub-/.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
-  const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
+  const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
+  const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? jsonl(h.transcript_path) : []);
+  // Claude Code keeps subagent (Agent/Task) transcripts beside the main one at <stem>/subagents/agent-*.jsonl: their Write/Bash calls are this
+  // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
+  const subDir = h.transcript_path ? join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents') : '';
+  const subs = subDir && existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
   const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
-  for (const o of records) {
+  for (const o of records.concat(subs)) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
-      if (o.type === 'user' && x.type === 'text') {
+      if (!o._sub && o.type === 'user' && x.type === 'text') {
         user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
         if (isIntr) { intr++; afterIntr = 2; }
         else if (!o.isMeta) {
@@ -580,13 +585,14 @@ function scanSession(h, proj, dir) {
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
+        if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
-          runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
+          if (!o._sub) runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
-      if (x.type === 'tool_result') {
+      if (!o._sub && x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
         if (x.is_error) {
           const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
@@ -612,7 +618,11 @@ function scanSession(h, proj, dir) {
   const headLogs = new Set();
   if ((!wrote || dateWrote) && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
-    const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
+    // heading = first non-empty line past YAML frontmatter: a `---` block heads half the bank's logs and is 3 chars < 8
+    const ls = load2(join(dir, f)).split('\n');
+    let li = ls.findIndex(s => s.trim());
+    if (li >= 0 && ls[li].trim() === '---') { const close = ls.findIndex((s, j) => j > li && s.trim() === '---'); li = close >= 0 ? ls.findIndex((s, j) => j > close && s.trim()) : -1; }
+    const head = li >= 0 ? ls[li].trim() : '';
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
   return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites] };
