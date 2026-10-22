@@ -1143,7 +1143,7 @@ test('bank sync: untracked log kept uncommitted', () => {
   }
 });
 
-test('bank sync: dirty tracked files', () => {
+test('bank sync: dirty tracked files committed and pushed', () => {
   const env = mkSyncRepos();
   try {
     put(env.peer, 'rules/global/remote.md', '# Remote\n');
@@ -1154,9 +1154,48 @@ test('bank sync: dirty tracked files', () => {
     put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
 
     const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: pulled 1, pushed 1');
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Modified tracked file\n');
+    assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
+    assert.match(g(env.bank, 'log', '-1', '--format=%s').trim(), /^bank sync: \d{4}-\d{2}-\d{2}$/);
+    assert.equal(g(env.bank, 'status', '--porcelain', '-uall').trim(), '');
+    g(env.peer, 'fetch', '-q', 'origin', 'main');
+    assert.equal(g(env.peer, 'rev-list', '--count', 'HEAD..origin/main').trim(), '1');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: dirty tracked files dry run commits nothing', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
+    const r = run(env.bank, env.bank, 'sync', '--dry');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /bank sync: would commit dirty tracked files rules\/global\/init\.md/);
+    assert.equal(r.stdout.trim().split('\n').pop(), 'bank sync: would pull 0, push 0');
+    assert.match(g(env.bank, 'status', '--porcelain'), /^ M rules\/global\/init\.md$/m);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: push failure keeps local commit and warns', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
+    const hook = join(env.remote, 'hooks', 'pre-receive');
+    writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+    chmodSync(hook, 0o755);
+
+    const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /bank sync: dirty tracked files .*init\.md.*, skipped/);
-    assert.ok(!existsSync(join(env.bank, 'rules/global/remote.md')));
+    assert.match(r.stderr, /push by hand/);
+    // Local commit kept: working tree clean, content preserved, one unpushed commit.
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Modified tracked file\n');
+    assert.equal(g(env.bank, 'status', '--porcelain', '-uall').trim(), '');
+    assert.equal(g(env.bank, 'rev-list', '--count', 'origin/main..HEAD').trim(), '1');
   } finally {
     env.cleanup();
   }

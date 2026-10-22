@@ -92,7 +92,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
-  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
+  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, commit failure, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync. Dirty tracked files are committed (`bank sync: <date>`) and pushed; untracked files stay uncommitted.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.
 - Tests: `*.test.mjs` next to the code, `node:test`; `bin/map.test.mjs` guards this map.

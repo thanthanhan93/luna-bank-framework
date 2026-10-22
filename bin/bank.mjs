@@ -786,20 +786,37 @@ export function syncBank(dry = false) {
     process.exit(0);
   }
 
+  // Dirty tracked files: commit them (message "bank sync: <date>") so they get
+  // pushed instead of silently skipped. Untracked files stay uncommitted.
   const diffUnstaged = runGit(['diff', '--quiet']);
   const diffStaged = runGit(['diff', '--cached', '--quiet']);
+  let dirty = false;
   if (diffUnstaged.status !== 0 || diffStaged.status !== 0) {
+    dirty = true;
     const u = runGit(['diff', '--name-only']);
     const c = runGit(['diff', '--cached', '--name-only']);
     const files = [...new Set([...u.stdout.split(/\r?\n/), ...c.stdout.split(/\r?\n/)].map(s => s.trim()).filter(Boolean))];
-    console.error(`bank sync: dirty tracked files ${files.join(', ')}, skipped`);
-    process.exit(1);
+    if (dry) {
+      console.log(`bank sync: would commit dirty tracked files ${files.join(', ')}`);
+    } else {
+      runGit(['add', '-u']); // tracked modifications/deletions only; never stages untracked files
+      const staged = runGit(['diff', '--cached', '--quiet']);
+      if (staged.status !== 0) {
+        const commitRes = runGit(['commit', '-m', `bank sync: ${new Date().toISOString().slice(0, 10)}`]);
+        if (commitRes.status !== 0) {
+          const errLine = (commitRes.stderr || commitRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'commit failed';
+          console.error(`bank sync: ${errLine}; dirty files kept, commit by hand in ${BANK}`);
+          process.exit(1);
+        }
+      }
+    }
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
   if (fetchRes.status !== 0) {
     const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
     console.error(`bank sync: ${errLine}`);
+    console.error(`bank sync: fetch failed; local commits kept, push by hand: git -C ${BANK} push origin ${branch}`);
     process.exit(1);
   }
 
@@ -820,7 +837,7 @@ export function syncBank(dry = false) {
   let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
 
   if (dry) {
-    if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
+    if (pulled === 0 && pushed === 0 && !dirty) console.log('bank sync: up to date');
     else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
     process.exit(0);
   }
@@ -851,6 +868,7 @@ export function syncBank(dry = false) {
     if (pushRes.status !== 0) {
       const errLine = (pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed';
       console.error(`bank sync: ${errLine}`);
+      console.error(`bank sync: push failed; local commits kept, push by hand: git -C ${BANK} push origin ${branch}`);
       process.exit(1);
     }
   }
