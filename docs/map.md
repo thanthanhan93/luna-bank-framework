@@ -11,6 +11,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | fix a CLI bug | `bin/bank.mjs` | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
 | change protocol text | `docs/spec/memory/protocol.md` | `node bin/bank.mjs check` |
+| recall what was done recently | `bin/bank.mjs` (`recent`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the session audit | `bin/session-audit.mjs` | `node --test bin/` |
@@ -66,6 +67,7 @@ Entry points:
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
+  - `recent`: `recent()` (`recent [--days N]`), read-only timeline of sessions across projects.
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.
@@ -92,6 +94,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
+  - `recent`: 0.
   - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.

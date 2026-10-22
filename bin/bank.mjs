@@ -430,7 +430,65 @@ function rulesOutput(proj, global = false) {
     if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
+  try { out.push(recentLine()); } catch {}
   return out.filter(Boolean).join('\n\n') + '\n';
+}
+
+// Recent sessions (read-only, episodic memory). Sources: logs on disk, logs in `logs: snapshot` commits (deleted from disk), project repo commits.
+// Time = closed: else mtime/commit date (approx), never the filename stamp. ctx: one git call, no `git show`/curate lookup.
+const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
+const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
+const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const closedMs = c => { const m = c.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0].match(/^closed:\s*(\S+)/m); const t = m ? Date.parse(m[1]) : NaN; return Number.isNaN(t) ? 0 : t; };
+export function recentData(days, deep = true) {
+  const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
+  const onDisk = new Set();
+  for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
+    const file = join(BANK, 'work', p, 'log', f); onDisk.add(`work/${p}/log/${f}`);
+    let t = 0, approx = false;
+    if (!isStub(f)) t = closedMs(load2(file));
+    if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: 'uncurated', open: file });
+  }
+  const snap = {}; // rel path -> newest snapshot {sha, t}
+  const out = git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^logs: snapshot', '--name-only', '--format=%x01%h %ct');
+  let cur = null;
+  for (const l of out.split('\n')) {
+    if (l.startsWith('\x01')) { const [sha, ct] = l.slice(1).split(' '); cur = { sha, t: Number(ct) * 1000 }; continue; }
+    if (cur && /^work\/[^/]+\/log\/[^/]+\.md$/.test(l) && !onDisk.has(l) && !snap[l]) snap[l] = cur;
+  }
+  let outcomes = {};
+  if (deep && Object.keys(snap).length) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
+    for (const l of b.split('\n')) { const m = l.match(/^(\S+\.md) -> (.+)$/); if (m) outcomes[basename(m[1])] = m[2].trim(); }
+  for (const [rel, { sha, t: ct }] of Object.entries(snap)) {
+    const [, p, , f] = rel.split('/'); let t = ct, approx = true;
+    if (deep && !isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: `snapshot ${sha}`, open: `git -C ${BANK} show ${sha}:${rel}`, outcome: outcomes[f] });
+  }
+  const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
+  return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
+}
+export function recentLine(days = 2) {
+  const d = recentData(days, false); let stubs = 0;
+  const parts = d.map(({ proj, entries }) => { stubs += entries.filter(e => e.stub).length; const r = entries.filter(e => !e.stub).map(e => logSlug(e.f)); return r.length ? `${proj}: ${r.join(', ')}` : ''; }).filter(Boolean);
+  if (!parts.length) return '';
+  return clip(`recent (${days}d): ${parts.join('; ')}${stubs ? `; +${stubs} stubs` : ''}`, RECENT_MAX) + ' (bank recent)';
+}
+function recent(days) {
+  const L = [`recent (${days}d; ~ = approx time):`];
+  for (const { proj, entries } of recentData(days)) {
+    L.push(`${proj}:`);
+    for (const e of entries) {
+      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}${e.stub ? ' (pointer)' : ''}  [${e.state}]  ${e.open}`);
+      if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
+    }
+  }
+  if (L.length === 1) L.push('no sessions logged');
+  if (git('rev-parse', '--git-dir')) {
+    const c = git('log', `--since=${days} days ago`, `-n${RECENT_GIT}`, '--format=%h %s').split('\n').filter(Boolean);
+    if (c.length) L.push(`repo commits (${project()}, last ${days}d):`, ...c.map(x => '  ' + clip(x, 100)));
+  }
+  console.log(cap(L.join('\n')));
 }
 
 function mirror(proj) {
@@ -861,7 +919,7 @@ export function syncBank(dry = false) {
 
 const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -916,6 +974,13 @@ if (cmd === 'context') {
     } else if (sub === 'paths') process.stdout.write(cap(pathsOutput(p, rest[0])));
     else process.stdout.write(cap(indexOutput(p)));
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  process.exit(0);
+}
+if (cmd === 'recent') {
+  const a = [sub, ...rest].filter(Boolean), i = a.indexOf('--days'), n = i >= 0 ? a[i + 1] : '2';
+  if (a.length !== (i >= 0 ? 2 : 0) || !/^[1-9]\d*$/.test(n ?? '')) { console.error('usage: bank.mjs recent [--days N]'); process.exit(2); }
+  if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
+  try { recent(Number(n)); } catch (e) { console.error(`bank: recent: ${e.message}`); process.exit(1); }
   process.exit(0);
 }
 if (cmd === 'backlog') {

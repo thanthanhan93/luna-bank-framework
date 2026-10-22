@@ -95,4 +95,5 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 7. **Clean logs**: delete logs and stubs whose candidates all have an outcome; keep files with any candidate still open.
 8. **Commit and sync**: create exactly one `curate:` commit in `$MEMORY_BANK` (data only), staging only the paths touched, deleted logs and stubs included (by path, not `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (the second `-m` makes the ledger the body).
    Body = the ledger without kinds, one line per candidate with its source log: `- <candidate> → approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
+   Also one line per log: `<log> -> <outcomes>` (knowledge slug, backlog id, rule, or `none`).
    Then run `bank sync` once; on failure, report it without retrying.

@@ -2,6 +2,7 @@
 
 Bank: `$MEMORY_BANK` (default `~/bank`). Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`.
 
+- Asked what was done today / last time / earlier: run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" recent` first (`--days N` goes further back). Chain: recent → log → transcript → snapshot history (`git -C <bank> show <snap>:<path>`) → knowledge.
 - Look up before guessing: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"` and the repo's `docs/`. Bank paths below are relative to that bank. Many hits → a subagent summarises with sources.
 - User names another project: `ls knowledge/ work/`, pick the closest name, read `knowledge/<p>/overview.md`; none: say so and ask. Task touches a system not in this repo: `rg -m1 '^summary:' knowledge/*/overview.md`.
 - No `knowledge/<project>/overview.md`: write one from the repo (README, layout); `source: <repo>/README.md`.
