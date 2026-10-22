@@ -563,7 +563,7 @@ function scanSession(h, proj, dir) {
         else if (!o.isMeta) {
           const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/), ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
           const cmdTxt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : '';
-          const control = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)$|^\/goal\s+clear$/.test(cmdTxt); // session control: no task content
+          const control = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)\b|^\/goal\s+clear$/.test(cmdTxt); // session control: no task content
           const txt = cm ? (control ? '' : cmdTxt) : (!tx.trimStart().startsWith('<') && tx.trim() ? tx : '');
           if (txt) {
             turns++;
@@ -648,7 +648,8 @@ function stubRun(h, proj) {
   const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}`;
   const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
-  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent);
+  const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
+  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).

@@ -1537,6 +1537,21 @@ test('F2 prep: old-format stub (no user turns) is rescanned from its transcript'
   assert.match(r.stdout, /stub 2026-01-01-0100-stub-f2f2f2f2\.md: no log\n  user: L1: please fix the build/);
 });
 
+test('F2 prep: non-dry rescan of old-format closed stub keeps its closed: value', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('please fix the build'), uMsg('and also lint')));
+  const old = new Date(Date.now() - 3 * 3600e3); utimesSync(tr, old, old);
+  const closed = new Date(Date.now() - 2 * 3600e3).toISOString(), sf = join(bank, 'work/f2c/log/2026-01-01-0100-stub-f2c2f2c2.md');
+  put(bank, 'work/f2c/log/2026-01-01-0100-stub-f2c2f2c2.md', `---\nclosed: ${closed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f2c2f2c2-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
+  utimesSync(sf, old, old);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f2c');
+  assert.equal(r.status, 0);
+  const t = readFileSync(sf, 'utf8');
+  assert.match(t, /user turns: 2\n/, 'stub rescanned');
+  assert.ok(t.includes(`closed: ${closed}\n`), 'closed kept');
+  assert.equal(t.match(/^closed:/gm).length, 1);
+});
+
 test('F3 prep: closed stub with touched mtime (git/copy) is not hidden as fresh', () => {
   const bank = tmp(); g(bank, 'init', '-q');
   put(bank, 'work/f3/log/2026-01-01-0100-stub-f3f3f3f3.md', `---\nclosed: ${new Date(Date.now() - 3 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f3f3f3f3-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\nuser turns: 3\nuser:\n- L1: hi\n\nCurator: x\n`);
@@ -1602,6 +1617,16 @@ test('B4 stub: session-control command (/clear) is no turn and not the user: sni
   assert.match(t, /user turns: 1\n/);
   assert.match(t, /user:\n- L2: real first prompt/);
   assert.doesNotMatch(t, /\/clear/);
+});
+
+test('B4 stub: session-control command with args (/model sonnet) is no turn and not the user: snippet', () => {
+  const bank = tmp(), repo = mkrepo('b4m'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('<command-name>/model</command-name>\n<command-args>sonnet</command-args>'), uMsg('real first prompt')));
+  stubIn(bank, repo, { session_id: 'b4m4m4m4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b4m/log', readdirSync(join(bank, 'work/b4m/log'))[0]), 'utf8');
+  assert.match(t, /user turns: 1\n/);
+  assert.match(t, /user:\n- L2: real first prompt/);
+  assert.doesNotMatch(t, /\/model|sonnet/);
 });
 
 test('B5 prep: old-format stub with signals is rescanned so user lines show', () => {
