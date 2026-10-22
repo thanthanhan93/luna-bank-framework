@@ -127,8 +127,15 @@ test('ftsQuery: mixed VI query ORs only ASCII words; pure VI query keeps words',
 });
 
 test('ftsQuery: with accents, VI-shaped lowercase ASCII words are Vietnamese; others stay English', () => {
-  for (const w of 'git map bin can tin ban to do so chat ui pin hit top sem cat'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), VI_ONLY, w);
+  for (const w of 'can tin ban to do so cat'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), VI_ONLY, w);
+  for (const w of 'git map bin chat ui pin hit top sem'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), `"${w}"`, w);
   for (const w of 'cache token hook skill job dbt Git worktree FTS5'.split(' ')) assert.equal(ftsQuery(`tạm ${w}`), `"${w}"`, w);
+});
+
+test('ftsQuery: tech-word allowlist keeps English terms in accented queries', () => {
+  assert.equal(ftsQuery('sửa map ui'), '"map" OR "ui"');
+  assert.equal(ftsQuery('lỗi tag git'), '"tag" OR "git"');
+  assert.equal(ftsQuery('kho tạm của git'), '"git"');
 });
 
 test('ftsQuery: pure ASCII English query unchanged, syllable rule not applied', () => {
@@ -382,7 +389,7 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
   const lines = formatPlain(await searchFull(b, 'query common', { embed, k: 5 })).split('\n');
   const row = n => lines.find(l => l.startsWith(`knowledge/p/${n}.md`)).split('\t');
   assert.match(row('both')[1], /^fts\+sem$/); assert.match(row('both')[2], /^cos=0\.\d{3}$/);
-  assert.equal(row('fts')[1], 'fts'); assert.match(row('fts')[2], /^cos=0\.\d{3}$/);
+  assert.equal(row('fts')[1], 'fts'); assert.match(row('fts')[2], /^bm25=\d+\.\d{2}$/);
   assert.equal(row('sem')[1], 'sem'); assert.match(row('sem')[2], /^cos=0\.\d{3}$/);
   assert.equal(row('both')[3], 'Both');
   assert.ok(lines.every((l, i) => !l.startsWith('knowledge/') || /^  > /.test(lines[i + 1])));

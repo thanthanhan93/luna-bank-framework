@@ -36,11 +36,12 @@ export function cosine(a, b) {
 // Mixed query (words with non-ASCII letters, plus ASCII words): a lowercase ASCII word that fits Vietnamese syllable shape counts as Vietnamese; OR only the remaining (English) words, the Vietnamese function words match too much. All words Vietnamese: return VI_ONLY (hybrid skips the FTS list; FTS-only ORs every word).
 export const VI_ONLY = 'vi-only';
 const SYLLABLE = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?(uye|uya|ieu|uoi|uou|oai|oay|oeo|uay|ia|ie|ua|uo|ai|ao|au|ay|eo|eu|iu|oa|oe|oi|ui|uy|ue|[aeiouy])(ch|ng|nh|c|m|n|p|t)?$/;
+const TECH = new Set('git ui map api tag log app bot cli bin top pin hit chat sem'.split(' ')); // always English even when syllable-shaped
 const wordsOf = q => String(q).match(/[\p{L}\p{N}]+/gu) || [], nonAscii = w => /[^\x00-\x7f]/.test(w);
 const orAll = ws => ws.map(w => `"${w}"`).join(' OR ');
 export const ftsQuery = q => {
   const ws = wordsOf(q), vi = ws.some(nonAscii);
-  const en = ws.filter(w => !nonAscii(w) && !(vi && w === w.toLowerCase() && SYLLABLE.test(w)));
+  const en = ws.filter(w => !nonAscii(w) && !(vi && w === w.toLowerCase() && !TECH.has(w) && SYLLABLE.test(w)));
   if (en.length) return orAll(en.length < ws.length ? en : ws);
   return vi ? VI_ONLY : orAll(ws);
 };
@@ -289,8 +290,8 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
 }
 
 // Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>strength<TAB>summary` and an indented `  > snippet`.
-// strength = `cos=0.612` (best-chunk cosine) when the semantic step ran for the note, else `bm25=4.31`. `# no matches` when empty. RRF score only in --json.
-export const strength = h => h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
+// strength = `cos=0.612` (best-chunk cosine) when via includes sem, else `bm25=4.31`. `# no matches` when empty. RRF score only in --json.
+export const strength = h => h.via.includes('sem') && h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
 export const formatPlain = ({ status, hits }) => [
   ...(status ? [`# mode: ${status}`] : []),
   ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),
