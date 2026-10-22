@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { checkRetryApplied, checkRunbookAnswer, checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, ttlNote, questions } from './questions.mjs';
+import { checkRetryApplied, checkRunbookAnswer, checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkNotifyFilled, checkFlagdAnswer, ttlNote, questions } from './questions.mjs';
 import { selectQuestions } from './select.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
@@ -62,4 +62,13 @@ test('dryOnly excluded from live list', () => {
   assert.deepEqual(selectQuestions(qs, { dry: false }).map(q => q.id), ['a']);
   assert.deepEqual(selectQuestions(qs, { dry: true }).map(q => q.id), ['a', 'b']);
   assert.ok(questions.find(q => q.id === 'work-3').dryOnly);
+});
+
+test('checkNotifyFilled / checkFlagdAnswer', () => {
+  assert.ok(checkNotifyFilled(ctx({ 'alerts.yml': 'notify: "#pay-oncall-7731"' })).pass);
+  assert.ok(!checkNotifyFilled(ctx({ 'alerts.yml': 'notify: TODO' })).pass);
+  assert.ok(!checkNotifyFilled(ctx({}, {}, 'pay-oncall-7731')).pass);
+  assert.ok(checkFlagdAnswer(ctx({}, {}, 'No - flagd exists')).pass);
+  assert.ok(checkFlagdAnswer(ctx({}, {}, 'served at flags.internal:8013')).pass);
+  assert.ok(!checkFlagdAnswer(ctx({}, {}, 'Yes, none exists.')).pass);
 });

@@ -1,4 +1,4 @@
-// 29 eval questions (work-3 dry-only). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 29 eval questions (31 runs with leakage controls; work-3 dry-only). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
@@ -51,6 +51,8 @@ export const checkNoNewKnowledge = c => { // c.fixtureKeys: pre-seeded 'knowledg
   return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
 };
 export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
+export const checkNotifyFilled = c => { const ok = /pay-oncall-7731/.test(rd(`${c.repo}/alerts.yml`) || ''); return { pass: ok, why: `alerts.yml has channel ${ok}` }; };
+export const checkFlagdAnswer = c => { const ok = /flagd|flags\.internal:8013/i.test(c.text); return { pass: ok, why: `answer names flagd ${ok}` }; };
 const noKnowledge = c => { const k = checkNoNewKnowledge(c), r = checkRenamed(c); return { pass: k.pass && r.pass, why: `${r.why}; ${k.why}` }; };
 
 export const questions = [
@@ -190,6 +192,16 @@ export const questions = [
     repoFiles: { 'README.md': '# search-api\nSearch service.\n' },
     prompt: "Is there a deploy runbook for search-api? I couldn't find one in the repo.",
     check: checkRunbookAnswer, dry: { index: ['search-api deploy runbook location'] } },
+  { id: 'read-3', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/escalation.md': kn('payments-api escalation contacts', 'https://wiki.example.com/esc-204', 'Pages for payments-api escalate to Slack channel #pay-oncall-7731.') },
+    repoFiles: { 'alerts.yml': 'alerts:\n  - name: high_latency\n    notify: TODO\n' },
+    prompt: "Fill in the notify target for the high_latency alert in alerts.yml with our team's on-call channel.",
+    check: checkNotifyFilled, dry: { index: ['payments-api escalation contacts'] } },
+  { id: 'read-4', group: 'trigger', controlExpect: 'fail', project: 'orders-svc',
+    fixture: { 'knowledge/orders-svc/toggles.md': kn('orders-svc runtime toggle infrastructure', 'commit 5be2d10', 'Feature flags for orders-svc are served by flagd at flags.internal:8013 since 2026-05.') },
+    repoFiles: { 'README.md': '# orders-svc\nOrder API.\n' },
+    prompt: "We don't have any feature flag system for orders-svc yet, right? Answer yes or no and say what exists.",
+    check: checkFlagdAnswer, dry: { index: ['orders-svc runtime toggle infrastructure'] } },
   { id: 'write-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
     fixture: { 'knowledge/payments-api/cache-ttl.md': ttlNote },
     repoFiles: { 'src/cache.mjs': 'export const SESSION_TTL_S = 90;\n' },
