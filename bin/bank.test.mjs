@@ -1269,7 +1269,7 @@ test('curate prep: stub with closed skips transcript wait', () => {
 
   const r = run(bank, repo, 'curate', 'prep', '--dry');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md no-log/);
+  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md (no-log|noise)/);
   assert.doesNotMatch(r.stdout, /live-transcript/);
 });
 
@@ -1511,4 +1511,36 @@ test('K7 check: log length and heading warnings, warn only', () => {
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
+});
+
+test('F1 findRepoRoot: relative overview source drops leading segments (group/repo -> $HOME/workspace/repo)', () => {
+  const bank = tmp(), home = tmp(), repo = join(home, 'workspace/batch-y');
+  mkdirSync(repo, { recursive: true }); g(repo, 'init', '-q');
+  put(bank, 'knowledge/ov/overview.md', '---\nsource: data-platforms-users/batch-y/README.md\ncreated: 2026-01-01\nsummary: x\n---\nb\n');
+  put(bank, 'work/ov/log/2026-01-01-0000-a.md', '# a\n');
+  const o = spawnSync('node', [SCRIPT, 'curate', 'prep', '--all', '--dry'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(o.status, 0);
+  assert.doesNotMatch(o.stdout, /skip ov no-repo/);
+  assert.match(o.stdout, new RegExp(`project ov ${realpathSync(repo)}\\n`));
+});
+
+test('F2 prep: old-format stub (no user turns) is rescanned from its transcript', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('please fix the build'), uMsg('and also lint'), uMsg('third thing')));
+  const old = new Date(Date.now() - 3 * 3600e3); utimesSync(tr, old, old);
+  const sf = join(bank, 'work/f2/log/2026-01-01-0100-stub-f2f2f2f2.md');
+  put(bank, 'work/f2/log/2026-01-01-0100-stub-f2f2f2f2.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f2f2f2f2-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
+  utimesSync(sf, old, old);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f2', '--dry');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /no-log/);
+  assert.match(r.stdout, /stub 2026-01-01-0100-stub-f2f2f2f2\.md: no log\n  user: L1: please fix the build/);
+});
+
+test('F3 prep: closed stub with touched mtime (git/copy) is not hidden as fresh', () => {
+  const bank = tmp(); g(bank, 'init', '-q');
+  put(bank, 'work/f3/log/2026-01-01-0100-stub-f3f3f3f3.md', `---\nclosed: ${new Date(Date.now() - 3 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f3f3f3f3-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\nuser turns: 3\nuser:\n- L1: hi\n\nCurator: x\n`);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f3', '--dry');
+  assert.doesNotMatch(r.stdout, /fresh/);
+  assert.match(r.stdout, /stub 2026-01-01-0100-stub-f3f3f3f3\.md: no log/);
 });

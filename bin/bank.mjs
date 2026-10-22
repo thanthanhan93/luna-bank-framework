@@ -110,8 +110,9 @@ function findRepoRoot(proj, noRel = false) {
     const rel = src.split(/[\s;,]+/).find(t => /^[\w.@-]+(?:\/[\w.@-]+)+$/.test(t));
     if (rel && !noRel) { // relative source: try known clone roots
       const bases = [join(homedir(), 'workspace'), homedir(), ...dirs(join(BANK, 'work')).filter(o => o !== proj).map(o => findRepoRoot(o, true)).filter(Boolean).map(r => dirname(r))];
-      for (const base of bases) {
-        let d = join(base, rel);
+      const segs = rel.split('/'), tails = segs.map((_, i) => segs.slice(i).join('/')).filter(t => t.includes('/')); // also drop leading segments (group/repo/README.md -> repo/README.md)
+      for (const base of bases) for (const t of tails) {
+        let d = join(base, t);
         while (d !== base && !existsSync(d)) d = dirname(d);
         if (d !== base) { const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel'); if (root) return root; }
       }
@@ -163,7 +164,7 @@ function curatePrepProject(proj, dry = false) {
     const fileAgeMs = now - st.mtimeMs;
     const p = load(fullPath);
     const closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-    const isClosed = Number.isFinite(closedMs) && st.mtimeMs <= closedMs + CLOSED_TOLERANCE;
+    const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
     if (!isClosed && fileAgeMs < LOG_FRESH) {
       addSkip('fresh');
       continue;
@@ -202,7 +203,18 @@ function curatePrepProject(proj, dry = false) {
         addSkip('live-transcript');
         continue;
       }
-      const turns = content.match(/^user turns:\s*(\d+)/m);
+      let turns = content.match(/^user turns:\s*(\d+)/m);
+      // Old-format stub (no `user turns:`) with a readable Claude transcript: rescan so the curator gets triage content.
+      if (!turns && trStat && sid) {
+        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
+        let sc = null; try { sc = scanSession(hk, proj, logDir); } catch {}
+        if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
+        if (sc) {
+          if (!dry) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; }
+          else content = `user turns: ${sc.turns}\n${[['user', sc.userLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}`;
+          turns = content.match(/^user turns:\s*(\d+)/m);
+        }
+      }
       if (turns && (+turns[1] > 1 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
       dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
     } else {
