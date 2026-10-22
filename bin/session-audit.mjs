@@ -7,13 +7,14 @@ import os from 'node:os';
 const READ_BIG_LINES = 300, BASH_BIG_BYTES = 15000, CW_REBUILD_TOKENS = 30000, BIG_ITEM_TOKENS = 4000;
 const TOP_SOURCES = 12, TOP_ITEMS = 8, TOP_RUNS = 5, TOP_FILES = 5, CHARS_PER_TOKEN = 3.5, IMAGE_BYTES = 6000;
 const IMG_EXT = /\.(png|jpe?g|gif|webp|pdf)$/i;
-const USAGE = 'node bin/session-audit.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project <substr>] [--session <id prefix>] [--json] [--root <dir>] [--router-db <path>]';
+const USAGE = 'node bin/session-audit.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project <substr>] [--session <id prefix>] [--forks] [--json] [--root <dir>] [--router-db <path>]';
 
 export function parseArgs(argv) {
-  const o = { json: false }; const t = new Date();
+  const o = { json: false, forks: false }; const t = new Date();
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]; if (a === '--json') o.json = true;
+    else if (a === '--forks') o.forks = true;
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[++i];
     else throw new Error('bad arg ' + a + '\n' + USAGE);
   }
@@ -46,9 +47,16 @@ export function collect(o) {
       }
     }
   }
+  // fork guard: a dead fork copy's records are a prefix of the live copy's; audit the live one only
+  const forks = forkGuard(mainFiles);
+  if (forks.families.length) {
+    const dead = new Set(forks.families.flatMap(fam => fam.dead.map(d => d.file)));
+    for (let i = mainFiles.length - 1; i >= 0; i--) if (dead.has(mainFiles[i])) mainFiles.splice(i, 1);
+  }
   const inWin = r => { if (!r.timestamp) return true; const t = Date.parse(r.timestamp); return t >= lo && t <= hi; };
   const R = {
     window: { since: o.since, until: o.until || null }, mainSessions: mainFiles.length, subRuns: subFiles.length,
+    forks,
     totals: { main: {}, sub: {} }, growth: {}, base: {}, rebuilds: {}, compactions: { manual: 0, auto: 0, preTokens: [] }, subagents: { groups: [], top: [] },
     waste: { readBig: 0, readBigFiles: {}, dupReads: 0, dupFiles: {}, bypass: 0, bigBash: 0, spawns: 0 },
   };
@@ -170,6 +178,75 @@ export function collect(o) {
   return R;
 }
 
+// Fork guard (audit 2026-10-22 item 4): forking a session in Claude Code leaves a dead copy of
+// the transcript behind - same first conversation record, shorter history (40c6bbdd is a dead
+// copy of c861dd71; a handoff picked the wrong one). Copies are grouped by that record's uuid
+// (forkedFrom.sessionId adopts uuid-less copies into the parent's family); the pick is the copy
+// that continues later (later last-record timestamp, then more records), the rest are dead.
+// Unreadable or anchor-less files are never paired, so they are never dropped by the caller.
+export function forkGuard(files) {
+  const read = f => {
+    let firstUuid = null, lastTs = 0, n = 0, forkedFrom = '';
+    try {
+      for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
+        if (!l) continue; let r; try { r = JSON.parse(l); } catch { continue; }
+        n++;
+        const t = Date.parse(r.timestamp || '') || 0; if (t > lastTs) lastTs = t;
+        if (!firstUuid && (r.type === 'user' || r.type === 'assistant') && r.uuid) firstUuid = r.uuid;
+        if (!forkedFrom && r.forkedFrom?.sessionId) forkedFrom = String(r.forkedFrom.sessionId);
+      }
+    } catch { return null; }
+    return { file: f, id: path.basename(f, '.jsonl'), firstUuid, lastTs, n, forkedFrom };
+  };
+  const infos = files.map(read).filter(Boolean);
+  const byId = new Map(infos.map(i => [i.id, i]));
+  const fams = new Map();
+  for (const i of infos) {
+    const k = i.firstUuid || (i.forkedFrom && byId.get(i.forkedFrom)?.firstUuid) || null;
+    if (!k) continue; // no anchor shared with another copy: stand-alone transcript
+    if (!fams.has(k)) fams.set(k, []);
+    fams.get(k).push(i);
+  }
+  const families = [...fams.entries()].filter(([, m]) => m.length > 1).map(([key, m]) => {
+    const s = [...m].sort((a, b) => b.lastTs - a.lastTs || b.n - a.n || (a.file < b.file ? -1 : 1));
+    let warn = '';
+    if (s[0].lastTs === s[1].lastTs && s[0].n === s[1].n) warn = 'identical last timestamp and length; pick is arbitrary - read both fork points by hand';
+    else if (s[0].lastTs === s[1].lastTs) warn = 'same last timestamp; picked by record count - check the fork point by hand';
+    return { key, members: s, pick: s[0], dead: s.slice(1), warn };
+  });
+  return { families };
+}
+
+// --forks mode: resolve a transcript for a handoff/curator. No mtime window (a dead copy is
+// often older than --since) and no --session prefilter (pairing needs the siblings); --session
+// then only narrows the report to the families the asked id belongs to.
+export function collectForks(o) {
+  const files = [];
+  for (const d of fs.readdirSync(o.root)) {
+    const p = path.join(o.root, d);
+    if (!fs.statSync(p).isDirectory() || (o.project && !d.includes(o.project))) continue;
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.jsonl')) files.push(path.join(p, e.name));
+  }
+  const g = forkGuard(files);
+  return o.session ? { ...g, families: g.families.filter(fam => fam.members.some(m => m.id.startsWith(o.session))) } : g;
+}
+
+export function renderForks(F, o = {}) {
+  const L = [`Fork transcripts under ${o.root}${o.project ? ` (project ~${o.project})` : ''}: ${F.families.length} ${F.families.length === 1 ? 'family' : 'families'}`];
+  for (const fam of F.families) {
+    L.push(`- family ${fam.key.slice(0, 8)} (${fam.members.length} copies): pick ${path.basename(fam.pick.file)} (last ${isoT(fam.pick.lastTs)}, ${fam.pick.n} records${fam.pick.forkedFrom ? `; forked from ${fam.pick.forkedFrom.slice(0, 8)}` : ''})`);
+    for (const d of fam.dead) L.push(`  dead ${path.basename(d.file)} (last ${isoT(d.lastTs)}, ${d.n} records)`);
+    if (fam.warn) L.push(`  warn: ${fam.warn}`);
+  }
+  if (o.session) for (const fam of F.families) {
+    const me = fam.members.find(m => m.id.startsWith(o.session));
+    if (!me) continue;
+    L.push(me === fam.pick ? `${me.id}: live copy of family ${fam.key.slice(0, 8)} (${fam.members.length} copies)` : `${me.id}: dead fork copy - read ${fam.pick.id} instead (continues to ${isoT(fam.pick.lastTs)})`);
+  }
+  if (!F.families.length) L.push(o.session ? `no fork pair involves ${o.session}` : 'no fork copies found');
+  return L.join('\n');
+}
+
 function routerCost(o, lo, hi) {
   try {
     if (!fs.existsSync(o.routerDb)) return null;
@@ -182,6 +259,7 @@ function routerCost(o, lo, hi) {
 }
 
 const M = n => (n / 1e6).toFixed(2) + 'M', K = n => Math.round(n / 1e3) + 'k';
+const isoT = t => t ? new Date(t).toISOString().slice(0, 19) + 'Z' : 'no timestamp';
 export function render(R) {
   const L = [`Session audit ${R.window.since}..${R.window.until || 'now'}: ${R.mainSessions} main sessions, ${R.subRuns} subagent runs`];
   L.push('', '## Totals per model (turns | uncached in | cache write | cache read | output)');
@@ -205,10 +283,18 @@ export function render(R) {
   L.push(`  Read w/o offset/limit on >${READ_BIG_LINES} lines: ${w.readBig}` + (w.readBigFiles.length ? ' | ' + w.readBigFiles.map(([f, n]) => `${path.basename(f)} x${n}`).join(', ') : ''));
   L.push(`  same file+offset re-read: ${w.dupReads}` + (w.dupFiles.length ? ' | ' + w.dupFiles.map(([f, n]) => `${path.basename(f)} x${n}`).join(', ') : ''));
   L.push(`  rtk bypass: ${w.bypass} | Bash output >${BASH_BIG_BYTES}B: ${w.bigBash} | Agent spawns (deduped): ${w.spawns}`);
+  if (R.forks?.families?.length) {
+    L.push('', `## Fork transcripts (dead copies skipped: ${R.forks.families.reduce((s, f) => s + f.dead.length, 0)})`);
+    for (const f of R.forks.families) {
+      L.push(`  family ${f.key.slice(0, 8)}: kept ${path.basename(f.pick.file)} (${f.pick.n} records, last ${isoT(f.pick.lastTs)}); skipped ${f.dead.map(d => `${path.basename(d.file)} (${d.n} records, last ${isoT(d.lastTs)})`).join(', ')}`);
+      if (f.warn) L.push(`  warn: ${f.warn}`);
+    }
+  }
   return L.join('\n');
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const o = parseArgs(process.argv.slice(2)); const R = collect(o); R.cost = await R.cost;
-  console.log(o.json ? JSON.stringify(R, null, 1) : render(R));
+  const o = parseArgs(process.argv.slice(2));
+  if (o.forks) { const F = collectForks(o); console.log(o.json ? JSON.stringify(F, null, 1) : renderForks(F, o)); }
+  else { const R = collect(o); R.cost = await R.cost; console.log(o.json ? JSON.stringify(R, null, 1) : render(R)); }
 }
