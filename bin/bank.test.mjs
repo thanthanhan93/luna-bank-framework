@@ -1594,6 +1594,16 @@ test('B4 stub: slash-command prompt counts as a turn with /x args snippet, redac
   assert.doesNotMatch(t, /abcdefghijklmnop1234/);
 });
 
+test('B4 stub: session-control command (/clear) is no turn and not the user: snippet', () => {
+  const bank = tmp(), repo = mkrepo('b4c'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('<command-name>/clear</command-name>\n<command-args></command-args>'), uMsg('real first prompt')));
+  stubIn(bank, repo, { session_id: 'b4c4c4c4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b4c/log', readdirSync(join(bank, 'work/b4c/log'))[0]), 'utf8');
+  assert.match(t, /user turns: 1\n/);
+  assert.match(t, /user:\n- L2: real first prompt/);
+  assert.doesNotMatch(t, /\/clear/);
+});
+
 test('B5 prep: old-format stub with signals is rescanned so user lines show', () => {
   const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
   writeFileSync(tr, jl(uMsg('please do the thing')));

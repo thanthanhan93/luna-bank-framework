@@ -562,7 +562,9 @@ function scanSession(h, proj, dir) {
         if (isIntr) { intr++; afterIntr = 2; }
         else if (!o.isMeta) {
           const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/), ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
-          const txt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : (!tx.trimStart().startsWith('<') && tx.trim() ? tx : '');
+          const cmdTxt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : '';
+          const control = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)$|^\/goal\s+clear$/.test(cmdTxt); // session control: no task content
+          const txt = cm ? (control ? '' : cmdTxt) : (!tx.trimStart().startsWith('<') && tx.trim() ? tx : '');
           if (txt) {
             turns++;
             if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
