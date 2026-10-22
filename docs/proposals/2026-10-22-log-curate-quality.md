@@ -5,7 +5,7 @@ Status: decided; implemented in branch log-curate-quality.
 ## Evidence
 
 Audit of 21 logs, 18 stubs and 15 transcripts from 2026-10-21/22.
-- E1: stubs outnumber logs and carry no content; 6 stub-only sessions held real work, 2 were noise.
+- E1: stubs outnumber logs and carry no content; 6 stub-only sessions held real work, while 2 single-turn sessions with no tool uses, bank writes, or signals were noise (real single-turn sessions like PR merges or research use tools/subagents and are kept).
 - E2: stub signals are counts only, without the denied command or the post-interrupt user message.
 - E3: a log written after SessionEnd (session /fork or /resume) leaves the stub saying "left no log".
 - E4: 1 of 21 logs tags lesson source or scope; user corrections and interrupts go unlogged; all 7 proposals defaulted to global.
@@ -33,12 +33,12 @@ Audit of 21 logs, 18 stubs and 15 transcripts from 2026-10-21/22.
 
 ## Changes
 
-- K1: stub gains `user turns`, `user:`, `denied:`, `bank writes:`.
+- K1: stub gains `user turns`, `tool uses:`, `user:`, `denied:`, `bank writes:`.
 - K2: existing signal lines unchanged.
 - K3: prep re-scans a no-log stub whose transcript is newer than `closed:`.
-- K4: no stub for a cwd under the temp dir.
+- K4: no stub for a cwd under the temp dir (realpathSync against tmpdir() and /tmp), with the exception for tests where the bank itself is under tmp.
 - K5: SessionEnd stamps `session:` and `cwd:`; findRepoRoot fallbacks.
-- K6: prep prints stub sections; noise stubs drop.
+- K6: prep prints stub sections; noise stubs (turns <= 1, tool uses == 0, no bank writes, no signals) drop.
 - K7: `bank check` warns on log length and heading form.
 - D1: `docs/spec/memory/protocol.md` log rule.
 - D2: `agent-skills/log/SKILL.md`.

@@ -172,15 +172,12 @@ function curatePrepProject(proj, dry = false) {
     const relPath = join('work', proj, 'log', f);
     if (isStub(f)) {
       let content = p?.raw ?? '';
-      const sigs = extractSignals(content);
       const detail = c => ['user', 'denied', 'bank writes'].flatMap(n => stubSection(c, n).map(l => `\n  ${n}: ${l.slice(2)}`)).join('');
-      if (sigs) {
-        kept.push({ f, relPath, line: `signals ${f}: ${sigs}${detail(content)}` });
-        continue;
-      }
       let header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
       const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
-      if (hasLog) {
+      if (hasLog) { // the log covers the session: only its signals matter
+        const sg = extractSignals(content);
+        if (sg) kept.push({ f, relPath, line: `signals ${f}: ${sg}${detail(content)}` });
         continue;
       }
       const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
@@ -191,31 +188,25 @@ function curatePrepProject(proj, dry = false) {
       if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
         try { trStat = statSync(trExpanded); } catch {}
       }
-      // Late log (session resumed/forked after SessionEnd, same id): transcript newer than the stub's close -> rescan; a log found covers the session.
-      if (trStat && header.includes('session left no log') && Number.isFinite(closedMs) && trStat.mtimeMs > closedMs) {
-        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
-        let sc = null; try { sc = scanSession(hk, proj, logDir); } catch {}
-        if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
-        if (!dry) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) { content = np.raw; header = (np.body || '').split('\n').find(l => l.trim()) || ''; } }
-      }
-      const fresh = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
-      if (fresh) {
-        addSkip('live-transcript');
-        continue;
-      }
-      let turns = content.match(/^user turns:\s*(\d+)/m);
-      // Old-format stub (no `user turns:`) with a readable Claude transcript: rescan so the curator gets triage content.
-      if (!turns && trStat && sid) {
-        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
+      const liveTr = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+      // Rescan from the transcript: late log (resumed/forked after SessionEnd, same id; transcript newer than `closed:`) or old-format stub (no `user turns:`).
+      const late = trStat && header.includes('session left no log') && Number.isFinite(closedMs) && trStat.mtimeMs > closedMs;
+      const rescan = trStat && sid && (late || !/^user turns:/m.test(content));
+      // A rescan runs a fake SessionEnd that closes the session's logs: never on a live/resumed session.
+      if (liveTr || (rescan && now - trStat.mtimeMs < TRANSCRIPT_FRESH)) { addSkip('live-transcript'); continue; }
+      if (rescan) {
+        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _rescan: true, _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
         let sc = null; try { sc = scanSession(hk, proj, logDir); } catch {}
         if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
         if (sc) {
-          if (!dry) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; }
-          else content = `user turns: ${sc.turns}\n${[['user', sc.userLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}`;
-          turns = content.match(/^user turns:\s*(\d+)/m);
+          if (!dry && !extractSignals(content)) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; } // stub with signals: keep its recorded signals, show the fresh sections in memory only
+          else content = `user turns: ${sc.turns}\ntool uses: ${sc.toolUses}\n${[['user', sc.userLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}${content}`;
         }
       }
-      if (turns && (+turns[1] > 1 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
+      const sigs2 = extractSignals(content);
+      if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
+      const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
+      if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
       dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
@@ -532,8 +523,8 @@ function logStub(input) {
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
   const proj = project();
   if (!proj) return;
-  // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests).
-  try { const t = realpathSync(tmpdir()), c = realpathSync(process.cwd()), b = realpathSync(BANK); if ((c === t || c.startsWith(t + sep)) && !(b === t || b.startsWith(t + sep))) return; } catch {}
+  // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
+  try { const c = realpathSync(process.cwd()), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
   stubRun(h, proj);
 }
 
@@ -559,7 +550,7 @@ function scanSession(h, proj, dir) {
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
-  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0; const errLines = [];
+  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   for (const o of records) {
@@ -569,15 +560,19 @@ function scanSession(h, proj, dir) {
       if (o.type === 'user' && x.type === 'text') {
         user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
         if (isIntr) { intr++; afterIntr = 2; }
-        else if (!o.isMeta && !tx.trimStart().startsWith('<') && tx.trim()) {
-          turns++;
-          if (turns === 1) userLines.push(`- L${o._l}: ${snip(tx, 160)}`);
-          else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(tx, 160)}`);
-          if (afterIntr > 0) afterIntr--;
+        else if (!o.isMeta) {
+          const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/), ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
+          const txt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : (!tx.trimStart().startsWith('<') && tx.trim() ? tx : '');
+          if (txt) {
+            turns++;
+            if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
+            else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
+            if (afterIntr > 0) afterIntr--;
+          }
         }
       }
       if (x.type === 'tool_use') {
-        const i = x.input || {}; tools[x.id] = x.name; tin[x.id] = i; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
+        const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
@@ -585,7 +580,7 @@ function scanSession(h, proj, dir) {
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (x.name === 'Bash' && typeof i.command === 'string') {
           runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
-          for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (!r.includes('$(')) bashLogs.add(join(BANK, r)); } }
+          for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
@@ -598,12 +593,12 @@ function scanSession(h, proj, dir) {
             deny++; const i = tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
             if (what && denied.length < 10) denied.push(`- ${tools[x.tool_use_id]}: ${snip(what, 100)}`);
           }
-          else if (raw === 'aborted') intr++;
+          else if (raw === 'aborted') { intr++; afterIntr = 2; }
           else if (tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) { /* skip */ }
           else {
             errCount++;
             const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
-            const line = one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw)).slice(0, 100);
+            const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 100);
             if (line && !errLines.includes(line) && errLines.length < 3) errLines.push(line);
           }
         }
@@ -613,12 +608,12 @@ function scanSession(h, proj, dir) {
   // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const headLogs = new Set();
-  if (!wrote && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
+  if ((!wrote || dateWrote) && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
     const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
-  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, userLines, denied, bankWrites: [...bankWrites] };
+  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites] };
 }
 
 // Writes/updates/removes the stub for one session. h may carry _cwd/_branch overrides (curate prep has no live cwd).
@@ -635,20 +630,20 @@ function stubRun(h, proj) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
   }
-  if (isSessionEnd && !wrote && stub) {
+  if (isSessionEnd && !wrote && stub && !h._rescan) {
     try { closeLogFile(join(dir, stub), iso); } catch {}
   }
   // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
   const sig = (isSessionEnd || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
     ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
+  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if ((wrote || stub) && !(h._rescan && !wrote)) return; } // a prep rescan of a no-log stub rewrites it
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-  const body = `user turns: ${S.turns}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}`;
+  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}`;
   const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
   writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent);
@@ -938,7 +933,7 @@ export function syncBank(dry = false) {
   process.exit(0);
 }
 
-const isMain = realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
+const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
 const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
