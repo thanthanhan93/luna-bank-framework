@@ -22,6 +22,8 @@ Sources: `docs/research/2026-10-22-community-memory/` (branch `community-memory-
    Order by `closed:` or mtime, not the filename timestamp (creation time; logs are updated later and resumed sessions reopen old files); times are marked approximate.
    Stubs are labelled `(pointer)`: transcripts are pruned after ~30 days, so an old stub may point at nothing.
    Default window 2 days; `--days N` when the user asks further back.
+   Kept in code: `recent` exits 2 when the bank dir is missing (`recent` CLI branch in `bin/bank.mjs`) - a missing `$MEMORY_BANK` must be a hard signal, not an empty timeline (which exits 0).
+   Kept in code: `recentData` reads `closed:` via `git show` for snapshotted non-stub logs in both the session-start line and `bank recent`, so the two agree; the snapshot commit date is only the fallback when a log has no `closed:`.
    All projects; the current project is listed first.
    Not part of `bank search`: that branch is unmerged, indexes `knowledge/` only and ranks by relevance, not time.
 2. **Session start prints one line of recent slugs (1B-slugs).**
