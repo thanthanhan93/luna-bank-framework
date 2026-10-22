@@ -37,7 +37,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
 7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
 8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
-   The body also has one fixed line per log: `<log> -> <outcomes>`.
+   The body also has one fixed line per log: `<log> -> <outcomes>` (`bank recent` also accepts a leading `- ` and `→`).
    Outcomes are knowledge slug, backlog id, rule, or `none`.
    A lookup can then go from an old log to where its items ended up.
    Run `bank sync` to pull remote changes, rebase the local commit against origin, and push back.

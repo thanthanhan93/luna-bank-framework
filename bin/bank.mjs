@@ -435,10 +435,11 @@ function rulesOutput(proj, global = false) {
 }
 
 // Recent sessions (read-only, episodic memory). Sources: logs on disk, logs in `logs: snapshot` commits (deleted from disk), project repo commits.
-// Time = closed: else mtime/commit date (approx), never the filename stamp. ctx: one git call, no `git show`/curate lookup.
+// Time = closed: else mtime/commit date (approx), never the filename stamp. Snapshotted non-stub logs read closed: via `git show` in both modes (line and `bank recent` agree); deep only adds the `curate:` outcome lookup.
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/;
 const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
 export function recentData(days, deep = true) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
@@ -459,10 +460,10 @@ export function recentData(days, deep = true) {
   }
   let outcomes = {};
   if (deep && Object.keys(snap).length) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
-    for (const l of b.split('\n')) { const m = l.match(/^(\S+\.md) -> (.+)$/); if (m) outcomes[basename(m[1])] = m[2].trim(); }
+    for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
   for (const [rel, { sha, t: ct }] of Object.entries(snap)) {
     const [, p, , f] = rel.split('/'); let t = ct, approx = true;
-    if (deep && !isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
+    if (!isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
     if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: `snapshot ${sha}`, open: `git -C ${BANK} show ${sha}:${rel}`, outcome: outcomes[f] });
   }
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));

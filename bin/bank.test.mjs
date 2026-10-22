@@ -1441,3 +1441,30 @@ test('recent: log in snapshot and on disk shows once (disk entry)', () => {
   const o = run(bank, repo, 'recent').stdout;
   assert.equal(o.split('\n').filter(l => l.includes('dup-me ')).length, 1); assert.match(o, /dup-me {2}\[uncurated\]/);
 });
+
+test('recent: snapshot closed: outside window is absent from line and deep; line and recent agree', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/log/2026-10-20-0900-old-snap.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0900-new-snap.md', `---\nclosed: ${ago(0.3)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0901-stub-eeee0000.md', 's\n');
+  gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
+  for (const f of readdirSync(join(bank, 'work/cur/log'))) unlinkSync(join(bank, 'work/cur/log', f));
+  gb(bank, 'commit', '-q', '-am', 'curate: x');
+  const c = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0], r = run(bank, repo, 'recent').stdout;
+  assert.doesNotMatch(c, /old-snap/); assert.doesNotMatch(r, /old-snap/);
+  assert.match(c, /new-snap/); assert.match(r, /new-snap/);
+  assert.equal((c.match(/new-snap/g) || []).length, 1); assert.equal(r.split('\n').filter(l => l.includes('new-snap ')).length, 1);
+});
+
+test('recent: line caps with +N more across projects', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  for (let p = 0; p < 12; p++) for (let i = 0; i < 3; i++) put(bank, `work/p${String(p).padStart(2, '0')}/log/2026-10-21-1100-${'slug'.repeat(6)}${i}.md`, 'x\n');
+  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  assert.ok(l.length < 420); assert.match(l, /; \+\d+ more \(bank recent\)$/);
+});
+
+test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async () => {
+  const { OUTCOME_RE } = await import('./bank.mjs');
+  for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
+  assert.equal('a.md x'.match(OUTCOME_RE), null);
+});
