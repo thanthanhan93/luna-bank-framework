@@ -1,6 +1,6 @@
 # Proposal: build `bank search <terms>`, hybrid FTS5 + semantic (option H)
 
-- **Status:** accepted; spec edits pending (only `docs/map.md` and a roadmap note are edited now).
+- **Status:** implemented; spec edits done 2026-10-22.
 - **Date:** 2026-10-21
 - **Source:** decision of the user 2026-10-21; option report `retrieval-options:docs/reports/2026-10-17-retrieval/compare.md` (branch `retrieval-options`); bank notes `knowledge/luna-bank-framework/retrieval-spikes.md`, `retrieval-trials-2026-10-17.md`; tool ADR [0036](../adr/0036-ollama-embeddings.md).
 
@@ -77,11 +77,11 @@ Agent-lookup check: phrase-style `rg -il` returned 0 files on 4 of 5 realistic l
 
 Gate verdict: the proposal's own gate is "recall not above rg: park".
 Recall is above rg on all 3 sets, so the gate passes.
-Next spec step: swap `rg -i` in the protocol / INDEX header for `bank search`, pending user review.
+Spec step done (user approved 2026-10-22): `rg -i` swapped for `bank search` in the protocol and INDEX header.
 
-## Spec edits pending
+## Spec edits (done 2026-10-22)
 - `docs/spec/memory/roadmap.md`: FTS5 and semantic sections point here; trigger overridden.
-- `docs/spec/memory/protocol.md`: swap `rg -i <terms>` for `bank search <terms>` after the eval.
+- `docs/spec/memory/protocol.md`: swap `rg -i <terms>` for `bank search <terms>` (done).
 - `docs/adr/0032-memory-bank.md`: retrieval line (gated on ~1000 notes) gets "amended by this proposal".
 
 ## What would change this

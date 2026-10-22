@@ -410,7 +410,7 @@ function backlogCmd(proj, [verb, ...args]) {
 
 // Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
-const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK); // print the resolved path
+const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', process.argv[1]); // print the resolved path
 function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
@@ -489,7 +489,7 @@ function indexOutput(proj) {
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: rg -i <terms> "${BANK}/knowledge"; notes are English: translate terms first)`;
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node ${process.argv[1]} search <terms>; VI ok; on "# mode: fts-only" translate terms to English, or rg -i <terms> "${BANK}/knowledge")`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
 }
 

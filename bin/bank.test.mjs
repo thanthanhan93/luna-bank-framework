@@ -87,7 +87,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
   put(bank, 'knowledge/zzz/o.md', note('other project'));
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
+  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node \\S+ search <terms>; VI ok`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
