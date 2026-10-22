@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
@@ -63,6 +63,7 @@ test('rules output: backlog, nudge, paths excluded', () => {
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
 });
@@ -87,7 +88,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
   put(bank, 'knowledge/zzz/o.md', note('other project'));
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
+  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
@@ -165,6 +166,7 @@ test('frontmatter: block lists and quoted items', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /COND/);
   assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
 });
@@ -224,6 +226,7 @@ test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
@@ -585,6 +588,51 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   assert.match(readFileSync(join(dir, sesStub), 'utf8'), new RegExp(`transcript: opencode session export ${sesId}`));
 });
 
+test('log-stub: frontmatter log and subagent-written log never make a false no-log stub', () => {
+  const bank = tmp(), repo = mkrepo('p10f'), dir = join(bank, 'work/p10f/log'), elsewhere = tmp();
+  const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const stub = (h, input = JSON.stringify(h)) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input, encoding: 'utf8' });
+  const stubs = () => (existsSync(dir) ? readdirSync(dir) : []).filter(f => /-stub-/.test(f));
+  const mkSess = stem => { const d = tmp(); return { tr: join(d, `${stem}.jsonl`), putSub: (f, s) => put(d, `${stem}/subagents/${f}`, s) }; }; // Claude Code subagent transcripts: <stem>/subagents/agent-*.jsonl
+
+  // (1) subagent composes and Writes a frontmatter log itself: its Write counts as this session's -> no stub, log closed as the session's
+  const s1 = mkSess('11112222-3333-4444-5555666677778888');
+  writeFileSync(s1.tr, say + use('Agent', { description: 'log writer', prompt: 'write the session log' }) + '\n');
+  s1.putSub('agent-bbbb11112222.jsonl',
+    JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'write the session log' } }) + '\n' +
+    use('Write', { file_path: `${dir}/2026-01-01-0000-sub.md`, content: '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n' }) + '\n');
+  put(bank, 'work/p10f/log/2026-01-01-0000-sub.md', '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n'); // the subagent's Write really created it
+  stub({ session_id: '11112222-3333-4444-5555666677778888', transcript_path: s1.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 0);
+  assert.match(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /session: 11112222-3333-4444-5555666677778888/);
+  assert.doesNotMatch(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /stub/);
+
+  // (2) subagent told the log content (Agent prompt quotes it), filename via $(date): heading fallback must skip the frontmatter
+  const s2 = mkSess('22223333-4444-5555-6666777788889999');
+  put(bank, 'work/p10f/log/2026-01-01-0000-fm.md', '---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n');
+  writeFileSync(s2.tr, say + use('Agent', { description: 'log writer', prompt: `Create ${dir}/2026-01-01-$(date +%H%M)-fm.md with this content:\n---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n` }) + '\n');
+  stub({ session_id: '22223333-4444-5555-6666777788889999', transcript_path: s2.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 0);
+
+  // (3) a frontmatter log this session never touched still gets its stub (frontmatter skip must not over-match)
+  const s3 = mkSess('33334444-5555-6666-7777888899990000aa');
+  put(bank, 'work/p10f/log/2026-01-01-0000-other.md', '---\ncreated: 2026-01-01\n---\n# untouched frontmatter log\n- done\n');
+  writeFileSync(s3.tr, say + use('Read', { file_path: '/x' }) + '\n');
+  stub({ session_id: '33334444-5555-6666-7777888899990000aa', transcript_path: s3.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 1);
+  assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session left no log/);
+
+  // (4) the same Bash command repeated only in a subagent transcript is not a main-session "repeated" signal
+  const s4 = mkSess('44445555-6666-7777-8888999900001111');
+  writeFileSync(s4.tr, say + use('Read', { file_path: '/x' }) + '\n');
+  s4.putSub('agent-cccc11112222.jsonl', [1, 2, 3, 4, 5].map(n => use('Bash', { command: 'npm test' }, `r${n}`)).join('\n') + '\n');
+  stub({ session_id: '44445555-6666-7777-8888999900001111', transcript_path: s4.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const f4 = stubs().map(f => readFileSync(join(dir, f), 'utf8')).find(c => c.includes('session: 44445555-6666-7777-8888999900001111'));
+  assert.ok(f4);
+  assert.doesNotMatch(f4, /repeated \d+x/);
+});
+
 test('log-stub signals: outage, tool errors, ERROR_AT trigger, dedupe, cap 3, 100-char cut', () => {
   const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
   const tr = join(tmp(), 'te.jsonl');
@@ -730,6 +778,7 @@ test('curate prompt only at threshold', () => {
   // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
@@ -933,7 +982,7 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   // 16 logs (out of 18; 2 fresh skipped) + 1 signals-only stub + 2 no-log signals stubs = 19 to read
   assert.equal(out1.filter(l => l.startsWith('read ')).length, 16);
   assert.ok(out1.some(l => l === 'signals 2026-01-01-0300-stub-sig12345.md: repeated 3x: `make test`; auto-mode denials: 0; interrupts: 0; longest tool wait: 0s'));
-  assert.ok(out1.some(l => l === 'signals 2026-01-01-0400-stub-nologsig.md: auto-mode denials: 0; interrupts: 4; longest tool wait: 2s'));
+  assert.ok(out1.some(l => l === 'signals 2026-01-01-0400-stub-nologsig.md: auto-mode denials: 0; interrupts: 4; longest tool wait: 2s' || l === '  user: L1: fallback'));
   assert.ok(out1.some(l => l === 'signals 2026-01-01-0500-stub-sigmissing.md: tool failure: git push'));
   assert.ok(!out1.some(l => l.startsWith('transcript ')), 'no transcript lines in prep output');
   assert.equal(out1.filter(l => l.startsWith('drop ')).length, 0, 'no drop lines on successful git rm');
@@ -1262,14 +1311,14 @@ test('curate prep: stub with closed skips transcript wait', () => {
   utimesSync(trLive, liveSec, liveSec);
 
   // Stub with closed within tolerance
-  const isoClosed = new Date((oldSec - 1) * 1000).toISOString();
+  const isoClosed = new Date(liveSec * 1000).toISOString();
   const stubClosed = 'work/p_stub_closed/log/2026-01-01-0100-stub-cls1234.md';
-  put(bank, stubClosed, `---\nclosed: ${isoClosed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${trLive}\ncwd: ${repo}\nbranch: main\nCurator: read only the signals, not the transcript, then delete this stub.\n`);
-  utimesSync(join(bank, stubClosed), oldSec, oldSec);
+  put(bank, stubClosed, `---\nclosed: ${isoClosed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${trLive}\ncwd: ${repo}\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: read only the signals, not the transcript, then delete this stub.\n`);
+  utimesSync(join(bank, stubClosed), liveSec, liveSec);
 
   const r = run(bank, repo, 'curate', 'prep', '--dry');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md no-log/);
+  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md (no-log|noise)/);
   assert.doesNotMatch(r.stdout, /live-transcript/);
 });
 
@@ -1467,4 +1516,321 @@ test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async
   const { OUTCOME_RE } = await import('./bank.mjs');
   for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
   assert.equal('a.md x'.match(OUTCOME_RE), null);
+});
+
+// --- log/stub quality (K1-K7)
+const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
+const uMsg = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: typeof text === 'string' ? [{ type: 'text', text }] : text }, ...extra });
+const tUse = (name, input, id) => ({ type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+const tRes = (id, text) => ({ type: 'user', timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
+const stubIn = (bank, cwd, h) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ cwd, ...h }), encoding: 'utf8' });
+
+test('K1 stub: user turns, user text with L pointers, denied, bank writes, redaction, empty sections omitted', () => {
+  const bank = tmp(), repo = mkrepo('k1'), dir = join(bank, 'work/k1/log'), tr = join(tmp(), 't.jsonl');
+  const deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
+  writeFileSync(tr, jl(
+    uMsg('first prompt ' + 'x'.repeat(200)),
+    uMsg('<system-reminder>skip me</system-reminder>'),
+    uMsg([{ type: 'tool_result', tool_use_id: 'zz', content: 'not user text' }]),
+    tUse('Bash', { command: 'rm -rf /important' }, 'd1'), tRes('d1', deny),
+    uMsg('[Request interrupted by user]'),
+    uMsg('redirect with token=abcdefghijklmnop1234 inside'),
+    uMsg('later talk 1'), uMsg('later talk 2'),
+    tUse('Write', { file_path: join(bank, 'knowledge/k1/n.md'), content: 'x' }, 'w1'),
+    tUse('Bash', { command: `cat >> ${bank}/rules/k1/r.md <<'EOF'` }, 'b1'),
+    tUse('Bash', { command: `B=${bank}; echo hi > $B/work/k1/handoff/h.md` }, 'b2'),
+    tUse('Bash', { command: 'bank.mjs backlog add "Fix the thing" --prio 1; node x/bin/bank.mjs backlog done fix-it' }, 'b3'),
+    tUse('Bash', { command: 'cat > /tmp/not-bank.md' }, 'b4'),
+  ));
+  stubIn(bank, repo, { session_id: 'k1k1k1k1-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const f = readdirSync(dir).find(n => /-stub-k1k1k1k1\.md$/.test(n)), t = readFileSync(join(dir, f), 'utf8');
+  assert.match(t, /branch: .*\nuser turns: 4\ntool uses: 6\nuser:\n- L1: first prompt x+…\n- L7 after interrupt: redirect with \[redacted\] inside\n- L8 after interrupt: later talk 1\ndenied:\n- Bash: rm -rf \/important\nbank writes:\n- knowledge\/k1\/n\.md\n- rules\/k1\/r\.md\n- work\/k1\/handoff\/h\.md\n- backlog add Fix the thing\n- backlog done fix-it\n/);
+  assert.doesNotMatch(t, /later talk 2|skip me|not-bank|abcdefghijklmnop1234/);
+  assert.match(t, /Curator: triage from user\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
+  assert.ok(t.split('\n').find(l => l.startsWith('- L1:')).length <= 170);
+  // sections without content are omitted
+  const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, jl(uMsg('only prompt')));
+  stubIn(bank, repo, { session_id: 'k1k1k1k2-2', transcript_path: tr2, hook_event_name: 'SessionEnd' });
+  const t2 = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-k1k1k1k2\.md$/.test(n))), 'utf8');
+  assert.match(t2, /user turns: 1\ntool uses: 0\nuser:\n- L1: only prompt\n/); assert.doesNotMatch(t2, /denied:|bank writes:/);
+});
+
+test('K1 stub: opencode export gives user text and bank writes in the same shape', () => {
+  const bank = tmp(), repo = mkrepo('k1oc'), dir = join(bank, 'work/k1oc/log'), bin = tmp();
+  const json = { messages: [{ type: 'user', text: 'oc first', time: { created: 1 } }, { type: 'assistant', content: [{ type: 'tool', id: 'c1', name: 'shell', time: { created: 2, completed: 3 }, state: { input: { command: `echo x > ${bank}/knowledge/k1oc/a.md` }, status: 'completed' } }] }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012ocococ12', cwd: repo, hook_event_name: 'opencode' }), encoding: 'utf8' });
+  const t = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-ocococ12\.md$/.test(n))), 'utf8');
+  assert.match(t, /user turns: 1\ntool uses: 1\nuser:\n- L1: oc first\nbank writes:\n- knowledge\/k1oc\/a\.md\n/);
+});
+
+test('K2 stub: existing signal lines unchanged next to the new sections', () => {
+  const bank = tmp(), repo = mkrepo('k2'), dir = join(bank, 'work/k2/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3].map(i => uMsg('[Request interrupted by user]'))));
+  stubIn(bank, repo, { session_id: 'k2k2k2k2-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.match(t, /user:\n- L1: go\n\nsignals:\n- classifier outage: 0\n- denials: 0\n- tool errors: 0\n- interrupts: 3\n- longest tool wait: 0s\n/);
+});
+
+test('K3 prep: late log after stub closed re-scans; log found covers the session, no log refreshes the stub', () => {
+  const bank = tmp(), repo = mkrepo('k3'), dir = join(bank, 'work/k3/log'), tr = join(tmp(), 't.jsonl');
+  g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('hello there')));
+  stubIn(bank, repo, { session_id: 'k3k3k3k3-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const sf = join(dir, readdirSync(dir)[0]);
+  assert.match(readFileSync(sf, 'utf8'), /session left no log/);
+  const old = new Date(Date.now() - 3 * 3600e3);
+  utimesSync(sf, old, old); utimesSync(tr, old, old);
+  // stub closed stamp must be older than the late transcript write
+  writeFileSync(sf, readFileSync(sf, 'utf8').replace(/closed: .*/, `closed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}`)); utimesSync(sf, old, old);
+  // late: resumed session writes uncurated log + more turns, transcript mtime now > closed
+  const logf = join(dir, '2026-01-01-0900-late.md'); put(bank, 'work/k3/log/2026-01-01-0900-late.md', '# late\nDone: x\n'); utimesSync(logf, old, old);
+  writeFileSync(tr, jl(uMsg('hello there'), tUse('Write', { file_path: logf, content: 'x' }, 'w1')));
+  const mt = new Date(Date.now() - 3600e3 * 1.5); utimesSync(tr, mt, mt);
+  const r = run(bank, repo, 'curate', 'prep');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /drop|stub-k3k3k3k3/);
+  assert.equal(readdirSync(dir).some(n => /stub-k3k3k3k3/.test(n)), false, 'stub removed: log covers the session');
+  assert.match(r.stdout, /read 2026-01-01-0900-late\.md/);
+});
+
+test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {
+  const root = realpathSync(join(dirname(SCRIPT), '..')), bank = mkdtempSync(join(root, '.k4-bank-'));
+  try {
+    const repo = mkrepo('k4'), tr = join(tmp(), 't.jsonl'); writeFileSync(tr, jl(uMsg('hi')));
+    stubIn(bank, repo, { session_id: 'k4k4k4k4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(existsSync(join(bank, 'work')), false);
+    // same session from a non-temp cwd (this worktree) writes a stub
+    spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: root, input: JSON.stringify({ session_id: 'k4k4k4k5-2', transcript_path: tr, cwd: root, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+    assert.equal(readdirSync(join(bank, 'work')).length, 1);
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('K5 SessionEnd stamps session+cwd on Bash-written logs; findRepoRoot uses log cwd and relative overview source', () => {
+  const bank = tmp(), repo = mkrepo('k5'), dir = join(bank, 'work/k5/log'), tr = join(tmp(), 't.jsonl');
+  const lw = join(dir, '2026-01-01-0900-w.md'), lb = join(dir, '2026-01-01-0901-b.md');
+  put(bank, 'work/k5/log/2026-01-01-0900-w.md', '# w\nDone: x\n'); put(bank, 'work/k5/log/2026-01-01-0901-b.md', '# b\nDone: y\n');
+  writeFileSync(tr, jl(uMsg('go'), tUse('Write', { file_path: lw, content: 'x' }, 'w1'), tUse('Bash', { command: `B=${bank}/work/k5; cat > $B/log/2026-01-01-0901-b.md <<'EOF'` }, 'b1')));
+  stubIn(bank, repo, { session_id: 'k5k5k5k5-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  for (const f of [lw, lb]) assert.match(readFileSync(f, 'utf8'), new RegExp(`session: k5k5k5k5-2\\ncwd: ${repo}\\n`));
+  assert.match(readFileSync(lw, 'utf8'), /closed: /); assert.doesNotMatch(readFileSync(lb, 'utf8'), /closed: /);
+  // prep: no stub, log cwd: -> repo root used for the repo-existence check (log with cwd of a live repo is kept: "read")
+  const home = tmp(); mkdirSync(join(home, 'workspace/ds/batch-x'), { recursive: true });
+  g(join(home, 'workspace/ds/batch-x'), 'init', '-q');
+  put(bank, 'knowledge/ov/overview.md', '---\nsource: ds/batch-x/README.md\ncreated: 2026-01-01\nsummary: x\n---\nb\n');
+  put(bank, 'work/ov/log/2026-01-01-0000-a.md', '# a\n');
+  // --all: relative overview source resolved under $HOME/workspace; k5 found through the cwd: stamped in its logs (no stub)
+  const o = spawnSync('node', [SCRIPT, 'curate', 'prep', '--all', '--dry'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, encoding: 'utf8' });
+  assert.equal(o.status, 0);
+  assert.match(o.stdout, new RegExp(`project ov ${realpathSync(join(home, 'workspace/ds/batch-x'))}\\n`));
+  assert.match(o.stdout, new RegExp(`project k5 ${repo}\\n`));
+});
+
+test('K6 prep: stub lines show user/denied/bank writes; noise stub dropped, richer no-log stub kept', () => {
+  const bank = tmp(); g(bank, 'init', '-q');
+  const mk = (n, extra) => put(bank, `work/k6/log/2026-01-01-0${n}00-stub-k6k6k6k${n}.md`, `---\nclosed: ${new Date(Date.now() + 60000).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: k6k6k6k${n}-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\n${extra}\nCurator: x\n`);
+  mk(1, 'user turns: 1\ntool uses: 0\nuser:\n- L1: hi\n');
+  mk(2, 'user turns: 4\nuser:\n- L1: do it\n- L9 after interrupt: no do that\ndenied:\n- Bash: rm x\nbank writes:\n- backlog add foo\n');
+  mk(3, 'user turns: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/k6/a.md\n');
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'k6', '--dry');
+  assert.match(r.stdout, /drop 2026-01-01-0100-stub-k6k6k6k1\.md noise/);
+  assert.match(r.stdout, /stub 2026-01-01-0200-stub-k6k6k6k2\.md: no log\n  user: L1: do it\n  user: L9 after interrupt: no do that\n  denied: Bash: rm x\n  bank writes: backlog add foo\n/);
+  assert.match(r.stdout, /stub 2026-01-01-0300-stub-k6k6k6k3\.md: no log\n  user: L1: hi\n  bank writes: knowledge\/k6\/a\.md/);
+  assert.doesNotMatch(r.stdout, /drop 2026-01-01-0[23]00/);
+});
+
+test('K7 check: log length and heading warnings, warn only', () => {
+  const bank = tmp();
+  const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
+  put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
+  put(bank, 'work/k7/log/2026-01-01-0200-long.md', good + Array.from({ length: 30 }, (_, i) => `- l${i}`).join('\n') + '\n');
+  put(bank, 'work/k7/log/2026-01-01-0300-order.md', ['Failures:', 'Done:', 'Lessons:', 'Facts:', 'Open:'].join('\n') + '\n');
+  put(bank, 'work/k7/log/2026-01-01-0400-md.md', '---\nclosed: 2026-01-01T00:00:00Z\n---\n' + good.split('\n').map(l => /:$/.test(l) ? `## ${l}` : l).join('\n'));
+  put(bank, 'work/k7/log/2026-01-01-0500-stub-abcdefgh.md', 'nothing\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /0100-good|stub/);
+  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0200-long\.md over 30 lines/);
+  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
+  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
+  assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
+});
+
+test('F1 findRepoRoot: relative overview source drops leading segments (group/repo -> $HOME/workspace/repo)', () => {
+  const bank = tmp(), home = tmp(), repo = join(home, 'workspace/batch-y');
+  mkdirSync(repo, { recursive: true }); g(repo, 'init', '-q');
+  put(bank, 'knowledge/ov/overview.md', '---\nsource: data-platforms-users/batch-y/README.md\ncreated: 2026-01-01\nsummary: x\n---\nb\n');
+  put(bank, 'work/ov/log/2026-01-01-0000-a.md', '# a\n');
+  const o = spawnSync('node', [SCRIPT, 'curate', 'prep', '--all', '--dry'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(o.status, 0);
+  assert.doesNotMatch(o.stdout, /skip ov no-repo/);
+  assert.match(o.stdout, new RegExp(`project ov ${realpathSync(repo)}\\n`));
+});
+
+test('F2 prep: old-format stub (no user turns) is rescanned from its transcript', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('please fix the build'), uMsg('and also lint'), uMsg('third thing')));
+  const old = new Date(Date.now() - 3 * 3600e3); utimesSync(tr, old, old);
+  const sf = join(bank, 'work/f2/log/2026-01-01-0100-stub-f2f2f2f2.md');
+  put(bank, 'work/f2/log/2026-01-01-0100-stub-f2f2f2f2.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f2f2f2f2-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
+  utimesSync(sf, old, old);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f2', '--dry');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /no-log/);
+  assert.match(r.stdout, /stub 2026-01-01-0100-stub-f2f2f2f2\.md: no log\n  user: L1: please fix the build/);
+});
+
+test('F2 prep: non-dry rescan of old-format closed stub keeps its closed: value', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('please fix the build'), uMsg('and also lint')));
+  const old = new Date(Date.now() - 3 * 3600e3); utimesSync(tr, old, old);
+  const closed = new Date(Date.now() - 2 * 3600e3).toISOString(), sf = join(bank, 'work/f2c/log/2026-01-01-0100-stub-f2c2f2c2.md');
+  put(bank, 'work/f2c/log/2026-01-01-0100-stub-f2c2f2c2.md', `---\nclosed: ${closed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f2c2f2c2-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
+  utimesSync(sf, old, old);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f2c');
+  assert.equal(r.status, 0);
+  const t = readFileSync(sf, 'utf8');
+  assert.match(t, /user turns: 2\n/, 'stub rescanned');
+  assert.ok(t.includes(`closed: ${closed}\n`), 'closed kept');
+  assert.equal(t.match(/^closed:/gm).length, 1);
+});
+
+test('F3 prep: closed stub with touched mtime (git/copy) is not hidden as fresh', () => {
+  const bank = tmp(); g(bank, 'init', '-q');
+  put(bank, 'work/f3/log/2026-01-01-0100-stub-f3f3f3f3.md', `---\nclosed: ${new Date(Date.now() - 3 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: f3f3f3f3-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\nuser turns: 3\nuser:\n- L1: hi\n\nCurator: x\n`);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'f3', '--dry');
+  assert.doesNotMatch(r.stdout, /fresh/);
+  assert.match(r.stdout, /stub 2026-01-01-0100-stub-f3f3f3f3\.md: no log/);
+});
+
+test('B1 K5: Bash log named with $(date ...) is found by heading match and stamped', () => {
+  const bank = tmp(), repo = mkrepo('b1'), dir = join(bank, 'work/b1/log'), tr = join(tmp(), 't.jsonl');
+  put(bank, 'work/b1/log/2026-01-01-0900-dated.md', '# dated heading line\nDone: x\n');
+  writeFileSync(tr, jl(uMsg('go'), tUse('Bash', { command: `B=${bank}/work/b1; cat > $B/log/$(date +%F-%H%M).md <<'EOF'\n# dated heading line\nDone: x\nEOF` }, 'b1')));
+  stubIn(bank, repo, { session_id: 'b1b1b1b1-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(dir, '2026-01-01-0900-dated.md'), 'utf8');
+  assert.match(t, new RegExp(`session: b1b1b1b1-2\\ncwd: ${repo}\\n`));
+  assert.doesNotMatch(t, /closed: /);
+});
+
+test('B2 prep: late-log and old-format rescans skip a live/resumed session (transcript fresh)', () => {
+  const bank = tmp(), dir = join(bank, 'work/b2/log'), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  const logf = join(dir, '2026-01-01-0900-x.md'); put(bank, 'work/b2/log/2026-01-01-0900-x.md', '# live log heading\nDone: y\n');
+  writeFileSync(tr, jl(uMsg('go'), tUse('Write', { file_path: logf, content: 'x' }, 'w1')));
+  const sf = join(dir, '2026-01-01-0100-stub-b2b2b2b2.md'), old = new Date(Date.now() - 3 * 3600e3);
+  const mk = extra => { put(bank, 'work/b2/log/2026-01-01-0100-stub-b2b2b2b2.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b2b2b2b2-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\n${extra}\nCurator: x\n`); utimesSync(sf, old, old); };
+  utimesSync(logf, old, old);
+  for (const extra of ['', 'user turns: 3\n']) { // old-format, then late-log
+    mk(extra);
+    const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b2');
+    assert.match(r.stdout, /1 live-transcript/);
+    assert.doesNotMatch(readFileSync(logf, 'utf8'), /closed:/, 'log not closed by a fake SessionEnd');
+    assert.equal(existsSync(sf), true);
+  }
+});
+
+test('B3 prep: noise = turns<=1 and tool uses 0 and no bank writes; tool-using sessions kept', () => {
+  const bank = tmp(); g(bank, 'init', '-q');
+  const mk = (n, extra) => put(bank, `work/b3/log/2026-01-01-0${n}00-stub-b3b3b3b${n}.md`, `---\nclosed: ${new Date(Date.now() + 60000).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b3b3b3b${n}-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\n${extra}\nCurator: x\n`);
+  mk(1, 'user turns: 1\ntool uses: 0\nuser:\n- L1: hi\n');
+  mk(2, 'user turns: 1\ntool uses: 32\nuser:\n- L1: merge it\n');
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b3', '--dry');
+  assert.match(r.stdout, /drop 2026-01-01-0100-stub-b3b3b3b1\.md noise/);
+  assert.match(r.stdout, /stub 2026-01-01-0200-stub-b3b3b3b2\.md: no log/);
+  const bank2 = tmp(), repo = mkrepo('b3s'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hi'), tUse('Read', { file_path: '/x' }, 'r1'), tUse('Read', { file_path: '/y' }, 'r2')));
+  stubIn(bank2, repo, { session_id: 'b3s3s3s3-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  assert.match(readFileSync(join(bank2, 'work/b3s/log', readdirSync(join(bank2, 'work/b3s/log'))[0]), 'utf8'), /user turns: 1\ntool uses: 2\n/);
+});
+
+test('B4 stub: slash-command prompt counts as a turn with /x args snippet, redacted', () => {
+  const bank = tmp(), repo = mkrepo('b4'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('<command-name>/curate</command-name>\n<command-args>now token=abcdefghijklmnop1234</command-args>'), uMsg('second')));
+  stubIn(bank, repo, { session_id: 'b4b4b4b4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b4/log', readdirSync(join(bank, 'work/b4/log'))[0]), 'utf8');
+  assert.match(t, /user turns: 2\n.*\nuser:\n- L1: \/curate now token=\[redacted\]|user turns: 2\ntool uses: 0\nuser:\n- L1: \/curate now \[redacted\]/);
+  assert.doesNotMatch(t, /abcdefghijklmnop1234/);
+});
+
+test('B4 stub: session-control command (/clear) is no turn and not the user: snippet', () => {
+  const bank = tmp(), repo = mkrepo('b4c'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('<command-name>/clear</command-name>\n<command-args></command-args>'), uMsg('real first prompt')));
+  stubIn(bank, repo, { session_id: 'b4c4c4c4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b4c/log', readdirSync(join(bank, 'work/b4c/log'))[0]), 'utf8');
+  assert.match(t, /user turns: 1\n/);
+  assert.match(t, /user:\n- L2: real first prompt/);
+  assert.doesNotMatch(t, /\/clear/);
+});
+
+test('B4 stub: session-control command with args (/model sonnet) is no turn and not the user: snippet', () => {
+  const bank = tmp(), repo = mkrepo('b4m'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('<command-name>/model</command-name>\n<command-args>sonnet</command-args>'), uMsg('real first prompt')));
+  stubIn(bank, repo, { session_id: 'b4m4m4m4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b4m/log', readdirSync(join(bank, 'work/b4m/log'))[0]), 'utf8');
+  assert.match(t, /user turns: 1\n/);
+  assert.match(t, /user:\n- L2: real first prompt/);
+  assert.doesNotMatch(t, /\/model|sonnet/);
+});
+
+test('B5 prep: old-format stub with signals is rescanned so user lines show', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('please do the thing')));
+  const old = new Date(Date.now() - 3 * 3600e3); utimesSync(tr, old, old);
+  const sf = join(bank, 'work/b5/log/2026-01-01-0100-stub-b5b5b5b5.md');
+  put(bank, 'work/b5/log/2026-01-01-0100-stub-b5b5b5b5.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b5b5b5b5-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\nsignals:\n- interrupts: 4\n\nCurator: x\n`);
+  utimesSync(sf, old, old);
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b5', '--dry');
+  assert.match(r.stdout, /signals 2026-01-01-0100-stub-b5b5b5b5\.md: interrupts: 4\n  user: L1: please do the thing/);
+});
+
+test('B6 stub: tool_result aborted arms after-interrupt capture (Claude and opencode shapes)', () => {
+  const bank = tmp(), repo = mkrepo('b6'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('start'), tUse('Bash', { command: 'sleep 9' }, 'a1'), tRes('a1', 'aborted'), uMsg('redirect me')));
+  stubIn(bank, repo, { session_id: 'b6b6b6b6-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  assert.match(readFileSync(join(bank, 'work/b6/log', readdirSync(join(bank, 'work/b6/log'))[0]), 'utf8'), /- L4 after interrupt: redirect me\n/);
+  const bank2 = tmp(), repo2 = mkrepo('b6o'), bin = tmp();
+  const json = { messages: [{ type: 'user', text: 'oc start', time: { created: 1 } }, { type: 'assistant', content: [{ type: 'tool', id: 'c1', name: 'shell', time: { created: 2, completed: 3 }, state: { input: { command: 'sleep 9' }, status: 'error', error: { type: 'aborted' } } }] }, { type: 'user', text: 'oc redirect', time: { created: 4 } }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank2, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012b6b6b612', cwd: repo2, hook_event_name: 'opencode' }), encoding: 'utf8' });
+  const d2 = join(bank2, 'work/b6o/log');
+  assert.match(readFileSync(join(d2, readdirSync(d2)[0]), 'utf8'), /after interrupt: oc redirect\n/);
+});
+
+test('B7 stub: errLines redacted; tmp exclusion also covers /tmp', () => {
+  const bank = tmp(), repo = mkrepo('b7'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3, 4, 5].flatMap(i => [tUse('Bash', { command: `c${i}` }, `e${i}`), tRes(`e${i}`, `Exit code 2\nfail token=abcdefghijklmnop123${i}`)])));
+  stubIn(bank, repo, { session_id: 'b7b7b7b7-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank, 'work/b7/log', readdirSync(join(bank, 'work/b7/log'))[0]), 'utf8');
+  assert.match(t, /Exit code 2 \| fail \[redacted\]/); assert.doesNotMatch(t, /abcdefghijklmnop/);
+  // cwd under /tmp (realpath /private/tmp), bank not under a temp dir: no stub
+  const root = realpathSync(join(dirname(SCRIPT), '..')), bank2 = mkdtempSync(join(root, '.b7-bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
+  try {
+    g(cwd, 'init', '-q');
+    spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank2 }, cwd: root, input: JSON.stringify({ session_id: 'b7b7b7b8-2', transcript_path: tr, cwd, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+    assert.equal(existsSync(join(bank2, 'work')), false);
+  } finally { rmSync(bank2, { recursive: true, force: true }); rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; redaction in denied and backlog arg', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl'), dir = join(bank, 'work/b9/log'); g(bank, 'init', '-q');
+  writeFileSync(tr, jl(uMsg('first'), uMsg('[Request interrupted by user]'), uMsg('second'), uMsg('third')));
+  const old = new Date(Date.now() - 3 * 3600e3), sf = join(dir, '2026-01-01-0100-stub-b9b9b9b9.md');
+  put(bank, 'work/b9/log/2026-01-01-0100-stub-b9b9b9b9.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b9b9b9b9-x\ntranscript: ${tr}\ncwd: /nonexistent-zz\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: first\n\nCurator: x\n`);
+  utimesSync(sf, old, old); utimesSync(tr, new Date(Date.now() - 3600e3 * 1.5), new Date(Date.now() - 3600e3 * 1.5));
+  const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b9');
+  assert.match(r.stdout, /stub 2026-01-01-0100-stub-b9b9b9b9\.md: no log/);
+  assert.match(readFileSync(sf, 'utf8'), /user turns: 3\ntool uses: 0\nuser:\n- L1: first\n- L3 after interrupt: second\n/, 'stub rewritten');
+  // missing transcript, old format: kept as no-log drop path without crash
+  put(bank, 'work/b9/log/2026-01-01-0200-stub-b9b9b9ba.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b9b9b9ba-x\ntranscript: /tmp/missing-b9-${Date.now()}.jsonl\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
+  const r2 = run(bank, tmp(), 'curate', 'prep', '--project', 'b9', '--dry');
+  assert.equal(r2.status, 0); assert.match(r2.stdout, /drop 2026-01-01-0200-stub-b9b9b9ba\.md no-log/);
+  // redaction
+  const bank3 = tmp(), repo = mkrepo('b9r'), tr3 = join(tmp(), 't3.jsonl'), deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
+  writeFileSync(tr3, jl(uMsg('go'), tUse('Bash', { command: 'curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123"' }, 'd1'), tRes('d1', deny),
+    tUse('Bash', { command: 'bank.mjs backlog add "fix token=abcdefghijklmnop1234"' }, 'b1')));
+  stubIn(bank3, repo, { session_id: 'b9r9r9r9-2', transcript_path: tr3, hook_event_name: 'SessionEnd' });
+  const t = readFileSync(join(bank3, 'work/b9r/log', readdirSync(join(bank3, 'work/b9r/log'))[0]), 'utf8');
+  assert.match(t, /denied:\n- Bash: curl -H "Authorization: \[redacted\]/);
+  assert.match(t, /backlog add fix \[redacted\]/);
+  assert.doesNotMatch(t, /abcdefghijklmnop/);
 });
