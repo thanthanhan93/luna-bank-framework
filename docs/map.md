@@ -33,7 +33,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - Backlog: `backlogCmd()` add writes `bank:work/<p>/backlog/<id>.md`; claim writes `<id>.claim` (owner = `claimKey()`, the branch or `dir:<repo>`); done moves the item to `backlog/done/<id>-<date>.md`; `clean` uses `gh pr list` and `git worktree list` to release merged claims (`docs/adr/0034-backlog-replaces-state.md`).
 - `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin; ends with `check()`.
 - `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
-- opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`).
+- opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context rules --global --no-mirror` and `context index`.
 - Session audit: `bin/session-audit.mjs` reads Claude Code transcripts under `~/.claude/projects` and optionally USD cost from the 9router sqlite db (`--router-db`, default `~/.9router/db/data.sqlite`); it never touches the bank.
 
 ## Data and storage layout
@@ -62,7 +62,7 @@ No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
 
 Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
-  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`), frontmatter, sources, secrets; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
+  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
@@ -106,6 +106,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - `gitGuard()` denies `git commit` whose command text has `Co-Authored-By: Claude` (case-insensitive); a message from `-F <file>` or the editor is not seen.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
+- Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX`. New text in rules or INDEX can hit these caps; `check()` warns before it does.
 
 ## Docs map
 
