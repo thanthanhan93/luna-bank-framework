@@ -63,6 +63,7 @@ test('rules output: backlog, nudge, paths excluded', () => {
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
 });
@@ -87,7 +88,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
   put(bank, 'knowledge/zzz/o.md', note('other project'));
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: rg -i`));
+  assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
@@ -165,6 +166,7 @@ test('frontmatter: block lists and quoted items', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /COND/);
   assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
 });
@@ -224,6 +226,7 @@ test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
@@ -637,6 +640,51 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.doesNotMatch(s, /signals:/);
 });
 
+test('log-stub: frontmatter log and subagent-written log never make a false no-log stub', () => {
+  const bank = tmp(), repo = mkrepo('p10f'), dir = join(bank, 'work/p10f/log'), elsewhere = tmp();
+  const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const stub = (h, input = JSON.stringify(h)) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input, encoding: 'utf8' });
+  const stubs = () => (existsSync(dir) ? readdirSync(dir) : []).filter(f => /-stub-/.test(f));
+  const mkSess = stem => { const d = tmp(); return { tr: join(d, `${stem}.jsonl`), putSub: (f, s) => put(d, `${stem}/subagents/${f}`, s) }; }; // Claude Code subagent transcripts: <stem>/subagents/agent-*.jsonl
+
+  // (1) subagent composes and Writes a frontmatter log itself: its Write counts as this session's -> no stub, log closed as the session's
+  const s1 = mkSess('11112222-3333-4444-5555666677778888');
+  writeFileSync(s1.tr, say + use('Agent', { description: 'log writer', prompt: 'write the session log' }) + '\n');
+  s1.putSub('agent-bbbb11112222.jsonl',
+    JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'write the session log' } }) + '\n' +
+    use('Write', { file_path: `${dir}/2026-01-01-0000-sub.md`, content: '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n' }) + '\n');
+  put(bank, 'work/p10f/log/2026-01-01-0000-sub.md', '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n'); // the subagent's Write really created it
+  stub({ session_id: '11112222-3333-4444-5555666677778888', transcript_path: s1.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 0);
+  assert.match(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /session: 11112222-3333-4444-5555666677778888/);
+  assert.doesNotMatch(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /stub/);
+
+  // (2) subagent told the log content (Agent prompt quotes it), filename via $(date): heading fallback must skip the frontmatter
+  const s2 = mkSess('22223333-4444-5555-6666777788889999');
+  put(bank, 'work/p10f/log/2026-01-01-0000-fm.md', '---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n');
+  writeFileSync(s2.tr, say + use('Agent', { description: 'log writer', prompt: `Create ${dir}/2026-01-01-$(date +%H%M)-fm.md with this content:\n---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n` }) + '\n');
+  stub({ session_id: '22223333-4444-5555-6666777788889999', transcript_path: s2.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 0);
+
+  // (3) a frontmatter log this session never touched still gets its stub (frontmatter skip must not over-match)
+  const s3 = mkSess('33334444-5555-6666-7777888899990000aa');
+  put(bank, 'work/p10f/log/2026-01-01-0000-other.md', '---\ncreated: 2026-01-01\n---\n# untouched frontmatter log\n- done\n');
+  writeFileSync(s3.tr, say + use('Read', { file_path: '/x' }) + '\n');
+  stub({ session_id: '33334444-5555-6666-7777888899990000aa', transcript_path: s3.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  assert.equal(stubs().length, 1);
+  assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session left no log/);
+
+  // (4) the same Bash command repeated only in a subagent transcript is not a main-session "repeated" signal
+  const s4 = mkSess('44445555-6666-7777-8888999900001111');
+  writeFileSync(s4.tr, say + use('Read', { file_path: '/x' }) + '\n');
+  s4.putSub('agent-cccc11112222.jsonl', [1, 2, 3, 4, 5].map(n => use('Bash', { command: 'npm test' }, `r${n}`)).join('\n') + '\n');
+  stub({ session_id: '44445555-6666-7777-8888999900001111', transcript_path: s4.tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const f4 = stubs().map(f => readFileSync(join(dir, f), 'utf8')).find(c => c.includes('session: 44445555-6666-7777-8888999900001111'));
+  assert.ok(f4);
+  assert.doesNotMatch(f4, /repeated \d+x/);
+});
+
 test('log-stub signals: outage, tool errors, ERROR_AT trigger, dedupe, cap 3, 100-char cut', () => {
   const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
   const tr = join(tmp(), 'te.jsonl');
@@ -833,6 +881,7 @@ test('curate prompt only at threshold', () => {
   // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
@@ -1476,6 +1525,100 @@ test('check: stale refs in knowledge warn, exit stays 0', () => {
   for (const re of [/a\.md:6: src\/real\.ts:7,30 \(line ref/, /a\.md:6: bin\/x\.mjs:76-86,517-518 \(line ref/, /\/Users\/nonexistent-src\/s\.md \(missing path/, /deadbee0000 \(unknown commit/, /a\.md:2: src\/src-missing\.ts \(missing path/]) assert.match(r.stdout, re);
   for (const re of [/nonexistent-zz/, /pinned-missing/, /example\.com/, /20128/, /12:30/, /<file>/, /q\.ts/, /\/bin\/bank\.mjs \(missing/, /api\/health/, /tmp\/zz/, /serve\.mjs/, /body-missing/, /real\.ts \(missing/, /b\.md.*(missing path|unknown commit)/]) assert.doesNotMatch(r.stdout, re);
   assert.equal(run(bank, other, 'check').stdout.includes('src/missing.ts (missing'), false);
+});
+
+// recent: episodic timeline (read-only)
+const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
+const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); return b; };
+const rt = (bank, repo) => ({ bank, repo, rec: (...a) => run(bank, repo, 'recent', ...a) });
+
+test('recent: window, closed vs mtime, stubs, current project first, read-only', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/log/2026-01-01-0900-in-window.md', `---\nclosed: ${ago(0.5)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-20-0900-old-closed.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0900-mtime-log.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', 'pointer\n');
+  put(bank, 'work/aaa/log/2026-10-21-0900-other-proj.md', 'x\n');
+  gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
+  const r = run(bank, repo, 'recent');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^ {2}\d\d-\d\d \d\d:\d\d in-window {2}\[uncurated\]/m);
+  assert.doesNotMatch(r.stdout, /old-closed/);
+  assert.match(r.stdout, /^ {2}~\d\d-\d\d \d\d:\d\d mtime-log/m);
+  assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-abcd1234/);
+  assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
+  assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
+  assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
+  assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);
+});
+
+test('recent: snapshot-committed log shows sha and curate outcome; read-only', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  const rel = 'work/cur/log/2026-10-21-0900-snap-me.md';
+  put(bank, rel, `---\nclosed: ${ago(0.3)}\n---\nx\n`); put(bank, 'work/cur/log/2026-10-21-0901-stub-ffff0000.md', 's\n');
+  gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
+  const sha = g(bank, 'rev-parse', '--short', 'HEAD').trim();
+  unlinkSync(join(bank, rel)); unlinkSync(join(bank, 'work/cur/log/2026-10-21-0901-stub-ffff0000.md'));
+  gb(bank, 'commit', '-q', '-am', 'curate: x', '-m', '2026-10-21-0900-snap-me.md -> knowledge:foo\nother line');
+  const log0 = g(bank, 'log', '--oneline');
+  const r = run(bank, repo, 'recent');
+  assert.match(r.stdout, new RegExp(`snap-me {2}\\[snapshot ${sha}\\] {2}git -C .* show ${sha}:${rel}`));
+  assert.match(r.stdout, /curated: knowledge:foo/);
+  assert.match(r.stdout, /stubs \(pointer\): 1, newest git -C .*stub-ffff0000/);
+  assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
+  const c = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(c, /^recent \(2d\): cur: snap-me; \+1 stubs \(bank recent\)$/m);
+});
+
+test('recent: context line format, stubs only counted, omitted when empty, bad --days', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /^recent \(/m);
+  put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'x\n'); put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
+  put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', 'x\n');
+  const c = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(c, /^recent \(2d\): cur: (alpha, beta|beta, alpha); zzz: gamma; \+1 stubs \(bank recent\)$/m);
+  assert.doesNotMatch(c, /stub-aaaa1111/);
+  for (let i = 0; i < 40; i++) put(bank, `work/cur/log/2026-10-21-1100-${'long'.repeat(8)}${i}.md`, 'x\n');
+  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  assert.ok(l.length < 420); assert.match(l, /zzz: gamma/); assert.match(l, /, \+\d+; /);
+  for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
+  for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
+  assert.equal(run(bank, repo, 'recent', '--days').status, 2);
+});
+
+test('recent: log in snapshot and on disk shows once (disk entry)', () => {
+  const bank = mkbank(), repo = mkrepo('cur'), rel = 'work/cur/log/2026-10-21-0900-dup-me.md';
+  put(bank, rel, 'x\n'); gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
+  const o = run(bank, repo, 'recent').stdout;
+  assert.equal(o.split('\n').filter(l => l.includes('dup-me ')).length, 1); assert.match(o, /dup-me {2}\[uncurated\]/);
+});
+
+test('recent: snapshot closed: outside window is absent from line and deep; line and recent agree', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/log/2026-10-20-0900-old-snap.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0900-new-snap.md', `---\nclosed: ${ago(0.3)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0901-stub-eeee0000.md', 's\n');
+  gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
+  for (const f of readdirSync(join(bank, 'work/cur/log'))) unlinkSync(join(bank, 'work/cur/log', f));
+  gb(bank, 'commit', '-q', '-am', 'curate: x');
+  const c = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0], r = run(bank, repo, 'recent').stdout;
+  assert.doesNotMatch(c, /old-snap/); assert.doesNotMatch(r, /old-snap/);
+  assert.match(c, /new-snap/); assert.match(r, /new-snap/);
+  assert.equal((c.match(/new-snap/g) || []).length, 1); assert.equal(r.split('\n').filter(l => l.includes('new-snap ')).length, 1);
+});
+
+test('recent: line caps with +N more across projects', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  for (let p = 0; p < 12; p++) for (let i = 0; i < 3; i++) put(bank, `work/p${String(p).padStart(2, '0')}/log/2026-10-21-1100-${'slug'.repeat(6)}${i}.md`, 'x\n');
+  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  assert.ok(l.length < 420); assert.match(l, /; \+\d+ more \(bank recent\)$/);
+});
+
+test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async () => {
+  const { OUTCOME_RE } = await import('./bank.mjs');
+  for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
+  assert.equal('a.md x'.match(OUTCOME_RE), null);
 });
 
 // --- log/stub quality (K1-K7)

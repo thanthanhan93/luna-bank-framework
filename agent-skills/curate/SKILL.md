@@ -56,7 +56,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 3. **Backlog**: run `bank backlog clean --apply` once (also when no logs are left); put its printed lines into the commit body or report; on gh failure, report and continue.
    Each backlog candidate becomes `bank backlog add "<title>" --source work/<project>/log/<file>` (stubs: the stub path), or `- [ ]` lines in an existing item's Todo ending with `(src: <log file name>)`.
 4. **Knowledge**: handle `CORRECTS` facts first: fix the note, and set `invalid_at` on it where the fact changed.
-   Then `rg -i` the fact's key terms (in English) in `knowledge/`.
+   Then `bank search` the fact's key terms (in English) in `knowledge/` (`bank search <terms>`; `rg -i` for exact words or if it exits non-zero).
    Same fact: update or skip.
    Changed fact: set `invalid_at` on the old note and write the new one; knowledge files are invalidated, never deleted.
    Otherwise write a new note from the template with a mandatory `source`.
@@ -101,4 +101,5 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
 7. **Clean logs**: delete logs and stubs whose candidates all have an outcome; keep files with any candidate still open. Never delete a stub whose prep line said `unique content not in bank` until its excerpt is backfilled into knowledge or a log (the prep guard checks the bank, never another stub, as coverage).
 8. **Commit and sync**: create exactly one `curate:` commit in `$MEMORY_BANK` (data only), staging only the paths touched, deleted logs and stubs included (by path, not `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (the second `-m` makes the ledger the body).
    Body = the ledger without kinds, one line per candidate with its source log: `- <candidate> → approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
+   Also one line per log: `<log> -> <outcomes>` (knowledge slug, backlog id, rule, or `none`).
    Then run `bank sync` once; on failure, report it without retrying.

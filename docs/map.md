@@ -11,6 +11,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | fix a CLI bug | `bin/bank.mjs` | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
 | change protocol text | `docs/spec/memory/protocol.md` | `node bin/bank.mjs check` |
+| recall what was done recently | `bin/bank.mjs` (`recent`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the session audit | `bin/session-audit.mjs` | `node --test bin/` |
@@ -38,7 +39,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
 ## Data and storage layout
 
-No DB. State is the bank git repo plus links under `~/.config/luna-bank`.
+No DB of record. State is the bank git repo plus links under `~/.config/luna-bank`; `bank search` keeps a rebuildable, self-gitignored cache `bank:.cache/bank.db`.
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`.
 - `bank:work/<p>/log/`: session logs and stubs.
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
@@ -66,6 +67,8 @@ Entry points:
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).
+  - `recent`: `recent()` (`recent [--days N]`), read-only timeline of sessions across projects.
+  - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>strength<TAB>summary` + `  > snippet` (strength `cos=0.612` best-chunk cosine when via includes sem, `bm25=4.31` when via is fts; RRF score only in `--json`; snippet from body without frontmatter; `# no matches` when empty; no usable terms: usage on stderr, exit 0); a `# mode: ...` line first when degraded (`fts-only (embeddings unavailable: ...)` or `fts-only (OLLAMA_HOST not loopback)`, or partial index); notes with `invalid_at` are not indexed (parser shared with `context index`); non-loopback `OLLAMA_HOST` is refused. `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs, and symlinked `.md` files count only if their target is inside the bank (behaviour change in this branch; applies to `check`, `ui`, `search`).
   - `sync`: `syncBank()` rebases and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.
@@ -92,6 +95,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
+  - `recent`: 0.
   - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.

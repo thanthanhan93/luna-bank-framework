@@ -5,6 +5,7 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parse } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
@@ -24,7 +25,10 @@ const project = () => {
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
 const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
-const mdsDeep = d => existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => f.endsWith('.md')).sort() : [];
+// .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
+// A symlinked .md counts only when its realpath is a file inside the walked root (same rule as search).
+const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
+const mdsDeep = (d, rel = '', root = d) => existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), `${rel}${e.name}/`, root) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort() : [];
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
@@ -33,26 +37,7 @@ const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; 
 const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 
-// ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
-export function parse(t) {
-  const fm = {};
-  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!m) return { fm: null, body: t, raw: t };
-  const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
-  const ls = m[1].split(/\r?\n/);
-  for (let i = 0; i < ls.length; i++) {
-    const k = ls[i].match(/^([\w-]+):\s*(.*)$/); if (!k) continue;
-    let v = k[2].trim();
-    if (/^\[.*\]$/.test(v)) v = v.slice(1, -1).split(',').map(unq).filter(Boolean);
-    else if (v === '') { // block list
-      const items = [];
-      while (i + 1 < ls.length && /^\s*-\s+/.test(ls[i + 1])) items.push(unq(ls[++i].replace(/^\s*-\s+/, '')));
-      if (items.length) v = items;
-    } else v = unq(v);
-    fm[k[1]] = v;
-  }
-  return { fm, body: t.slice(m[0].length), raw: t };
-}
+export { parse };
 
 // Set/replace flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {
@@ -443,7 +428,8 @@ function backlogCmd(proj, [verb, ...args]) {
 
 // Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
-const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK); // print the resolved path
+const BANK_BIN = fileURLToPath(import.meta.url);
+const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN); // print the resolved path
 function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
@@ -466,7 +452,76 @@ function rulesOutput(proj, global = false) {
     if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
+  try { out.push(recentLine()); } catch {}
   return out.filter(Boolean).join('\n\n') + '\n';
+}
+
+// Recent sessions (read-only, episodic memory). Sources: logs on disk, logs in `logs: snapshot` commits (deleted from disk), project repo commits.
+// Time = closed: else mtime/commit date (approx), never the filename stamp. Snapshotted non-stub logs read closed: via `git show` in both modes (line and `bank recent` agree); deep only adds the `curate:` outcome lookup.
+const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
+const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
+const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/;
+const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
+export function recentData(days, deep = true) {
+  const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
+  const onDisk = new Set();
+  for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
+    const file = join(BANK, 'work', p, 'log', f); onDisk.add(`work/${p}/log/${f}`);
+    let t = 0, approx = false;
+    if (!isStub(f)) t = closedMs(load2(file));
+    if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: 'uncurated', open: file });
+  }
+  const snap = {}; // rel path -> newest snapshot {sha, t}
+  const out = git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^logs: snapshot', '--name-only', '--format=%x01%h %ct');
+  let cur = null;
+  for (const l of out.split('\n')) {
+    if (l.startsWith('\x01')) { const [sha, ct] = l.slice(1).split(' '); cur = { sha, t: Number(ct) * 1000 }; continue; }
+    if (cur && /^work\/[^/]+\/log\/[^/]+\.md$/.test(l) && !onDisk.has(l) && !snap[l]) snap[l] = cur;
+  }
+  let outcomes = {};
+  if (deep && Object.keys(snap).length) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
+    for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
+  for (const [rel, { sha, t: ct }] of Object.entries(snap)) {
+    const [, p, , f] = rel.split('/'); let t = ct, approx = true;
+    if (!isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: `snapshot ${sha}`, open: `git -C ${BANK} show ${sha}:${rel}`, outcome: outcomes[f] });
+  }
+  const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
+  return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
+}
+export function recentLine(days = 2) {
+  const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
+  for (const { proj, entries } of recentData(days, false)) {
+    stubs += entries.filter(e => e.stub).length;
+    const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
+    shown.forEach((x, i) => {
+      const piece = `${i ? ', ' : (s ? '; ' : '') + proj + ': '}${x}`;
+      if (!full || head.length + s.length + piece.length > RECENT_MAX - 60) { full = false; dropped++; } else s += piece;
+    });
+    if (sl.length > 5) { if (full) s += `, +${sl.length - 5}`; else dropped += sl.length - 5; }
+  }
+  if (!s) return '';
+  return `${head}${s}${dropped ? `; +${dropped} more` : ''}${stubs ? `; +${stubs} stubs` : ''} (bank recent)`;
+}
+function recent(days) {
+  const L = [`recent (${days}d; ~ = approx time):`];
+  for (const { proj, entries } of recentData(days)) {
+    L.push(`${proj}:`);
+    const st = entries.filter(e => e.stub);
+    for (const e of entries.filter(e => !e.stub)) {
+      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
+      if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
+    }
+    if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}`);
+  }
+  if (L.length === 1) L.push('no sessions logged');
+  if (git('rev-parse', '--git-dir')) {
+    const c = git('log', `--since=${days} days ago`, `-n${RECENT_GIT}`, '--format=%h %s').split('\n').filter(Boolean);
+    if (c.length) L.push(`repo commits (${project()}, last ${days}d):`, ...c.map(x => '  ' + clip(x, 100)));
+  }
+  console.log(cap(L.join('\n')));
 }
 
 function mirror(proj) {
@@ -522,7 +577,7 @@ function indexOutput(proj) {
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: rg -i <terms> "${BANK}/knowledge"; notes are English: translate terms first)`;
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
 }
 
@@ -571,15 +626,20 @@ function scanSession(h, proj, dir) {
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !/^\d{4}-\d\d-\d\d-\d{4}-stub-/.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
-  const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? load2(h.transcript_path).split('\n') : []).flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
+  const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
+  const records = oc ? oc.map((o, i) => ({ ...o, _l: i + 1 })) : (h.transcript_path ? jsonl(h.transcript_path) : []);
+  // Claude Code keeps subagent (Agent/Task) transcripts beside the main one at <stem>/subagents/agent-*.jsonl: their Write/Bash calls are this
+  // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
+  const subDir = h.transcript_path ? join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents') : '';
+  const subs = subDir && existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
   const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
-  for (const o of records) {
+  for (const o of records.concat(subs)) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
-      if (o.type === 'user' && x.type === 'text') {
+      if (!o._sub && o.type === 'user' && x.type === 'text') {
         user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
         if (isIntr) { intr++; afterIntr = 2; }
         else if (!o.isMeta) {
@@ -604,13 +664,14 @@ function scanSession(h, proj, dir) {
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
+        if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
-          runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
+          if (!o._sub) runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
-      if (x.type === 'tool_result') {
+      if (!o._sub && x.type === 'tool_result') {
         if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
         if (x.is_error) {
           const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
@@ -636,7 +697,11 @@ function scanSession(h, proj, dir) {
   const headLogs = new Set();
   if ((!wrote || dateWrote) && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
     try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
-    const head = load2(join(dir, f)).split('\n').find(s => s.trim())?.trim();
+    // heading = first non-empty line past YAML frontmatter: a `---` block heads half the bank's logs and is 3 chars < 8
+    const ls = load2(join(dir, f)).split('\n');
+    let li = ls.findIndex(s => s.trim());
+    if (li >= 0 && ls[li].trim() === '---') { const close = ls.findIndex((s, j) => j > li && s.trim() === '---'); li = close >= 0 ? ls.findIndex((s, j) => j > close && s.trim()) : -1; }
+    const head = li >= 0 ? ls[li].trim() : '';
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
   // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = first ASSISTANT_MAX non-empty
@@ -786,7 +851,7 @@ export function check() {
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
   const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
-  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope))) {
+  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
@@ -967,7 +1032,7 @@ export function syncBank(dry = false) {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | curate prep [--dry] [--all] [--project p] | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -980,6 +1045,23 @@ const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or se
 if (cmd === 'setup') import('./setup.mjs'); // bank may not exist yet; no await (TLA cycle, like ui)
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
+if (cmd === 'search') {
+  const a = [sub, ...rest].filter(x => x !== undefined), ki = a.indexOf('--k');
+  let k = 5;
+  if (ki >= 0) { const v = a[ki + 1]; if (/^\d+$/.test(v ?? '') && +v >= 1) k = +v; else console.error(`bank: search: --k needs an integer >= 1 (got ${v ?? 'nothing'}); using 5`); }
+  const q = a.filter((x, i) => !x.startsWith('--') && !(ki >= 0 && i === ki + 1)).join(' ');
+  const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
+  if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
+  try {
+    const { searchFull, indexAll, formatPlain, hasTerms } = await import('./search.mjs');
+    if (a.includes('--index')) { const r = await indexAll(BANK); console.log(`indexed ${r.notes} notes, ${r.chunks} chunks embedded`); process.exit(0); }
+    if (!hasTerms(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json] | search --index (exit 0 on usage error, 2 on unexpected error)'); process.exit(0); } // like log-close: usage error exits 0
+    const r = await searchFull(BANK, q, { k, mode });
+    if (a.includes('--json')) console.log(JSON.stringify({ mode: r.mode, status: r.status, results: r.hits }));
+    else console.log(formatPlain(r));
+  } catch (e) { console.error(`bank: search: ${e.message}`); process.exit(2); }
+  process.exit(0);
+}
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
 if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
@@ -1022,6 +1104,13 @@ if (cmd === 'context') {
     } else if (sub === 'paths') process.stdout.write(cap(pathsOutput(p, rest[0])));
     else process.stdout.write(cap(indexOutput(p)));
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  process.exit(0);
+}
+if (cmd === 'recent') {
+  const a = [sub, ...rest].filter(Boolean), i = a.indexOf('--days'), n = i >= 0 ? a[i + 1] : '2';
+  if (a.length !== (i >= 0 ? 2 : 0) || !/^[1-9]\d*$/.test(n ?? '')) { console.error('usage: bank.mjs recent [--days N]'); process.exit(2); }
+  if (!existsSync(BANK)) { console.error(NO_BANK); process.exit(2); }
+  try { recent(Number(n)); } catch (e) { console.error(`bank: recent: ${e.message}`); process.exit(1); }
   process.exit(0);
 }
 if (cmd === 'backlog') {
