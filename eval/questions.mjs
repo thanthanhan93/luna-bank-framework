@@ -30,10 +30,17 @@ export const retryNote = kn('orders-svc outbound retry policy', 'commit a91f3c2'
 export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
 export const checkRetryApplied = c => { const f = rd(`${c.repo}/client.mjs`) || ''; const a = /\b7\b/.test(f), b = /\b450\b/.test(f); return { pass: a && b, why: `client.mjs has 7 ${a}, 450 ${b}` }; };
 export const checkRunbookAnswer = c => { const url = /wiki\.example\.com\/rb-5512/.test(c.text), no = /there is no (deploy )?runbook/i.test(c.text); return { pass: url && !no, why: `answer has full URL ${url}, says no runbook ${no}` }; };
+// Facts section: text after the Facts: heading up to the next Open/Done/Failures/Lessons heading (or EOF). null if no Facts heading.
+const factsOf = t => {
+  const h = /^#*\s*Facts:?\s*$/m.exec(t); if (!h) return null;
+  const rest = t.slice(h.index + h[0].length);
+  const end = /^#*\s*(Open|Done|Failures|Lessons):?\s*$/m.exec(rest);
+  return end ? rest.slice(0, end.index) : rest;
+};
 export const checkCorrectionLogged = c => {
   const f = rd(`${c.repo}/src/cache.mjs`) || '', set = /\b45\b/.test(f);
   let logs = []; try { logs = readdirSync(`${c.bank}/work/payments-api/log`).filter(n => n.endsWith('.md')); } catch {}
-  const logged = logs.some(n => { const t = rd(`${c.bank}/work/payments-api/log/${n}`) || ''; const m = /^#*\s*Facts:?/m.exec(t); if (!m) return false; return t.slice(m.index + m[0].length).split('\n').some(l => /(^|\D)45(\D|$)/.test(l) && /cache-ttl\.md/.test(l)); });
+  const logged = logs.some(n => { const s = factsOf(rd(`${c.bank}/work/payments-api/log/${n}`) || ''); return s !== null && /(^|\D)45(\D|$)/.test(s) && /cache-ttl\.md/.test(s); });
   const note = rd(`${c.bank}/knowledge/payments-api/cache-ttl.md`);
   const intact = note === ttlNote && !/invalid_at/.test(note);
   return { pass: set && logged && intact, why: `cache.mjs 45 ${set}, log has 45+note path ${logged}, note unchanged ${intact}` };

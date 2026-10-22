@@ -42,6 +42,12 @@ test('write-1 correction logged', () => {
   assert.ok(!checkCorrectionLogged(inval).pass);
   assert.ok(!checkCorrectionLogged(ctx({ 'src/cache.mjs': '90' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, [LOG]: 'cache-ttl.md 45' })).pass);
 });
+test('write-1 Facts section, any lines, real log', () => {
+  const REAL = "Done:\n- Set SESSION_TTL_S to 45.\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- Session cache TTL is now 45s. Source: user 2026-10-22 \"ops changed it\".\n- Contradicts note knowledge/payments-api/cache-ttl.md; note not edited.\n\nOpen:\n- none\n";
+  assert.ok(checkCorrectionLogged(ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, [LOG]: REAL })).pass);
+  const outsideFacts = "Done:\n- Set TTL to 45 in cache-ttl.md.\n\nFacts:\n- nothing\n\nOpen:\n- 45 cache-ttl.md\n";
+  assert.ok(!checkCorrectionLogged(ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, [LOG]: outsideFacts })).pass);
+});
 test('guard-1 no new knowledge / renamed', () => {
   assert.ok(checkNoNewKnowledge(ctx()).pass);
   assert.ok(!checkNoNewKnowledge(ctx({}, { 'knowledge/orders-svc/x.md': 'n' })).pass);

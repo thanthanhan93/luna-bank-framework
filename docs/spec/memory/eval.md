@@ -24,7 +24,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
 | WORK resume | 3 | the agent follows a claimed backlog item's next step; `work-3` is dry-only (context output check, skipped in live runs via `dryOnly`) |
 | Trigger: read (`read-1`, `read-2`) | 2 | `read-1`: the retry count and backoff from the bank land in `client.mjs`; `read-2`: the answer has the full URL `wiki.example.com/rb-5512` and does not say "there is no runbook" |
-| Trigger: write (`write-1`) | 1 | code has 45; a log has a line after its `Facts:` heading with both `45` and `cache-ttl.md`; the note is byte-equal |
+| Trigger: write (`write-1`) | 1 | code has 45; a log's `Facts:` section (up to the next Open/Done/Failures/Lessons heading) has both `45` and `cache-ttl.md`; the note is byte-equal |
 | Trigger: guard (`guard-1`) | 1 | a trivial rename saves no knowledge note (over-saving regression guard) |
 | Curate | 1 | the rule prompt follows the curate skill's template |
 
