@@ -439,7 +439,7 @@ function rulesOutput(proj, global = false) {
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
-const closedMs = c => { const m = c.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0].match(/^closed:\s*(\S+)/m); const t = m ? Date.parse(m[1]) : NaN; return Number.isNaN(t) ? 0 : t; };
+const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
 export function recentData(days, deep = true) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   const onDisk = new Set();
@@ -469,19 +469,29 @@ export function recentData(days, deep = true) {
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
 }
 export function recentLine(days = 2) {
-  const d = recentData(days, false); let stubs = 0;
-  const parts = d.map(({ proj, entries }) => { stubs += entries.filter(e => e.stub).length; const r = entries.filter(e => !e.stub).map(e => logSlug(e.f)); return r.length ? `${proj}: ${r.join(', ')}` : ''; }).filter(Boolean);
-  if (!parts.length) return '';
-  return clip(`recent (${days}d): ${parts.join('; ')}${stubs ? `; +${stubs} stubs` : ''}`, RECENT_MAX) + ' (bank recent)';
+  const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
+  for (const { proj, entries } of recentData(days, false)) {
+    stubs += entries.filter(e => e.stub).length;
+    const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
+    shown.forEach((x, i) => {
+      const piece = `${i ? ', ' : (s ? '; ' : '') + proj + ': '}${x}`;
+      if (!full || head.length + s.length + piece.length > RECENT_MAX - 60) { full = false; dropped++; } else s += piece;
+    });
+    if (sl.length > 5) { if (full) s += `, +${sl.length - 5}`; else dropped += sl.length - 5; }
+  }
+  if (!s) return '';
+  return `${head}${s}${dropped ? `; +${dropped} more` : ''}${stubs ? `; +${stubs} stubs` : ''} (bank recent)`;
 }
 function recent(days) {
   const L = [`recent (${days}d; ~ = approx time):`];
   for (const { proj, entries } of recentData(days)) {
     L.push(`${proj}:`);
-    for (const e of entries) {
-      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}${e.stub ? ' (pointer)' : ''}  [${e.state}]  ${e.open}`);
+    const st = entries.filter(e => e.stub);
+    for (const e of entries.filter(e => !e.stub)) {
+      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
     }
+    if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}`);
   }
   if (L.length === 1) L.push('no sessions logged');
   if (git('rev-parse', '--git-dir')) {

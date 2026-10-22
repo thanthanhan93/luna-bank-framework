@@ -1394,7 +1394,7 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.match(r.stdout, /^ {2}\d\d-\d\d \d\d:\d\d in-window {2}\[uncurated\]/m);
   assert.doesNotMatch(r.stdout, /old-closed/);
   assert.match(r.stdout, /^ {2}~\d\d-\d\d \d\d:\d\d mtime-log/m);
-  assert.match(r.stdout, /stub-abcd1234 \(pointer\)/);
+  assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-abcd1234/);
   assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
   assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
@@ -1413,7 +1413,7 @@ test('recent: snapshot-committed log shows sha and curate outcome; read-only', (
   const r = run(bank, repo, 'recent');
   assert.match(r.stdout, new RegExp(`snap-me {2}\\[snapshot ${sha}\\] {2}git -C .* show ${sha}:${rel}`));
   assert.match(r.stdout, /curated: knowledge:foo/);
-  assert.match(r.stdout, /stub-ffff0000 \(pointer\)/);
+  assert.match(r.stdout, /stubs \(pointer\): 1, newest git -C .*stub-ffff0000/);
   assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
   const c = run(bank, repo, 'context', 'rules').stdout;
   assert.match(c, /^recent \(2d\): cur: snap-me; \+1 stubs \(bank recent\)$/m);
@@ -1428,7 +1428,16 @@ test('recent: context line format, stubs only counted, omitted when empty, bad -
   assert.match(c, /^recent \(2d\): cur: (alpha, beta|beta, alpha); zzz: gamma; \+1 stubs \(bank recent\)$/m);
   assert.doesNotMatch(c, /stub-aaaa1111/);
   for (let i = 0; i < 40; i++) put(bank, `work/cur/log/2026-10-21-1100-${'long'.repeat(8)}${i}.md`, 'x\n');
-  assert.match(run(bank, repo, 'context', 'rules').stdout, /^recent \(2d\): .{0,420}… \(bank recent\)$/m);
+  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  assert.ok(l.length < 420); assert.match(l, /zzz: gamma/); assert.match(l, /, \+\d+; /);
+  for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
   assert.equal(run(bank, repo, 'recent', '--days').status, 2);
+});
+
+test('recent: log in snapshot and on disk shows once (disk entry)', () => {
+  const bank = mkbank(), repo = mkrepo('cur'), rel = 'work/cur/log/2026-10-21-0900-dup-me.md';
+  put(bank, rel, 'x\n'); gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
+  const o = run(bank, repo, 'recent').stdout;
+  assert.equal(o.split('\n').filter(l => l.includes('dup-me ')).length, 1); assert.match(o, /dup-me {2}\[uncurated\]/);
 });
