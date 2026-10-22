@@ -57,7 +57,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 | WORK | `work/` | backlog + session logs | claimed item in full + list at session start; logs only read by the curator |
 | KNOWLEDGE | `knowledge/` | facts, decisions | computed INDEX at start (global + current project); notes by search |
 
-Lessons of other projects are not loaded; they stay searchable.
+Lessons of other projects are not loaded and `bank search` does not index them (it covers `knowledge/` only); find them with `rg -i` over `$MEMORY_BANK/rules/`.
 
 ## Note format
 
