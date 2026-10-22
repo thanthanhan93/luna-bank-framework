@@ -112,7 +112,7 @@ test('cli: dead ollama -> exit 0, stderr warning, results on stdout; --json; --k
   const b = mk();
   const run = (...a) => spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
   const r = run('backoff', 'jitter');
-  assert.equal(r.status, 0); assert.match(r.stderr, /keyword only/); assert.match(r.stdout, /^# mode: fts \(embeddings unavailable/); assert.match(r.stdout, /\nknowledge\/p\/retry\.md\tfts\t/);
+  assert.equal(r.status, 0); assert.match(r.stderr, /keyword only/); assert.match(r.stdout, /^# mode: fts-only \(embeddings unavailable: /); assert.match(r.stdout, /\nknowledge\/p\/retry\.md\tfts\t/);
   assert.equal(JSON.parse(run('pool', '--json', '--k', '1').stdout).results.length, 1);
   assert.equal(run('pool', '--fts-only').stderr, '');
   assert.equal(run('"', '(').status, 0);
@@ -201,9 +201,43 @@ test('degraded mode on stdout: mode fts or partial index prints # mode: ...', as
   const b = tmp();
   put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
   const rFts = await searchFull(b, 'alpha', { embed: async () => { throw new Error('offline'); }, warn: () => {} });
-  assert.match(formatPlain(rFts), /^# mode: fts \(embeddings unavailable:/);
+  assert.match(formatPlain(rFts), /^# mode: fts-only \(embeddings unavailable:/);
   const rOk = await searchFull(b, 'alpha', { embed: async ts => ts.map(() => [1, 0, 0]) });
   assert.ok(!formatPlain(rOk).startsWith('# mode:'));
+  rmSync(b, { recursive: true });
+});
+
+test('cli: unreachable ollama prints exact fts-only fallback line', () => {
+  const b = tmp(); put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
+  const r = spawnSync('node', [new URL('./bank.mjs', import.meta.url).pathname, 'search', 'alpha'], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: '127.0.0.1:1' }, encoding: 'utf8' });
+  assert.match(r.stdout.split('\n')[0], /^# mode: fts-only \(embeddings unavailable: .+\)$/);
+  rmSync(b, { recursive: true });
+});
+
+test('non-loopback OLLAMA_HOST: no request sent, fts-only status', async () => {
+  const b = tmp(); put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
+  const old = process.env.OLLAMA_HOST, of = globalThis.fetch; let called = 0;
+  globalThis.fetch = async () => { called++; throw new Error('should not fetch'); };
+  try {
+    for (const h of ['http://example.com:11434', '10.0.0.5:11434']) {
+      process.env.OLLAMA_HOST = h;
+      const r = await searchFull(b, 'alpha', { warn: () => {} });
+      assert.equal(formatPlain(r).split('\n')[0], '# mode: fts-only (OLLAMA_HOST not loopback)');
+      assert.equal(r.hits[0].path, 'knowledge/p/a.md');
+    }
+    assert.equal(called, 0);
+  } finally { globalThis.fetch = of; if (old === undefined) delete process.env.OLLAMA_HOST; else process.env.OLLAMA_HOST = old; rmSync(b, { recursive: true }); }
+});
+
+test('invalid_at notes are not searchable, also when invalidated after indexing', async () => {
+  const b = tmp(), e = stub();
+  put(b, 'knowledge/p/a.md', note('A', 's', 'zebra stripes'));
+  put(b, 'knowledge/p/b.md', `---\nsource: s\ninvalid_at: 2026-02-01\nsummary: B\n---\nzebra herd\n`);
+  let r = await searchFull(b, 'zebra', { embed: e, warn: () => {} });
+  assert.deepEqual(r.hits.map(h => h.path), ['knowledge/p/a.md']);
+  put(b, 'knowledge/p/a.md', `---\nsource: s\ninvalid_at: 2026-03-01\nsummary: A\n---\nzebra stripes\n`);
+  r = await searchFull(b, 'zebra', { embed: e, warn: () => {} });
+  assert.equal(r.hits.length, 0);
   rmSync(b, { recursive: true });
 });
 

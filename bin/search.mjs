@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync
 import { join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { parse } from './frontmatter.mjs'; // same frontmatter parser as `context index`
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -13,6 +14,8 @@ export const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
 export async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel() } = {}) {
   const host = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
+  const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
+  if (!(h === 'localhost' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h))) throw Object.assign(new Error('OLLAMA_HOST not loopback'), { code: 'NOT_LOOPBACK' }); // ADR 0036: note text never leaves the machine
   const end = Date.now() + timeoutMs, out = [];
   for (let i = 0; i < texts.length; i += BATCH) {
     const part = texts.slice(i, i + BATCH), left = end - Date.now();
@@ -144,8 +147,10 @@ function syncNotes(db, bank) {
   const have = new Map(db.prepare('SELECT path, hash FROM notes').all().map(r => [r.path, r.hash]));
   const seen = new Set();
   for (const f of knowledgeFiles(bank)) {
-    const path = join('knowledge', f); seen.add(path);
+    const path = join('knowledge', f);
     let text; try { text = readFileSync(join(bank, path), 'utf8'); } catch { continue; }
+    if (parse(text).fm?.invalid_at) continue; // invalidated: not indexed, and dropped below if it was
+    seen.add(path);
     const hash = createHash('sha1').update(text).digest('hex');
     if (have.get(path) === hash) continue;
     const summary = summaryOf(text);
@@ -231,7 +236,7 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
         if (missing) status = `${mode} (partial index: ${missing} notes not embedded)`;
       } catch (e) {
         if (isCorrupt(e)) throw e;
-        warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; sem = null; status = `fts (embeddings unavailable: ${e.message})`;
+        warn(`bank: search: embeddings unavailable (${e.message}); keyword only`); mode = 'fts'; sem = null; status = `fts-only (${e.code === 'NOT_LOOPBACK' ? e.message : `embeddings unavailable: ${e.message}`})`;
       }
     }
     const skipFts = fq === VI_ONLY && mode === 'hybrid' && sem;
@@ -266,7 +271,7 @@ async function withRebuild(bank, warn, fn) {
 }
 
 // searchFull(bankDir, query, { k=5, mode='hybrid'|'fts'|'sem', embed=ollamaEmbed, model, warn, budgetMs })
-//   -> { mode (actual, after fallback), status ('' normally; 'fts (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?}] }
+//   -> { mode (actual, after fallback), status ('' normally; 'fts-only (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?}] }
 // cos = best chunk cosine (when semantic ran); bm25 = BM25 score, higher is better (when FTS matched).
 // embed(texts: string[], { timeoutMs, model }) -> Promise<number[][]>. If it throws or returns invalid vectors, falls back to FTS only and calls warn(message).
 export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = +process.env.BANK_EMBED_BUDGET_MS || BUDGET_MS } = {}) {

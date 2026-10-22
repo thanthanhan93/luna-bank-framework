@@ -5,6 +5,7 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parse } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
@@ -35,26 +36,7 @@ const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; 
 const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 
-// ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
-export function parse(t) {
-  const fm = {};
-  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!m) return { fm: null, body: t, raw: t };
-  const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
-  const ls = m[1].split(/\r?\n/);
-  for (let i = 0; i < ls.length; i++) {
-    const k = ls[i].match(/^([\w-]+):\s*(.*)$/); if (!k) continue;
-    let v = k[2].trim();
-    if (/^\[.*\]$/.test(v)) v = v.slice(1, -1).split(',').map(unq).filter(Boolean);
-    else if (v === '') { // block list
-      const items = [];
-      while (i + 1 < ls.length && /^\s*-\s+/.test(ls[i + 1])) items.push(unq(ls[++i].replace(/^\s*-\s+/, '')));
-      if (items.length) v = items;
-    } else v = unq(v);
-    fm[k[1]] = v;
-  }
-  return { fm, body: t.slice(m[0].length), raw: t };
-}
+export { parse };
 
 // Set/replace flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {
@@ -424,7 +406,8 @@ function backlogCmd(proj, [verb, ...args]) {
 
 // Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
-const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', process.argv[1]); // print the resolved path
+const BANK_BIN = fileURLToPath(import.meta.url);
+const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN); // print the resolved path
 function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
@@ -503,7 +486,7 @@ function indexOutput(proj) {
   if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${process.argv[1]}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; exits 2: rg -i <terms> "${BANK}/knowledge")`;
+  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
 }
 

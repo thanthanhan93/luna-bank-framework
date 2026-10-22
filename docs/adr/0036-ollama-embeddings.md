@@ -12,7 +12,7 @@ Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
 ## Decision
 - Use ollama running on localhost, endpoint `/api/embed`.
 - Model `bge-m3` by default; override with `BANK_EMBED_MODEL`.
-- Host from `OLLAMA_HOST`.
+- Host from `OLLAMA_HOST`; enforced in code: a non-loopback host (not localhost, 127.0.0.0/8, ::1) gets no request and search falls back to FTS (`# mode: fts-only (OLLAMA_HOST not loopback)`).
 - Optional: ollama absent or down means FTS5 only, a stderr warning, exit 0.
 - No npm dependency is added; the bank calls ollama over HTTP.
 
@@ -24,7 +24,7 @@ Local ollama already has `bge-m3` (`retrieval-trials-2026-10-17.md`).
 - Changing the model re-embeds all notes; vectors store the model name to detect it.
 - Notes are chunked by markdown heading (fallback 2000-char windows); tiny sections merge into the previous one; each chunk is embedded whole and a note scores as its best chunk.
 - Semantic-only hits below cosine 0.43 are dropped (`MIN_COS`); a note matched by FTS is never dropped by it. This is a noise filter, not a no-match guard: its calibration does not separate negatives (positives p5 0.433, negatives p90 0.481), so nonsense queries can still return hits. Embedding time is capped per call (5 s, `BANK_EMBED_BUDGET_MS`); the rest is embedded on later calls.
-- Each hit carries provenance (`via` fts|sem|fts+sem, raw `cos`, raw `bm25`, snippet). Degraded runs (FTS fallback, partial index) print `# mode: ...` first on stdout. `bank search --index` builds the full index with no embed budget.
+- Each hit carries provenance (`via` fts|sem|fts+sem, raw `cos`, raw `bm25`, snippet). Degraded runs (FTS fallback, partial index) print `# mode: ...` first (fallback line `# mode: fts-only (embeddings unavailable: <reason>)`) on stdout. `bank search --index` builds the full index with no embed budget.
 - Zero-npm-deps rule holds; ollama is a soft runtime dependency (`advocate-hybrid.md`).
 
 Sessions with different `BANK_EMBED_MODEL` re-embed each other's vectors (the last writer wins), so one model per bank is the expected setup.
