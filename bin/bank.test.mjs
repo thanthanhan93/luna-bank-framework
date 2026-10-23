@@ -150,9 +150,15 @@ test('context rules: resolves BANK_REF and ref files exist on disk', () => {
   for (const [p] of matches) assert.ok(existsSync(p), `ref path must exist: ${p}`);
 });
 
-test('check: flags missing protocol ref file', () => {
-  const bad = checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', fileURLToPath(new URL('../protocol', import.meta.url)));
-  assert.deepEqual(bad, ['protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing']);
+test('check: protocol refs named both ways', () => {
+  const d = tmp();
+  for (const f of ['protocol.md', 'log.md', 'orphan.md']) put(d, f, 'x\n');
+  assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
+    'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
+    'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
+  ]);
+  const real = fileURLToPath(new URL('../protocol/', import.meta.url));
+  assert.deepEqual(checkProtocolRefs(readFileSync(join(real, 'protocol.md'), 'utf8'), real), []);
 });
 
 test('output cap: context truncated, check flags it', () => {

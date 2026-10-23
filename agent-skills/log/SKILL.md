@@ -8,9 +8,9 @@ disable-model-invocation: true
 Write the session log now. Format: the log reference named in the Memory bank protocol (session-start context).
 Arguments, when given, name what to stress; a first argument `final` means the session is done (step 3).
 
-1. **Write.** Write or update the log per the log reference. Stress any arguments passed to this skill.
-   Done when the log is written or updated per the reference format.
-2. **Todo.** If a backlog item is claimed, update its Todo per the protocol.
+1. **Write.** Read the `log.md` path the Memory bank protocol names, then write or update the log per it. Stress any arguments passed to this skill.
+   Done when the log is written or updated per that format.
+2. **Todo.** If a backlog item is claimed, Read the `backlog.md` path the protocol names and update the item's Todo per it.
    Done when the Todo matches the remaining work (or no item is claimed).
 3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
    The log is final from here; leave it unedited.

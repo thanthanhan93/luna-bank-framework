@@ -410,10 +410,13 @@ const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(import.meta.url);
 export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
-  const bad = [];
+  const bad = [], named = new Set();
   for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
+    named.add(ref);
     if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
   }
+  // a ref no trigger names is never read
+  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
   return bad;
 };
 const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
