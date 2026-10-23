@@ -36,7 +36,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:409"
+      "tag": "bin/bank.mjs:412"
     },
     {
       "id": "oc_context",
@@ -66,7 +66,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:438"
+      "tag": "bin/bank.mjs:506"
     },
     {
       "id": "core_mirror",
@@ -81,7 +81,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:434"
+      "tag": "bin/bank.mjs:535"
     },
     {
       "id": "oc_tool_hook",
@@ -96,7 +96,7 @@
         240,
         68
       ],
-      "tag": "adapters/opencode:77"
+      "tag": "adapters/opencode:79"
     },
     {
       "id": "cc_git_guard",
@@ -117,7 +117,7 @@
       "id": "core_guards",
       "type": "security",
       "label": "Engine Guard",
-      "sublabel": "chặn PR đã merge & checkout main",
+      "sublabel": "chặn PR merged, checkout main, co-author",
       "pos": [
         420,
         320
@@ -126,7 +126,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:615"
+      "tag": "bin/bank.mjs:781"
     },
     {
       "id": "oc_missing_guard",
@@ -156,7 +156,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:28-56"
+      "tag": "hooks.json:28-61"
     },
     {
       "id": "core_tokens",
@@ -171,7 +171,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:589"
+      "tag": "bin/bank.mjs:755"
     },
     {
       "id": "oc_token_guard",
@@ -201,7 +201,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:18-24"
+      "tag": "hooks.json:18-40"
     },
     {
       "id": "core_capture",
@@ -216,7 +216,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:504"
+      "tag": "bin/bank.mjs:576"
     },
     {
       "id": "oc_log_stub",
@@ -231,7 +231,7 @@
         240,
         68
       ],
-      "tag": "adapters/opencode:46"
+      "tag": "adapters/opencode:48"
     }
   ],
   "boundaries": [
@@ -295,7 +295,7 @@
       "id": "c_oc_tool",
       "from": "oc_tool_hook",
       "to": "core_mirror",
-      "label": "nối thêm khi đọc trong bộ nhớ",
+      "label": "nối bài học khi đọc",
       "variant": "default"
     },
     {
@@ -346,7 +346,7 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thiếu Guard trong Opencode",
       "items": [
-        "hooks/hooks.json:62-72 so với adapters/opencode/bank.js: Claude Code chặn git push vào PR đã merge và chuyển nhánh",
+        "hooks/hooks.json:62-72 so với adapters/opencode/bank.js: Claude Code chặn git push vào PR đã merge, checkout chuyển nhánh và commit co-author",
         "Opencode 2.0.26 không có hook PreToolUse cho Bash (hoàn toàn thiếu git-guard)",
         "Bất đối xứng bảo mật: Claude Code được chủ động bảo vệ, Opencode hoàn toàn dựa vào việc tuân thủ prompt của LLM"
       ]
@@ -355,8 +355,8 @@
       "dot": "amber",
       "title": "Điểm căng thẳng: Phân kỳ giữa File Mirror và Can thiệp Tool",
       "items": [
-        "bin/bank.mjs:438-458: Claude Code mirror paths: rules vào .claude/rules/bank/ và biến đổi .git/info/exclude",
-        "adapters/opencode/bank.js:77-85: Opencode dùng --no-mirror và can thiệp động output của tool read để chèn <memory-bank-lessons>",
+        "bin/bank.mjs:506-531: Claude Code mirror paths: rules vào .claude/rules/bank/ và biến đổi .git/info/exclude",
+        "adapters/opencode/bank.js:79-85: Opencode dùng --no-mirror và can thiệp động output của tool read để chèn <memory-bank-lessons>",
         "Opencode giữ worktree sạch; Claude Code biến đổi config git và có nguy cơ rò rỉ khi đóng gói"
       ]
     },
@@ -373,7 +373,7 @@
       "dot": "cyan",
       "title": "Điểm căng thẳng: Chi phí Tệp Tạm thời khi Export Session",
       "items": [
-        "bin/bank.mjs:570 & adapters/opencode/bank.js:52: Opencode export toàn bộ session JSON qua CLI ra /tmp ở mỗi cuối lượt",
+        "bin/bank.mjs:730-749 & adapters/opencode/bank.js:52: Opencode export toàn bộ session JSON qua CLI ra /tmp ở mỗi cuối lượt",
         "Piped stdout bị cắt ngắn ở 300-450KB, buộc phải ghi đĩa và đọc lại để trích xuất tín hiệu",
         "Claude Code đọc buffer ngược trực tiếp từ transcript trên đĩa, tránh chi phí export qua subshell"
       ]

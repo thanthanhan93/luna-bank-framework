@@ -14,7 +14,7 @@
       "id": "user",
       "type": "external",
       "label": "Developer",
-      "sublabel": "prompt & xác nhận y/n"
+      "sublabel": "prompt & duyệt y/n/e"
     },
     {
       "id": "agent",
@@ -91,7 +91,7 @@
       "from": "cli",
       "to": "bank_cli",
       "y": 250,
-      "label": "bank context rules (reads protocol, rules, backlog)",
+      "label": "bank context rules (protocol, rules, backlog, recent)",
       "variant": "emphasis"
     },
     {
@@ -131,7 +131,7 @@
       "from": "agent",
       "to": "cli",
       "y": 460,
-      "label": "Tool call: Bash('git push / checkout')",
+      "label": "Tool call: Bash('git push / checkout / commit')",
       "variant": "default"
     },
     {
@@ -139,7 +139,7 @@
       "from": "cli",
       "to": "bank_cli",
       "y": 500,
-      "label": "PreToolUse: git-guard (Claude only, blocks merged PR)",
+      "label": "PreToolUse: git-guard (blocks merged PR, main switch, co-author)",
       "variant": "security"
     },
     {
@@ -155,7 +155,7 @@
       "from": "agent",
       "to": "bank_fs",
       "y": 590,
-      "label": "/log writes work/<p>/log/ & updates backlog Todo",
+      "label": "/log writes 5-section log; /log final runs log-close",
       "variant": "emphasis"
     },
     {
@@ -179,7 +179,7 @@
       "from": "bank_cli",
       "to": "bank_fs",
       "y": 710,
-      "label": "scan friction signals & write pointer stub",
+      "label": "scan signals (errors, outage, denials, asst final), write stub & close logs",
       "variant": "return"
     },
     {
@@ -195,7 +195,7 @@
       "from": "agent",
       "to": "bank_cli",
       "y": 800,
-      "label": "bank curate prep (snapshot kept logs to git)",
+      "label": "bank curate prep (check closed:, drop no-log, snapshot git)",
       "variant": "default"
     },
     {
@@ -203,7 +203,7 @@
       "from": "agent",
       "to": "bank_cli",
       "y": 840,
-      "label": "backlog clean --apply (close merged PR claims)",
+      "label": "backlog clean --apply (done merged PRs, release stale claims)",
       "variant": "default"
     },
     {
@@ -211,7 +211,7 @@
       "from": "agent",
       "to": "user",
       "y": 880,
-      "label": "approval prompt: 'Approve rule? (y/n)'",
+      "label": "approval prompt: diff (y / n / e)",
       "variant": "security"
     },
     {
@@ -219,7 +219,7 @@
       "from": "agent",
       "to": "git_repo",
       "y": 920,
-      "label": "git commit 'curate:' & git push",
+      "label": "git commit 'curate:' & bank sync (rebase/push)",
       "variant": "emphasis"
     }
   ],
@@ -284,9 +284,9 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
       "items": [
-        "docs/spec/memory/protocol.md:9 & agent-skills/log/SKILL.md: Ghi log được hướng dẫn qua prompt, không bắt buộc bởi runtime của CLI",
-        "bin/bank.mjs:555: Nếu agent thoát mà không chạy /log, stub được lưu nhưng curate prep bỏ qua đọc transcript",
-        "Hệ quả: Các session kết thúc đột ngột hoặc quên /log vĩnh viễn mất bài học dưới dạng dropped:no-log"
+        "docs/spec/memory/protocol.md:8 & agent-skills/log/SKILL.md: Ghi log theo 5 heading bắt buộc qua prompt, không ép buộc bởi runtime CLI",
+        "bin/bank.mjs:576 & docs/adr/0035-session-error-signals.md: Nếu agent quên /log, stub lưu signals (tool errors, outage, denials) & assistant final excerpt",
+        "Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; curate dựa vào excerpt và signals thay vì ngữ cảnh đầy đủ"
       ]
     },
     {
@@ -294,16 +294,16 @@
       "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard & Vùng mù Regex",
       "items": [
         "hooks/hooks.json:62-72: git-guard gắn hook PreToolUse cho Bash; Opencode 2.0.26 không có hook PreToolUse cho Bash",
-        "bin/bank.mjs:618: Regex đơn giản kiểm tra git push/checkout/switch; dễ bị vượt qua bởi script, subshell, alias",
-        "Các session Opencode chạy mà không có bảo vệ chống push nhầm vào PR đã merge hoặc chuyển nhánh main"
+        "bin/bank.mjs:785,794: Regex kiểm tra git push/checkout/switch/commit; chặn PR đã merge, đổi nhánh main, và Co-Authored trailer",
+        "Các session Opencode chạy mà không có bảo vệ chống push nhầm vào PR đã merge, chuyển nhánh main hoặc commit sai trailer"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Ngưỡng Token Context 150k",
       "items": [
-        "bin/bank.mjs:11: CTX_WARN = 150000; context-guard chỉ đưa ra thông báo khuyến nghị",
-        "bin/bank.mjs:603: Quét buffer 1MB ở cuối transcript có thể cắt ngang các dòng JSON dài",
+        "bin/bank.mjs:13: CTX_WARN = 150000; context-guard chỉ đưa ra thông báo khuyến nghị",
+        "bin/bank.mjs:759: Quét buffer 1MB ở cuối transcript có thể cắt ngang các dòng JSON dài",
         "Opencode theo dõi token trong bộ nhớ (adapters/opencode/bank.js:70); bị mất khi chạy đơn lẻ"
       ]
     },
@@ -311,8 +311,8 @@
       "dot": "cyan",
       "title": "Điểm căng thẳng: Commit Hai Pha & Nút thắt Curate Thủ công",
       "items": [
-        "docs/spec/memory/curator.md:40-52: Thay đổi rule dừng lại để chờ xác nhận y/n tương tác; log chưa curate làm nghẽn các lượt chạy tự động",
-        "bin/bank.mjs:235 & agent-skills/curate/SKILL.md:34: Curate yêu cầu 2 commit git ('logs: snapshot' rồi đến 'curate:')",
+        "docs/spec/memory/curator.md:55-80: Thay đổi rule dừng lại để chờ duyệt y/n/e tương tác; log chưa curate làm nghẽn các lượt chạy tự động",
+        "bin/bank.mjs:220-245 & agent-skills/curate/SKILL.md:88: Curate commit 'logs: snapshot' (và 'logs: drop no-log'), sau đó là 'curate:' + bank sync",
         "Lượt curate bị gián đoạn sẽ để lại bank ở trạng thái dirty; chỉ được phục hồi ở snapshot kế tiếp"
       ]
     }

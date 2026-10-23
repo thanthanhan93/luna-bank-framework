@@ -44,21 +44,21 @@
       "id": "log_stub",
       "type": "security",
       "label": "Pointer Stub",
-      "sublabel": "tín hiệu & transcript",
+      "sublabel": "tín hiệu, lỗi & excerpt",
       "stage": 0,
       "row": 1,
       "width": 140,
-      "tag": "bin/bank.mjs:553"
+      "tag": "bin/bank.mjs:576"
     },
     {
       "id": "prep_filter",
       "type": "backend",
       "label": "Bộ lọc Prep",
-      "sublabel": "bỏ qua mới <45p",
+      "sublabel": "bỏ qua <45p (trừ closed)",
       "stage": 1,
       "row": 0,
       "width": 140,
-      "tag": "bin/bank.mjs:150"
+      "tag": "bin/bank.mjs:139"
     },
     {
       "id": "git_snapshot",
@@ -68,7 +68,7 @@
       "stage": 1,
       "row": 1,
       "width": 140,
-      "tag": "commit 1"
+      "tag": "commit 1 & drop"
     },
     {
       "id": "curate_ledger",
@@ -78,13 +78,13 @@
       "stage": 2,
       "row": 0,
       "width": 140,
-      "tag": "curator.md:28"
+      "tag": "curator.md:34"
     },
     {
       "id": "approval_gate",
       "type": "security",
       "label": "Cổng Phê duyệt",
-      "sublabel": "xác nhận y/n",
+      "sublabel": "xác nhận y/n/e",
       "stage": 2,
       "row": 1,
       "width": 140,
@@ -98,7 +98,7 @@
       "stage": 3,
       "row": 0,
       "width": 140,
-      "tag": "nguồn: bằng chứng"
+      "tag": "nguồn không kèm dòng"
     },
     {
       "id": "rules_layer",
@@ -163,7 +163,7 @@
       "from": "git_snapshot",
       "to": "curate_ledger",
       "label": "read snapshot",
-      "classification": "stub-only",
+      "classification": "logs & stubs",
       "variant": "default"
     },
     {
@@ -171,7 +171,7 @@
       "from": "curate_ledger",
       "to": "approval_gate",
       "label": "rule candidate",
-      "classification": "requires y/n",
+      "classification": "requires y/n/e",
       "variant": "security"
     },
     {
@@ -187,8 +187,8 @@
       "id": "f_gate_rules",
       "from": "approval_gate",
       "to": "rules_layer",
-      "label": "đã duyệt (y)",
-      "classification": "commit 2",
+      "label": "đã duyệt (y/e)",
+      "classification": "commit curate",
       "variant": "emphasis",
       "route": "straight"
     },
@@ -224,36 +224,36 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Mất mát Bài học trong Âm thầm",
       "items": [
-        "bin/bank.mjs:555 & agent-skills/curate/SKILL.md:43: Các session kết thúc không có /log để lại pointer stub",
-        "Curate prep chủ động bỏ qua đọc transcript để tránh tiêu tốn token (dropped:no-log)",
-        "Trừ khi tín hiệu ma sát vượt ngưỡng (REPEAT_AT=3, DENY_AT=3), hiểu biết của session sẽ biến mất hoàn toàn"
+        "bin/bank.mjs:576 & agent-skills/curate/SKILL.md:43: Session không có /log để lại pointer stub",
+        "Curate prep tự động xoá noise stub qua git rm ('logs: drop no-log', bin/bank.mjs:238)",
+        "Tín hiệu ma sát mở rộng (REPEAT_AT=3, ERROR_AT=3 gồm outage, denials, tool errors) kèm trích đoạn user/assistant final"
       ]
     },
     {
       "dot": "amber",
       "title": "Điểm căng thẳng: Giới hạn Ngân sách Cứng & Sụp đổ Chỉ mục",
       "items": [
-        "bin/bank.mjs:9: RULES_MAX=100, INDEX_MAX=120, OUT_MAX=10000, ITEM_WARN=20, BACKLOG_MAX=30",
-        "bin/bank.mjs:484: Khi ghi chú tri thức vượt 120 dòng, INDEX gộp các tóm tắt thành một dòng đếm thư mục duy nhất",
-        "bin/bank.mjs:417: Thân task đã claim bị cắt ngắn ở 20 dòng kèm '… (phần còn lại trong file)'"
+        "bin/bank.mjs:10: RULES_MAX=100, INDEX_MAX=120, OUT_MAX=10000, ITEM_WARN=20, BACKLOG_MAX=30",
+        "bin/bank.mjs:556: Khi ghi chú tri thức vượt 120 dòng, INDEX gộp các tóm tắt thành một dòng đếm thư mục duy nhất",
+        "bin/bank.mjs:420: Thân task đã claim bị cắt ngắn ở 20 dòng kèm '… (phần còn lại trong file)'"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Nút thắt Curate Tương tác",
       "items": [
-        "docs/spec/memory/curator.md:40-52: Dòng nhắc y/n trong session chặn các workflow curation tự động/eval",
-        "Yêu cầu hai commit: 'logs: snapshot' (bin/bank.mjs:235) trước khi đọc, sau đó là 'curate:' khi hoàn tất",
-        "Nhắc nhở tại CURATE_AT=5 log chưa curate; nếu người dùng bỏ qua, backlog và log chưa curate sẽ bị trôi dạt"
+        "docs/spec/memory/curator.md:53-81: Dòng nhắc y/n/e trong session (hỗ trợ sửa văn bản trực tiếp bằng 'e')",
+        "Trình tự commit: 'logs: snapshot' (bin/bank.mjs:225), 'logs: drop no-log' (238), sau đó 'curate:' và 'bank sync'",
+        "Nhắc nhở tại CURATE_AT=5 log chưa curate; timestamp closed: (CLOSED_TOLERANCE=5s) giúp bỏ qua chờ 45p"
       ]
     },
     {
       "dot": "cyan",
       "title": "Điểm căng thẳng: Hạn chế của Ponytail YAML Phẳng",
       "items": [
-        "bin/bank.mjs:32-50: Parser Ponytail chỉ hỗ trợ key: value phẳng và danh sách đơn giản",
+        "bin/frontmatter.mjs:1-20: Parser Ponytail tách riêng, chỉ hỗ trợ key: value phẳng và danh sách đơn giản",
         "Cấu trúc YAML lồng nhau hoặc chuỗi nhiều dòng trong frontmatter sẽ thất bại trong âm thầm",
-        "bin/bank.mjs:492: Kiểm tra secret bằng regex chạy trên tất cả ghi chú bank, dễ gây kết quả dương tính giả"
+        "bin/bank.mjs:564: Kiểm tra secret bằng regex chạy trên tất cả ghi chú bank, dễ gây kết quả dương tính giả"
       ]
     }
   ]
