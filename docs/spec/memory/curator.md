@@ -22,8 +22,8 @@ The curator turns session logs into durable memory. It is the only committer to 
    Fresh logs and live transcripts are skipped without per-file output, with aggregated counts reported in the summary line.
    It snapshots uncurated files into bank git as `logs: snapshot` (no change since an earlier run: no commit), then reads them.
    Any stub with a `signals:` section emits `signals <file>: <inlined signals>`, whatever the transcript or `cwd:` state.
-   Stub triage input is the stub's own sections: `user:` (turn 1, post-interrupt and mid-session turns, bounded), `assistant final:` (a bounded excerpt of the final assistant message), `denied:` and `bank writes:`.
-   A no-log stub without signals that passed the liveness checks is removed by prep via `git rm` and committed as `logs: drop no-log` (file names in the body) right after snapshot, recoverable from the snapshot commit - unless its `assistant final:` excerpt appears nowhere else in the bank (`knowledge/` or a non-stub log); such a stub is kept with `stub <file>: unique content not in bank; backfill before delete` and must be backfilled before deletion.
+   Stub triage input is the stub's own sections: `user:` (turn 1, post-interrupt and mid-session turns, bounded), `assistant final:` (a bounded excerpt: the last lines of the final assistant message, where verdicts live; the curator reads it directly to triage), `denied:` and `bank writes:`.
+   A no-log stub without signals that passed the liveness checks is removed by prep via `git rm` and committed as `logs: drop no-log` (file names in the body) right after snapshot, recoverable from the snapshot commit.
    If that `git rm` or commit fails, prep prints `drop <file> no-log` for those files so the curator records them in the ledger.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.
    With `/curate all` (`--all`), each project with logs runs with its own ledger and commit; projects lacking a repo are skipped (`skip <project> no-repo`).
@@ -36,7 +36,7 @@ The curator turns session logs into durable memory. It is the only committer to 
 4. Write or invalidate `knowledge/` notes; every note has `source`. Before writing, `rg` for an existing note on the same fact: update it, invalidate it and write the replacement, or skip as duplicate.
 5. Read the last 20 `curate:` commit bodies; a candidate with the same root cause as an earlier one or an existing rule becomes an EDIT widening that rule, citing both sources. A candidate already in that trace as `approved` or `rejected` is recorded `dup-of` and not asked again, unless the log brings new evidence. Ask approvals ([below](#approval)) for each RULES change.
 6. Run `bank.mjs check`; a possible secret is removed from the file before anything else; other failures are fixed in the file named; if RULES is over budget, apply the order in [README](README.md#lesson-lifecycle).
-7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it). A stub marked `unique content not in bank` by prep is deleted only after its excerpt is backfilled into knowledge or a log.
+7. Delete logs and stubs whose items are all resolved. Stubs wait like logs: deleted at read time, an interrupted run lost their candidates (only the snapshot commit kept them, and nothing re-reads it).
 8. Make one `curate:` commit of only the paths this run touched; its body lists every candidate with its outcome (`approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`).
    The body also has one fixed line per log: `<log> -> <outcomes>` (`bank recent` also accepts a leading `- ` and `→`).
    Outcomes are knowledge slug, backlog id, rule, or `none`.

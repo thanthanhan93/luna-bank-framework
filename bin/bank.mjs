@@ -9,7 +9,7 @@ import { parse } from './frontmatter.mjs'; // separate module: search.mjs needs 
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
-const USER_MAX = 8, ASSISTANT_MAX = 10, GUARD_MIN = 40, GUARD_WIN = 48; // stub bounds: user lines kept, assistant excerpt lines; delete guard: min snippet length, containment window
+const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
@@ -136,23 +136,6 @@ function stubSection(content, name) {
   return out;
 }
 
-// Delete guard (audit 2026-10-22 §5.6): true when any snippet (normalized lowercase) already exists elsewhere in the
-// bank - knowledge/ (all projects) plus non-stub logs. Stubs never count as coverage: two stubs quoting the same
-// text can die together. Plain substring windows, no regex (snippet text is data).
-function bankHasText(self, snips) {
-  const files = [...mdsDeep(join(BANK, 'knowledge')).map(f => join('knowledge', f)), ...dirs(join(BANK, 'work')).flatMap(p => mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f)).map(f => join('work', p, 'log', f)))];
-  const hay = [];
-  for (const rel of files) {
-    const fp = join(BANK, rel);
-    if (fp === self) continue;
-    const c = load2(fp).toLowerCase().replace(/\s+/g, ' ');
-    if (c) hay.push(c);
-  }
-  if (!hay.length) return false;
-  const win = s => s.length <= GUARD_WIN ? [s] : [s.slice(0, GUARD_WIN), s.slice(Math.floor((s.length - GUARD_WIN) / 2), Math.floor((s.length - GUARD_WIN) / 2) + GUARD_WIN)];
-  return snips.some(s => win(s).some(w => hay.some(h => h.includes(w))));
-}
-
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
@@ -210,10 +193,6 @@ function curatePrepProject(proj, dry = false) {
       if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
       const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
       if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
-      // Delete guard: a droppable stub's assistant excerpt often holds the only copy of a decision/verdict; drop only
-      // when the same text exists elsewhere in the bank, otherwise keep it for backfill (unique content, audit §5.6).
-      const guardSnips = stubSection(content, 'assistant final').map(l => l.replace(/^- L\d+: /, '').replace(/…$/, '').toLowerCase().replace(/\s+/g, ' ').trim()).filter(s => s.length >= GUARD_MIN);
-      if (guardSnips.length && !bankHasText(fullPath, guardSnips)) { kept.push({ f, relPath, line: `stub ${f}: unique content not in bank; backfill before delete${detail(content)}` }); continue; }
       dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
@@ -704,10 +683,10 @@ function scanSession(h, proj, dir) {
     const head = li >= 0 ? ls[li].trim() : '';
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
-  // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = first ASSISTANT_MAX non-empty
-  // lines of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
-  if (userLines.length > USER_MAX) userLines.splice(1, userLines.length - USER_MAX);
-  const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(0, ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
+  // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = last ASSISTANT_MAX non-empty
+  // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
+  if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
+  const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
   return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
 }
 

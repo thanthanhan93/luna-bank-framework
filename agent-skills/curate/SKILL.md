@@ -45,8 +45,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
      Open the transcript only when bank writes or a decision show without a log: `sed -n '<n>p' <transcript> | jq .` at each `L<n>` pointer, nothing more.
      Drop a classifier outage (infra, not a lesson) and each tool error line you judge noise, as `dropped:<reason>`.
    - `drop <file> no-log` (printed only when prep's own git drop failed): ledger candidate `dropped:no-log`.
-   - `stub <file>: unique content not in bank; backfill before delete`: the stub's `assistant final:` excerpt appears nowhere else in the bank; backfill it first (a decision or verdict becomes a `fact`/knowledge note, a lesson still needs step 5's external evidence); only then may this stub be deleted.
-   Logs and stubs are the inputs; transcripts are read only at stub `L<n>` pointers as above (opencode exports likewise by record index).
+      Logs and stubs are the inputs; transcripts are read only at stub `L<n>` pointers as above (opencode exports likewise by record index).
    With `--all`, steps 2-8 repeat per `project <p> <root>` line, run from and verified against that root; `skip <p> no-repo` projects are skipped.
    Done when every read, signals, or drop line is acted on.
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`).
@@ -98,7 +97,7 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    - `warn: knowledge/...` ref lines (`line ref`, `missing path`, `unknown commit`): fix the ref to an existing file path; if the claim is obsolete, ask the user y/n before setting `invalid_at`.
    - Any other failing line (e.g. frontmatter): fix the file it names.
    Done when `bank check` exits 0, or the user declines the remaining fixes and you report what still fails.
-7. **Clean logs**: delete logs and stubs whose candidates all have an outcome; keep files with any candidate still open. Never delete a stub whose prep line said `unique content not in bank` until its excerpt is backfilled into knowledge or a log (the prep guard checks the bank, never another stub, as coverage).
+7. **Clean logs**: delete logs and stubs whose candidates all have an outcome; keep files with any candidate still open.
 8. **Commit and sync**: create exactly one `curate:` commit in `$MEMORY_BANK` (data only), staging only the paths touched, deleted logs and stubs included (by path, not `git add -A`): `git commit -m "curate: <summary>" -m "<ledger>"` (the second `-m` makes the ledger the body).
    Body = the ledger without kinds, one line per candidate with its source log: `- <candidate> → approved | approved (edited) | rejected | dup-of:<rule> | knowledge:<slug> | backlog:<id> | dropped:<reason> | framework:<summary>`.
    Also one line per log: `<log> -> <outcomes>` (knowledge slug, backlog id, rule, or `none`).

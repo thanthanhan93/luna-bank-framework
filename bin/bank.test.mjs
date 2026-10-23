@@ -600,7 +600,7 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
 
   // final assistant message: 12 lines (cap 10), one clipped at the 160-char snip, a superseded earlier answer stays out
   const long = 'x'.repeat(200);
-  writeFileSync(tr, user('turn one: hãy phân tích stub format nhé') + asst('superseded first answer') + user('[Request interrupted by user]') + user('làm tiếp phần curate guard') + user('vẫn làm tiếp phần guard') + user('mid turn: xem lại delete guard') + asst(`final line 1\nfinal line 2\n${long}\n` + [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `final line ${i}`).join('\n')));
+  writeFileSync(tr, user('turn one: hãy phân tích stub format nhé') + asst('superseded first answer') + user('[Request interrupted by user]') + user('làm tiếp phần curate guard') + user('vẫn làm tiếp phần guard') + user('mid turn: xem lại delete guard') + asst(`final line 1\nfinal line 2\n` + [3, 4, 5, 6, 7, 8, 9, 10].map(i => `final line ${i}`).join('\n') + `\n${long}\nfinal line 11`));
   assert.equal(stub(h('aabbccdd-1234')).status, 0);
   let s = read('aabbccdd-1234');
   assert.match(s, /user turns: 4/);
@@ -609,21 +609,23 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.match(s, /- L5 after interrupt: vẫn làm tiếp phần guard/);
   assert.match(s, /- L6 mid: mid turn: xem lại delete guard/);
   assert.doesNotMatch(s, /superseded first answer/);
-  assert.match(s, /assistant final:\n- L7: final line 1\n- L7: final line 2\n/);
+  assert.match(s, /assistant final:\n- L7: final line 3\n/);
   const asstLines = s.split('assistant final:\n')[1].split('\n').filter(l => l.startsWith('- L7:'));
   assert.equal(asstLines.length, 10, 'assistant excerpt capped at 10 lines');
-  assert.ok(!asstLines.some(l => /final line 1[12]/.test(l)), 'lines 11-12 out');
+  assert.ok(!asstLines.some(l => /final line [12]$/.test(l)), 'first 2 lines out (tail kept)');
+  assert.ok(asstLines.at(-1).endsWith('final line 11'), 'last line kept');
   const clipped = asstLines.find(l => l.includes('xxx'));
   assert.ok(clipped, 'long line kept');
   assert.ok(clipped.endsWith('…') && clipped.length <= 160 + '- L7: '.length, 'long line clipped with ellipsis');
-  assert.doesNotMatch(s, /signals:/);
+    assert.doesNotMatch(s, /signals:/);
 
   // user-turn cap: 12 content turns -> turn 1 + the latest 7 lines
   writeFileSync(tr, [asst('q'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => user(`user turn ${i}`))].join(''));
   assert.equal(stub(h('ddeeff00-1234')).status, 0);
   s = read('ddeeff00-1234');
-  const userLines = s.split('user:\n')[1].split('\nassistant final:')[0].split('\n').filter(l => l.startsWith('- L'));
-  assert.equal(userLines.length, 8, 'user lines capped at 8');
+  const userLines = s.split('user:\n')[1].split('\nassistant final:')[0].split('\n').filter(l => l.startsWith('- '));
+  assert.equal(userLines.length, 9, 'turn 1 + omitted marker + latest 7');
+  assert.equal(userLines[1], '- (+4 omitted)');
   assert.match(userLines[0], /- L2: user turn 1$/, 'turn 1 kept');
   assert.match(userLines.at(-1), /- L13 mid: user turn 12$/, 'latest turn kept');
   assert.ok(!userLines.some(l => /user turn 2$/.test(l)), 'middle turns dropped');
@@ -835,7 +837,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
 });
 
-test('curate prep delete guard: unique assistant excerpt keeps a noise stub, captured content drops, old-format noise unchanged', () => {
+test('curate prep: assistant-final stubs drop like any noise stub', () => {
   const bank = tmp(), repo = mkrepo('pg');
   g(bank, 'init', '-q');
   g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
@@ -853,25 +855,19 @@ test('curate prep delete guard: unique assistant excerpt keeps a noise stub, cap
   const plain = mkStub('plain1234', false, 'noise');  // old-format noise stub: no assistant section
   put(bank, 'knowledge/pg/decisions.md', `---\nsource: work/pg/log/old.md\ncreated: 2026-01-01\nsummary: decisions\n---\n${captText}\n`);
 
+  // no delete guard: stubs with `assistant final:` follow the same noise-drop path as any no-log stub
   const rDry = run(bank, repo, 'curate', 'prep', '--dry');
   assert.equal(rDry.status, 0);
-  assert.match(rDry.stdout, /stub 2026-01-01-0100-stub-uniq1234\.md: unique content not in bank; backfill before delete/);
-  assert.ok(rDry.stdout.includes('  assistant final: L2: quyết định: giữ archify skill'), 'kept line inlines the excerpt');
-  assert.ok(rDry.stdout.includes('drop 2026-01-01-0100-stub-capt1234.md noise'));
-  assert.ok(rDry.stdout.includes('drop 2026-01-01-0100-stub-plain1234.md noise'));
-  assert.match(rDry.stdout, /pg: 1 to read, 2 dropped, 0 skipped/);
+  assert.doesNotMatch(rDry.stdout, /unique content not in bank/);
+  for (const id of ['uniq1234', 'capt1234', 'plain1234']) assert.ok(rDry.stdout.includes(`drop 2026-01-01-0100-stub-${id}.md noise`));
+  assert.match(rDry.stdout, /pg: nothing to read, 3 dropped, 0 skipped/);
 
-  // live run: the unique stub survives the git rm, the other two are dropped and committed
   const r1 = run(bank, repo, 'curate', 'prep');
   assert.equal(r1.status, 0);
-  assert.equal(existsSync(join(bank, uniq)), true, 'unique-content stub kept');
-  assert.equal(existsSync(join(bank, captured)), false, 'content captured elsewhere dropped');
-  assert.equal(existsSync(join(bank, plain)), false, 'old-format noise stub dropped as before');
+  for (const f of [uniq, captured, plain]) assert.equal(existsSync(join(bank, f)), false, 'noise stub dropped');
   assert.equal(g(bank, 'log', '-1', '--format=%s').trim(), 'logs: drop no-log');
   const body = g(bank, 'log', '-1', '--format=%b');
-  assert.match(body, /stub-capt1234\.md/);
-  assert.match(body, /stub-plain1234\.md/);
-  assert.doesNotMatch(body, /stub-uniq1234\.md/);
+  for (const id of ['uniq1234', 'capt1234', 'plain1234']) assert.match(body, new RegExp(`stub-${id}\\.md`));
 });
 
 test('curate prompt only at threshold', () => {
