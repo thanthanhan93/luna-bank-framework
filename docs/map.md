@@ -107,7 +107,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 - `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import without `await`; `bin/serve.mjs` imports `bin/bank.mjs` back, so a top-level await deadlocks. `bin/bank.mjs` skips its CLI when imported (`isMain`).
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
-- `gitGuard()` denies `git commit` whose command text has `Co-Authored-By: Claude` (case-insensitive); a message from `-F <file>` or the editor is not seen.
+- `gitGuard()`'s `Co-Authored-By: Claude` commit rule is disabled by default (env-gated via `BANK_GIT_GUARD_COAUTHOR`; replaced by Claude Code's attribution config). When enabled it matches the command text case-insensitively; a message from `-F <file>` or the editor is not seen.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
 - Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX`. New text in rules or INDEX can hit these caps; `check()` warns before it does.
