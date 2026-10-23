@@ -6,7 +6,7 @@
 | Framework | The git repo at `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`) holding code, skills, adapters, eval. |
 | Layer | One of RULES, WORK, KNOWLEDGE. A layer is a top-level folder and defines the load mode. |
 | RULES | `rules/`: persona, rules, lessons. Loaded at session start within a line budget. Changes need user approval. |
-| WORK | `work/<project>/`: backlog items, claims, handoff docs, and session logs. |
+| WORK | `work/<project>/`: backlog items, claims, handoff docs, session logs, and work docs (proposals/design notes when repo forbids docs). |
 | KNOWLEDGE | `knowledge/global/` and `knowledge/<project>/`: facts and decisions. Found by search; summarized by the computed INDEX. |
 | Backlog item | One markdown file in `work/<project>/backlog/<id>.md` (≤~20 lines) holding title, Intent, and Todo. |
 | Claim | An atomic file `<id>.claim` linking an item to the branch currently working on it. |
