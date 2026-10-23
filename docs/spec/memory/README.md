@@ -41,6 +41,7 @@ rules/<project>/<slug>.md                 # loaded only in that project
 work/<project>/backlog/<id>.md            # one file per open item, <=~20 lines; format below
 work/<project>/backlog/<id>.claim         # atomic claim file (linkSync), content = branch name
 work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg only
+work/<project>/docs/<date>-<slug>.md      # proposals/design/analysis docs when repo forbids docs; not in INDEX
 work/<project>/log/*.md                   # one short file per session, name in protocol.md; consumed by the curator
 work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
@@ -58,7 +59,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 | Layer | Folder | Holds | Load |
 |---|---|---|---|
 | RULES | `rules/` | persona, rules, evidence-backed lessons | session start (global + current project, no `paths:`) |
-| WORK | `work/` | backlog + session logs | claimed item in full + list at session start; logs only read by the curator |
+| WORK | `work/` | backlog, work docs + session logs | claimed item in full + list at session start; logs only read by the curator |
 | KNOWLEDGE | `knowledge/` | facts, decisions | computed INDEX at start (global + current project); notes by search |
 
 Lessons of other projects are not loaded and `bank search` does not index them (it covers `knowledge/` only); find them with `rg -i` over `$MEMORY_BANK/rules/`.
@@ -142,7 +143,7 @@ The curator never reads the CLI transcript; for a session without a log it reads
 Where a project's ADRs and specs live is per project or company. WORK is always in the bank.
 
 - In the project repo: search its `docs/` with `rg`; nothing is copied.
-- In the bank: `knowledge/<project>/`.
+- When the repo forbids docs: proposals, design notes, and analyses go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
 - In Confluence or Jira: a pointer note `knowledge/<project>/links.md` whose `source` is the URL.
 
 Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.

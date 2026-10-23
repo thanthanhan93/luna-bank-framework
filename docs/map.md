@@ -44,6 +44,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:work/<p>/log/`: session logs and stubs.
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
 - `bank:work/<p>/handoff/`: handoff notes.
+- `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - Format and budgets: `docs/spec/memory/protocol.md`; `bank check` enforces them.
 
