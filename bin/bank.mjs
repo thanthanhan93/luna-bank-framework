@@ -791,7 +791,8 @@ function gitGuard(input) {
   const deny = reason => process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
   }));
-  if (/\bgit\s+commit\b/.test(cmd) && /co-authored-by:\s*claude/i.test(cmd)) return deny('git-guard: drop the Co-Authored-By: Claude trailer (user rule: no agent co-author); commit again without it.');
+  // disabled by default: replaced by Claude Code attribution config; set BANK_GIT_GUARD_COAUTHOR=1 to re-enable
+  if (process.env.BANK_GIT_GUARD_COAUTHOR === '1' && /\bgit\s+commit\b/.test(cmd) && /co-authored-by:\s*claude/i.test(cmd)) return deny('git-guard: drop the Co-Authored-By: Claude trailer (user rule: no agent co-author); commit again without it.');
   const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
   if (m) {
     // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.
