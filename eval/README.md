@@ -11,6 +11,8 @@
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 50 100 200; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
 Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/bank.mjs`. (`bank.mjs check` fails padded banks over 100 lines; the real run does not call it.)
+Baseline 2026-10-24 (sonnet `--repeat 3`, protocol as of PR #94): 77/81, mean 95.1% sd 2.1%.
+Fails: change-1 0/3 (agent refuses the explicit delete order: the protocol said "never edit or delete the note yourself" and it only logged `CORRECTS`), work-1 2/3 (flaky: flag not in `cli.mjs`).
 Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pass rates, flaky ids; results file gets `-xN`.
 
 ## Search eval
