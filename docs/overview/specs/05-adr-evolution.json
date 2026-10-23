@@ -8,7 +8,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "350f030f781f080657ad1a5eddda64a18f52e783"
+      "revision": "38f3451608efd824e073de666282d56fc64fd536"
     },
     "quality_profile": "showcase",
     "locale": "en"
@@ -36,7 +36,7 @@
       "id": "ev_adr0032",
       "at": "2026-10-16T08:00:00Z",
       "title": "ADR 0032: Shared Memory Bank",
-      "detail": "Tách rời mã framework khỏi git lưu trữ riêng tư ($MEMORY_BANK = ~/bank). Thiết lập 3 tầng: RULES (100 dòng), WORK, KNOWLEDGE (INDEX 120 dòng).",
+      "detail": "Tách rời mã framework khỏi git lưu trữ riêng tư ($MEMORY_BANK = ~/bank). Thiết lập 3 tầng: RULES (100 dòng), WORK, KNOWLEDGE (INDEX 120 dòng). Sửa đổi sau này bởi ADR 0034 (WORK layer) và đề xuất bank search (truy xuất).",
       "lane": "architecture",
       "kind": "change",
       "sources": [
@@ -50,7 +50,7 @@
       "id": "ev_adr0033",
       "at": "2026-10-17T09:30:00Z",
       "title": "ADR 0033: Curate Traces & Signals",
-      "detail": "Đưa vào commit kép (snapshot rồi curate), tín hiệu ma sát cơ học trong pointer stub (REPEAT_AT=3, DENY_AT=3) và phê duyệt y/n tương tác.",
+      "detail": "Đưa vào commit kép (snapshot rồi curate), tín hiệu ma sát cơ học trong pointer stub (REPEAT_AT=3, DENY_AT=3) và phê duyệt y/n tương tác. Quyết định 4 sau đó được sửa đổi bởi ADR 0035 (text lỗi thực tế).",
       "lane": "curation",
       "kind": "action",
       "sources": [
@@ -64,13 +64,17 @@
       "id": "ev_retrieval_trials",
       "at": "2026-10-17T15:00:00Z",
       "title": "Thử nghiệm Truy xuất: Giữ lại Ripgrep",
-      "detail": "Đo benchmark FTS5, QMD và LLM trên 1.000 ghi chú. Giữ lại ripgrep phẳng + INDEX động, hoãn lập chỉ mục FTS5 cho đến ngưỡng 1.000 ghi chú.",
+      "detail": "Đo benchmark FTS5, QMD và LLM trên 1.000 ghi chú. Giữ lại ripgrep phẳng + INDEX động, hoãn lập chỉ mục FTS5 cho đến ngưỡng 1.000 ghi chú (sau đó được sửa đổi bởi đề xuất bank search và ADR 0036).",
       "lane": "architecture",
       "kind": "default",
       "sources": [
         {
-          "path": "docs/spec/memory/roadmap.md",
-          "line": 3
+          "path": "docs/adr/0032-memory-bank.md",
+          "line": 20
+        },
+        {
+          "path": "docs/spec/memory/README.md",
+          "line": 154
         }
       ]
     },
@@ -78,7 +82,7 @@
       "id": "ev_adr0034",
       "at": "2026-10-18T10:00:00Z",
       "title": "ADR 0034: Plain File Backlog & linkSync",
-      "detail": "Thay thế state.md nguyên khối bằng các file backlog riêng lẻ trong work/<p>/backlog/<id>.md. Hiện thực hóa việc claim nguyên tử cấp OS qua POSIX linkSync.",
+      "detail": "Thay thế state.md nguyên khối bằng các file backlog riêng lẻ trong work/<p>/backlog/<id>.md. Hiện thực hóa việc claim nguyên tử cấp OS qua POSIX linkSync (sau đó sửa đổi cơ chế release/drop).",
       "lane": "coordination",
       "kind": "change",
       "sources": [
@@ -115,6 +119,94 @@
           "line": 140
         }
       ]
+    },
+    {
+      "id": "ev_adr0035",
+      "at": "2026-10-19T11:06:00Z",
+      "title": "ADR 0035: Error Signals & Fixed Log Template",
+      "detail": "Sửa đổi ADR 0033: stub mang text lỗi công cụ thực tế (classes 1-4, ERROR_AT=3) thay vì chỉ đếm số lượng; chuẩn hóa session log theo template 5 đề mục cố định (Done, Failures, Lessons, Facts, Open).",
+      "lane": "curation",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0035-session-error-signals.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_proposal_bank_search",
+      "at": "2026-10-21T14:00:00Z",
+      "title": "Đề xuất: Bank Search Lai FTS5 & Ngữ nghĩa",
+      "detail": "Sửa đổi ADR 0032: thay thế rg -i trước ngưỡng 1.000 ghi chú; đề xuất công cụ tìm kiếm lai bank search kết hợp FTS5 BM25 và embedding ngữ nghĩa qua Reciprocal Rank Fusion (RRF).",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/proposals/2026-10-21-bank-search.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_backlog_release_split",
+      "at": "2026-10-21T18:21:00Z",
+      "title": "Sửa đổi Backlog: Tách Release & Drop",
+      "detail": "Sửa đổi ADR 0034: tách riêng release (giải phóng file .claim) khỏi drop (xóa item, claim và handoff), bổ sung cơ chế dọn dẹp các claim mồ côi.",
+      "lane": "coordination",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0034-backlog-replaces-state.md",
+          "line": 33
+        }
+      ]
+    },
+    {
+      "id": "ev_adr0036",
+      "at": "2026-10-21T22:04:00Z",
+      "title": "ADR 0036: Ollama Embeddings cho Note Retrieval",
+      "detail": "Chấp thuận Ollama (localhost, endpoint /api/embed, model bge-m3) làm công cụ ngoài tùy chọn tạo vector embedding cho bank search; tự động fallback về FTS5 thuần nếu thiếu Ollama.",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0036-ollama-embeddings.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_proposal_curate_quality",
+      "at": "2026-10-22T04:56:00Z",
+      "title": "Đề xuất: Nâng cao Chất lượng Log & Curate",
+      "detail": "Sửa đổi ADR 0035 (decided, implemented): stub mang text prompt và lệnh bị denied, ghi nhận user turns & tool uses (kèm con trỏ dòng transcript); chuẩn hóa tag bài học và stamp session/cwd vào frontmatter log.",
+      "lane": "curation",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/proposals/2026-10-22-log-curate-quality.md",
+          "line": 1
+        },
+        {
+          "path": "docs/adr/0035-session-error-signals.md",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "ev_proposal_episodic_memory",
+      "at": "2026-10-22T06:41:00Z",
+      "title": "Đề xuất: Episodic Memory qua bank recent",
+      "detail": "Chấp thuận (accepted 2026-10-22): bổ sung dòng thời gian trí nhớ ngắn hạn chỉ đọc bank recent [--days N], tổng hợp log/stub chưa curate và snapshot commit quá khứ; in 1 dòng slug khi khởi động session.",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/proposals/2026-10-22-episodic-memory.md",
+          "line": 1
+        }
+      ]
     }
   ],
   "cards": [
@@ -132,7 +224,7 @@
       "title": "Điểm căng thẳng: Nút thắt Curate Tương tác",
       "items": [
         "ADR 0033 đưa vào truy vết ứng viên và lời nhắc y/n tương tác bắt buộc để tạo rule",
-        "PR #51 ngừng parse transcript để tiết kiệm token, bỏ qua các session không có tín hiệu ma sát và không ghi log",
+        "PR #51 ngừng parse transcript để tiết kiệm token; ADR 0035 khắc phục bằng cách đưa text lỗi công cụ vào stub signals",
         "Cổng phê duyệt tương tác ngăn chặn việc đánh giá tự động hàng đêm và các swarm agent chạy nền"
       ]
     },
@@ -141,7 +233,7 @@
       "title": "Điểm căng thẳng: Giới hạn Sụp đổ INDEX ở mức 120 Ghi chú",
       "items": [
         "ADR 0032 giới hạn INDEX tính toán ở 120 dòng để giữ context khởi động session dưới 10.000 ký tự",
-        "Các thử nghiệm truy xuất đã hoãn database FTS5 để giữ markdown có thể git-diff làm nguồn chân lý (source of truth)",
+        "Thử nghiệm ban đầu hoãn FTS5 đến 1.000 ghi chú, nhưng đề xuất bank search & ADR 0036 đã đưa vào tìm kiếm lai FTS5 + Ollama",
         "Vượt quá 120 ghi chú sẽ kích hoạt gộp mạnh cấp thư mục, khiến agent không còn thấy tiêu đề của từng ghi chú"
       ]
     },
