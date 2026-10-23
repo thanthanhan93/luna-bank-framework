@@ -22,6 +22,7 @@ The curator turns session logs into durable memory. It is the only committer to 
    Fresh logs and live transcripts are skipped without per-file output, with aggregated counts reported in the summary line.
    It snapshots uncurated files into bank git as `logs: snapshot` (no change since an earlier run: no commit), then reads them.
    Any stub with a `signals:` section emits `signals <file>: <inlined signals>`, whatever the transcript or `cwd:` state.
+   Stub triage input is the stub's own sections: `user:` (turn 1, post-interrupt and mid-session turns, bounded), `assistant final:` (a bounded excerpt: the last lines of the final assistant message, where verdicts live; the curator reads it directly to triage), `denied:` and `bank writes:`.
    A no-log stub without signals that passed the liveness checks is removed by prep via `git rm` and committed as `logs: drop no-log` (file names in the body) right after snapshot, recoverable from the snapshot commit.
    If that `git rm` or commit fails, prep prints `drop <file> no-log` for those files so the curator records them in the ledger.
    Curate runs inside the project's repo so it can verify file:line sources; matches the per-project session-start nudge.

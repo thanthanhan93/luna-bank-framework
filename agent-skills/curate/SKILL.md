@@ -40,12 +40,12 @@ paths: [<globs>] # optional; loads only on file match, exempt from 100-line budg
    Act on each output line:
    - `nothing to read` (or no kept files left): run step 3's `backlog clean --apply`, then stop with no commit and report "nothing to read".
    - `read <file>`: read it.
-   - `signals <file>: <signals>`: the inlined signals plus the stub's `user:`, `denied:` and `bank writes:` lines are the input for that session; signals are pattern candidates (loops, denials, tool errors, interrupts, long waits).
+   - `signals <file>: <signals>`: the inlined signals plus the stub's `user:`, `assistant final:` (final-message excerpt, bounded), `denied:` and `bank writes:` lines are the input for that session; signals are pattern candidates (loops, denials, tool errors, interrupts, long waits).
      Triage from those lines: a decision, a bank write or a denial the user redirected is a candidate (`fact`, `lesson`, `backlog`).
      Open the transcript only when bank writes or a decision show without a log: `sed -n '<n>p' <transcript> | jq .` at each `L<n>` pointer, nothing more.
      Drop a classifier outage (infra, not a lesson) and each tool error line you judge noise, as `dropped:<reason>`.
    - `drop <file> no-log` (printed only when prep's own git drop failed): ledger candidate `dropped:no-log`.
-   Logs and stubs are the inputs; transcripts are read only at stub `L<n>` pointers as above (opencode exports likewise by record index).
+      Logs and stubs are the inputs; transcripts are read only at stub `L<n>` pointers as above (opencode exports likewise by record index).
    With `--all`, steps 2-8 repeat per `project <p> <root>` line, run from and verified against that root; `skip <p> no-repo` projects are skipped.
    Done when every read, signals, or drop line is acted on.
 2. **Ledger**: list every candidate once with its source log and kind: `fact` (step 4), `lesson` (step 5), `backlog` (step 3), `drop` (outcome `dropped:<reason>`).
