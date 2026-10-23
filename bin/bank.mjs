@@ -406,9 +406,17 @@ function backlogCmd(proj, [verb, ...args]) {
 }
 
 // Protocol prints first; global rules only with 'global'.
-const PROTOCOL = new URL('../docs/spec/memory/protocol.md', import.meta.url);
+const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(import.meta.url);
-const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN); // print the resolved path
+export const BANK_REF = process.env.BANK_REF || fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
+export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
+  const bad = [];
+  for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
+    if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
+  }
+  return bad;
+};
+const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
 function rulesOutput(proj, global = false) {
   const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
   if (proj) {
@@ -423,7 +431,7 @@ function rulesOutput(proj, global = false) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first). From the item's worktree, before starting: node ${process.argv[1]} backlog claim <id>; when its PR merges or the user approves: backlog done <id>; new topic: backlog add "<title>"; also release|drop|list|clean (release frees the claim; drop deletes the item):\n` + ls.join('\n'));
+          out.push(`Backlog (work/${proj}/backlog/, taken first; commands in the protocol):\n` + ls.join('\n'));
         }
       } catch { out.push('backlog: unavailable'); }
     }
@@ -826,7 +834,8 @@ function gitGuard(input) {
 
 export function check() {
   const bad = [], warn = [];
-  if (!protocol()) bad.push('docs/spec/memory/protocol.md: missing or empty');
+  if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
+  bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
@@ -859,7 +868,7 @@ export function check() {
   }
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), lines(protocol()));
+    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
     if (n > RULES_MAX) bad.push(`rules/${tag}: ${n}/${RULES_MAX} lines; trim rules`);
     const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
     for (const [name, o] of [['rules', r], ['index', i]]) {

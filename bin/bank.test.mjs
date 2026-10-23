@@ -4,6 +4,8 @@ import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, relative, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { checkProtocolRefs } from './bank.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
@@ -39,7 +41,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const files = [
     ...readdirSync(join(root, 'agent-skills'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('agent-skills', f)),
     ...readdirSync(join(root, 'agents')).filter(f => f.endsWith('.md')).map(f => join('agents', f)),
-    'docs/spec/memory/protocol.md',
+    ...readdirSync(join(root, 'protocol')).filter(f => f.endsWith('.md')).map(f => join('protocol', f)),
   ];
   const hits = [];
   for (const rel of files) {
@@ -125,18 +127,32 @@ test('check: budget, frontmatter, url source failures', () => {
 
 test('check: rules budget counts body lines, not frontmatter', () => {
   const bank = tmp();
-  const proto = readFileSync(new URL('../docs/spec/memory/protocol.md', import.meta.url), 'utf8').trim().split('\n').length;
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
   put(bank, 'rules/global/r.md', longFm + 'short body\n');
   let r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
-  const limit = 100 - proto;
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit));
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
   r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit + 1));
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
   r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0); assert.match(r.stdout, /rules\/global: 101\/100 lines; trim rules/);
+});
+
+test('context rules: resolves BANK_REF and ref files exist on disk', () => {
+  const bank = tmp(), repo = mkrepo('p-ref');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(o, /\$\{BANK_REF\}/);
+  const protoDir = fileURLToPath(new URL('../protocol', import.meta.url));
+  assert.match(o, new RegExp(join(protoDir, 'log\\.md')));
+  const matches = [...o.matchAll(new RegExp(`${protoDir}/[a-zA-Z0-9._-]+\\.md`, 'g'))];
+  assert.ok(matches.length >= 3);
+  for (const [p] of matches) assert.ok(existsSync(p), `ref path must exist: ${p}`);
+});
+
+test('check: flags missing protocol ref file', () => {
+  const bad = checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', fileURLToPath(new URL('../protocol', import.meta.url)));
+  assert.deepEqual(bad, ['protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing']);
 });
 
 test('output cap: context truncated, check flags it', () => {

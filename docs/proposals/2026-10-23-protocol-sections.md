@@ -1,6 +1,6 @@
 # Proposal: protocol sections, reference files, explicit-order edits
 
-- **Status:** spec edits pending
+- **Status:** accepted 2026-10-24; spec, skills and CLI edited
 - **Date:** 2026-10-23
 - **Source:** design discussion with the user 2026-10-23; bank log work/luna-bank-framework/log/2026-10-23-2243-protocol-sections-grill.md
 

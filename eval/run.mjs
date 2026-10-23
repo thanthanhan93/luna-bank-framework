@@ -8,6 +8,7 @@ import { questions } from './questions.mjs';
 import { selectQuestions } from './select.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
@@ -111,7 +112,7 @@ async function judge(q, text, e) {
 
 async function realRun(q, e) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
-  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank], { cwd: e.repo, env, timeout: 180000 });
+  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
   const resEv = events.findLast(x => x.type === 'result');
