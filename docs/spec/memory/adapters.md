@@ -55,7 +55,7 @@ Parity (opencode 2.0.26; facts: bank `knowledge/luna-bank-framework/opencode-v2.
 | `/curate` skill (`~/.claude/skills/curate`) | same dir is read by opencode | done |
 | user-only skills (`/handoff`, `/log`) | `~/.config/opencode/commands/<name>.md` symlink to SKILL.md (opencode 2.0.26 hides `disable-model-invocation` skills and has no skill slash commands) | done |
 | subagents `~/.claude/agents/*.md` | `agents/*.md` in this repo, dual frontmatter; link into both dirs | file done, links open |
-| auto-memory off | npm plugin `opencode-agent-memory` loaded: second writer | open |
+| auto-memory off | no memory plugin in `opencode.json` `plugin` (checked 2026-10-23) | done |
 
 A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`) via detached spawn on compaction and on `session.execution.succeeded` (turn end; v2 has no `session.idle`), read via `ctx.event.subscribe()`. Stubs skip subagent sessions (`parentID` set), write `transcript: opencode session export <id>`, and remove the stub if the export shows the agent wrote a log (unless signals keep it). Context guard: the adapter keeps the last `session.step.ended` tokens (input + cache read + cache write) and, at turn end, runs `context-guard` with `{tokens}`; a warning stays in the system prompt until compaction. Verified 2026-10-17 (2.0.26, threshold lowered in a copy). Shared agents: `agents/*.md` carry both formats (Claude `name`/`disallowedTools`, opencode `mode: subagent`/`permission`); opencode drops an agent whose frontmatter has `tools:` as a list string or lacks `mode` (probed 2026-10-17).
 
