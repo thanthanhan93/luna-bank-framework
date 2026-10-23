@@ -408,7 +408,7 @@ function backlogCmd(proj, [verb, ...args]) {
 // Protocol prints first; global rules only with 'global'.
 const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(import.meta.url);
-export const BANK_REF = process.env.BANK_REF || fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
+export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   const bad = [];
   for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
