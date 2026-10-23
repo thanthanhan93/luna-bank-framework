@@ -36,7 +36,7 @@ Bank today: ~59 absolute or `~` paths, ~64 relative `file:line` refs, ~10 commit
 5. **Out of scope.**
    Semantic contradictions between notes stay in the knowledge-staleness pass (LLM), not in `bank check`.
 
-## Spec edits pending
+## Spec edits (done)
 - `docs/spec/memory/protocol.md`: knowledge `source` lists `file path` instead of `file:line`; the overview line drops `:1` (`source: <repo>/README.md`).
 - `docs/map.md`: `check` bullet mentions stale-ref warnings.
 - `agent-skills/curate/SKILL.md`: write file-only refs.

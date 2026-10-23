@@ -1,6 +1,6 @@
 # Log and curate quality
 
-Status: decided; implemented in branch log-curate-quality.
+Status: decided; implemented.
 
 ## Evidence
 
