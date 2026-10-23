@@ -13,4 +13,5 @@ Bank: `$MEMORY_BANK` (default `~/bank`). Project = basename of the parent of `gi
 - Then update the Todo of your claimed backlog item `work/<project>/backlog/<id>.md` (frontmatter `created`, `# <title>`, `Intent:` one line, `Todo:` keeps `[x]` lines, `- [ ]` lines first = next).
 - Open work = backlog items: take one with `backlog claim <id>` from inside its worktree, close it with `backlog done <id>` (commands in the session-start backlog list).
 - A durable fact may go straight to `knowledge/<project|global>/<slug>.md` with frontmatter `source` (file path, url, commit, or `user <date> "<quote>"`), `created`, `summary` (one line ≤80 chars).
+- Repo forbids docs → proposals/design docs to `work/<project>/docs/<date>-<slug>.md`; knowledge gets only the settled fact.
 - Never edit `rules/` outside `/curate`; commit in the bank only via `/curate` or on explicit user approval.
