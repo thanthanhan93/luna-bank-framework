@@ -1,6 +1,6 @@
 # Proposal: backlog in an external tracker (GitHub Issues + Projects)
 
-- **Status:** spikes done, decision 1 pending user (results: [../reports/2026-10-17-backlog-spikes.md](../reports/2026-10-17-backlog-spikes.md); after spikes A1 86%, B 79%, F 75%)
+- **Status:** superseded by [ADR 0034](../adr/0034-backlog-replaces-state.md) (results: [../reports/2026-10-17-backlog-spikes.md](../reports/2026-10-17-backlog-spikes.md))
 - **Date:** 2026-10-17
 - **Source:** design discussion with the user, 2026-10-17 (this session; requirements from session f63f5c85). Supersedes the other session's `2026-10-17-backlog.md` (deleted; history up to 9816344); its useful points are merged below.
 - **Report:** [../reports/2026-10-17-backlog-options.html](../reports/2026-10-17-backlog-options.html) (full comparison table, sources)

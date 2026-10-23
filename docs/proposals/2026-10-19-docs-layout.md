@@ -58,8 +58,8 @@ User: "cấu trúc docs sắp xếp lung tung nhất là report + bạn kiểm t
 - [ ] `docs/README.md` (new): layout table, moving-a-doc steps, reports index.
 - [ ] `git mv` 4 loose backlog files into `docs/reports/2026-10-17-backlog/`; add its `README.md`.
 - [ ] Fix relative links that move breaks: `2026-10-17-backlog-decision.html:118-121`, `2026-10-18-backlog-adr.html`, `2026-10-17-backlog-options.html`, `docs/proposals/2026-10-17-backlog-tracker.md:3,6,59`, `docs/adr/0034-backlog-replaces-state.md:5`.
-- [ ] `docs/proposals/2026-10-17-backlog-tracker.md:3` Status: superseded by ADR 0034.
-- [ ] `docs/overview/backlog.html:38`: `../../adr/` to `../adr/`.
+- [x] `docs/proposals/2026-10-17-backlog-tracker.md:3` Status: superseded by ADR 0034.
+- [x] `docs/overview/backlog.html:38`: `../../adr/` to `../adr/`.
 - [ ] `bin/docs.test.mjs`: link test + reports layout test.
 - [ ] `agent-skills/visual-doc/SKILL.md:8,61-64`: point at `docs/README.md`; idea pages go in a topic folder.
 - [ ] `CLAUDE.md` Docs line: point at `docs/README.md`.

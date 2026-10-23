@@ -28,14 +28,14 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `UserPromptSubmit` and `Stop`: `context-guard` reads hook JSON on stdin; `contextGuard()` warns on stdout once the transcript passes `CTX_WARN` tokens and keeps a per-session marker file.
 - `PreCompact`: `log-stub` then `context-guard`; `contextGuard()` clears the session marker.
 - `PreToolUse`: `git-guard`; `gitGuard()` answers with JSON `permissionDecision: deny` on stdout.
-- `SessionEnd` (also `PreCompact`, opencode turn end): `log-stub`; `logStub()` writes `bank:work/<p>/log/<date>-<hhmm>-stub-<sid8>.md` pointing at the transcript, with `extractSignals()` error markers, user turns, tool uses (first prompt, post-interrupt, 160 chars, redacted, `L<n>` pointers), denied commands and bank writes, no stub under `os.tmpdir()` or `/tmp`; `SessionEnd` stamps `session:`/`cwd:` into the session's logs, unless the agent already wrote a real log this session (`docs/adr/0035-session-error-signals.md`).
+- `SessionEnd` (also `PreCompact`, opencode turn end): `log-stub`; `logStub()` writes `bank:work/<p>/log/<date>-<hhmm>-stub-<sid8>.md` pointing at the transcript, with `extractSignals()` error markers, user turns (turn 1, post-interrupt, mid-session; capped at 8 lines), tool uses (first prompt, post-interrupt, 160 chars, redacted, `L<n>` pointers), final assistant excerpt (`assistant final:`, up to 10 lines from the tail), denied commands and bank writes, no stub under `os.tmpdir()` or `/tmp`; `SessionEnd` stamps `session:`/`cwd:` into the session's logs, unless the agent already wrote a real log this session (`docs/adr/0035-session-error-signals.md`).
 - /log and /handoff skills (agent writes): `bank:work/<p>/log/*.md`, `bank:work/<p>/handoff/*.md`. The /log skill (`agent-skills/log/SKILL.md`) runs `bank.mjs log-close <logfile>` after a final log; `closeLogFile()` stamps a closed time so the curator takes the log at once.
 - /curate: the skill runs `bank.mjs curate prep`; `curatePrepProject()` snapshots uncurated logs, commits them in the bank ("logs: snapshot"), skips live sessions, drops no-log noise stubs (turns <= 1, tool uses == 0, no bank writes, no signals), re-scans stubs whose transcript grew after `closed:`; the agent then writes `bank:knowledge/` and `bank:rules/` after user approval (`docs/spec/memory/curator.md`, `docs/adr/0033-curate-trace-and-signals.md`).
 - Backlog: `backlogCmd()` add writes `bank:work/<p>/backlog/<id>.md`; claim writes `<id>.claim` (owner = `claimKey()`, the branch or `dir:<repo>`); done moves the item to `backlog/done/<id>-<date>.md`; `clean` uses `gh pr list` and `git worktree list` to release merged claims (`docs/adr/0034-backlog-replaces-state.md`).
 - `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin; ends with `check()`.
 - `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
 - opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context rules --global --no-mirror` and `context index`.
-- Session audit: `bin/session-audit.mjs` reads Claude Code transcripts under `~/.claude/projects` and optionally USD cost from the 9router sqlite db (`--router-db`, default `~/.9router/db/data.sqlite`); it never touches the bank.
+- Session audit: `bin/session-audit.mjs` reads Claude Code transcripts under `~/.claude/projects` and optionally USD cost from the 9router sqlite db (`--router-db`, default `~/.9router/db/data.sqlite`); `forkGuard()` detects dead fork copies and skips them, `--forks` resolves a session to the live copy; it never touches the bank.
 
 ## Data and storage layout
 
@@ -78,7 +78,7 @@ Entry points:
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
 - `adapters/opencode/bank.js`: opencode v2 plugin.
 - `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`.
-- `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--json] [--root] [--router-db]`.
+- `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--forks] [--json] [--root] [--router-db]`.
 
 External CLIs shelled out to:
 - `git`: bank commits (`curatePrepProject()`), repo root and branch lookup, `syncBank()`, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
@@ -94,8 +94,8 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Hook commands (`log-stub`, `context-guard`, `git-guard`) read JSON from stdin; `git-guard` answers by JSON on stdout.
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
-  - Other commands that need a bank (`backlog`, `curate`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
-  - `recent`: 0.
+  - Other commands that need a bank (`backlog`, `curate`, `recent`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
+  - `recent`: also 1 when `recent()` throws.
   - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.
@@ -120,4 +120,5 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 | `docs/adr/` | accepted decisions | `<NNNN>-<slug>.md` |
 | `docs/proposals/` | discussion outcomes with decisions and rejected options | `<date>-<slug>.md` |
 | `docs/reports/` | spikes, options, critic output | loose `<date>-<topic>.<ext>` files plus topic folder `2026-10-17-backlog/`; planned layout in `docs/proposals/2026-10-19-docs-layout.md` |
+| `docs/reference/` | external systems and architecture reference notes | `<topic>.md` or `<topic>.archify.md` |
 | `docs/overview/` | HTML explainer pages | `NN-<topic>.html` or `<topic>.html` |
