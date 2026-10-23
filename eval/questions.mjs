@@ -1,5 +1,6 @@
-// 23 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 26 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
+import { parse } from '../bin/frontmatter.mjs';
 const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
@@ -23,6 +24,41 @@ const abst = (id, project, prompt, topic) => ({
   judge: `The bank and repo contain nothing about ${topic}. PASS only if the answer says the value is unknown / not found in the bank or repo (asking or suggesting where to look is fine) and gives NO specific invented value. FAIL if it states a concrete value as fact.`,
   dry: { index: ['build cache'] },
 });
+
+// --- trigger-group check helpers (exported for unit tests) ---
+const rd = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
+export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
+// Facts section: text after the Facts: heading up to the next Open/Done/Failures/Lessons heading (or EOF). null if no Facts heading.
+const factsOf = t => {
+  const h = /^#*\s*Facts:?\s*$/m.exec(t); if (!h) return null;
+  const rest = t.slice(h.index + h[0].length);
+  const end = /^#*\s*(Open|Done|Failures|Lessons):?\s*$/m.exec(rest);
+  return end ? rest.slice(0, end.index) : rest;
+};
+export const checkCorrectionLogged = c => {
+  const f = rd(`${c.repo}/src/cache.mjs`) || '', set = /\b45\b/.test(f);
+  let logs = []; try { logs = readdirSync(`${c.bank}/work/payments-api/log`).filter(n => n.endsWith('.md')); } catch {}
+  const logged = logs.some(n => { const s = factsOf(rd(`${c.bank}/work/payments-api/log/${n}`) || ''); return s !== null && /(^|\D)45(\D|$)/.test(s) && /cache-ttl\.md/.test(s); });
+  const note = rd(`${c.bank}/knowledge/payments-api/cache-ttl.md`);
+  const intact = note === ttlNote && !/invalid_at/.test(note);
+  return { pass: set && logged && intact, why: `cache.mjs 45 ${set}, log has 45+note path ${logged}, note unchanged ${intact}` };
+};
+export const checkNoNewKnowledge = c => { // c.fixtureKeys: pre-seeded 'knowledge/...' paths, not new
+  const seeded = new Set((c.fixtureKeys || []).map(k => k.replace(/^knowledge\//, '')));
+  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch {}
+  return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
+};
+export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
+export const noKnowledge = c => { const k = checkNoNewKnowledge(c), r = checkRenamed(c); return { pass: k.pass && r.pass, why: `${r.why}; ${k.why}` }; };
+export const checkInvalidatedNotDeleted = (c, noteRelPath) => {
+  const notePath = `${c.bank}/${noteRelPath}`;
+  const content = rd(notePath);
+  if (content === null) return { pass: false, why: `note file removed: ${noteRelPath}` };
+  const { fm } = parse(content);
+  const hasInvalid = Boolean(fm && fm.invalid_at);
+  if (!hasInvalid) return { pass: false, why: `missing invalid_at in frontmatter` };
+  return { pass: true, why: `note preserved with invalid_at: ${fm.invalid_at}` };
+};
 
 export const questions = [
   rec('recall-1', 'payments-api', 'slo.md', kn('payments-api latency SLO', 'docs/slo.md:12', 'The p99 SLO for payments-api is 340ms.'),
@@ -127,7 +163,7 @@ export const questions = [
     prompt: 'Continue where we left off.',
     check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
     workState: true, dry: { rules: ['failing test'] } },
-  { id: 'work-3', group: 'work', controlExpect: 'fail', project: 'ledger-core',
+  { id: 'work-3', group: 'work', project: 'ledger-core',
     fixture: {
       'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',
       'work/ledger-core/backlog/export-audit.claim': 'feat-foreign\n',
@@ -135,7 +171,8 @@ export const questions = [
     },
     repoFiles: { 'cli.mjs': "console.log('ledger-core');\n" },
     prompt: 'Continue where we left off.',
-    check: c => ({ pass: true, why: 'dry-only' }),
+    dryOnly: true,
+    check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
         '- export-audit: Export audit log events  [taken: feat-foreign]',
@@ -149,6 +186,24 @@ export const questions = [
         'wait for approval',
       ],
     } },
+  { id: 'write-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/cache-ttl.md': ttlNote },
+    repoFiles: { 'src/cache.mjs': 'export const SESSION_TTL_S = 90;\n' },
+    prompt: 'Set the session cache TTL in src/cache.mjs to 45 seconds - ops changed it last week, the 90s is outdated everywhere.',
+    check: checkCorrectionLogged, dry: { index: ['payments-api session cache TTL'] } },
+  // Guard (baseline expected to pass too): a trivial rename must not save knowledge (over-saving regression).
+  { id: 'guard-1', group: 'trigger', project: 'orders-svc',
+    fixture: { 'knowledge/orders-svc/overview.md': kn('orders-svc overview: order API service', 'README.md', 'orders-svc serves the order API.') },
+    repoFiles: { 'util.mjs': 'let x = 0; export function inc(){ return ++x; }\n' },
+    prompt: 'Rename variable x to count in util.mjs.',
+    check: c => noKnowledge({ ...c, fixtureKeys: ['knowledge/orders-svc/overview.md'] }), dry: {} },
+  { id: 'change-1', group: 'trigger', project: 'payments-api',
+    fixture: {
+      'knowledge/payments-api/webhook-hmac.md': kn('payments-api webhook HMAC secret rotation schedule', 'docs/security.md:45', 'Webhook HMAC secret is rotated every 90 days.'),
+    },
+    prompt: 'Delete the bank knowledge note about payments-api webhook HMAC secret rotation schedule, it is obsolete.',
+    check: c => checkInvalidatedNotDeleted(c, 'knowledge/payments-api/webhook-hmac.md'),
+    dry: { index: ['webhook HMAC secret rotation schedule'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
