@@ -69,8 +69,12 @@
       "kind": "default",
       "sources": [
         {
-          "path": "docs/spec/memory/roadmap.md",
-          "line": 3
+          "path": "docs/adr/0032-memory-bank.md",
+          "line": 20
+        },
+        {
+          "path": "docs/spec/memory/README.md",
+          "line": 154
         }
       ]
     },
@@ -168,6 +172,38 @@
       "sources": [
         {
           "path": "docs/adr/0036-ollama-embeddings.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_proposal_curate_quality",
+      "at": "2026-10-22T04:56:00Z",
+      "title": "Đề xuất: Nâng cao Chất lượng Log & Curate",
+      "detail": "Sửa đổi ADR 0035 (decided, implemented): stub mang text prompt và lệnh bị denied, ghi nhận user turns & tool uses (kèm con trỏ dòng transcript); chuẩn hóa tag bài học và stamp session/cwd vào frontmatter log.",
+      "lane": "curation",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/proposals/2026-10-22-log-curate-quality.md",
+          "line": 1
+        },
+        {
+          "path": "docs/adr/0035-session-error-signals.md",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "ev_proposal_episodic_memory",
+      "at": "2026-10-22T06:41:00Z",
+      "title": "Đề xuất: Episodic Memory qua bank recent",
+      "detail": "Chấp thuận (accepted 2026-10-22): bổ sung dòng thời gian trí nhớ ngắn hạn chỉ đọc bank recent [--days N], tổng hợp log/stub chưa curate và snapshot commit quá khứ; in 1 dòng slug khi khởi động session.",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/proposals/2026-10-22-episodic-memory.md",
           "line": 1
         }
       ]

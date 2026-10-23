@@ -1,0 +1,599 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Quy trình Curate Tri thức & Rules (Curator Flow)",
+    "output": "docs/overview/06-curate.html",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/thanthanhan93/luna-bank-framework",
+      "provider": "github",
+      "revision": "28be7ef4a85563b44817aa5401beedaa52309221"
+    }
+  },
+  "lanes": [
+    {
+      "id": "user",
+      "label": "User (Cổng duyệt & Quyết định)",
+      "variant": "exception"
+    },
+    {
+      "id": "curator",
+      "label": "Curator Agent (agent-skills/curate)",
+      "variant": "normal"
+    },
+    {
+      "id": "bank_cli",
+      "label": "Bank CLI (bin/bank.mjs)",
+      "variant": "normal"
+    },
+    {
+      "id": "storage",
+      "label": "Lưu trữ Bank ($MEMORY_BANK)",
+      "variant": "normal"
+    }
+  ],
+  "phases": [
+    {
+      "id": "intake",
+      "label": "1. Intake & Lập Ledger",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "routing",
+      "label": "2. Xử lý Tri thức & Rules",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify",
+      "label": "3. Kiểm định, Commit & Đồng bộ",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "dashed"
+    }
+  ],
+  "groups": [
+    {
+      "id": "grp_rules_gate",
+      "label": "Cổng duyệt duy nhất cho thao tác ghi",
+      "lane": "user",
+      "fromCol": 3,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "grp_budget_gate",
+      "label": "4 bước hạ tải budget 100 dòng",
+      "lane": "user",
+      "fromCol": 4,
+      "toCol": 4,
+      "variant": "security"
+    },
+    {
+      "id": "grp_parallel_dispatch",
+      "label": "Phân nhánh dữ liệu tự động",
+      "lane": "curator",
+      "fromCol": 2,
+      "toCol": 2,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "cli_prep",
+    "triage_ledger",
+    "knowledge_proc",
+    "rules_eval",
+    "user_gate",
+    "bank_check",
+    "clean_logs",
+    "commit_sync",
+    "bank_durable"
+  ],
+  "nodes": [
+    {
+      "id": "cli_prep",
+      "lane": "bank_cli",
+      "col": 0,
+      "type": "backend",
+      "label": "bank curate prep",
+      "sublabel": "read/signals/drop/nothing",
+      "tag": "bank.mjs:139-251",
+      "width": 156,
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 139,
+          "end_line": 251,
+          "label": "curatePrepProject"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 38,
+          "end_line": 50,
+          "label": "step 1 read logs"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 20,
+          "end_line": 33,
+          "label": "prep step"
+        }
+      ]
+    },
+    {
+      "id": "snap_commit",
+      "lane": "storage",
+      "col": 0,
+      "type": "database",
+      "label": "Snapshot & Drop No-log",
+      "sublabel": "logs: snapshot & drop no-log",
+      "tag": "bank.mjs:225, 238",
+      "width": 156,
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 215,
+          "end_line": 242,
+          "label": "git snapshot & rm"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 23,
+          "end_line": 27,
+          "label": "snapshot & no-log rm"
+        }
+      ]
+    },
+    {
+      "id": "triage_ledger",
+      "lane": "curator",
+      "col": 1,
+      "type": "backend",
+      "label": "Triage & Lập Ledger",
+      "sublabel": "stub L<n>, ledger 4 kinds",
+      "tag": "SKILL.md:43-54",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 43,
+          "end_line": 54,
+          "label": "stub triage & candidate ledger"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 24,
+          "end_line": 34,
+          "label": "stub sections & candidates"
+        },
+        {
+          "path": "bin/bank.mjs",
+          "line": 159,
+          "end_line": 196,
+          "label": "stub triage sections"
+        }
+      ]
+    },
+    {
+      "id": "knowledge_proc",
+      "lane": "curator",
+      "col": 2,
+      "type": "backend",
+      "label": "Nhánh Knowledge",
+      "sublabel": "CORRECTS, update & note mới",
+      "tag": "SKILL.md:57-62",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 57,
+          "end_line": 62,
+          "label": "step 4 knowledge notes"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 36,
+          "end_line": 36,
+          "label": "knowledge updates"
+        }
+      ]
+    },
+    {
+      "id": "backlog_proc",
+      "lane": "bank_cli",
+      "col": 2,
+      "type": "backend",
+      "label": "Nhánh Backlog",
+      "sublabel": "clean --apply & backlog add",
+      "tag": "bank.mjs:298-334",
+      "width": 156,
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 298,
+          "end_line": 334,
+          "label": "backlog clean implementation"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 55,
+          "end_line": 56,
+          "label": "step 3 backlog tasks"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 35,
+          "end_line": 35,
+          "label": "backlog step"
+        }
+      ]
+    },
+    {
+      "id": "store_notes",
+      "lane": "storage",
+      "col": 2,
+      "type": "database",
+      "label": "Ghi Note & Task",
+      "sublabel": "invalid_at cũ, source bắt buộc",
+      "tag": "curator.md:35-36",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 57,
+          "end_line": 62,
+          "label": "invalid_at & source rule"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 35,
+          "end_line": 36,
+          "label": "knowledge & backlog files"
+        }
+      ]
+    },
+    {
+      "id": "rules_eval",
+      "lane": "curator",
+      "col": 3,
+      "type": "backend",
+      "label": "Đánh giá Rules",
+      "sublabel": "so 20 commit: dup-of, framework",
+      "tag": "SKILL.md:63-68",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 63,
+          "end_line": 68,
+          "label": "step 5 rules analysis"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 37,
+          "end_line": 37,
+          "label": "rules trace & edit"
+        }
+      ]
+    },
+    {
+      "id": "user_gate",
+      "lane": "user",
+      "col": 3,
+      "type": "security",
+      "label": "Cổng Duyệt Rules",
+      "sublabel": "y: write, n: skip, e: sửa text",
+      "tag": "SKILL.md:69-89",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 69,
+          "end_line": 89,
+          "label": "rules user gate"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 53,
+          "end_line": 83,
+          "label": "approval specification"
+        }
+      ]
+    },
+    {
+      "id": "bank_check",
+      "lane": "bank_cli",
+      "col": 4,
+      "type": "security",
+      "label": "bank check",
+      "sublabel": "secret, budget 100, refs",
+      "tag": "bank.mjs:826-910",
+      "width": 156,
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 826,
+          "end_line": 910,
+          "label": "check implementation"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 90,
+          "end_line": 99,
+          "label": "step 6 bank check"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 38,
+          "end_line": 38,
+          "label": "check validation"
+        }
+      ]
+    },
+    {
+      "id": "budget_user",
+      "lane": "user",
+      "col": 4,
+      "type": "security",
+      "label": "Duyệt Cắt Giảm Budget",
+      "sublabel": "check, paths, merge/demote",
+      "tag": "SKILL.md:92-97",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 92,
+          "end_line": 97,
+          "label": "4 ordered reductions"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 38,
+          "end_line": 38,
+          "label": "budget reductions"
+        }
+      ]
+    },
+    {
+      "id": "clean_logs",
+      "lane": "curator",
+      "col": 5,
+      "type": "backend",
+      "label": "Dọn dẹp Log Đã Curate",
+      "sublabel": "xóa khi 100% item có outcome",
+      "tag": "SKILL.md:100",
+      "width": 156,
+      "sources": [
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 100,
+          "end_line": 100,
+          "label": "step 7 clean logs"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 39,
+          "end_line": 39,
+          "label": "delete resolved logs"
+        }
+      ]
+    },
+    {
+      "id": "commit_sync",
+      "lane": "bank_cli",
+      "col": 5,
+      "type": "backend",
+      "label": "curate: Commit & Sync",
+      "sublabel": "1 commit ledger body, bank sync",
+      "tag": "bank.mjs:912-950",
+      "width": 156,
+      "sources": [
+        {
+          "path": "bin/bank.mjs",
+          "line": 912,
+          "end_line": 950,
+          "label": "syncBank function"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 101,
+          "end_line": 104,
+          "label": "step 8 commit and sync"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 40,
+          "end_line": 50,
+          "label": "commit and sync spec"
+        }
+      ]
+    },
+    {
+      "id": "bank_durable",
+      "lane": "storage",
+      "col": 5,
+      "type": "database",
+      "label": "Kho Tri thức Hoàn tất",
+      "sublabel": "kho tri thức $MEMORY_BANK",
+      "tag": "curator.md:40-51",
+      "width": 156,
+      "sources": [
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 40,
+          "end_line": 51,
+          "label": "durable state and completion"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 101,
+          "end_line": 104,
+          "label": "curate commit output"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_prep_snapshot",
+      "from": "cli_prep",
+      "to": "snap_commit",
+      "label": "snapshot git & rm no-log",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "edge_prep_triage",
+      "from": "cli_prep",
+      "to": "triage_ledger",
+      "label": "read / signals / drop",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_triage_knowledge",
+      "from": "triage_ledger",
+      "to": "knowledge_proc",
+      "label": "fact / lesson",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_triage_backlog",
+      "from": "triage_ledger",
+      "to": "backlog_proc",
+      "label": "clean --apply / backlog add",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_knowledge_store",
+      "from": "knowledge_proc",
+      "to": "store_notes",
+      "label": "ghi note & invalid_at cũ",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_backlog_store",
+      "from": "backlog_proc",
+      "to": "store_notes",
+      "label": "clean --apply / backlog add",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_knowledge_rules",
+      "from": "knowledge_proc",
+      "to": "rules_eval",
+      "label": "lesson có evidence -> so 20 commit",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_rules_user",
+      "from": "rules_eval",
+      "to": "user_gate",
+      "label": "trình diff rules [y/n/e]",
+      "variant": "security",
+      "role": "main"
+    },
+    {
+      "id": "edge_user_edit_loop",
+      "from": "user_gate",
+      "to": "rules_eval",
+      "label": "e: sửa text & hỏi lại",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "edge_user_check",
+      "from": "user_gate",
+      "to": "bank_check",
+      "label": "y: approved / n: rejected",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_check_budget",
+      "from": "bank_check",
+      "to": "budget_user",
+      "label": ">100 dòng / secret / ref",
+      "variant": "security",
+      "role": "branch",
+      "fromSide": "left",
+      "toSide": "left"
+    },
+    {
+      "id": "edge_budget_loop",
+      "from": "budget_user",
+      "to": "bank_check",
+      "label": "duyệt giảm tải (loop exit 0)",
+      "variant": "dashed",
+      "role": "return",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "edge_check_clean",
+      "from": "bank_check",
+      "to": "clean_logs",
+      "label": "check exit 0",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_clean_commit",
+      "from": "clean_logs",
+      "to": "commit_sync",
+      "label": "100% item có outcome",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_sync_durable",
+      "from": "commit_sync",
+      "to": "bank_durable",
+      "label": "curate: commit & bank sync",
+      "variant": "emphasis",
+      "role": "main"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "1. Chuẩn bị & Lập Ledger (Step 1-3)",
+      "items": [
+        "bank curate prep lọc fresh (<45m), live transcript (<1h), snapshot git logs: snapshot",
+        "Triage đọc signals, stubs, và chỉ đọc transcript tại L<n> pointer khi cần",
+        "Ledger phân loại fact, lesson, backlog, drop; lesson thiếu bằng chứng hạ cấp fact/drop",
+        "Backlog chạy backlog clean --apply dọn nhánh merged/stale, thêm task mới có --source"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "2. Tri thức & Cổng duyệt Rules (Step 4-5)",
+      "items": [
+        "Knowledge xử lý CORRECTS trước, tìm kiếm chống trùng; đổi fact set invalid_at, không hỏi user",
+        "Rules đọc 20 commit trước: trùng ghi dup-of, đổi protocol ghi framework: (báo mở PR)",
+        "Ưu tiên EDIT mở rộng rule hiện có hơn tạo NEW khi chung root cause",
+        "Cổng duyệt y/n/e trên Markdown diff là cổng duyệt DUY NHẤT cho thao tác ghi dữ liệu"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "3. Kiểm định, Dọn dẹp & Đồng bộ (Step 6-8)",
+      "items": [
+        "bank check kiểm tra secret (redact trước), cảnh báo ref và trần budget 100 dòng",
+        "4 bước giảm budget theo thứ tự: 1.Check cơ học -> 2.paths: -> 3.Gộp lesson -> 4.Hạ cấp knowledge",
+        "Chỉ xóa log/stub khi TẤT CẢ candidate của log đó đều đã có kết quả (outcome)",
+        "Tạo đúng 1 commit curate: với ledger trong body, sau đó chạy bank sync rebase lên remote"
+      ]
+    }
+  ]
+}
