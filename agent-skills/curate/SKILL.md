@@ -31,7 +31,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    Its prompt is `batch-<k>.prompt.md` (units) plus `extractor.md` and `labels.md`, with `{{PROJECT}}`, `{{BANK}}`, `{{REPO}}`, `{{N}}`, `{{OUT}}` filled; `{{OUT}}` = `<run dir>/batch-<k>.json`.
    Each writes only that file.
 3. **Validate**: `bank curate validate --run <id>`.
-   Last line `failed: 2,5`: respawn those batches once, validate again.
+   Last line `failed: 2,5`: respawn those batches once with that batch's `batch-<k>:` error lines from validate appended to prompt, validate again.
    Still failing: stop, report the error lines.
    On success it writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. **Write knowledge**: spawn one writer subagent per `facts/*.json`, all in parallel, with `writer.md`.
