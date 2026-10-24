@@ -47,7 +47,7 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
 - Writer skip rule: a target note with `invalid_at`, or a source `Done:` line ending `(bank: <path>)` naming it, gives `already-in-bank` (a session may edit or invalidate a note on explicit user order, `protocol/protocol.md`).
 
 ### Rule drafting
-- Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it; a wider scope needs a user quote.
+- Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
 - Re-check (D8): a user-ordered `rules/` edit named in a log is re-checked by the drafter, outcome `kept` unless it breaks the 100-line budget, duplicates or conflicts with another rule, or has the wrong scope (then the user is asked y/n).
   Safety net: `git -C <bank> diff <base> -- rules/` with `<base>` = `git -C <bank> log --grep='^curate:' -1 --format=%H`; skipped when there is no curate commit (D15).
 - Budget (D16): `rules/<scope>` over 100 lines is a warning the drafter handles by merge, trim, promote or demote, each as a draft the user approves.
