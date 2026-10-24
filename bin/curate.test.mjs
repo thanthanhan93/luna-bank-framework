@@ -515,6 +515,20 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
   assert.equal(commitC(b, id).status, 1); // rerun after committed.txt refuses
 });
 
+test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const head = g(b, 'rev-parse', 'HEAD'), lock = join(b, '.git', 'index.lock'); writeFileSync(lock, '');
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, new RegExp(`no commit with run: ${id}`)); assert.doesNotMatch(r.stdout, /^committed /m);
+  assert.ok(!existsSync(join(d, 'committed.txt'))); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
+  rmSync(lock);
+  const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  const sha = readFileSync(join(d, 'committed.txt'), 'utf8').trim();
+  assert.match(g(b, 'log', '-1', sha, '--format=%B'), new RegExp(`^run: ${id}$`, 'm'));
+});
+
 test('commit D3: a check error is printed as warn and the commit still succeeds', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
