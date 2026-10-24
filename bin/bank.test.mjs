@@ -1363,7 +1363,52 @@ test('bank sync: conflict', () => {
   }
 });
 
-test('bank sync: untracked log kept uncommitted', () => {
+const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: snapshot ').split(/\r?\n/).filter(Boolean);
+const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
+
+test('bank sync: work files snapshot', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'work/myproj/mod.md', 'mod base\n');
+    put(env.bank, 'work/myproj/del.md', 'del base\n');
+    put(env.bank, 'rules/global/r.md', 'r base\n');
+    put(env.bank, 'knowledge/k.md', 'k base\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'fixtures');
+    g(env.bank, 'push', '-q', 'origin', 'main');
+    g(env.peer, 'pull', '-q', 'origin', 'main');
+
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'work/myproj/log/x.md', '# Log\n');
+    put(env.bank, 'work/myproj/mod.md', 'mod base\nmod edit\n');
+    rmSync(join(env.bank, 'work/myproj/del.md'));
+    put(env.bank, 'rules/global/r.md', 'r base\nrules unstaged edit\n');
+    put(env.bank, 'knowledge/k.md', 'k base\nknowledge staged edit\n');
+    g(env.bank, 'add', 'knowledge/k.md');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    const snaps = snapshots(env.bank);
+    assert.equal(snaps.length, 1);
+    assert.equal(g(env.bank, 'show', '-s', '--format=%s', snaps[0]).trim(), `bank: snapshot ${localDate()}`);
+    assert.deepEqual(filesOf(env.bank, snaps[0]), ['work/myproj/del.md', 'work/myproj/log/x.md', 'work/myproj/mod.md']);
+    const hist = g(env.bank, 'log', '-p', '--format=%s');
+    assert.ok(!hist.includes('rules unstaged edit'));
+    assert.ok(!hist.includes('knowledge staged edit'));
+    assert.equal(readFileSync(join(env.bank, 'rules/global/r.md'), 'utf8'), 'r base\nrules unstaged edit\n');
+    assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nknowledge staged edit\n');
+    assert.deepEqual(snapshots(env.remote, 'main'), snaps);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: secret work file held back', () => {
   const env = mkSyncRepos();
   try {
     put(env.peer, 'rules/global/remote.md', '# Remote\n');
@@ -1371,13 +1416,19 @@ test('bank sync: untracked log kept uncommitted', () => {
     g(env.peer, 'commit', '-q', '-m', 'remote commit');
     g(env.peer, 'push', '-q', 'origin', 'main');
 
-    put(env.bank, 'work/myproj/log/2026-10-19-session.md', '# Active log\n');
+    const token = 'ghp_' + 'a'.repeat(36);
+    put(env.bank, 'work/myproj/secret.md', `token ${token}\n`);
+    put(env.bank, 'work/myproj/clean.md', '# Clean\n');
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), 'bank sync: pulled 1, pushed 0');
-    assert.ok(existsSync(join(env.bank, 'work/myproj/log/2026-10-19-session.md')));
-    assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/log\/2026-10-19-session\.md/);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /bank sync: held back work\/myproj\/secret\.md \(possible secret github token\)/);
+    const snaps = snapshots(env.bank);
+    assert.equal(snaps.length, 1);
+    assert.deepEqual(filesOf(env.bank, snaps[0]), ['work/myproj/clean.md']);
+    assert.ok(!g(env.bank, 'log', '-p', '--format=%s').includes(token));
+    assert.ok(existsSync(join(env.bank, 'work/myproj/secret.md')));
+    assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/secret\.md/);
   } finally {
     env.cleanup();
   }
@@ -1472,6 +1523,26 @@ test('bank sync: --dry flag', () => {
     assert.equal(sync.status, 0);
     assert.equal(sync.stdout.trim(), 'bank sync: pulled 1, pushed 1');
     assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: --dry makes no snapshot', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/remote.md', '# Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote commit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+    put(env.bank, 'work/myproj/log/x.md', '# Log\n');
+    const head = g(env.bank, 'rev-parse', 'HEAD').trim();
+
+    const r = run(env.bank, env.bank, 'sync', '--dry');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: would pull 1, push 0');
+    assert.equal(g(env.bank, 'rev-parse', 'HEAD').trim(), head);
+    assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/log\/x\.md/);
   } finally {
     env.cleanup();
   }
