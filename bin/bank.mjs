@@ -943,80 +943,79 @@ function staleRefs(projects) {
   return out;
 }
 
-export function syncBank(dry = false) {
+export function syncBank(dry = false, msgFile = '') {
   if (!existsSync(BANK) || !isDir(BANK)) {
     console.error('bank sync: not a git repository');
-    process.exit(1);
+    return 1;
   }
+  if (msgFile) { try { readFileSync(msgFile); } catch (e) { console.error(`bank sync: cannot read --msg file: ${e.code || e.message}`); return 1; } }
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 
   const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
   if (isRepo.status !== 0 || isRepo.stdout.trim() !== 'true') {
     console.error('bank sync: not a git repository');
-    process.exit(1);
+    return 1;
   }
 
   const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = branchRes.stdout.trim();
   if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
     console.error('bank sync: detached HEAD');
-    process.exit(1);
+    return 1;
   }
 
   if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) {
       console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
-      process.exit(1);
+      return 0;
     }
     if (runGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD']).status === 0) { // `commit --only` fails mid-merge with a cryptic fatal
       console.error('bank sync: merge in progress, skipped (finish or abort it)');
-      process.exit(1);
+      return 0;
     }
   }
 
-  if (!dry) { // D6: snapshot dirty work/ files only (never the whole index); possible secrets stay out (D2)
-    const ents = runGit(['status', '--porcelain', '-uall', '-z', '--', 'work/']).stdout.split('\0').filter(Boolean), paths = [];
+  if (!dry) { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
+    const ents = runGit(['status', '--porcelain', '-uall', '-z']).stdout.split('\0').filter(Boolean), paths = [];
     for (let i = 0; i < ents.length; i++) {
       paths.push(ents[i].slice(3));
       if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
     }
-    const keep = paths.filter(f => {
-      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted work file: let through, committed as deletion
+    const held = paths.filter(f => {
+      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted file: let through, committed as deletion
       if (name) console.error(`bank sync: held back ${f} (possible secret ${name})`);
-      return !name;
+      return !!name;
     });
-    if (keep.length) {
+    const firstLine = r => (r.stderr || r.stdout || r.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
+    let snap = runGit(['add', '-A']);
+    if (snap.status === 0 && held.length) snap = runGit(['reset', '-q', '--', ...held]);
+    if (snap.status === 0 && runGit(['diff', '--cached', '--quiet']).status !== 0) {
       const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      let snap = runGit(['add', '-A', '--', ...keep]);
-      if (snap.status === 0) snap = runGit(['commit', '-q', '--only', '-m', `bank: snapshot ${day}`, '--', ...keep]);
-      if (snap.status !== 0) {
-        const errLine = (snap.stderr || snap.stdout || snap.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'commit failed';
-        console.error(`bank sync: snapshot failed: ${errLine}`);
-        process.exit(1);
-      }
+      snap = runGit(['commit', '-q', ...(msgFile ? ['-F', msgFile] : ['-m', `bank: ${project() || 'snapshot'} ${day}`])]);
     }
+    if (snap.status !== 0) { console.error(`bank sync: commit failed: ${firstLine(snap)}`); return 0; }
   }
 
   const remoteRes = runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
     console.log('bank sync: no remote, push skipped');
-    process.exit(0);
+    return 0;
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
   if (fetchRes.status !== 0) {
     const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
     console.error(`bank sync: ${errLine}`);
-    process.exit(1);
+    return 0;
   }
 
   const pulledRes = runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
   if (pulledRes.status !== 0) {
     const errLine = (pulledRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
     console.error(`bank sync: ${errLine}`);
-    process.exit(1);
+    return 0;
   }
   const pulled = parseInt(pulledRes.stdout.trim(), 10) || 0;
 
@@ -1024,19 +1023,19 @@ export function syncBank(dry = false) {
   if (pushedRes.status !== 0) {
     const errLine = (pushedRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
     console.error(`bank sync: ${errLine}`);
-    process.exit(1);
+    return 0;
   }
   let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
 
   if (dry) {
     if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
     else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
-    process.exit(0);
+    return 0;
   }
 
   if (pulled === 0 && pushed === 0) {
     console.log('bank sync: up to date');
-    process.exit(0);
+    return 0;
   }
 
   if (pulled > 0) {
@@ -1047,17 +1046,17 @@ export function syncBank(dry = false) {
       runGit(['rebase', '--abort']);
       const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
       const blocking = files.length ? [] : (rebaseRes.stderr || '').split(/\r?\n/).filter(l => l.startsWith('\t')).map(s => s.trim()).filter(Boolean); // untracked paths git would overwrite
-      if (blocking.length) { console.error(`bank sync: untracked files block rebase: ${blocking.join(', ')} (move or remove them)`); process.exit(1); }
+      if (blocking.length) { console.error(`bank sync: untracked files block rebase: ${blocking.join(', ')} (move or remove them)`); return 0; }
       const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
       console.error(`bank sync: ${detail}`);
-      process.exit(1);
+      return 0;
     }
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) { // rebase ok, autostash apply conflicted: git keeps the entry, exits 0
       const short = `${rebaseRes.stdout}\n${rebaseRes.stderr}`.match(/Created autostash: ([0-9a-f]+)/)?.[1];
       const sha = short ? runGit(['rev-parse', '--verify', `${short}^{commit}`]).stdout.trim() : '';
       console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}; rebased locally, not pushed; changes kept in stash ${sha ? `${sha} (resolve by hand, restore with git stash apply ${sha}; do not drop it)` : '(unknown, see git stash list) (resolve by hand)'}`);
-      process.exit(1);
+      return 0;
     }
   }
 
@@ -1069,17 +1068,17 @@ export function syncBank(dry = false) {
     if (pushRes.status !== 0) {
       const errLine = (pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed';
       console.error(`bank sync: ${errLine}`);
-      process.exit(1);
+      return 0;
     }
   }
 
   console.log(`bank sync: pulled ${pulled}, pushed ${pushed}`);
-  process.exit(0);
+  return 0;
 }
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] [--msg <file>] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1110,7 +1109,7 @@ if (cmd === 'search') {
   process.exit(0);
 }
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
-if (cmd === 'sync') syncBank([sub, ...rest].includes('--dry'));
+if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } process.exit(syncBank(a.includes('--dry'), mi >= 0 ? a[mi + 1] : '')); }
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
