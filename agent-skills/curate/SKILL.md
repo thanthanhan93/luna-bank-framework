@@ -68,7 +68,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
-   It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
+   It marks the logs `curated: <run-id> <hash12>` (stubs: `<run-id>`), halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
    Halt: report, do not fix.
    Show any `held back (possible secret):` lines to the user.
    Show any `warn: not committed (non-.md): <path>` lines to the user.
