@@ -324,6 +324,17 @@ test('commit: bad frontmatter in a run path (writer-reported note) halts, nothin
   const r2 = commitC(b2.b, b2.id); assert.equal(r2.status, 0, r2.stdout); assert.match(r2.stdout, /warn: knowledge\/z\/bad\.md: missing frontmatter/);
 });
 
+test('commit: failed commit keeps paths staged before the run, unstages the rest', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/pre.md', KN(), 0); g(b, 'add', 'knowledge/p/pre.md'); // staged by a parallel session before the run
+  const hook = join(b, '.git/hooks/pre-commit'); mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(g(b, 'diff', '--cached', '--name-only').trim().split('\n'), ['knowledge/p/pre.md']); // pre-staged stays, unit files and note-one do not
+  assert.ok(!existsSync(join(d, 'committed.txt')));
+});
+
 test('commit: git failure restores unit files (text, mtime), unstages every run path; rerun succeeds', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});

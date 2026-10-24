@@ -267,13 +267,16 @@ export function curateCmd(sub, args, ctx) {
     const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
     const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
+    let pre = new Set();
+    try { pre = new Set(lit('diff', '--cached', '--name-only', '-z', '--', ...paths).split('\0')); } catch {} // already staged before this run (parallel session); no HEAD or git error: treat none as staged
     try {
       for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
       lit('add', '-A', '--', ...paths);
       lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {
       for (const [f, t] of orig) { writeFileSync(f, t); utimesSync(f, ...times.get(f)); } // old mtime: a fresh prep must not see them as fresh
-      try { lit('reset', '-q', '--', ...paths); } catch {} // every commit path, not only unit files
+      const undo = paths.filter(x => !pre.has(x)); // every commit path not staged before the run, not only unit files
+      try { if (undo.length) lit('reset', '-q', '--', ...undo); } catch {}
       console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
     }
     const sha = git('rev-parse', '--short', 'HEAD').trim();
