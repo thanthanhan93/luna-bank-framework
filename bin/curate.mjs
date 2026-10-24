@@ -16,7 +16,7 @@ export const unitHash = t => {
   const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
   if (!m) return createHash('sha1').update(norm).digest('hex');
   const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
-  const out = rest ? norm.replace(m[0], `---\n${rest}---\n`) : norm.slice(m[0].length);
+  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
   return createHash('sha1').update(out).digest('hex');
 };
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
@@ -68,7 +68,6 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
 
 // `git status --porcelain -z` text -> [{line, path}] (line: the `XY path` entry; rename: new path, the extra source field is consumed).
 export const parseStatus = t => { const f = t.split('\0'), out = []; for (let i = 0; i < f.length; i++) { if (!f[i]) continue; out.push({ line: f[i], path: f[i].slice(3) }); if (/^[RC]/.test(f[i])) i++; } return out; };
-export const isLogPath = (p, proj) => p.startsWith(`work/${proj}/log/`);
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
 export function summaryLines(reports, todos) {
@@ -251,19 +250,19 @@ export function curateCmd(sub, args, ctx) {
     const { bad, warn } = ctx.checkData();
     const hitIn = (set, m) => { const k = m.split(':')[0], tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === k || x.startsWith(k + '/') || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
     const halt = bad.filter(m => hitIn(runPaths, m));
-    const held = [...new Set(bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m)).map(m => m.split(':')[0]).filter(k => paths.includes(k)))];
-    const heldMsgs = new Set(bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && held.includes(m.split(':')[0])));
-    for (const m of [...bad.filter(m => !halt.includes(m) && !heldMsgs.has(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
+    const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && paths.includes(m.split(':')[0]));
+    const held = [...new Set(sec.map(m => m.split(':')[0]))];
+    for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
     for (const x of held) console.log(`held back (possible secret): ${x}`);
     paths = paths.filter(x => !held.includes(x));
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
-    const todos = rd('todos.json'), drops = rd('drops.json'), rules = dec; // approved ones passed the checks above
-    const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = rules.filter(d => d.outcome === 'approved').length;
+    const todos = rd('todos.json'), drops = rd('drops.json');
+    const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
     const counts = `${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
     const named = new Set([...reports.filter(r => WRITES.includes(r.status)).map(r => r.path), ...dec.map(d => d.path)]);
     const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
-    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, rules), ...rules.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
+    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
     try {
       for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }

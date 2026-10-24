@@ -321,6 +321,7 @@ test('unitHash: stamped text hashes like the unstamped original (frontmatter, st
   assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
   assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
   assert.notEqual(unitHash(log), unitHash(log + 'edit'));
+  assert.equal(unitHash('---\ncustom: $& and $\'\n---\nbody\n'), unitHash(stamp('body\n', "custom: $& and $'\n")));
 });
 
 test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {

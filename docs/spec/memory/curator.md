@@ -62,12 +62,12 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
    Success writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. Knowledge writers (one per fact file) and the drafter run in parallel.
 5. `bank curate stage --run <id>` is the only writer of backlog Todo lines.
-   It applies todos to backlog, records `staged.json` with hashes of the run's paths (writer-report notes and todo-target backlog items), rejects false receipts (a report claims a write with no diff), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
+   It applies todos to backlog, records `staged.json` with hashes of the run's paths (writer-report notes), rejects false receipts (a report claims a write with no diff), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
    It never touches the git index.
 6. The orchestrator prints `summary.txt`, then asks the batched rule prompt ([below](#approval)), writes approved rules and records `decisions.json`.
 7. `bank curate commit --run <id>` stamps `curated: <run-id>`, runs `bank check` scoped as above, and makes one commit `curate: <project>: <counts>` of dirty `knowledge/` and `rules/` plus run paths via `git commit --only`.
    Body: the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, `session-written` lines for unrecorded knowledge/rules paths, and `run: <id>`.
-   The script generates the body from the staged diff and JSON, never an LLM.
+   The script generates the body from the run JSON and committed paths, never an LLM.
 8. `bank sync` once; on failure report it, do not retry.
 
 Completion: one `curate:` commit exists, `bank check` has no failure in this run's paths, processed logs carry `curated:`.
