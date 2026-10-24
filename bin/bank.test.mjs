@@ -1383,20 +1383,58 @@ test('bank sync: untracked log kept uncommitted', () => {
   }
 });
 
-test('bank sync: dirty tracked files', () => {
+test('bank sync: dirty bank autostash', () => {
   const env = mkSyncRepos();
   try {
+    put(env.bank, 'knowledge/k.md', 'k base\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'add k');
+    g(env.bank, 'push', '-q', 'origin', 'main');
+    g(env.peer, 'pull', '-q', 'origin', 'main');
+
     put(env.peer, 'rules/global/remote.md', '# Remote\n');
     g(env.peer, 'add', '.');
     g(env.peer, 'commit', '-q', '-m', 'remote commit');
     g(env.peer, 'push', '-q', 'origin', 'main');
 
-    put(env.bank, 'rules/global/init.md', '# Modified tracked file\n');
+    put(env.bank, 'rules/global/init.md', '# Init\nunstaged local edit\n');
+    put(env.bank, 'knowledge/k.md', 'k base\nstaged local edit\n');
+    g(env.bank, 'add', 'knowledge/k.md');
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Init\nunstaged local edit\n');
+    assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nstaged local edit\n');
+    const hist = g(env.bank, 'log', '-p', '--format=%s');
+    assert.ok(!hist.includes('unstaged local edit'));
+    assert.ok(!hist.includes('staged local edit'));
+    assert.equal(g(env.bank, 'stash', 'list').trim(), '');
+    g(env.peer, 'fetch', '-q', 'origin', 'main');
+    assert.equal(g(env.peer, 'rev-parse', 'origin/main').trim(), g(env.bank, 'rev-parse', 'HEAD').trim());
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: autostash conflict', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/init.md', '# Init peer edit\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'peer edit');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+    const remoteHead = g(env.peer, 'rev-parse', 'HEAD').trim();
+
+    put(env.bank, 'rules/global/init.md', '# Init local edit\n');
 
     const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /bank sync: dirty tracked files .*init\.md.*, skipped/);
-    assert.ok(!existsSync(join(env.bank, 'rules/global/remote.md')));
+    assert.match(r.stderr, /init\.md/);
+    const sha = r.stderr.match(/\b[0-9a-f]{40}\b/)?.[0];
+    assert.ok(sha, r.stderr);
+    assert.ok(g(env.bank, 'stash', 'list', '--format=%H').split(/\r?\n/).includes(sha));
+    assert.equal(g(env.remote, 'rev-parse', 'main').trim(), remoteHead);
   } finally {
     env.cleanup();
   }
