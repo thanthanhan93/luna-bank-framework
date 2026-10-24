@@ -18,7 +18,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
 - **No auto-fix.** A failing `bank check` halts the run only for paths the run wrote (report the failing lines, change nothing); possible secrets elsewhere are held back and named, and other check errors warn.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
-- One project per run and per commit. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
+- One run and one commit per curated project's logs; the commit may hold notes for other projects (D4) and dirty `knowledge/`/`rules/` of every project. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Skip your own current session's log if listed.
 
 ## Steps
@@ -37,7 +37,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 4. **Write knowledge**: spawn one writer subagent per `facts/*.json`, all in parallel, with `writer.md`.
    Placeholders you fill (writer and drafter): `{{BANK}}`, `{{PROJECT}}`, `{{REPO}}` (the framework checkout, `${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}`), `{{FACTS}}` (absolute path of that `facts/<scope>--<slug>.json`), `{{REPORT}}` (`<run dir>/writer/<same basename>`), `{{LESSONS}}` (absolute path of `lessons.json`).
    Each writes one note and `writer/<scope>--<slug>.json` (an `invalidated` writer writes two notes, one report file holding both reports).
-   Stage fails on an `invalidated` report without a companion report, or a `retarget: <scope>/<slug>` with no report for that note; for retarget, spawn a writer for that slug with the same facts file, then rerun stage.
+   Stage fails on an `invalidated` report without a companion report, or a `retarget: <scope>/<slug>` with no report for that note; for retarget, copy the facts file to `<run dir>/facts/<scope>--<slug>.json` with `target` set to `<scope>/<slug>`, spawn a writer on it with `{{REPORT}}` = `<run dir>/writer/<scope>--<slug>.json`, then rerun stage.
 5. **Draft rules**: spawn one drafter subagent with `drafter.md` and `lessons.json`.
    Parallel with step 4.
 6. **Stage**: `bank curate stage --run <id>`.

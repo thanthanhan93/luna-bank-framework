@@ -8,7 +8,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 - Manual only: the user runs `/curate`, or runs it at handoff.
   There is no session-end hook: crashes and Ctrl-C skip it and CLIs differ.
-- One project per run and per commit; `/curate all` loops projects, one commit each.
+- One run and one commit per curated project's logs; the commit may hold notes for other projects (D4) and dirty `knowledge/`/`rules/` of every project, and `/curate all` loops projects, one commit each.
 - Idempotent: running twice with no new logs changes nothing.
 - Never deletes logs or stubs.
   A processed log gets `curated: <run-id>` in its frontmatter, in the same commit as its outcomes.
@@ -30,10 +30,10 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 | Role | Input | Decides | Writes |
 |---|---|---|---|
 | Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`, `extractor.md`, `labels.md` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
-| Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`, `writer.md` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
+| Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`, `writer.md` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
 | Rule drafter (sonnet, one) | `lessons.json`, `drafter.md` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
 | Script (`bank curate`) | run dir files, git state | false receipts, summary, commit message, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, the commit |
-| Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files, `decisions.json` |
+| Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files and their side paths (PROMOTE source, merged rules, DEMOTE note), `decisions.json` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/` or logs.
 Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
