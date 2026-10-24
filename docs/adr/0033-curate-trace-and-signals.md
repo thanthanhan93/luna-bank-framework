@@ -1,6 +1,6 @@
 # 0033: Curate keeps a trace of every candidate and reads mechanical session signals
 
-- **Status:** accepted; amended by [proposal 2026-10-17-curate-reread](../proposals/2026-10-17-curate-reread.md) (skip windows, trace dedupe); stubs deleted with logs at the clean step, not on read (curator.md step 7, 2026-10-17); decision 4 amended by [0035](0035-session-error-signals.md) (error text, outage and denial lines in `signals:`); amended by [proposal 2026-10-20-session-close-curate](../proposals/2026-10-20-session-close-curate.md) (`closed:` marker skips wait window)
+- **Status:** accepted; amended by [proposal 2026-10-17-curate-reread](../proposals/2026-10-17-curate-reread.md) (skip windows, trace dedupe); stubs deleted with logs at the clean step, not on read (curator.md step 7, 2026-10-17); decision 4 amended by [0035](0035-session-error-signals.md) (error text, outage and denial lines in `signals:`); amended by [proposal 2026-10-20-session-close-curate](../proposals/2026-10-20-session-close-curate.md) (`closed:` marker skips wait window); amended by [docs/proposals/2026-10-24-memory-layers.md](../proposals/2026-10-24-memory-layers.md) (outcome `kept` for user-ordered `rules/` edits)
 - **Date:** 2026-10-17
 - **Source:** curate review with the user (2026-10-17), four reviewer agents; amends [0032](0032-memory-bank.md) ("commits once per run", "a skipped item keeps its log")
 

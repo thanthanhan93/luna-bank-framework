@@ -372,9 +372,11 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   const prev = load2(c(a)).trim();
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
+  const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
   const rmHandoff = () => {
-    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
-    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
+    const own = hl.match(/^work\/([^/]+)\/handoff\/([^/]+\.md)$/), via = own?.[1] === proj ? own[2] : ''; // Handoff: line inside this project's handoff dir wins
+    const nm = via || (prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') ? `${prev}.md` : ''); // else claim branch; skip dir: keys and path tricks
+    const h = join(d, '..', 'handoff', nm), hasH = nm && existsSync(h);
     if (hasH) rmSync(h, { force: true });
     return hasH;
   };
@@ -421,29 +423,49 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
 };
 const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
 function rulesOutput(proj, global = false) {
-  const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
+  const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
+  add(protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`);
+  let backlog = '';
   if (proj) {
-    for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     if (existsSync(bdir(proj))) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); add(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first; commands in the protocol):\n` + ls.join('\n'));
+          backlog = `Backlog (work/${proj}/backlog/, taken first; commands in the protocol):\n` + ls.join('\n');
         }
-      } catch { out.push('backlog: unavailable'); }
+      } catch { add('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);
-    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
+    if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
-  try { out.push(recentLine()); } catch {}
-  return out.filter(Boolean).join('\n\n') + '\n';
+  if (global) for (const [rel, p] of plainRules('global')) add(p.body.trim(), 'rule', rel);
+  if (proj) for (const [rel, p] of plainRules(proj)) add(p.body.trim(), 'rule', rel);
+  if (backlog) add(backlog, 'list');
+  try { add(recentLine(), 'recent'); } catch {}
+  const join_ = () => out.filter(x => x.t).map(x => x.t).join('\n\n') + '\n';
+  // D18 budget: CC hook OUT_WARN; opencode OC_MAX minus the index output, so rules --global + index stays under OC_MAX (check fails there)
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) : OUT_WARN;
+  if (join_().length < budget) return join_();
+  for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
+  const rules = out.filter(x => x.k === 'rule');
+  for (const x of rules) { x.body = x.t; x.ph = `not loaded (budget): ${join(BANK, x.rel)} - Read it when relevant`; }
+  // one pass in rule order: body if it fits, else its placeholder, else collapsed to one line per dir; later rules stay collapsed (reserved room) until decided
+  const st = rules.map(() => 'col');
+  const apply = () => {
+    const by = new Map();
+    rules.forEach((x, i) => { x.t = st[i] === 'body' ? x.body : st[i] === 'ph' ? x.ph : ''; if (st[i] === 'col') { const d = dirname(join(BANK, x.rel)); by.set(d, [...(by.get(d) || []), x]); } });
+    for (const [d, xs] of by) xs[0].t = `${xs.length} rules not loaded (budget): ${d}/ - Read the ones relevant`;
+  };
+  for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
+  apply();
+  return join_();
 }
 
 // Recent sessions (read-only, episodic memory). Sources: logs on disk, logs in `logs: snapshot` commits (deleted from disk), project repo commits.
@@ -876,11 +898,15 @@ export function check() {
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) bad.push(`rules/${tag}: ${n}/${RULES_MAX} lines; trim rules`);
+    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
     const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
     for (const [name, o] of [['rules', r], ['index', i]]) {
       if (o.length >= OUT_MAX) bad.push(`context ${name} (${tag}): ${o.length} chars, limit ${OUT_MAX}`);
       else if (o.length >= OUT_WARN) warn.push(`warn: context ${name} (${tag}): ${o.length} chars, warn at ${OUT_WARN}`);
+    }
+    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
+      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
+      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
     const oc = g.length + i.length;
     if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);

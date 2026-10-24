@@ -130,7 +130,7 @@ test('check: budget, frontmatter, url source failures', () => {
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/rules\/.*trim rules/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
 test('check: rules budget counts body lines, not frontmatter', () => {
@@ -138,13 +138,13 @@ test('check: rules budget counts body lines, not frontmatter', () => {
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
   put(bank, 'rules/global/r.md', longFm + 'short body\n');
   let r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
   r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
   r = run(bank, tmp(), 'check');
-  assert.notEqual(r.status, 0); assert.match(r.stdout, /rules\/global: 101\/100 lines; trim rules/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
 });
 
 test('context rules: resolves BANK_REF and ref files exist on disk', () => {
@@ -232,7 +232,7 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
   assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
 });
 
-test('budget: --global rules above 10k not truncated; CC rules warn at OUT_WARN, fail at OUT_MAX; opencode total warn/fail', () => {
+test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; opencode total warn', () => {
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
@@ -244,12 +244,71 @@ test('budget: --global rules above 10k not truncated; CC rules warn at OUT_WARN,
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
   assert.match(chk(), /warn: opencode context \(p6\): .* warn at 16000/);
   put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
-  const r = run(bank, repo, 'check'); assert.notEqual(r.status, 0); assert.match(r.stdout, /opencode context \(p6\): .* limit 20000/);
-  assert.match(run(bank, repo, 'context', 'rules', '--global').stdout, /truncated to output cap/);
+  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 20000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
+  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout;
+  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length < 20000); assert.doesNotMatch(gs, /truncated/);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
   put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
-  const w = run(bank, repo, 'check'); assert.equal(w.status, 0); assert.match(w.stdout, /warn: context rules \(p6\): \d+ chars, warn at 9000/);
+  const w = run(bank, repo, 'context', 'rules').stdout; assert.ok(w.length < 9000); assert.ok(w.includes(`not loaded (budget): ${join(bank, 'rules/p6/w.md')}`)); // D18: sheds instead of passing OUT_WARN
+});
+
+test('check: rules over 100 lines warns, exit 0', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+});
+
+test('D18: context rules sheds recent, backlog list, then rules; protocol full; under budget nothing shed', () => {
+  const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim(); // no rules yet: protocol only
+  assert.ok(proto.length > 500);
+  put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
+  put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
+  put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
+  const rem = 9000 - run(bank, repo, 'context', 'rules').stdout.length, each = Math.max(100, Math.floor(rem / 2));
+  put(bank, 'rules/pb/a.md', 'RULE-A\n' + 'x'.repeat(each) + '\n');
+  const small = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(small, /^(?:\d+ rules )?not loaded \(budget\)/m); assert.match(small, /RULE-A/); assert.match(small, /Backlog \(work\/pb\/backlog/);
+  assert.match(small, /^recent \(2d\): pb: alpha/m); assert.match(small, /CLAIMED-BODY/);
+  put(bank, 'rules/pb/b.md', 'RULE-B\n' + 'y'.repeat(each) + '\n');
+  put(bank, 'rules/pb/c.md', 'RULE-C\n' + 'z'.repeat(each) + '\n');
+  put(bank, 'rules/pb/d.md', 'RULE-D\n' + 'w'.repeat(each) + '\n');
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000);
+  assert.ok(o.startsWith(proto)); // protocol always full
+  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/')}`));
+  assert.doesNotMatch(o, /Backlog \(work\/pb/); // list shed before any rule
+  assert.doesNotMatch(o, /^recent \(/m); // recent shed first
+  assert.match(o, /CLAIMED-BODY/); // claimed item never shed
+  assert.match(o, /RULE-A/); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pb/a.md')}`)); // rules kept in order while they fit: first loaded
+  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/d.md')} - Read it when relevant`)); assert.doesNotMatch(o, /RULE-D/); // later rule replaced
+});
+
+test('D18: 70 plain project rules load first bodies in order, rest placeholder/collapsed, under OUT_WARN', () => {
+  const bank = tmp(), repo = mkrepo('pd');
+  for (let i = 0; i < 70; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000);
+  assert.match(o, /LESSON-0 /); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r000.md')}`)); // first rule keeps its body
+  const loaded = (o.match(/LESSON-\d+ /g) || []).length; assert.ok(loaded > 1 && loaded < 70);
+  assert.ok(o.indexOf(`LESSON-${loaded - 1} `) > 0 && !o.includes(`LESSON-${loaded} `)); // loaded rules are a prefix in order
+  assert.ok(o.includes(`rules not loaded (budget): ${join(bank, 'rules/pd')}/`) || o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r0')}`)); // shed rules referenced
+  const shed = (o.match(/^not loaded \(budget\)/gm) || []).length + Number(o.match(/^(\d+) rules not loaded \(budget\)/m)?.[1] || 0);
+  assert.equal(loaded + shed, 70); // every rule loaded or referenced
+});
+
+test('D18: 160 one-line rules collapse to one line; claimed item, nudge and protocol survive; check warns', () => {
+  const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim();
+  put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
+  for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
+  for (let i = 0; i < 161; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000); assert.doesNotMatch(o, /\[truncated/);
+  assert.ok(o.startsWith(proto)); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
+  assert.match(o, /\d+ rules not loaded \(budget\): .*\/rules\/pc\/ - Read the ones relevant/);
+  const c = run(bank, repo, 'check');
+  assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\); \/curate trims/);
 });
 
 test('cap: under 10000 chars, no split surrogate', () => {
@@ -362,11 +421,12 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   run(bank, wt, 'backlog', 'claim', 'do-x');
   const cur = br;
   put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
-  const today = new Date().toISOString().slice(0, 10);
+  const utc = () => new Date().toISOString().slice(0, 10), today = utc();
   const dn = run(bank, wt, 'backlog', 'done', 'do-x');
-  assert.equal(dn.status, 0); assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
+  const sameDay = utc() === today; // UTC date rolled between calls: skip date-dependent assertions (flake)
+  assert.equal(dn.status, 0); if (sameDay) assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
-  assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
+  if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
   assert.equal(existsSync(join(bank, `work/bl1/handoff/${cur}.md`)), false); // owner's handoff removed
   assert.equal(existsSync(join(bank, 'work/bl1/handoff/keep-me.md')), true); // others survive
 
@@ -376,10 +436,32 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.equal(run(bank, repo, 'backlog', 'done', 'sl', '--force').status, 0);
   assert.equal(existsSync(join(bank, 'work/bl1/handoff/feat/x.md')), false);
 
+  // Handoff: line wins over claim-branch name (done and drop); outside handoff dir deletes nothing; no line falls back to branch
+  const hf = (id, line) => { put(bank, `work/bl1/backlog/${id}.md`, `# ${id}\n${line}\n`); run(bank, wt, 'backlog', 'claim', id); };
+  hf('hd-a', 'Handoff: work/bl1/handoff/other-name.md'); put(bank, 'work/bl1/handoff/other-name.md', 'h\n'); put(bank, `work/bl1/handoff/${br}.md`, 'b\n');
+  const hdn = run(bank, wt, 'backlog', 'done', 'hd-a');
+  assert.equal(hdn.status, 0); assert.match(hdn.stdout, /\(handoff removed\)/);
+  assert.equal(existsSync(join(bank, 'work/bl1/handoff/other-name.md')), false);
+  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), true); // branch-named doc untouched when line names another
+  hf('hd-b', 'Handoff: work/bl1/handoff/drop-name.md'); put(bank, 'work/bl1/handoff/drop-name.md', 'h\n');
+  assert.equal(run(bank, wt, 'backlog', 'drop', 'hd-b').status, 0);
+  assert.equal(existsSync(join(bank, 'work/bl1/handoff/drop-name.md')), false);
+  for (const bad of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/handoff/../x.md', 'work/bl1/handoff/sub/x.md']) {
+    put(bank, 'knowledge/x.md', 'k\n'); put(bank, 'work/other/handoff/x.md', 'o\n'); put(bank, 'work/bl1/x.md', 'p\n'); put(bank, 'work/bl1/handoff/sub/x.md', 's\n');
+    hf('hd-c', `Handoff: ${bad}`);
+    assert.equal(run(bank, wt, 'backlog', 'done', 'hd-c').status, 0);
+    for (const k of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/x.md', 'work/bl1/handoff/sub/x.md']) assert.equal(existsSync(join(bank, k)), true, `${bad} deleted ${k}`);
+    assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false); // fell back to branch name
+    put(bank, `work/bl1/handoff/${br}.md`, 'b\n'); rmSync(join(bank, `work/bl1/backlog/done/hd-c-${today}.md`), { force: true }); // reset
+  }
+  hf('hd-d', 'no handoff line'); // fallback: branch name
+  assert.equal(run(bank, wt, 'backlog', 'done', 'hd-d').status, 0);
+  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false);
+
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
   const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
-  assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/);
+  if (sameDay && utc() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same UTC date for both calls, else the target name differs
 });
 
 test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run vs apply, fake gh failure', () => {
