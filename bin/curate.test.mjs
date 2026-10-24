@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { validateBatch, pairUnits, parseStatus, unitText, unitHash } from './curate.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -219,6 +219,41 @@ test('stage: false receipts both directions; unreported knowledge file no longer
   r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8'))).sort(), ['knowledge/p/note-one.md']);
   rep(d, 'w1', { status: 'dup' }); // dup but path changed
   assert.match(stage(b, id).stdout, /false receipt: dup/);
+});
+
+const repArr = (d, name, a) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify(a)); };
+const INV = { slug: 'p/old', status: 'invalidated', path: 'knowledge/p/old.md', summary: 'old fact invalid', src: ['2026-01-01-0100-a.md'] };
+const NEW1 = { slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'] };
+const RT = { slug: 'p/note-one', status: 'dup', path: null, summary: 'retarget: p/other better home', src: ['2026-01-01-0100-a.md'] };
+
+test('stage: invalidated report without companion fails; with companion in same file passes', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/old.md', KN(), 0);
+  repArr(d, 'w1', [INV]);
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /nothing staged/);
+  put(b, 'knowledge/p/note-one.md', KN(), 0);
+  repArr(d, 'w1', [INV, NEW1]); r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+  repArr(d, 'w1', [INV, { ...NEW1, src: ['2026-01-01-0200-b.md'] }]); // no shared log
+  assert.match(stage(b, id).stdout, /invalidated p\/old has no companion report/);
+});
+
+test('stage: retarget without report for target note fails; with it passes', () => {
+  const { b, id, d } = flow();
+  repArr(d, 'w1', [RT]);
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one -> p\/other has no report for knowledge\/p\/other\.md/); assert.match(r.stdout, /nothing staged/);
+  put(b, 'knowledge/p/other.md', KN(), 0);
+  repArr(d, 'w1', [RT]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/other', path: 'knowledge/p/other.md' }]);
+  r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('companionProblems: pure checks', () => {
+  assert.deepEqual(companionProblems([INV, NEW1]), []);
+  assert.deepEqual(companionProblems([INV, { ...NEW1, status: 'already-in-bank', path: null }]), []);
+  assert.deepEqual(companionProblems([INV, { ...NEW1, path: INV.path }]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([INV, INV]).length, 2);
+  assert.deepEqual(companionProblems([RT]), ['retarget p/note-one -> p/other has no report for knowledge/p/other.md']);
+  assert.deepEqual(companionProblems([RT, { ...NEW1, path: 'knowledge/p/other.md' }]), []);
+  assert.deepEqual(companionProblems([null, 3]), []);
 });
 
 test('stage: bad report schema, writer report validation', () => {

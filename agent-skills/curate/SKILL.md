@@ -36,7 +36,8 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    On success it writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. **Write knowledge**: spawn one writer subagent per `facts/*.json`, all in parallel, with `writer.md`.
    Placeholders you fill (writer and drafter): `{{BANK}}`, `{{PROJECT}}`, `{{REPO}}` (the framework checkout, `${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}`), `{{FACTS}}` (absolute path of that `facts/<scope>--<slug>.json`), `{{REPORT}}` (`<run dir>/writer/<same basename>`), `{{LESSONS}}` (absolute path of `lessons.json`).
-   Each writes one note and `writer/<scope>--<slug>.json`.
+   Each writes one note and `writer/<scope>--<slug>.json` (an `invalidated` writer writes two notes, one report file holding both reports).
+   Stage fails on an `invalidated` report without a companion report, or a `retarget: <scope>/<slug>` with no report for that note; for retarget, spawn a writer for that slug with the same facts file, then rerun stage.
 5. **Draft rules**: spawn one drafter subagent with `drafter.md` and `lessons.json`.
    Parallel with step 4.
 6. **Stage**: `bank curate stage --run <id>`.

@@ -90,6 +90,18 @@ export function validateReport(r) {
   return e;
 }
 
+// Same-run pairing: `invalidated` needs another report (different path) sharing a src log; `retarget: <scope>/<slug>` needs a report for that note.
+export function companionProblems(reports) {
+  const rs = reports.filter(r => r && typeof r === 'object'), out = [];
+  for (const r of rs) {
+    const src = [].concat(r.src || []);
+    if (r.status === 'invalidated' && !rs.some(o => o !== r && o.path !== r.path && [].concat(o.src || []).some(l => src.includes(l)))) out.push(`invalidated ${r.slug} has no companion report`);
+    const t = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*([^/\s]+\/[^/\s]+)/)?.[1];
+    if (t && !rs.some(o => o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
+  }
+  return out;
+}
+
 // Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
 export function appendTodo(content, line) {
   if (content.split('\n').includes(line)) return content;
@@ -212,6 +224,7 @@ export function curateCmd(sub, args, ctx) {
     }
     const reports = readReports(R), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
+    bad.push(...companionProblems(reports));
     const { changed, touchedBase } = changes(R);
     bad.push(...unitProblems(R));
     const set = new Set(changed), moved = new Set([...changed, ...touchedBase]); // moved: a writer may update a session-written (baseline-dirty) note
