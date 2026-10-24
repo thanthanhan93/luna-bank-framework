@@ -153,7 +153,7 @@ Model selection remains configurable via CLI flags.
 A controlled pilot runs before implementing production skill and script changes.
 The 20 audited logs restored from snapshots serve as ground truth, scored by an automated judge agent against audit findings.
 Pilot runs execute entirely within `$MEMORY_BANK/.cache/` and make zero git commits to the bank.
-Label definitions for the pilot are copied from the PR #95 wording into `eval/curate-pilot/labels.md` so runs are reproducible.
+Label definitions for the pilot are copied from the PR #95 wording into `agent-skills/curate/labels.md` (moved from `eval/curate-pilot/`) so runs are reproducible.
 
 Pilot test arms:
 - **P0**: Baseline (current curate skill, 20 logs in one context window).
@@ -193,7 +193,7 @@ Judge cost is about $0.45-0.54 per arm.
 Total pilot spend is about $26 including about $0.90 smoke.
 The real bank was untouched (git status 40 lines before and after).
 
-Fixes in P2b (`labels.md`, `extractor.md`):
+Fixes in P2b (`agent-skills/curate/labels.md`, `extractor.md`):
 - `in-repo` drop needs a confirmed path.
 - `Done:` lines with numbers or findings become candidates.
 - Duplicate-in-batch only within one log.

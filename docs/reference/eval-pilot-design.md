@@ -3,7 +3,7 @@
 Reusable design for a pilot that picks model, batch size or context split for an LLM pipeline step.
 Worked example: the curate role-split pilot.
 - Proposal and decision rules: `docs/proposals/2026-10-24-curate-role-split.md` (decisions 12-13).
-- Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `labels.md`, `extractor.md`, `judge.md`). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
+- Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `judge.md`; prompts `labels.md` and `extractor.md` now live in `agent-skills/curate/`). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
 
 ## 1. When to pilot
 - Pilot when the answer depends on model behaviour and cost: model choice, batch size N, split vs single context.
@@ -19,7 +19,7 @@ Worked example: the curate role-split pilot.
 - Mark each expected label `stated` or `inferred` (`label_basis` in the GT file). Here 9 stated, 57 inferred, 10 without a label, over 76 points (66 MISSED+PARTIAL targets, 10 COVERED).
 - Inferred labels make label accuracy (`wrong_label`) a secondary metric only. The primary metric is point coverage.
 - Keep the COVERED points (10 here) as a regression check: things the old system got right must not be lost.
-- Keep the exact label definitions the arms use in the repo (`labels.md`) so runs are reproducible.
+- Keep the exact label definitions the arms use in the repo (`agent-skills/curate/labels.md`) so runs are reproducible.
 
 ## 3. Isolation
 - Sandbox = `git clone` of the real data repo, `git remote remove origin`, checkout a snapshot that predates the processing (`setup.sh`, base `7a9947d`).
@@ -48,7 +48,7 @@ Worked example: the curate role-split pilot.
 ## 6. Error analysis before scaling
 - After the cheapest arm, classify misses by cause before adding arms.
 - Here 18 of 27 misses came from one drop rule (`in-repo`): a definition problem, not a model problem.
-- Fix the definition (`labels.md`, `extractor.md`) and rerun one arm (P2b) instead of adding arms.
+- Fix the definition (`agent-skills/curate/labels.md`, `extractor.md`) and rerun one arm (P2b) instead of adding arms.
 - A model comparison on a broken definition measures the definition.
 
 ## 7. Cost control

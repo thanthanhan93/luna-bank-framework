@@ -1,7 +1,7 @@
 # Curate pilot harness
 
 Pilot for `docs/proposals/2026-10-24-curate-role-split.md` (decision 12): 20 audited logs, ground truth from the layer2 audit, four arms, sonnet judge.
-- Arms: P0 current curate skill, opus, one context, all logs; P1 haiku N=3; P2 sonnet N=3; P3 sonnet N=1; reruns with fixed labels: P2b sonnet N=3, P3s sonnet N=1, own dirs so earlier runs stay (extractor prompt `extractor.md`, labels `labels.md`).
+- Arms: P0 current curate skill, opus, one context, all logs; P1 haiku N=3; P2 sonnet N=3; P3 sonnet N=1; reruns with fixed labels: P2b sonnet N=3, P3s sonnet N=1, own dirs so earlier runs stay (extractor prompt `agent-skills/curate/extractor.md`, labels `agent-skills/curate/labels.md`; the extractor writes its JSON to `<sandbox>/.cache/curate/pilot-<arm>/batch-<id>.json`, `run.mjs` falls back to the reply text; A1 = smoke test of that file output).
 - Sandbox: `setup.sh [dir]` clones the real bank into `/tmp/curate-pilot/bank` (no remote), checks out snapshot `7a9947d`, adds the 20 logs and 2 matched stubs, commits `pilot-base`. `run.mjs` re-runs it per arm into `/tmp/curate-pilot/bank-<arm>`.
 - Run: `node eval/curate-pilot/run.mjs --arm all --jobs 3 [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force]`; then `node eval/curate-pilot/report.mjs` (writes `/tmp/curate-pilot/report.md`).
 - Outputs: `/tmp/curate-pilot/runs/<arm>/{calls,judge}/*.json`, `candidates.json` (P1-P3), `p0-output.json` (P0 commit stat, body, diff). Finished calls are skipped unless `--force`.

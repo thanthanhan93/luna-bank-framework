@@ -2,8 +2,8 @@
 // Curate pilot runner. Spec: docs/proposals/2026-10-24-curate-role-split.md (decision 12). Usage: README.md
 // Isolation: every model call gets MEMORY_BANK=<sandbox clone, no remote>, an empty CLAUDE_CONFIG_DIR (no hooks, no skills, no settings),
 // cwd inside /tmp/curate-pilot. The real bank is never passed to a call; write tools are scoped to /tmp/curate-pilot.
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
+import { join, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -13,7 +13,8 @@ const ROOT = '/tmp/curate-pilot', CFG = join(ROOT, 'cfg'), RUNS = join(ROOT, 'ru
 const REAL = process.env.REAL_BANK || join(homedir(), 'bank');
 const PROJECT = 'luna-bank-framework';
 const ARMS = { P0: { kind: 'curate-skill', model: 'opus' }, P1: { kind: 'extractor', model: 'haiku', n: 3 }, P2: { kind: 'extractor', model: 'sonnet', n: 3 }, P3: { kind: 'extractor', model: 'sonnet', n: 1 },
-  P2b: { kind: 'extractor', model: 'sonnet', n: 3 }, P3s: { kind: 'extractor', model: 'sonnet', n: 1 }, P5: { kind: 'extractor', model: 'sonnet', n: 5 } }; // P2b/P3s/P5: reruns with fixed labels; own sandbox + runs dir (RUNS/<arm>) so P1-P3 results are kept
+  P2b: { kind: 'extractor', model: 'sonnet', n: 3 }, P3s: { kind: 'extractor', model: 'sonnet', n: 1 }, P5: { kind: 'extractor', model: 'sonnet', n: 5 },
+  A1: { kind: 'extractor', model: 'sonnet', n: 3 } }; // A1: smoke test of the file-output extractor (commit A) // P2b/P3s/P5: reruns with fixed labels; own sandbox + runs dir (RUNS/<arm>) so P1-P3 results are kept
 const ALL = ['P0', 'P1', 'P2', 'P3'];
 
 const argv = process.argv.slice(2);
@@ -21,7 +22,7 @@ const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : ar
 const opt = { arm: flag('arm', ''), jobs: +flag('jobs', 3), dry: argv.includes('--dry'), force: argv.includes('--force'), judgeModel: flag('judge-model', 'sonnet'),
   only: flag('only', '') ? flag('only').split(',') : null, // substrings of log names (limit logs/units)
   limit: +flag('limit-units', 0), noJudge: argv.includes('--no-judge'), judgeOnly: argv.includes('--judge-only'), budget: flag('budget-p0', '25'), timeoutMin: +flag('timeout-min', 60) };
-if (!opt.arm || !(opt.arm === 'all' || ARMS[opt.arm])) { console.error('usage: run.mjs --arm P0|P1|P2|P3|P2b|P3s|P5|all [--jobs N] [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force] [--budget-p0 USD] [--gt path]'); process.exit(2); }
+if (!opt.arm || !(opt.arm === 'all' || ARMS[opt.arm])) { console.error('usage: run.mjs --arm P0|P1|P2|P3|P2b|P3s|P5|A1|all [--jobs N] [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force] [--budget-p0 USD] [--gt path]'); process.exit(2); }
 const arms = opt.arm === 'all' ? ALL : [opt.arm];
 
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
@@ -87,6 +88,7 @@ function firstJson(s) { // prefer a fenced ```json block, else the first balance
 const GUARD = (sb) => `ISOLATION: this is a sandbox. The only bank is ${sb} (MEMORY_BANK is set to it). Never read, write or run git against ${REAL} or any path outside /tmp/curate-pilot (except reading transcripts under ${join(homedir(), '.claude/projects')} and the repo ${REPO}). Always run the CLI as: node ${REPO}/bin/bank.mjs <cmd> (MEMORY_BANK is already exported).`;
 const env = sb => ({ ...process.env, CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: sb });
 const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(rg:*)', 'Bash(sed:*)', 'Bash(jq:*)', 'Bash(ls:*)'];
+const EXTRACT_TOOLS = [...READ_TOOLS, 'Write(//tmp/curate-pilot/**)']; // extractor writes its batch JSON to OUT only
 const WRITE_TOOLS = [...READ_TOOLS, 'Bash(git:*)', 'Bash(date:*)', 'Bash(mkdir:*)', 'Bash(mv:*)', 'Bash(rm:*)', 'Bash(wc:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(cat:*)', 'Edit(//tmp/curate-pilot/**)', 'Write(//tmp/curate-pilot/**)'];
 
 function setup(arm) {
@@ -100,9 +102,10 @@ function p0Prompt(sb) {
   const skill = readFileSync(join(REPO, 'agent-skills/curate/SKILL.md'), 'utf8').replace(/^---[\s\S]*?---\n/, '');
   return `${GUARD(sb)}\nRun the curate skill below on project ${PROJECT} over ALL its logs: \`node ${REPO}/bin/bank.mjs curate prep --all\` is replaced by \`curate prep --project ${PROJECT}\`. Headless run: no user is present. Answer every y/n/e prompt yourself with y (write the rule text you proposed, outcome \`approved\`). Skip \`bank sync\` (no remote exists). Commit inside the sandbox clone only. Process all logs in this one context window; do not spawn subagents.\n\n--- SKILL ---\n${skill}`;
 }
+function outPath(sb, c) { return `${sb}/.cache/curate/pilot-${c.arm}/batch-${c.id}.json`; }
 function extractorPrompt(sb, c) {
-  const labels = readFileSync(join(HERE, 'labels.md'), 'utf8');
-  return fill(readFileSync(join(HERE, 'extractor.md'), 'utf8'), { PROJECT, BANK: sb, REPO, N: c.units.length, LABELS: labels, UNITS: unitText(sb, c.units[0]) && c.units.map(u => unitText(sb, u)).join('\n') }) + `\n${GUARD(sb)}\nSandbox path for logs and stubs: ${sb}/work/${PROJECT}/log/`;
+  const labels = readFileSync(join(REPO, 'agent-skills/curate/labels.md'), 'utf8');
+  return fill(readFileSync(join(REPO, 'agent-skills/curate/extractor.md'), 'utf8'), { PROJECT, BANK: sb, REPO, N: c.units.length, OUT: outPath(sb, c), LABELS: labels, UNITS: unitText(sb, c.units[0]) && c.units.map(u => unitText(sb, u)).join('\n') }) + `\n${GUARD(sb)}\nSandbox path for logs and stubs: ${sb}/work/${PROJECT}/log/`;
 }
 
 async function runCall(arm, c, sb) {
@@ -110,11 +113,17 @@ async function runCall(arm, c, sb) {
   if (existsSync(of) && !opt.force) return JSON.parse(readFileSync(of, 'utf8'));
   mkdirSync(join(dir, 'calls'), { recursive: true });
   const p0 = c.kind === 'curate-skill';
+  if (!p0) { mkdirSync(dirname(outPath(sb, c)), { recursive: true }); rmSync(outPath(sb, c), { force: true }); }
   const prompt = p0 ? p0Prompt(sb) : extractorPrompt(sb, c);
-  const args = ['-p', '--model', c.model, '--output-format', 'json', '--allowedTools', ...(p0 ? WRITE_TOOLS : READ_TOOLS), '--disable-slash-commands', '--no-session-persistence', '--add-dir', sb, ...(p0 ? ['--max-budget-usd', opt.budget] : [])];
+  const args = ['-p', '--model', c.model, '--output-format', 'json', '--allowedTools', ...(p0 ? WRITE_TOOLS : EXTRACT_TOOLS), '--disable-slash-commands', '--no-session-persistence', '--add-dir', sb, ...(p0 ? ['--max-budget-usd', opt.budget] : [])];
   const r = parseResult(await exec(args, prompt, { cwd: sb, env: env(sb), timeout: (p0 ? opt.timeoutMin : 15) * 60000 }));
   const rec = { arm, call: c.id, model: c.model, kind: c.kind, logs: c.units?.map(u => u.log) ?? null, ...r, parsed: null };
-  if (!p0) { rec.parsed = firstJson(r.text); if (!rec.parsed) rec.parse_error = true; }
+  if (!p0) {
+    const o = outPath(sb, c); rec.source = null;
+    if (existsSync(o)) { try { rec.parsed = JSON.parse(readFileSync(o, 'utf8')); rec.source = 'file'; } catch {} }
+    if (!rec.parsed) { rec.parsed = firstJson(r.text); if (rec.parsed) rec.source = 'text'; }
+    if (!rec.parsed) rec.parse_error = true;
+  }
   writeFileSync(of, JSON.stringify(rec, null, 1));
   appendFileSync(join(dir, 'calls.jsonl'), JSON.stringify({ ...rec, text: undefined, parsed: undefined }) /* raw extractor text stays in calls/<id>.json */ + '\n');
   return rec;
