@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { validateBatch, pairUnits, parseStatus, unitText } from './curate.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -296,6 +296,35 @@ test('commit: bad staged path halts, nothing committed, index kept; bad elsewher
   put(b2.b, 'knowledge/p/note-one.md', KN(), 0); rep(b2.d, 'w1', {});
   assert.equal(stage(b2.b, b2.id).status, 0);
   const r2 = commitC(b2.b, b2.id); assert.equal(r2.status, 0, r2.stdout); assert.match(r2.stdout, /warn: knowledge\/z\/bad\.md: missing frontmatter/);
+});
+
+test('commit: git failure restores unit files and unstages them; rerun succeeds', () => {
+  const { b, id, d, A, B, C } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const units = [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md'].map(f => `work/p/log/${f}`);
+  const before = units.map(f => readFileSync(join(b, f), 'utf8')), n0 = +g(b, 'rev-list', '--count', 'HEAD'), hook = join(b, '.git/hooks/pre-commit');
+  mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /curate commit: git commit failed: .*; unit files restored, rerun curate commit/);
+  assert.deepEqual(units.map(f => readFileSync(join(b, f), 'utf8')), before);
+  const cached = g(b, 'diff', '--cached', '--name-only').split('\n');
+  for (const f of units) assert.ok(!cached.includes(f), f);
+  assert.ok(!existsSync(join(d, 'committed.txt'))); assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0);
+  rmSync(hook);
+  const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
+  const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+});
+
+test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
+  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output (bank.mjs has CLI side effects, not importable)
+  const log = LOG('s1'), crlf = '---\r\nsession: s1\r\n---\r\nDone:\r\nx\r\n';
+  assert.equal(unitHash(log), unitHash(stamp('Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n', 'session: s1\n')));
+  assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
+  assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
+  assert.notEqual(unitHash(log), unitHash(log + 'edit'));
 });
 
 test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {

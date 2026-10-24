@@ -12,7 +12,13 @@ const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 // Content hash of a unit file ignoring the `curated:` frontmatter line (the only edit commit makes).
-export const unitHash = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/); return createHash('sha1').update(m ? t.replace(m[0], m[0].replace(/^curated:[^\r\n]*\r?\n/m, '')) : t).digest('hex'); };
+export const unitHash = t => {
+  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
+  if (!m) return createHash('sha1').update(norm).digest('hex');
+  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
+  const out = rest ? norm.replace(m[0], `---\n${rest}---\n`) : norm.slice(m[0].length);
+  return createHash('sha1').update(out).digest('hex');
+};
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -270,14 +276,21 @@ export function curateCmd(sub, args, ctx) {
     const halt = bad.filter(hit);
     for (const m of [...bad.filter(m => !hit(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
-    for (const rel of files) { const f = join(BANK, rel); writeFileSync(f, ctx.setFm(readFileSync(f, 'utf8'), { curated: R.run })); }
-    git('add', '--', ...files);
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json'), rules = dec.filter(d => d.outcome !== 'approved' || ruleStaged.includes(d.path));
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = rules.filter(d => d.outcome === 'approved').length;
     const counts = `${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
     const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, rules), ...rules.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n');
-    git('commit', '-m', `curate: ${p}: ${counts}`, '-m', body); // index only (no -a); index == expected was checked above
+    const orig = new Map(); // pre-stamp texts, written back if the commit fails
+    try {
+      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
+      git('add', '--', ...files);
+      git('commit', '-m', `curate: ${p}: ${counts}`, '-m', body); // index only (no -a); index == expected was checked above
+    } catch (e) {
+      for (const [f, t] of orig) writeFileSync(f, t);
+      try { git('reset', '-q', '--', ...files); } catch {}
+      console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
+    }
     const sha = git('rev-parse', '--short', 'HEAD').trim();
     writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
     console.log(`committed ${sha}: curate: ${p}: ${counts}`);
