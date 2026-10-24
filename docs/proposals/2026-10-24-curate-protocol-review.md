@@ -1,6 +1,6 @@
 # Curate and protocol review (PR 96-102)
 
-Status: decisions settled 2026-10-24 (D1-D6 below), no code changed; spec edits pending.
+Status: decisions settled 2026-10-24 (D1-D6 below); D1, D2 (findings #1, #11, #12) implemented in PR #106; D3-D6 per their own items.
 Scope: `git diff c312f41 05c0cb0` (PR 96-100 merged, PR 101 and 102 open; tip of `curate-docs-1024`).
 Goal (user): core functions of curator and protocol must work as described; only problems that make the system behave wrong; skip good-to-have.
 

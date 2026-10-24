@@ -16,9 +16,9 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 ## Rules
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files.
-- **No auto-fix.** A failing `bank check` halts the run only for paths the run wrote (report the failing lines, change nothing); possible secrets elsewhere are held back and named, and other check errors warn.
+- **No auto-fix.** A failing `bank check` halts the run only for paths the run wrote (report the failing lines, change nothing); a possible secret in a run path halts (not held back), while one elsewhere is held back and named; other check errors warn.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
-- One project per run and per commit. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
+- One project per run and per commit. The commit also carries dirty `.md` notes and rules of other projects (session-written). `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Skip your own current session's log if listed.
 
 ## Steps
