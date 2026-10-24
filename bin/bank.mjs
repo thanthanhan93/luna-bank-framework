@@ -71,8 +71,9 @@ const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
 const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
+const isCurated = f => !!parse(load2(f)).fm?.curated; // marker written by `curate commit` (curated: <run-id>)
 function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log'));
+  const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
@@ -136,22 +137,43 @@ function stubSection(content, name) {
   return out;
 }
 
+// Freshness of a log/stub, shared by `curate prep` and `curate prep --units`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
+export function logState(fullPath, f, p, now = Date.now()) {
+  let st; try { st = statSync(fullPath); } catch { return null; }
+  const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
+  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
+  let liveTr = false;
+  if (isStub(f) && !isClosed) {
+    const tr = p?.raw?.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+    let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
+    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+  }
+  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
+}
+// Stub with nothing to curate (same decision as legacy prep's noise/no-log drop; a stub whose log covers the session counts only by its signals).
+export function stubNoise(content) {
+  const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
+  if (extractSignals(content)) return false;
+  if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
+  const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
+  return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
+}
+
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
-  const kept = [], dropped = [];
+  const kept = [];
   const skipCounts = {};
   const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
 
   for (const f of allFiles) {
     const fullPath = join(logDir, f);
-    let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
-    const fileAgeMs = now - st.mtimeMs;
-    const p = load(fullPath);
-    const closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-    const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
-    if (!isClosed && fileAgeMs < LOG_FRESH) {
+    const p = load(fullPath), S = logState(fullPath, f, p, now);
+    if (!S) { addSkip('unreadable'); continue; }
+    if (p?.fm?.curated) { addSkip('curated'); continue; } // already curated (curated: <run-id>)
+    const { fileAgeMs, closedMs, isClosed } = S;
+    if (S.fresh) {
       addSkip('fresh');
       continue;
     }
@@ -193,61 +215,19 @@ function curatePrepProject(proj, dry = false) {
       if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
       const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
       if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
-      dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
+      addSkip('noise'); // never deleted: /curate marks it `curated:`
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
     }
   }
 
   for (const k of kept) console.log(k.line);
-  if (dry) {
-    for (const d of dropped) console.log(d.line);
-  }
-
-  let snapshotSha = 'none';
-  if (dry) {
-    snapshotSha = 'dry';
-  } else {
-    const allSnapshotRelPaths = [
-      ...kept.map(k => k.relPath),
-      ...dropped.map(d => d.relPath),
-    ];
-    if (allSnapshotRelPaths.length > 0) {
-      try {
-        execFileSync('git', ['-C', BANK, 'add', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-        let changed = false;
-        try {
-          execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-        } catch {
-          changed = true;
-        }
-        if (changed) {
-          execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-          const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
-          snapshotSha = sha || 'none';
-        }
-      } catch {
-        snapshotSha = 'none';
-      }
-    }
-    if (dropped.length > 0) {
-      const dropRelPaths = dropped.map(d => d.relPath);
-      try {
-        execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-        const commitBody = dropped.map(d => d.f).join('\n');
-        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-log', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-      } catch {
-        for (const d of dropped) console.log(d.line);
-      }
-    }
-  }
 
   const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
-  const dropStr = dropped.length ? `, ${dropped.length} dropped` : '';
   const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
   const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
   const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
-  console.log(`${proj}: ${toReadStr}${dropStr}, ${skipStr}, snapshot ${dry ? 'dry' : snapshotSha}`);
+  console.log(`${proj}: ${toReadStr}, ${skipStr}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -372,9 +352,11 @@ function backlogCmd(proj, [verb, ...args]) {
   }
   const prev = load2(c(a)).trim();
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
+  const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
   const rmHandoff = () => {
-    const h = join(d, '..', 'handoff', `${prev}.md`); // prev = claiming branch; skip dir: keys and path tricks
-    const hasH = prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') && existsSync(h);
+    const own = hl.match(/^work\/([^/]+)\/handoff\/([^/]+\.md)$/), via = own?.[1] === proj ? own[2] : ''; // Handoff: line inside this project's handoff dir wins
+    const nm = via || (prev && !prev.startsWith('dir:') && !prev.split('/').includes('..') ? `${prev}.md` : ''); // else claim branch; skip dir: keys and path tricks
+    const h = join(d, '..', 'handoff', nm), hasH = nm && existsSync(h);
     if (hasH) rmSync(h, { force: true });
     return hasH;
   };
@@ -421,29 +403,49 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
 };
 const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
 function rulesOutput(proj, global = false) {
-  const out = [protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`, ...(global ? plainRules('global').map(([, p]) => p.body.trim()) : [])];
+  const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
+  add(protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`);
+  let backlog = '';
   if (proj) {
-    for (const [, p] of plainRules(proj)) out.push(p.body.trim());
     if (existsSync(bdir(proj))) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); out.push(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); add(`Claimed by this branch: work/${proj}/backlog/${x.id}.md\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          out.push(`Backlog (work/${proj}/backlog/, taken first; commands in the protocol):\n` + ls.join('\n'));
+          backlog = `Backlog (work/${proj}/backlog/, taken first; commands in the protocol):\n` + ls.join('\n');
         }
-      } catch { out.push('backlog: unavailable'); }
+      } catch { add('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);
-    if (real.length || stubs) out.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
+    if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
-  try { out.push(recentLine()); } catch {}
-  return out.filter(Boolean).join('\n\n') + '\n';
+  if (global) for (const [rel, p] of plainRules('global')) add(p.body.trim(), 'rule', rel);
+  if (proj) for (const [rel, p] of plainRules(proj)) add(p.body.trim(), 'rule', rel);
+  if (backlog) add(backlog, 'list');
+  try { add(recentLine(), 'recent'); } catch {}
+  const join_ = () => out.filter(x => x.t).map(x => x.t).join('\n\n') + '\n';
+  // D18 budget: CC hook OUT_WARN; opencode OC_MAX minus the index output, so rules --global + index stays under OC_MAX (check fails there)
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) : OUT_WARN;
+  if (join_().length < budget) return join_();
+  for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
+  const rules = out.filter(x => x.k === 'rule');
+  for (const x of rules) { x.body = x.t; x.ph = `not loaded (budget): ${join(BANK, x.rel)} - Read it when relevant`; }
+  // one pass in rule order: body if it fits, else its placeholder, else collapsed to one line per dir; later rules stay collapsed (reserved room) until decided
+  const st = rules.map(() => 'col');
+  const apply = () => {
+    const by = new Map();
+    rules.forEach((x, i) => { x.t = st[i] === 'body' ? x.body : st[i] === 'ph' ? x.ph : ''; if (st[i] === 'col') { const d = dirname(join(BANK, x.rel)); by.set(d, [...(by.get(d) || []), x]); } });
+    for (const [d, xs] of by) xs[0].t = `${xs.length} rules not loaded (budget): ${d}/ - Read the ones relevant`;
+  };
+  for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
+  apply();
+  return join_();
 }
 
 // Recent sessions (read-only, episodic memory). Sources: logs on disk, logs in `logs: snapshot` commits (deleted from disk), project repo commits.
@@ -461,7 +463,8 @@ export function recentData(days, deep = true) {
     let t = 0, approx = false;
     if (!isStub(f)) t = closedMs(load2(file));
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: 'uncurated', open: file });
+    const cur = parse(load2(file)).fm?.curated;
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   const snap = {}; // rel path -> newest snapshot {sha, t}
   const out = git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^logs: snapshot', '--name-only', '--format=%x01%h %ct');
@@ -471,8 +474,10 @@ export function recentData(days, deep = true) {
     if (cur && /^work\/[^/]+\/log\/[^/]+\.md$/.test(l) && !onDisk.has(l) && !snap[l]) snap[l] = cur;
   }
   let outcomes = {};
-  if (deep && Object.keys(snap).length) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
+  const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
+  if (deep && (Object.keys(snap).length || anyCur)) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
     for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
+  for (const es of Object.values(byProj)) for (const e of es) if (e.run) e.outcome = outcomes[e.f] || `run ${e.run}`;
   for (const [rel, { sha, t: ct }] of Object.entries(snap)) {
     const [, p, , f] = rel.split('/'); let t = ct, approx = true;
     if (!isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
@@ -729,10 +734,12 @@ function stubRun(h, proj) {
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
   const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
   const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
-  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
+  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
+  const out = isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent;
+  writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
@@ -843,7 +850,7 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-export function check() {
+export function checkData() {
   const bad = [], warn = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -866,8 +873,9 @@ export function check() {
       if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
-  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks
-    warn.push(...lintLog(parse(load2(join(BANK, 'work', p, 'log', f))).body || '', `work/${p}/log/${f}`));
+  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
+    const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
+    if (!pl.fm?.curated) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
@@ -876,11 +884,15 @@ export function check() {
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) bad.push(`rules/${tag}: ${n}/${RULES_MAX} lines; trim rules`);
+    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
     const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
     for (const [name, o] of [['rules', r], ['index', i]]) {
       if (o.length >= OUT_MAX) bad.push(`context ${name} (${tag}): ${o.length} chars, limit ${OUT_MAX}`);
       else if (o.length >= OUT_WARN) warn.push(`warn: context ${name} (${tag}): ${o.length} chars, warn at ${OUT_WARN}`);
+    }
+    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
+      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
+      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
     const oc = g.length + i.length;
     if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);
@@ -888,6 +900,10 @@ export function check() {
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...staleRefs([...projects]));
+  return { bad, warn };
+}
+export function check() {
+  const { bad, warn } = checkData();
   for (const l of [...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
 }
@@ -1028,7 +1044,7 @@ export function syncBank(dry = false) {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1120,9 +1136,14 @@ if (cmd === 'backlog') {
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
+if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate', 'stage', 'commit', 'restore'].includes(sub))) { // script layer; curate.mjs must not import this file
+  const { curateCmd } = await import('./curate.mjs');
+  const gitB = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 }); // throws; output untrimmed (porcelain)
+  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
+}
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units | validate|stage|commit --run <id> | restore <commit>|--since <date> [--apply]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');

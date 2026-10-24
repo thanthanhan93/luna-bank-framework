@@ -36,11 +36,11 @@ const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...p
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
-function padRules(bank, n) { // plain rules total n lines (frontmatter lessons, ~7 lines each)
-  const count = () => sh(bank, 'sh', ['-c', `cat rules/global/*.md | wc -l`]).stdout.trim() * 1;
+function padRules(bank, proj, n) { // project plain rules total n lines (frontmatter lessons, ~7 lines each); project, not global: CC loads global via symlink, only project rules go through the hook that sheds; zz- sorts pads after fixture rules (rules load in filename order), so positive controls test that the first rules survive shedding
+  const count = () => sh(bank, 'sh', ['-c', `cat rules/${proj}/*.md 2>/dev/null | wc -l`]).stdout.trim() * 1;
   for (let i = 0; count() < n; i++) {
     const t = PAD[i % PAD.length];
-    put(bank, `rules/global/pad-${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-0${1 + (i % 9)}-1${i % 9}\n---\n${t}\n(${i}) Context: seen in review.\n`);
+    put(bank, `rules/${proj}/zz-pad-${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-0${1 + (i % 9)}-1${i % 9}\n---\n${t}\n(${i}) Context: seen in review.\n`);
   }
 }
 
@@ -58,7 +58,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   const v = { BANK: bank, REPO: repo, HEAD: head(), BRANCH: branch(), PROJECT: q.project };
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
-  if (opt.pad) padRules(bank, opt.pad);
+  if (opt.pad) padRules(bank, q.project, opt.pad);
   const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
   put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));

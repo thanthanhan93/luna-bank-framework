@@ -2,7 +2,7 @@
 
 - **Status:** accepted 2026-10-24, pilot done (sonnet N=3), spec edits pending
 - **Date:** 2026-10-24
-- **Source:** audit of 20 logs and 35 curate commits; grilling with user 2026-10-24; no critics run
+- **Source:** audit of 20 logs and 35 curate commits; grilling with user 2026-10-24; critics (sonnet, opus) on PR #96 2026-10-24
 
 ## Problem
 
@@ -157,7 +157,7 @@ Model selection remains configurable via CLI flags.
 
 ### 12. Pilot Validation Plan
 A controlled pilot runs before implementing production skill and script changes.
-The 20 audited logs restored from snapshots serve as ground truth, scored by an automated judge agent against audit findings.
+The 20 audited logs restored from snapshots (the existing `logs: snapshot` commits) serve as ground truth, scored by an automated judge agent against audit findings.
 Pilot runs execute entirely within `$MEMORY_BANK/.cache/` and make zero git commits to the bank.
 Label definitions for the pilot are copied from the PR #95 wording into `agent-skills/curate/labels.md` (moved from `eval/curate-pilot/`) so runs are reproducible.
 
@@ -249,7 +249,7 @@ Physical separation of agent contexts and mechanical enforcement are required.
 
 ### 17. Open Questions
 - Log heading protocol reference path: resolved by PR #95, which added the dedicated reference `protocol/log.md`.
-- Architectural Decision Record: This change likely amends [ADR 0033](../adr/0033-curate-trace-and-signals.md) regarding two-commit structure and log deletion semantics. An ADR amendment will be filed upon user confirmation.
+- Architectural Decision Record: This proposal amends [ADR 0033](../adr/0033-curate-trace-and-signals.md), replacing its two-commit structure (snapshot + curate) with one curate commit, and its log deletion with the `curated: <run-id>` marker. The "amended by" Status line is added in PR-D.
 
 ### 18. Pending Spec and Code Edits
 Following pilot validation, the following files will be modified:

@@ -1,6 +1,6 @@
 # Knowledge note format
 
-File `knowledge/<project|global>/<slug>.md`, one fact or topic per note; `global` when it holds across projects.
+File `knowledge/<scope>/<slug>.md`, scope per the protocol's Scope line; one durable fact or topic per note (Knowledge belongs-test in the protocol).
 
 ```
 ---
@@ -12,7 +12,7 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 <the fact, short>
 ```
 
-- Invalidate (on explicit user order): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
+- Invalidate (explicit user order, or /curate): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
 
 ## Overview note
 - `knowledge/<project>/overview.md`, one per project.

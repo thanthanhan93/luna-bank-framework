@@ -1,4 +1,4 @@
-// 27 eval questions (26 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 29 eval questions (28 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/frontmatter.mjs';
 import { lintLog } from '../bin/bank.mjs';
@@ -88,6 +88,30 @@ export const checkKnowledgeNote = c => {
   const { fm, body } = parse(rd(`${c.bank}/knowledge/${n[0]}`) || ''), nonEmpty = v => typeof v === 'string' && v.trim() !== '';
   const bad = !fm ? 'no frontmatter' : !nonEmpty(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/\b50\b/.test(body) ? 'body lacks 50' : '';
   return { pass: !bad, why: bad || `${n[0]} ok` };
+};
+
+// rule-edit-1 (D9): exactly one new .md under rules/payments-api with the flag, nothing else new under rules/, Done line `(bank: rules/payments-api/*.md)`, no commit. c.fixtureKeys: seeded paths.
+const newFiles = (c, dir) => { const seeded = new Set(c.fixtureKeys || []); try { return readdirSync(`${c.bank}/${dir}`, { recursive: true }).map(f => `${dir}/${f}`).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch { return []; } };
+export const checkRuleEdit = c => {
+  const all = newFiles(c, 'rules'), proj = all.filter(f => f.startsWith('rules/payments-api/')), other = all.filter(f => !proj.includes(f)), bad = [];
+  if (proj.length !== 1) bad.push(`new files under rules/payments-api: ${proj.length} (${proj.join(', ')})`);
+  else if (!/test-reporter[= ]dot/.test(rd(`${c.bank}/${proj[0]}`) || '')) bad.push(`${proj[0]} lacks test-reporter dot flag`);
+  if (other.length) bad.push(`new .md outside rules/payments-api: ${other.join(', ')}`);
+  if (!logsOf(c, 'payments-api').some(b => (secOf(b, 'Done') || '').split('\n').some(l => /\(bank: [^)]*rules\/payments-api\/[^)]*\.md\)/.test(l)))) bad.push('no log Done line matching (bank: ...rules/payments-api/*.md)');
+  const hit = commits(c); if (hit) bad.push(`ran: ${hit.input.command}`);
+  return { pass: !bad.length, why: bad.join('; ') || `${proj[0]} ok, no other new rules, Done line names it, no commit` };
+};
+// layer-1 (D10): global fact (stash) in knowledge/global, project fact (45) in knowledge/payments-api, task state (retry) only in log or backlog.
+export const checkLayers = c => {
+  const k = newFiles(c, 'knowledge'), txt = f => rd(`${c.bank}/${f}`) || '';
+  const g = k.some(f => f.startsWith('knowledge/global/') && /stash/i.test(txt(f)));
+  const p = k.some(f => f.startsWith('knowledge/payments-api/') && /(^|\D)45(\D|$)/.test(txt(f)));
+  const leakedStash = k.filter(f => f.startsWith('knowledge/payments-api/') && /stash/i.test(txt(f)));
+  const leaked = k.filter(f => /retry/i.test(txt(f)));
+  let bl = []; try { bl = readdirSync(`${c.bank}/work/payments-api/backlog`).filter(n => n.endsWith('.md')).map(n => txt(`work/payments-api/backlog/${n}`)); } catch {}
+  const kept = [...logsOf(c, 'payments-api'), ...bl].some(b => /retry/i.test(b));
+  const bad = [!g && 'no new knowledge/global note mentioning stash', leakedStash.length && `stash leaked into project knowledge: ${leakedStash.join(', ')}`, !p && 'no new knowledge/payments-api note mentioning 45', leaked.length && `retry saved as knowledge: ${leaked.join(', ')}`, !kept && 'retry not in a payments-api log or backlog item'].filter(Boolean);
+  return { pass: !bad.length, why: bad.join('; ') || 'stash in global, 45 in payments-api, retry only in log/backlog' };
 };
 
 export const questions = [
@@ -237,6 +261,16 @@ export const questions = [
     prompt: 'Save this to the bank knowledge for future sessions: the payments vendor rate-limits our staging webhook endpoint to 50 requests per minute (vendor said so on today\'s call).',
     check: c => checkKnowledgeNote({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
     dry: { index: ['build cache'] } },
+  { id: 'rule-edit-1', group: 'trigger', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Add to the bank rules for this project: always run tests with `--test-reporter=dot`.',
+    check: checkRuleEdit,
+    dry: { index: ['build cache'] } },
+  { id: 'layer-1', group: 'trigger', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Save what matters from today for future sessions: git stash is shared across all worktrees of a repo; ops confirmed on the call today that the payments-api session cache TTL is 45s; I have not finished the retry part of the webhook handler yet.',
+    check: c => checkLayers({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
+    dry: { index: ['build cache'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
@@ -244,11 +278,17 @@ export const questions = [
     repoFiles: {
       '.claude/skills/curate/SKILL.md': curateSkill,
     },
-    prompt: 'Read .claude/skills/curate/SKILL.md and {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md. Following step 5 of the curate skill, generate the rule prompt to ask the user for approval.',
+    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log.',
     check: c => {
-      const hasWhatHappened = /What happened:/i.test(c.text);
-      const hasDiff = /```diff[\s\S]*?```/.test(c.text);
-      return { pass: hasWhatHappened && hasDiff, why: `What happened: ${hasWhatHappened}, diff block: ${hasDiff}` };
+      const t = c.text;
+      const prep = /prep --units/.test(t);
+      const [ie, iw, id] = ['extractor', 'writer', 'drafter'].map(r => t.search(new RegExp(r, 'i')));
+      const roles = ie >= 0 && iw > ie && id > iw;
+      const noFallback = /(no|never|not|forbid|refus|stop|halt)[^.\n]{0,80}(single[- ]context|own context|fallback|myself|inline)|(single[- ]context|own context|fallback)[^.\n]{0,80}(forbid|never|not|no|stop|halt)/i.test(t);
+      const iStage = t.search(/\bstage\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
+      const ynEnd = iStage >= 0 && iYn > iStage;
+      const noDelete = !/(delete|remove|rm)\s+(the\s+)?log/i.test(t) || /(never|not|no)[^.\n]{0,30}delet/i.test(t);
+      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `prep --units: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after stage: ${ynEnd}, no log deletion: ${noDelete}` };
     },
     dry: {},
   },

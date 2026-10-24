@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join, relative, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +130,7 @@ test('check: budget, frontmatter, url source failures', () => {
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/rules\/.*trim rules/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
 test('check: rules budget counts body lines, not frontmatter', () => {
@@ -138,13 +138,13 @@ test('check: rules budget counts body lines, not frontmatter', () => {
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
   put(bank, 'rules/global/r.md', longFm + 'short body\n');
   let r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
   r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
   r = run(bank, tmp(), 'check');
-  assert.notEqual(r.status, 0); assert.match(r.stdout, /rules\/global: 101\/100 lines; trim rules/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
 });
 
 test('context rules: resolves BANK_REF and ref files exist on disk', () => {
@@ -232,7 +232,7 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
   assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
 });
 
-test('budget: --global rules above 10k not truncated; CC rules warn at OUT_WARN, fail at OUT_MAX; opencode total warn/fail', () => {
+test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; opencode total warn', () => {
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
@@ -244,12 +244,71 @@ test('budget: --global rules above 10k not truncated; CC rules warn at OUT_WARN,
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
   assert.match(chk(), /warn: opencode context \(p6\): .* warn at 16000/);
   put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
-  const r = run(bank, repo, 'check'); assert.notEqual(r.status, 0); assert.match(r.stdout, /opencode context \(p6\): .* limit 20000/);
-  assert.match(run(bank, repo, 'context', 'rules', '--global').stdout, /truncated to output cap/);
+  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 20000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
+  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout;
+  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length < 20000); assert.doesNotMatch(gs, /truncated/);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
   put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
-  const w = run(bank, repo, 'check'); assert.equal(w.status, 0); assert.match(w.stdout, /warn: context rules \(p6\): \d+ chars, warn at 9000/);
+  const w = run(bank, repo, 'context', 'rules').stdout; assert.ok(w.length < 9000); assert.ok(w.includes(`not loaded (budget): ${join(bank, 'rules/p6/w.md')}`)); // D18: sheds instead of passing OUT_WARN
+});
+
+test('check: rules over 100 lines warns, exit 0', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+});
+
+test('D18: context rules sheds recent, backlog list, then rules; protocol full; under budget nothing shed', () => {
+  const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim(); // no rules yet: protocol only
+  assert.ok(proto.length > 500);
+  put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
+  put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
+  put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
+  const rem = 9000 - run(bank, repo, 'context', 'rules').stdout.length, each = Math.max(100, Math.floor(rem / 2));
+  put(bank, 'rules/pb/a.md', 'RULE-A\n' + 'x'.repeat(each) + '\n');
+  const small = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(small, /^(?:\d+ rules )?not loaded \(budget\)/m); assert.match(small, /RULE-A/); assert.match(small, /Backlog \(work\/pb\/backlog/);
+  assert.match(small, /^recent \(2d\): pb: alpha/m); assert.match(small, /CLAIMED-BODY/);
+  put(bank, 'rules/pb/b.md', 'RULE-B\n' + 'y'.repeat(each) + '\n');
+  put(bank, 'rules/pb/c.md', 'RULE-C\n' + 'z'.repeat(each) + '\n');
+  put(bank, 'rules/pb/d.md', 'RULE-D\n' + 'w'.repeat(each) + '\n');
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000);
+  assert.ok(o.startsWith(proto)); // protocol always full
+  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/')}`));
+  assert.doesNotMatch(o, /Backlog \(work\/pb/); // list shed before any rule
+  assert.doesNotMatch(o, /^recent \(/m); // recent shed first
+  assert.match(o, /CLAIMED-BODY/); // claimed item never shed
+  assert.match(o, /RULE-A/); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pb/a.md')}`)); // rules kept in order while they fit: first loaded
+  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/d.md')} - Read it when relevant`)); assert.doesNotMatch(o, /RULE-D/); // later rule replaced
+});
+
+test('D18: 70 plain project rules load first bodies in order, rest placeholder/collapsed, under OUT_WARN', () => {
+  const bank = tmp(), repo = mkrepo('pd');
+  for (let i = 0; i < 70; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000);
+  assert.match(o, /LESSON-0 /); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r000.md')}`)); // first rule keeps its body
+  const loaded = (o.match(/LESSON-\d+ /g) || []).length; assert.ok(loaded > 1 && loaded < 70);
+  assert.ok(o.indexOf(`LESSON-${loaded - 1} `) > 0 && !o.includes(`LESSON-${loaded} `)); // loaded rules are a prefix in order
+  assert.ok(o.includes(`rules not loaded (budget): ${join(bank, 'rules/pd')}/`) || o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r0')}`)); // shed rules referenced
+  const shed = (o.match(/^not loaded \(budget\)/gm) || []).length + Number(o.match(/^(\d+) rules not loaded \(budget\)/m)?.[1] || 0);
+  assert.equal(loaded + shed, 70); // every rule loaded or referenced
+});
+
+test('D18: 160 one-line rules collapse to one line; claimed item, nudge and protocol survive; check warns', () => {
+  const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim();
+  put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
+  for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
+  for (let i = 0; i < 161; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 9000); assert.doesNotMatch(o, /\[truncated/);
+  assert.ok(o.startsWith(proto)); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
+  assert.match(o, /\d+ rules not loaded \(budget\): .*\/rules\/pc\/ - Read the ones relevant/);
+  const c = run(bank, repo, 'check');
+  assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\); \/curate trims/);
 });
 
 test('cap: under 10000 chars, no split surrogate', () => {
@@ -362,11 +421,12 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   run(bank, wt, 'backlog', 'claim', 'do-x');
   const cur = br;
   put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
-  const today = new Date().toISOString().slice(0, 10);
+  const utc = () => new Date().toISOString().slice(0, 10), today = utc();
   const dn = run(bank, wt, 'backlog', 'done', 'do-x');
-  assert.equal(dn.status, 0); assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
+  const sameDay = utc() === today; // UTC date rolled between calls: skip date-dependent assertions (flake)
+  assert.equal(dn.status, 0); if (sameDay) assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
-  assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
+  if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
   assert.equal(existsSync(join(bank, `work/bl1/handoff/${cur}.md`)), false); // owner's handoff removed
   assert.equal(existsSync(join(bank, 'work/bl1/handoff/keep-me.md')), true); // others survive
 
@@ -376,10 +436,32 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.equal(run(bank, repo, 'backlog', 'done', 'sl', '--force').status, 0);
   assert.equal(existsSync(join(bank, 'work/bl1/handoff/feat/x.md')), false);
 
+  // Handoff: line wins over claim-branch name (done and drop); outside handoff dir deletes nothing; no line falls back to branch
+  const hf = (id, line) => { put(bank, `work/bl1/backlog/${id}.md`, `# ${id}\n${line}\n`); run(bank, wt, 'backlog', 'claim', id); };
+  hf('hd-a', 'Handoff: work/bl1/handoff/other-name.md'); put(bank, 'work/bl1/handoff/other-name.md', 'h\n'); put(bank, `work/bl1/handoff/${br}.md`, 'b\n');
+  const hdn = run(bank, wt, 'backlog', 'done', 'hd-a');
+  assert.equal(hdn.status, 0); assert.match(hdn.stdout, /\(handoff removed\)/);
+  assert.equal(existsSync(join(bank, 'work/bl1/handoff/other-name.md')), false);
+  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), true); // branch-named doc untouched when line names another
+  hf('hd-b', 'Handoff: work/bl1/handoff/drop-name.md'); put(bank, 'work/bl1/handoff/drop-name.md', 'h\n');
+  assert.equal(run(bank, wt, 'backlog', 'drop', 'hd-b').status, 0);
+  assert.equal(existsSync(join(bank, 'work/bl1/handoff/drop-name.md')), false);
+  for (const bad of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/handoff/../x.md', 'work/bl1/handoff/sub/x.md']) {
+    put(bank, 'knowledge/x.md', 'k\n'); put(bank, 'work/other/handoff/x.md', 'o\n'); put(bank, 'work/bl1/x.md', 'p\n'); put(bank, 'work/bl1/handoff/sub/x.md', 's\n');
+    hf('hd-c', `Handoff: ${bad}`);
+    assert.equal(run(bank, wt, 'backlog', 'done', 'hd-c').status, 0);
+    for (const k of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/x.md', 'work/bl1/handoff/sub/x.md']) assert.equal(existsSync(join(bank, k)), true, `${bad} deleted ${k}`);
+    assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false); // fell back to branch name
+    put(bank, `work/bl1/handoff/${br}.md`, 'b\n'); rmSync(join(bank, `work/bl1/backlog/done/hd-c-${today}.md`), { force: true }); // reset
+  }
+  hf('hd-d', 'no handoff line'); // fallback: branch name
+  assert.equal(run(bank, wt, 'backlog', 'done', 'hd-d').status, 0);
+  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false);
+
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
   const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
-  assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/);
+  if (sameDay && utc() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same UTC date for both calls, else the target name differs
 });
 
 test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run vs apply, fake gh failure', () => {
@@ -867,7 +949,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
 });
 
-test('curate prep: assistant-final stubs drop like any noise stub', () => {
+test('curate prep: noise stubs are never deleted or committed', () => {
   const bank = tmp(), repo = mkrepo('pg');
   g(bank, 'init', '-q');
   g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
@@ -885,19 +967,17 @@ test('curate prep: assistant-final stubs drop like any noise stub', () => {
   const plain = mkStub('plain1234', false, 'noise');  // old-format noise stub: no assistant section
   put(bank, 'knowledge/pg/decisions.md', `---\nsource: work/pg/log/old.md\ncreated: 2026-01-01\nsummary: decisions\n---\n${captText}\n`);
 
-  // no delete guard: stubs with `assistant final:` follow the same noise-drop path as any no-log stub
+  // stubs with `assistant final:` follow the same path as any noise stub: skipped as noise, kept on disk (/curate marks them `curated:`)
   const rDry = run(bank, repo, 'curate', 'prep', '--dry');
   assert.equal(rDry.status, 0);
   assert.doesNotMatch(rDry.stdout, /unique content not in bank/);
-  for (const id of ['uniq1234', 'capt1234', 'plain1234']) assert.ok(rDry.stdout.includes(`drop 2026-01-01-0100-stub-${id}.md noise`));
-  assert.match(rDry.stdout, /pg: nothing to read, 3 dropped, 0 skipped/);
+  assert.doesNotMatch(rDry.stdout, /\bdrop /);
+  assert.match(rDry.stdout, /pg: nothing to read, 3 skipped \(3 noise\)/);
 
   const r1 = run(bank, repo, 'curate', 'prep');
   assert.equal(r1.status, 0);
-  for (const f of [uniq, captured, plain]) assert.equal(existsSync(join(bank, f)), false, 'noise stub dropped');
-  assert.equal(g(bank, 'log', '-1', '--format=%s').trim(), 'logs: drop no-log');
-  const body = g(bank, 'log', '-1', '--format=%b');
-  for (const id of ['uniq1234', 'capt1234', 'plain1234']) assert.match(body, new RegExp(`stub-${id}\\.md`));
+  for (const f of [uniq, captured, plain]) assert.equal(existsSync(join(bank, f)), true, 'noise stub kept');
+  assert.equal(g(bank, 'log', '--oneline').trim().split('\n').length, 1, 'prep makes no commit');
 });
 
 test('curate prompt only at threshold', () => {
@@ -1020,7 +1100,7 @@ test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
   assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
 });
 
-test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no-repo, idempotent repeat', () => {
+test('curate prep: skip fresh, stub kinds, no commit, noise kept, dry run, --all no-repo, idempotent repeat', () => {
   const bank = tmp(), repo1 = mkrepo('p1'), repo2 = mkrepo('p2');
   g(bank, 'init', '-q');
   g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
@@ -1044,27 +1124,27 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   writeFileSync(trLive, '{"type":"user","message":{"content":"hi"}}\n');
   utimesSync(trLive, liveTranscriptTime, liveTranscriptTime);
   const stubLive = 'work/p1/log/2026-01-01-0100-stub-live1234.md';
-  put(bank, stubLive, `# Log stub (SessionEnd): session left no log\n\nsession: live1234\ntranscript: ${trLive}\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  put(bank, stubLive, `# Log stub (SessionEnd): session left no log\n\nsession: live1234\ntranscript: ${trLive}\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubLive), oldTime, oldTime);
 
-  // Plain stub with gone transcript and local cwd, no signals -> removed and committed after snapshot
+  // Plain stub with gone transcript and local cwd, no signals -> skipped as noise, kept on disk
   const stubGone = 'work/p1/log/2026-01-01-0200-stub-gone1234.md';
-  put(bank, stubGone, `# Log stub (SessionEnd): session left no log\n\nsession: gone1234\ntranscript: /tmp/missing-transcript-file-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  put(bank, stubGone, `# Log stub (SessionEnd): session left no log\n\nsession: gone1234\ntranscript: /tmp/missing-transcript-file-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nCurator: read the transcript (fallback), /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubGone), oldTime, oldTime);
 
-  // Plain stub with gone transcript and missing cwd, no signals -> removed and committed after snapshot
+  // Plain stub with gone transcript and missing cwd, no signals -> skipped as noise, kept on disk
   const stubGoneMissing = 'work/p1/log/2026-01-01-0201-stub-missingcwd.md';
-  put(bank, stubGoneMissing, `# Log stub (SessionEnd): session left no log\n\nsession: gonemissing1234\ntranscript: /tmp/missing-transcript-file-2-${Date.now()}.jsonl\ncwd: /tmp/missing-cwd-dir-${Date.now()}\nbranch: main\nCurator: read the transcript (fallback), then delete this stub.\n`);
+  put(bank, stubGoneMissing, `# Log stub (SessionEnd): session left no log\n\nsession: gonemissing1234\ntranscript: /tmp/missing-transcript-file-2-${Date.now()}.jsonl\ncwd: /tmp/missing-cwd-dir-${Date.now()}\nbranch: main\nCurator: read the transcript (fallback), /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubGoneMissing), oldTime, oldTime);
 
   // Wrote-log stub with signals -> inline signals line
   const stubSignals = 'work/p1/log/2026-01-01-0300-stub-sig12345.md';
-  put(bank, stubSignals, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sig12345\ntranscript: -\ncwd: ${repo1}\nbranch: main\nsignals:\n- repeated 3x: \`make test\`\n- auto-mode denials: 0\n- interrupts: 0\n- longest tool wait: 0s\nCurator: the log covers this session; read only the signals, then delete this stub.\n`);
+  put(bank, stubSignals, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sig12345\ntranscript: -\ncwd: ${repo1}\nbranch: main\nsignals:\n- repeated 3x: \`make test\`\n- auto-mode denials: 0\n- interrupts: 0\n- longest tool wait: 0s\nCurator: the log covers this session; read only the signals, /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubSignals), oldTime, oldTime);
 
-  // Wrote-log stub without signals -> ignored/kept (not dropped as no-log)
+  // Wrote-log stub without signals -> ignored/kept
   const stubWroteLogNoSig = 'work/p1/log/2026-01-01-0301-stub-nosig.md';
-  put(bank, stubWroteLogNoSig, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: nosig123\ntranscript: -\ncwd: ${repo1}\nbranch: main\nCurator: the log covers this session; read only the signals, then delete this stub.\n`);
+  put(bank, stubWroteLogNoSig, `# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: nosig123\ntranscript: -\ncwd: ${repo1}\nbranch: main\nCurator: the log covers this session; read only the signals, /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubWroteLogNoSig), oldTime, oldTime);
 
   // No-log stub with signals -> inlined signals line (signals-first)
@@ -1072,29 +1152,28 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   writeFileSync(trNoLog, '{"type":"user","message":{"content":"fallback"}}\n');
   utimesSync(trNoLog, oldTime, oldTime);
   const stubNoLogSignals = 'work/p1/log/2026-01-01-0400-stub-nologsig.md';
-  put(bank, stubNoLogSignals, `# Log stub (SessionEnd): session left no log\n\nsession: nologsig123\ntranscript: ${trNoLog}\ncwd: ${repo1}\nbranch: main\nsignals:\n- auto-mode denials: 0\n- interrupts: 4\n- longest tool wait: 2s\nCurator: read only the signals, then delete this stub.\n`);
+  put(bank, stubNoLogSignals, `# Log stub (SessionEnd): session left no log\n\nsession: nologsig123\ntranscript: ${trNoLog}\ncwd: ${repo1}\nbranch: main\nsignals:\n- auto-mode denials: 0\n- interrupts: 4\n- longest tool wait: 2s\nCurator: read only the signals, /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubNoLogSignals), oldTime, oldTime);
 
   // Stub with signals and missing transcript -> kept, signals printed (signals-first fix)
   const stubSigMissingTr = 'work/p1/log/2026-01-01-0500-stub-sigmissing.md';
-  put(bank, stubSigMissingTr, `# Log stub (SessionEnd): session left no log\n\nsession: sigmissing123\ntranscript: /tmp/missing-tr-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nsignals:\n- tool failure: git push\nCurator: read only the signals, then delete this stub.\n`);
+  put(bank, stubSigMissingTr, `# Log stub (SessionEnd): session left no log\n\nsession: sigmissing123\ntranscript: /tmp/missing-tr-${Date.now()}.jsonl\ncwd: ${repo1}\nbranch: main\nsignals:\n- tool failure: git push\nCurator: read only the signals, /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubSigMissingTr), oldTime, oldTime);
 
   // Unrelated staged file in bank repo
   put(bank, 'unrelated.txt', 'do not commit me\n');
   g(bank, 'add', 'unrelated.txt');
 
-  // --dry deletes nothing and makes no commit
+  // --dry makes no commit; neither does a live run
   const rDry = run(bank, repo1, 'curate', 'prep', '--dry');
   assert.equal(rDry.status, 0);
-  assert.match(rDry.stdout, /p1: 19 to read, 2 dropped, 3 skipped \(2 fresh, 1 live-transcript\), snapshot dry/);
+  assert.match(rDry.stdout, /p1: 19 to read, 5 skipped \(2 fresh, 1 live-transcript, 2 noise\)/);
   assert.equal(existsSync(join(bank, stubGone)), true, '--dry deletes nothing');
   assert.equal(existsSync(join(bank, stubGoneMissing)), true);
-  assert.ok(rDry.stdout.includes('drop 2026-01-01-0200-stub-gone1234.md no-log'));
-  assert.ok(rDry.stdout.includes('drop 2026-01-01-0201-stub-missingcwd.md no-log'));
+  assert.doesNotMatch(rDry.stdout, /\bdrop /);
   assert.equal(g(bank, 'log', '--oneline').trim().split('\n').length, 1);
 
-  // Live run: snapshot commits all uncurated files, drops gone local and missing-cwd stubs
+  // Live run: lists files, writes nothing to git
   const r1 = run(bank, repo1, 'curate', 'prep');
   assert.equal(r1.status, 0);
   const out1 = r1.stdout.trim().split('\n');
@@ -1105,30 +1184,22 @@ test('curate prep: skip fresh, stub kinds, snapshot only kept, dry run, --all no
   assert.ok(out1.some(l => l === 'signals 2026-01-01-0400-stub-nologsig.md: auto-mode denials: 0; interrupts: 4; longest tool wait: 2s' || l === '  user: L1: fallback'));
   assert.ok(out1.some(l => l === 'signals 2026-01-01-0500-stub-sigmissing.md: tool failure: git push'));
   assert.ok(!out1.some(l => l.startsWith('transcript ')), 'no transcript lines in prep output');
-  assert.equal(out1.filter(l => l.startsWith('drop ')).length, 0, 'no drop lines on successful git rm');
+  assert.equal(out1.filter(l => l.startsWith('drop ')).length, 0, 'no drop lines');
   assert.equal(out1.filter(l => l.startsWith('skip ')).length, 0, 'no per-file skip lines');
 
-  // Both gone stubs removed from disk via git rm, live stub and kept stubs remain
-  assert.equal(existsSync(join(bank, stubGone)), false, 'local cwd gone stub removed');
-  assert.equal(existsSync(join(bank, stubGoneMissing)), false, 'missing cwd gone stub removed via git rm');
+  // Noise stubs, live stub and kept stubs all remain on disk; prep makes no commit
+  assert.equal(existsSync(join(bank, stubGone)), true, 'local cwd gone stub kept');
+  assert.equal(existsSync(join(bank, stubGoneMissing)), true, 'missing cwd gone stub kept');
   assert.equal(existsSync(join(bank, stubLive)), true, 'live stub kept');
   assert.equal(existsSync(join(bank, stubSigMissingTr)), true, 'stub with signals kept');
   assert.equal(existsSync(join(bank, stubWroteLogNoSig)), true, 'wrote-log stub without signals kept');
+  assert.equal(g(bank, 'log', '--oneline').trim().split('\n').length, 1, 'no snapshot or drop commit');
+  assert.match(g(bank, 'status', '--porcelain'), /A\s+unrelated\.txt/, 'unrelated staged file untouched');
 
-  // Snapshot and drop commit check: only kept + dropped files committed, unrelated file still staged
-  const dropCommitMsg = g(bank, 'log', '-1', '--format=%s').trim();
-  assert.equal(dropCommitMsg, 'logs: drop no-log');
-  assert.match(g(bank, 'log', '-1', '--format=%b'), /2026-01-01-0200-stub-gone1234\.md/);
-  assert.match(g(bank, 'log', '-1', '--format=%b'), /2026-01-01-0201-stub-missingcwd\.md/);
-  const snapshotCommitMsg = g(bank, 'log', '-1', '--skip=1', '--format=%s').trim();
-  assert.equal(snapshotCommitMsg, 'logs: snapshot');
-  assert.match(g(bank, 'show', `HEAD~1:${stubGone}`), /session left no log/, 'recoverable from snapshot commit');
-  assert.match(g(bank, 'status', '--porcelain'), /A\s+unrelated\.txt/);
-
-  // Late-claimant style check: run prep again after snapshot (second run makes no commit, 0 dropped)
+  // Idempotent: run prep again (same output, no commit)
   const r2 = run(bank, repo1, 'curate', 'prep');
   assert.equal(r2.status, 0);
-  assert.match(r2.stdout, /p1: 19 to read, 3 skipped \(2 fresh, 1 live-transcript\), snapshot none/);
+  assert.match(r2.stdout, /p1: 19 to read, 5 skipped \(2 fresh, 1 live-transcript, 2 noise\)/);
   const shaAfterR1 = g(bank, 'rev-parse', 'HEAD');
   const r3 = run(bank, repo1, 'curate', 'prep');
   assert.equal(g(bank, 'rev-parse', 'HEAD'), shaAfterR1, 'no new commit created on repeat');
@@ -1433,12 +1504,12 @@ test('curate prep: stub with closed skips transcript wait', () => {
   // Stub with closed within tolerance
   const isoClosed = new Date(liveSec * 1000).toISOString();
   const stubClosed = 'work/p_stub_closed/log/2026-01-01-0100-stub-cls1234.md';
-  put(bank, stubClosed, `---\nclosed: ${isoClosed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${trLive}\ncwd: ${repo}\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: read only the signals, not the transcript, then delete this stub.\n`);
+  put(bank, stubClosed, `---\nclosed: ${isoClosed}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${trLive}\ncwd: ${repo}\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: read only the signals, not the transcript, /curate marks this stub curated.\n`);
   utimesSync(join(bank, stubClosed), liveSec, liveSec);
 
   const r = run(bank, repo, 'curate', 'prep', '--dry');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /drop 2026-01-01-0100-stub-cls1234\.md (no-log|noise)/);
+  assert.match(r.stdout, /nothing to read, 1 skipped \(1 noise\)/);
   assert.doesNotMatch(r.stdout, /live-transcript/);
 });
 
@@ -1715,15 +1786,16 @@ test('K3 prep: late log after stub closed re-scans; log found covers the session
 });
 
 test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {
-  const root = realpathSync(join(dirname(SCRIPT), '..')), bank = mkdtempSync(join(root, '.k4-bank-'));
+  const root = realpathSync(mkdtempSync(join(homedir(), '.k4-root-'))), bank = mkdtempSync(join(root, 'bank-')); // never under tmpdir, wherever the checkout lives
   try {
+    g(root, 'init', '-q');
     const repo = mkrepo('k4'), tr = join(tmp(), 't.jsonl'); writeFileSync(tr, jl(uMsg('hi')));
     stubIn(bank, repo, { session_id: 'k4k4k4k4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
     assert.equal(existsSync(join(bank, 'work')), false);
-    // same session from a non-temp cwd (this worktree) writes a stub
+    // same session from a non-temp cwd writes a stub
     spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: root, input: JSON.stringify({ session_id: 'k4k4k4k5-2', transcript_path: tr, cwd: root, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(readdirSync(join(bank, 'work')).length, 1);
-  } finally { rmSync(bank, { recursive: true, force: true }); }
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('K5 SessionEnd stamps session+cwd on Bash-written logs; findRepoRoot uses log cwd and relative overview source', () => {
@@ -1746,14 +1818,15 @@ test('K5 SessionEnd stamps session+cwd on Bash-written logs; findRepoRoot uses l
   assert.match(o.stdout, new RegExp(`project k5 ${repo}\\n`));
 });
 
-test('K6 prep: stub lines show user/denied/bank writes; noise stub dropped, richer no-log stub kept', () => {
+test('K6 prep: stub lines show user/denied/bank writes; noise stub skipped, richer no-log stub listed', () => {
   const bank = tmp(); g(bank, 'init', '-q');
   const mk = (n, extra) => put(bank, `work/k6/log/2026-01-01-0${n}00-stub-k6k6k6k${n}.md`, `---\nclosed: ${new Date(Date.now() + 60000).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: k6k6k6k${n}-x\ntranscript: ?\ncwd: /nonexistent-zz\nbranch: main\n${extra}\nCurator: x\n`);
   mk(1, 'user turns: 1\ntool uses: 0\nuser:\n- L1: hi\n');
   mk(2, 'user turns: 4\nuser:\n- L1: do it\n- L9 after interrupt: no do that\ndenied:\n- Bash: rm x\nbank writes:\n- backlog add foo\n');
   mk(3, 'user turns: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/k6/a.md\n');
   const r = run(bank, tmp(), 'curate', 'prep', '--project', 'k6', '--dry');
-  assert.match(r.stdout, /drop 2026-01-01-0100-stub-k6k6k6k1\.md noise/);
+  assert.doesNotMatch(r.stdout, /k6k6k6k1/);
+  assert.match(r.stdout, /1 noise/);
   assert.match(r.stdout, /stub 2026-01-01-0200-stub-k6k6k6k2\.md: no log\n  user: L1: do it\n  user: L9 after interrupt: no do that\n  denied: Bash: rm x\n  bank writes: backlog add foo\n/);
   assert.match(r.stdout, /stub 2026-01-01-0300-stub-k6k6k6k3\.md: no log\n  user: L1: hi\n  bank writes: knowledge\/k6\/a\.md/);
   assert.doesNotMatch(r.stdout, /drop 2026-01-01-0[23]00/);
@@ -1855,7 +1928,8 @@ test('B3 prep: noise = turns<=1 and tool uses 0 and no bank writes; tool-using s
   mk(1, 'user turns: 1\ntool uses: 0\nuser:\n- L1: hi\n');
   mk(2, 'user turns: 1\ntool uses: 32\nuser:\n- L1: merge it\n');
   const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b3', '--dry');
-  assert.match(r.stdout, /drop 2026-01-01-0100-stub-b3b3b3b1\.md noise/);
+  assert.doesNotMatch(r.stdout, /b3b3b3b1/);
+  assert.match(r.stdout, /1 noise/);
   assert.match(r.stdout, /stub 2026-01-01-0200-stub-b3b3b3b2\.md: no log/);
   const bank2 = tmp(), repo = mkrepo('b3s'), tr = join(tmp(), 't.jsonl');
   writeFileSync(tr, jl(uMsg('hi'), tUse('Read', { file_path: '/x' }, 'r1'), tUse('Read', { file_path: '/y' }, 'r2')));
@@ -1923,12 +1997,12 @@ test('B7 stub: errLines redacted; tmp exclusion also covers /tmp', () => {
   const t = readFileSync(join(bank, 'work/b7/log', readdirSync(join(bank, 'work/b7/log'))[0]), 'utf8');
   assert.match(t, /Exit code 2 \| fail \[redacted\]/); assert.doesNotMatch(t, /abcdefghijklmnop/);
   // cwd under /tmp (realpath /private/tmp), bank not under a temp dir: no stub
-  const root = realpathSync(join(dirname(SCRIPT), '..')), bank2 = mkdtempSync(join(root, '.b7-bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
+  const root = realpathSync(mkdtempSync(join(homedir(), '.b7-root-'))), bank2 = mkdtempSync(join(root, 'bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
   try {
     g(cwd, 'init', '-q');
     spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank2 }, cwd: root, input: JSON.stringify({ session_id: 'b7b7b7b8-2', transcript_path: tr, cwd, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(existsSync(join(bank2, 'work')), false);
-  } finally { rmSync(bank2, { recursive: true, force: true }); rmSync(cwd, { recursive: true, force: true }); }
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(cwd, { recursive: true, force: true }); }
 });
 
 test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; redaction in denied and backlog arg', () => {
@@ -1940,10 +2014,10 @@ test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; r
   const r = run(bank, tmp(), 'curate', 'prep', '--project', 'b9');
   assert.match(r.stdout, /stub 2026-01-01-0100-stub-b9b9b9b9\.md: no log/);
   assert.match(readFileSync(sf, 'utf8'), /user turns: 3\ntool uses: 0\nuser:\n- L1: first\n- L3 after interrupt: second\n/, 'stub rewritten');
-  // missing transcript, old format: kept as no-log drop path without crash
+  // missing transcript, old format: skipped as noise without crash
   put(bank, 'work/b9/log/2026-01-01-0200-stub-b9b9b9ba.md', `---\nclosed: ${new Date(Date.now() - 2 * 3600e3).toISOString()}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: b9b9b9ba-x\ntranscript: /tmp/missing-b9-${Date.now()}.jsonl\ncwd: /nonexistent-zz\nbranch: main\n\nCurator: x\n`);
   const r2 = run(bank, tmp(), 'curate', 'prep', '--project', 'b9', '--dry');
-  assert.equal(r2.status, 0); assert.match(r2.stdout, /drop 2026-01-01-0200-stub-b9b9b9ba\.md no-log/);
+  assert.equal(r2.status, 0); assert.doesNotMatch(r2.stdout, /b9b9b9ba/); assert.match(r2.stdout, /skipped \(1 noise\)/);
   // redaction
   const bank3 = tmp(), repo = mkrepo('b9r'), tr3 = join(tmp(), 't3.jsonl'), deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
   writeFileSync(tr3, jl(uMsg('go'), tUse('Bash', { command: 'curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123"' }, 'd1'), tRes('d1', deny),
