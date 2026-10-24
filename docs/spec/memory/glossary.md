@@ -17,8 +17,8 @@
 | Project | Basename of the parent directory of `git rev-parse --path-format=absolute --git-common-dir`; same name across worktrees. Not a git repo: no project. |
 | Lesson | A note under `rules/` that records what to do or avoid. Its `source` is external evidence: test/CI failure, user correction `user <date> "<quote>"`, review comment; commit or `file:line`. Never a url. |
 | Scope | Second axis over RULES and KNOWLEDGE, set by folder: `<project>` (default) = this repo; `global` = applies in any project and needs no specific repo's code or files. Not a git repo: global only. |
-| Log | `work/<project>/log/*.md` (name in protocol/protocol.md): a session's own short record. Kept after /curate (marked `curated: <run>`, archived later, never deleted). The session never deletes or moves logs or stubs. |
-| Curator | The manual, fresh-context run (`/curate`) that consumes logs, applies approved RULES changes and is the only committer. |
+| Log | `work/<project>/log/*.md` (name in protocol/protocol.md): a session's own short record. Read by the curator and marked `curated: <run-id>`; kept (archived later), never deleted; the session never deletes or moves logs or stubs. |
+| Curator | The manual, fresh-context run (`/curate`) that reads logs and marks them `curated:`, applies approved RULES changes; the curate script makes the one `curate:` commit per run. |
 | Nudge | The session-start line that reports uncurated logs. |
 | INDEX | One summary line per `knowledge/` note of global + current project, computed at load by `bank.mjs context index`. At most 120 lines of at most 80 chars. Never committed. |
 | Invalidate | What "delete" means for a `knowledge/` note only: frontmatter `invalid_at`, the file stays; INDEX and search skip it. `rm` only when the user says to remove the file itself. A rule is deleted with `rm`, on explicit user order (logged) or by /curate. |
