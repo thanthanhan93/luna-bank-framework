@@ -948,7 +948,7 @@ export function syncBank(dry = false) {
     console.error('bank sync: not a git repository');
     process.exit(1);
   }
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 
   const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
@@ -962,12 +962,6 @@ export function syncBank(dry = false) {
   if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
     console.error('bank sync: detached HEAD');
     process.exit(1);
-  }
-
-  const remoteRes = runGit(['remote', 'get-url', 'origin']);
-  if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
-    console.log('bank sync: no remote, skipped');
-    process.exit(0);
   }
 
   if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
@@ -999,6 +993,12 @@ export function syncBank(dry = false) {
         process.exit(1);
       }
     }
+  }
+
+  const remoteRes = runGit(['remote', 'get-url', 'origin']);
+  if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
+    console.log('bank sync: no remote, skipped');
+    process.exit(0);
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
