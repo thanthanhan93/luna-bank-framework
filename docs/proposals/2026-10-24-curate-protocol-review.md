@@ -1,6 +1,6 @@
 # Curate and protocol review (PR 96-102)
 
-Status: proposed, no code changed.
+Status: decisions settled 2026-10-24 (D1-D6 below), no code changed; spec edits pending.
 Scope: `git diff c312f41 05c0cb0` (PR 96-100 merged, PR 101 and 102 open; tip of `curate-docs-1024`).
 Goal (user): core functions of curator and protocol must work as described; only problems that make the system behave wrong; skip good-to-have.
 
@@ -140,11 +140,43 @@ Fix 1, 2, 4, 5, 6 before the next real /curate run on `~/bank`: each one stops a
 1 and 6 together are the most likely to bite now, given parallel sessions.
 3, 7, 8 lose data silently; fix next, with a test per case.
 9-13 are small edits; batch them in one PR.
-Land fixes on top of PR 101 and 102 (they touch the same files), after those merge.
+PR 101 and 102 are merged (`497a0f1`); branch fixes from `origin/main`.
 Each fix needs a `bin/curate.test.mjs` case reproducing the failure first.
 
-## Open questions
+## Decisions (user, 2026-10-24)
 
-1. Finding 2: should the session commit its own user-ordered bank writes (change `protocol.md:48`), or should curate pick them up?
-2. Finding 4: build multi-path decisions now, or restrict the drafter to single-path outcomes for now?
-3. Finding 5: drop other-project points with a reason, or let one run write to several projects?
+The three open questions were settled in a grilling round that also covered `bank check` and `bank sync`.
+Root causes behind 2, 4, 5 and 6: curate was built as the only writer of one project per run, while the protocol (PR 100) lets sessions write knowledge and rules, log points about other projects and draft multi-path rule changes; parallel sessions share one bank working tree and index.
+Principle: a bank file on disk is already live, so blocking its commit protects nothing; only a possible secret is held back, because a pushed commit stays in remote history.
+
+- **D1 (2, 6) Curate commit scope.**
+  The curator owns `knowledge/` and `rules/` of every project.
+  A `curate:` commit holds every dirty file under `knowledge/` and `rules/`, plus the work paths the run writes itself: stamped unit logs and stubs, and todo-target backlog items (whole file, session edits included).
+  Commit with `git commit --only -- <paths>`: other index entries stay as they are and never halt the run.
+  Other work changes (parallel `backlog claim/done`, handoffs, docs, live logs) are ignored, never staged, never halt.
+  Commit body names the source of each path (writer report, session-written, rule decision).
+  Assumes one /curate at a time.
+- **D2 `bank check` at commit.**
+  A file flagged `possible secret` is held back from the commit and named to the user.
+  Other check errors in files the run did not write (frontmatter, lesson source, budget, INDEX length) print as warnings; the file is committed.
+  Format errors in paths the run wrote still halt.
+  `bank sync` applies the same rule when it commits work files (D6).
+- **D3 (4) No `paths` array.**
+  `decisions.json` keeps one primary `path` per draft (new rule, PROMOTE target, merge survivor, DEMOTE source).
+  `approved`: the path must be written (created, edited or deleted); the allow-list and baseline-dirty checks go.
+  `declined`: the path changed during the run halts commit (`declined rule changed: <path>; undo the edit`); a session-written version untouched by the run is committed per D1.
+  Side paths (PROMOTE source, merged rules, DEMOTE note) commit through D1; `SKILL.md:18` lets the orchestrator write them for an approved draft.
+  Accepted gap: a wrong edit to a rule named in no decision is not caught; the commit body lists every committed `rules/` path for review.
+- **D4 (5) Other projects.**
+  Validate accepts a `<p>/<slug>` target when `knowledge/<p>/` or `work/<p>/` exists; writers write there.
+  Unknown project: drop the point with `unknown-project:<p>` in the commit body; the run goes on.
+  Todos from `Open:` stay in the curated project's backlog.
+- **D5 `bank sync` on a dirty bank.**
+  Never halt on dirty files: fetch, `git rebase --autostash` when the remote is ahead, push.
+  Autostash or rebase conflict: stop, report the files and the stash entry, resolve with the user.
+- **D6 Who commits the rest of work.**
+  `bank sync` first commits dirty work files as `bank: snapshot` with `git commit -- work/`, never the whole index, secrets held back (D2).
+  Curate is unaffected: prep reads files on disk and `curated:`, not git state, and D1's `--only` commit takes working-tree content.
+  `protocol/protocol.md:48` becomes: a session never commits; /curate commits `knowledge/`, `rules/` and its run paths; `bank sync` commits `work/`.
+
+Unchanged: prep freshness (log 45 min, stub transcript 1 h, `bin/bank.mjs:14`); finding 7 stays a separate fix.
