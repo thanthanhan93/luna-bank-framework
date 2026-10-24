@@ -71,3 +71,4 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    Halt (unit issue, unwritten rule, staged path changed after stage, or check failure on run paths): report, do not fix.
    Show any `held back (possible secret):` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
+   It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.

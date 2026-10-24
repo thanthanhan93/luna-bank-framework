@@ -45,4 +45,4 @@
 - Unsure whether the user ordered a change: ask.
 - You find a stale or wrong note or rule: tell the user; add that `CORRECTS` line, source = your evidence (file:line or cmd+output).
 - Close a backlog item when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Also `backlog release <id>` (frees the claim), `drop <id>` (deletes the item), `list`, `clean`.
-- Commit in the bank only via /curate or on explicit user approval.
+- A session never commits in the bank: /curate commits knowledge/, rules/ and its run paths; `bank sync` commits work/.

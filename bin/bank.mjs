@@ -600,6 +600,7 @@ function logStub(input) {
   stubRun(h, proj);
 }
 
+const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
@@ -947,7 +948,7 @@ export function syncBank(dry = false) {
     console.error('bank sync: not a git repository');
     process.exit(1);
   }
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 
   const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
@@ -963,20 +964,41 @@ export function syncBank(dry = false) {
     process.exit(1);
   }
 
+  if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
+    const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (unmerged.length) {
+      console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
+      process.exit(1);
+    }
+  }
+
+  if (!dry) { // D6: snapshot dirty work/ files only (never the whole index); possible secrets stay out (D2)
+    const ents = runGit(['status', '--porcelain', '-uall', '-z', '--', 'work/']).stdout.split('\0').filter(Boolean), paths = [];
+    for (let i = 0; i < ents.length; i++) {
+      paths.push(ents[i].slice(3));
+      if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
+    }
+    const keep = paths.filter(f => {
+      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {}
+      if (name) console.error(`bank sync: held back ${f} (possible secret ${name})`);
+      return !name;
+    });
+    if (keep.length) {
+      const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      let snap = runGit(['add', '-A', '--', ...keep]);
+      if (snap.status === 0) snap = runGit(['commit', '-q', '--only', '-m', `bank: snapshot ${day}`, '--', ...keep]);
+      if (snap.status !== 0) {
+        const errLine = (snap.stderr || snap.stdout || snap.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'commit failed';
+        console.error(`bank sync: snapshot failed: ${errLine}`);
+        process.exit(1);
+      }
+    }
+  }
+
   const remoteRes = runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
     console.log('bank sync: no remote, skipped');
     process.exit(0);
-  }
-
-  const diffUnstaged = runGit(['diff', '--quiet']);
-  const diffStaged = runGit(['diff', '--cached', '--quiet']);
-  if (diffUnstaged.status !== 0 || diffStaged.status !== 0) {
-    const u = runGit(['diff', '--name-only']);
-    const c = runGit(['diff', '--cached', '--name-only']);
-    const files = [...new Set([...u.stdout.split(/\r?\n/), ...c.stdout.split(/\r?\n/)].map(s => s.trim()).filter(Boolean))];
-    console.error(`bank sync: dirty tracked files ${files.join(', ')}, skipped`);
-    process.exit(1);
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
@@ -1014,7 +1036,7 @@ export function syncBank(dry = false) {
   }
 
   if (pulled > 0) {
-    const rebaseRes = runGit(['rebase', `origin/${branch}`]);
+    const rebaseRes = runGit(['rebase', '--autostash', `origin/${branch}`]);
     if (rebaseRes.status !== 0) {
       const conflictRes = runGit(['diff', '--name-only', '--diff-filter=U']);
       const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -1022,6 +1044,13 @@ export function syncBank(dry = false) {
       const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
       const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
       console.error(`bank sync: ${detail}`);
+      process.exit(1);
+    }
+    const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (unmerged.length) { // rebase ok, autostash apply conflicted: git keeps the entry, exits 0
+      const short = `${rebaseRes.stdout}\n${rebaseRes.stderr}`.match(/Created autostash: ([0-9a-f]+)/)?.[1];
+      const sha = short ? runGit(['rev-parse', '--verify', `${short}^{commit}`]).stdout.trim() : '';
+      console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}, changes kept in stash ${sha || '(unknown, see git stash list)'} (resolve by hand)`);
       process.exit(1);
     }
   }
