@@ -21,7 +21,12 @@ export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.
 // .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
 // A symlinked .md counts only when its realpath is a file inside the walked root (same rule as search).
 export const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
-export const mdsDeep = (d, rel = '', root = d) => existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), `${rel}${e.name}/`, root) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort() : [];
+// soft: an unreadable dir yields [] for its subtree instead of throwing (serve's rule); default throws (check's rule). A missing d is [] either way.
+export const mdsDeep = (d, { soft = false, rel = '', root = d } = {}) => {
+  if (!existsSync(d)) return [];
+  let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch (e) { if (soft) return []; throw e; }
+  return ents.flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), { soft, rel: `${rel}${e.name}/`, root }) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort();
+};
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };

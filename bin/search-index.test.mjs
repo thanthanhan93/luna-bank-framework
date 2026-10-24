@@ -217,3 +217,14 @@ test('bank check: symlinked .md pointing outside the bank is not walked (no fron
   assert.ok(!/link\.md|secret/.test(r.stdout + r.stderr), r.stdout + r.stderr);
   rmSync(b, { recursive: true }); rmSync(out, { recursive: true });
 });
+
+test('knowledgeFiles: alias symlink to a listed note is dropped, outside link excluded, own-root link to unlisted note kept once', async () => {
+  const { knowledgeFiles } = await import('./search.mjs');
+  const b = tmp(), out = tmp();
+  put(b, 'knowledge/p/real.md', note('R', 's', 'x')); put(out, 'o.md', 'x');
+  symlinkSync(join(b, 'knowledge/p/real.md'), join(b, 'knowledge/p/alias.md'));
+  symlinkSync(join(out, 'o.md'), join(b, 'knowledge/p/out.md'));
+  symlinkSync(join(b, 'knowledge/p'), join(b, 'knowledge/loop'), 'dir');
+  assert.deepEqual(knowledgeFiles(b), ['p/real.md']);
+  assert.deepEqual(knowledgeFiles(join(b, 'nobank')), []);
+});

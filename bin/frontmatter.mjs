@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
+// Frontmatter block at the start of a text: group 1 = its lines; the match includes the closing `---` and one line break.
+export const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+export const bodyOf = t => t.replace(FM_RE, '');
 // ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
 export function parse(t) {
   const fm = {};
-  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const m = t.match(FM_RE);
   if (!m) return { fm: null, body: t, raw: t };
   const unq = x => x.trim().replace(/^(["'])(.*)\1$/, '$2');
   const ls = m[1].split(/\r?\n/);
@@ -34,7 +37,7 @@ export const isCuratedText = t => {
 
 // Set/replace flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {
-  const m = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const m = content.match(FM_RE);
   let fm = m ? m[1] : '';
   for (const [k, v] of Object.entries(kv)) {
     const re = new RegExp(`^${k}:[^\\r\\n]*`, 'm');

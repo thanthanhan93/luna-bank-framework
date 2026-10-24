@@ -1,9 +1,10 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync, realpathSync, statSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { parse } from './frontmatter.mjs'; // same frontmatter parser as `context index`
+import { parse, FM_RE, bodyOf } from './frontmatter.mjs'; // same frontmatter parser as `context index`
+import { mdsDeep } from './paths.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -59,30 +60,21 @@ export function rrf(lists) {
   return [...s].sort((a, b) => b[1] - a[1]).map(([path, score]) => ({ path, score }));
 }
 
-// Notes under knowledge/: symlinked dirs are not followed (loops); symlinked .md files count only when their realpath is inside knowledge/, once per realpath.
-function knowledgeFiles(bank) {
-  const root = join(bank, 'knowledge'); if (!existsSync(root)) return [];
-  const real = realpathSync(root), files = [], links = [];
-  const go = (dir, rel) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) go(join(dir, e.name), r);
-      else if (e.name.endsWith('.md')) (e.isSymbolicLink() ? links : files).push(r);
-    }
-  };
-  go(root, '');
-  const seen = new Set(files.map(f => join(real, f))), out = [...files];
-  for (const f of links) {
-    let rp; try { rp = realpathSync(join(root, f)); if (!statSync(rp).isFile()) continue; } catch { continue; }
-    if (!rp.startsWith(real + sep) || seen.has(rp)) continue;
+// Notes under knowledge/ (mdsDeep rules: symlinked dirs not followed, a symlinked .md counts only when its realpath is a file inside knowledge/); a symlink whose realpath is a listed file or an earlier link is dropped.
+export function knowledgeFiles(bank) {
+  const root = join(bank, 'knowledge'), all = mdsDeep(root); if (!all.length) return [];
+  const real = realpathSync(root), isLink = f => { try { return lstatSync(join(root, f)).isSymbolicLink(); } catch { return false; } };
+  const files = all.filter(f => !isLink(f)), seen = new Set(files.map(f => join(real, f))), out = [...files];
+  for (const f of all.filter(isLink)) {
+    let rp; try { rp = realpathSync(join(root, f)); } catch { continue; }
+    if (seen.has(rp)) continue;
     seen.add(rp); out.push(f);
   }
   return out.sort();
 }
-const summaryOf = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/); const s = m && m[1].match(/^summary:\s*(.*)$/m); return s ? s[1].trim().replace(/^["']|["']$/g, '') : ''; };
+const summaryOf = t => { const m = t.match(FM_RE); const s = m && m[1].match(/^summary:\s*(.*)$/m); return s ? s[1].trim().replace(/^["']|["']$/g, '') : ''; };
 const oneLine = (s, n = 140) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const headOf = c => oneLine(c.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '').split('\n').find(l => l.trim()) || '');
-const bodyOf = t => t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+const headOf = c => oneLine(bodyOf(c).split('\n').find(l => l.trim()) || '');
 // Snippet from the body (frontmatter stripped): window around the first query word, else the first body line.
 function snippetOf(bank, path, query) {
   let body; try { body = bodyOf(readFileSync(join(bank, path), 'utf8')); } catch { return ''; }
