@@ -90,14 +90,17 @@ export function validateReport(r) {
   return e;
 }
 
-// Same-run pairing: `invalidated` needs another report (different path) sharing a src log; `retarget: <scope>/<slug>` needs a report for that note.
-export function companionProblems(reports) {
-  const rs = reports.filter(r => r && typeof r === 'object'), out = [];
-  for (const r of rs) {
-    const src = [].concat(r.src || []);
-    if (r.status === 'invalidated' && !rs.some(o => o !== r && o.path !== r.path && [].concat(o.src || []).some(l => src.includes(l)))) out.push(`invalidated ${r.slug} has no companion report`);
-    const t = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*([^/\s]+\/[^/\s]+)/)?.[1];
-    if (t && !rs.some(o => o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
+// Same-run pairing, `files` = one array of reports per writer file. `invalidated` needs, in its own file, a non-invalidated report with a different path;
+// `retarget: <scope>/<slug>` (trailing punctuation ignored) needs a report for that note anywhere.
+export function companionProblems(files) {
+  const fs = files.map(f => [].concat(f).filter(r => r && typeof r === 'object')), all = fs.flat(), out = [], scoped = new RegExp(`^${SLUG}/${SLUG}$`);
+  for (const f of fs) for (const r of f) {
+    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && o.path !== r.path)) out.push(`invalidated ${r.slug} has no companion report`);
+    const m = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*(\S*)/);
+    if (!m) continue;
+    const t = m[1].replace(/[.,;:)]+$/, '');
+    if (!scoped.test(t)) out.push(`retarget ${r.slug}: target '${t}' must be <scope>/<slug>`);
+    else if (!all.some(o => o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
   }
   return out;
 }
@@ -193,7 +196,8 @@ export function curateCmd(sub, args, ctx) {
   }
 
   function decisions(R) { const f = join(R.dir, 'decisions.json'); return existsSync(f) ? (readJson(f).rules || []) : null; }
-  function readReports(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().flatMap(f => [].concat(readJson(join(d, f)))) : []; }
+  function readReportFiles(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().map(f => [].concat(readJson(join(d, f)))) : []; }
+  function readReports(R) { return readReportFiles(R).flat(); }
   function relPath(p) { return p.startsWith(BANK + '/') ? p.slice(BANK.length + 1) : p; }
   // Paths this run changed (status now minus baseline); baseline-dirty paths count only when their content hash moved.
   function changes(R) {
@@ -222,9 +226,9 @@ export function curateCmd(sub, args, ctx) {
       const cur = readFileSync(file, 'utf8'), nxt = appendTodo(cur, line);
       if (nxt !== cur) writeFileSync(file, nxt);
     }
-    const reports = readReports(R), bad = [];
+    const rfiles = readReportFiles(R), reports = rfiles.flat(), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
-    bad.push(...companionProblems(reports));
+    bad.push(...companionProblems(rfiles));
     const { changed, touchedBase } = changes(R);
     bad.push(...unitProblems(R));
     const set = new Set(changed), moved = new Set([...changed, ...touchedBase]); // moved: a writer may update a session-written (baseline-dirty) note

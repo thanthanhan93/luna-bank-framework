@@ -233,7 +233,7 @@ test('stage: invalidated report without companion fails; with companion in same 
   let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /nothing staged/);
   put(b, 'knowledge/p/note-one.md', KN(), 0);
   repArr(d, 'w1', [INV, NEW1]); r = stage(b, id); assert.equal(r.status, 0, r.stdout);
-  repArr(d, 'w1', [INV, { ...NEW1, src: ['2026-01-01-0200-b.md'] }]); // no shared log
+  repArr(d, 'w1', [INV, { ...NEW1, path: INV.path }]); // same path is not a companion
   assert.match(stage(b, id).stdout, /invalidated p\/old has no companion report/);
 });
 
@@ -246,14 +246,39 @@ test('stage: retarget without report for target note fails; with it passes', () 
   r = stage(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('companionProblems: pure checks', () => {
-  assert.deepEqual(companionProblems([INV, NEW1]), []);
-  assert.deepEqual(companionProblems([INV, { ...NEW1, status: 'already-in-bank', path: null }]), []);
-  assert.deepEqual(companionProblems([INV, { ...NEW1, path: INV.path }]), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([INV, INV]).length, 2);
-  assert.deepEqual(companionProblems([RT]), ['retarget p/note-one -> p/other has no report for knowledge/p/other.md']);
-  assert.deepEqual(companionProblems([RT, { ...NEW1, path: 'knowledge/p/other.md' }]), []);
-  assert.deepEqual(companionProblems([null, 3]), []);
+test('stage: invalidated companion must be in the same file', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/old.md', KN(), 0); put(b, 'knowledge/p/note-one.md', KN(), 0);
+  repArr(d, 'w1', [INV]); repArr(d, 'w2', [NEW1]); // sibling writer, same src, other file
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/);
+  put(b, 'knowledge/p/old2.md', KN(), 0);
+  repArr(d, 'w1', [INV]); repArr(d, 'w2', [{ ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]); // two invalidated, other files, same src
+  r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /invalidated p\/old2 has no companion report/);
+});
+
+test('stage: retarget token tolerates trailing punctuation, must be scope/slug', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/b.md', KN(), 0);
+  repArr(d, 'w1', [{ ...RT, summary: 'retarget: p/b.' }]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/b', path: 'knowledge/p/b.md' }]);
+  let r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+  repArr(d, 'w1', [{ ...RT, summary: 'retarget: b' }]);
+  r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one: target 'b' must be <scope>\/<slug>/);
+});
+
+test('companionProblems: pure checks (arg: one array of reports per writer file)', () => {
+  assert.deepEqual(companionProblems([[INV, NEW1]]), []);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, status: 'already-in-bank', path: null }]]), []);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, path: INV.path }]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, { ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]]).length, 2); // invalidated is not a companion
+  assert.deepEqual(companionProblems([[INV], [NEW1]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV], [{ ...INV, slug: 'p/x', path: 'knowledge/p/x.md' }]]).length, 2);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, src: ['other.md'] }]]), []); // same-file companion needs no shared src
+  assert.deepEqual(companionProblems([[RT]]), ['retarget p/note-one -> p/other has no report for knowledge/p/other.md']);
+  assert.deepEqual(companionProblems([[RT], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: p/other.' }], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: other' }]]), ["retarget p/note-one: target 'other' must be <scope>/<slug>"]);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget:' }]]), ["retarget p/note-one: target '' must be <scope>/<slug>"]);
+  assert.deepEqual(companionProblems([[null, 3]]), []);
 });
 
 test('stage: bad report schema, writer report validation', () => {
