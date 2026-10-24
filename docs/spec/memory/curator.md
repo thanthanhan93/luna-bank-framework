@@ -12,7 +12,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
   The commit may hold notes for other projects (D4) and also carries dirty `.md` notes and rules of other projects (session-written).
 - Idempotent: running twice with no new logs changes nothing.
 - Never deletes logs or stubs.
-  A processed log gets `curated: <run-id> <hash12>` in its frontmatter (hash12 = first 12 hex of the sha1 of the text without the `curated:` line), a stub `curated: <run-id>`, in the same commit as its outcomes.
+  A processed log gets `curated: <run-id> <hash12>` in its frontmatter (hash12 = first 12 hex of the sha1 of the body, frontmatter excluded), a stub `curated: <run-id>`, in the same commit as its outcomes.
   Prep skips files whose `curated:` hash still matches (or has none); a log edited after curation is re-curated.
   There is no `archive/` move and no age-based deletion.
 - Prep makes no commit and no `logs: snapshot` or `logs: drop no-log` commit; a log may already be in git from a `bank sync` snapshot, and prep reads disk and `curated:`, not git state.

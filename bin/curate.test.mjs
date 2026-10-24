@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
+import { setFm, setClosedFrontmatter } from './bank.mjs';
 import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
@@ -549,13 +550,22 @@ test('commit: git failure restores unit files (text, mtime), unstages every run 
 });
 
 test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
-  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output (bank.mjs has CLI side effects, not importable)
+  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output
   const log = LOG('s1'), crlf = '---\r\nsession: s1\r\n---\r\nDone:\r\nx\r\n';
   assert.equal(unitHash(log), unitHash(stamp('Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n', 'session: s1\n')));
   assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
   assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
   assert.notEqual(unitHash(log), unitHash(log + 'edit'));
   assert.equal(unitHash('---\ncustom: $& and $\'\n---\nbody\n'), unitHash(stamp('body\n', "custom: $& and $'\n")));
+});
+
+test('unitHash: closing the session after the curated: stamp keeps the log curated; a body edit does not', () => {
+  const log = LOG('s1'), stamped = setFm(log, { curated: `r ${unitHash(log).slice(0, 12)}` });
+  assert.ok(isCuratedText(stamped));
+  const closed = setClosedFrontmatter(stamped, '2026-10-24T10:00:00.000Z', { session: 'abc12345-0000-4000-8000-000000000000', cwd: '/x' });
+  assert.match(closed, /^closed: /m);
+  assert.ok(isCuratedText(closed));
+  assert.ok(!isCuratedText(closed + 'edit'));
 });
 
 test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {

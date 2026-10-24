@@ -20,13 +20,10 @@ export function parse(t) {
   return { fm, body: t.slice(m[0].length), raw: t };
 }
 
-// Content hash ignoring the `curated:` frontmatter line (the only edit `curate commit` makes).
+// Content hash of the body only (frontmatter excluded: machine-written `curated:`, `closed:`, `session:`, `cwd:` change after curation).
 export const unitHash = t => {
   const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
-  if (!m) return createHash('sha1').update(norm).digest('hex');
-  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
-  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
-  return createHash('sha1').update(out).digest('hex');
+  return createHash('sha1').update(m ? norm.slice(m[0].length) : norm).digest('hex');
 };
 // `curated: <run-id> [<12hex>]`. Hash token (logs) must match current content; no hash (stubs, legacy stamps) = curated.
 export const curatedTokens = fm => String(fm?.curated || '').split(/\s+/).filter(Boolean);
