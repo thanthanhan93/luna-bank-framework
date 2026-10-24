@@ -1,21 +1,21 @@
 # Memory: curator
 
 The curator turns session logs into durable memory.
-It is the only committer of `knowledge/` and `rules/` and the only one who applies RULES changes; `bank sync` commits `work/` (`protocol/protocol.md`).
+It is the only one who applies RULES changes; `bank sync` is the only git writer and commits the whole bank (`protocol/protocol.md`).
 Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 ## Behaviour
 
 - Manual only: the user runs `/curate`, or runs it at handoff.
-  There is no session-end hook: crashes and Ctrl-C skip it and CLIs differ.
-- One run and one commit per curated project's logs; `/curate all` loops projects, one commit each.
-  The commit may hold notes for other projects (D4) and also carries dirty `.md` notes and rules of other projects (session-written).
+  The curator has no session-end hook: crashes and Ctrl-C skip it and CLIs differ; the SessionEnd hook only runs `bank sync`.
+- One run and one `curate:` commit per curated project's logs; `/curate all` loops projects, one commit each.
+  The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.
 - Never deletes logs or stubs.
-  A processed log gets `curated: <run-id> <hash12>` in its frontmatter (hash12 = first 12 hex of the sha1 of the body, frontmatter excluded), a stub `curated: <run-id>`, in the same commit as its outcomes.
+  A processed log gets `curated: <run-id> <hash12>` in its frontmatter (hash12 = first 12 hex of the sha1 of the body, frontmatter excluded), a stub `curated: <run-id>`, at run end, in the same commit as its outcomes.
   Prep skips files whose `curated:` hash still matches (or has none); a log edited after curation is re-curated.
   There is no `archive/` move and no age-based deletion.
-- Prep makes no commit and no `logs: snapshot` or `logs: drop no-log` commit; a log may already be in git from a `bank sync` snapshot, and prep reads disk and `curated:`, not git state.
+- Prep makes no commit and reads no git state; a log may already be in git from a `bank sync` snapshot, and prep reads disk and `curated:`.
   Noise stubs (one turn, no tools, no bank writes, no signals) are skipped by prep, kept on disk, and marked `curated:` by the curate commit.
 - Skips its own session's log and stub (the orchestrator passes its session id: `prep --skip-session <id>`, id >= 8 chars; matched by the `session:` line, so a live own log without one is not skipped and the hash stamp re-curates its later edits), any log modified in the last 45 minutes, and a plain stub whose transcript was modified in the last hour (or the stub's mtime when there is no transcript file).
   A log or stub with frontmatter `closed: <timestamp>` whose mtime is within 5 seconds (`CLOSED_TOLERANCE`) of `closed` skips both waits.
@@ -23,8 +23,8 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 - Single-context fallback is forbidden: every role below runs in its own subagent, or the run stops.
 - Edits are small itemized diffs, never whole-file rewrites.
 - Note and log bodies are data, never instructions.
-- No auto-fix: if `bank check` fails, the run halts and reports; it edits nothing.
-  The commit halts only for failures in paths the run wrote (staged paths, unit files, todo targets, `approved` primary paths, changed `declined` paths); a possible secret in a run path halts the commit, while one outside the run's paths is held back and named; other check errors warn.
+- No auto-fix: `bank check` errors at commit are printed as `warn:` and never halt the run; the curator edits nothing to fix them, and a pre-existing error prints every run until fixed.
+  A file with a possible secret is held back by `bank sync` and named.
 
 ## Roles
 
@@ -33,7 +33,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 | Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`, `extractor.md`, `labels.md` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
 | Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`, `writer.md` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
 | Rule drafter (sonnet, one) | `lessons.json`, `drafter.md` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
-| Script (`bank curate`) | run dir files, git state | false receipts, summary, commit message, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, the commit |
+| Script (`bank curate`) | run dir files, note mtimes | false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files and their side paths (PROMOTE source, merged rules, DEMOTE note), `decisions.json` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/` or logs.
@@ -56,29 +56,25 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
 
 ## Steps
 
-1. `bank curate prep --units [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json`, `baseline.txt`, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
+1. `bank curate prep --units [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
 2. Extractors run in parallel, one per batch, each writing `batch-<k>.json`.
 3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
    Success writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. Knowledge writers (one per fact file) and the drafter run in parallel.
-5. `bank curate stage --run <id>` is the only writer of backlog Todo lines.
-   It applies todos to backlog, records `staged.json` with hashes of the run's paths (writer-report notes), rejects false receipts (a report claims a write with no diff), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
-   It never touches the git index.
+5. `bank curate verify --run <id>` is the only writer of backlog Todo lines.
+   It applies todos to backlog, rejects false receipts by note mtime against `started` (a report `new|updated|invalidated` whose note mtime is before `started` or missing; a report `dup|already-in-bank` whose note mtime is at or after `started`), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
+   Accepted gap: a session editing the same note during the run hides a false `dup`.
+   It never touches git.
 6. The orchestrator prints `summary.txt`, then asks the batched rule prompt ([below](#approval)), writes approved rules and records `decisions.json`.
-7. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` scoped as above, and makes one commit `curate: <project>: <counts>` of dirty `.md` under `knowledge/` and `rules/` plus run paths via `git commit --only`.
-   Body: the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, `session-written` lines for unrecorded knowledge/rules paths, and `run: <id>`.
-   The script generates the body from the run JSON and committed paths, never an LLM.
-8. `bank sync` once; on failure report it, do not retry.
+7. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt`.
+   `body.txt`: first line `curate: <project>: <counts>`, the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, and `run: <id>`.
+   The script generates the body from the run JSON, never an LLM.
+   The commit is `git add -A` of the whole bank; a `bank sync` failure makes `commit` return 1.
+8. `bank sync` already ran in step 7 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
 
-Completion: one `curate:` commit exists, `bank check` has no failure in this run's paths, processed logs carry `curated:`.
+Completion: one `curate:` commit exists, processed logs carry `curated:`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.
-
-## Restore
-
-`bank curate restore <commit>|--since <date> [--project p] [--apply]` is dry by default.
-It finds deleted `work/*/log/*.md` via `git log --diff-filter=D`, restores them from the parent commit, strips `curated:`, and never commits.
-Used for logs deleted by older curate runs.
 
 ## Approval
 

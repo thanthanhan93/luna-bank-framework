@@ -1,6 +1,6 @@
 # Simplify git in the bank
 
-Status: decisions settled with user 2026-10-24; spec edits pending (stop for review first).
+Status: decisions settled with user 2026-10-24; implemented on branch `simplify-git-1024` (code, spec, skill, protocol).
 Backlog: `simplify-git-in-bank`. Work doc: `bank:work/luna-bank-framework/docs/2026-10-24-simplify-git-in-bank.md`.
 Goal (user, 2026-10-24): "mục dích git là lưu trữ và snapshot"; the current git layer is "quá chặt, nhưng ko có value".
 
