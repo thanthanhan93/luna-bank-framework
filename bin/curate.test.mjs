@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems } from './curate.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -41,7 +41,8 @@ test('prep --units: pairing, orphan, noise, curated and fresh skip, no git chang
   assert.equal(u.batch, 3); assert.equal(u.project, 'p');
   const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n1: ---\n2: session: sess-a1/);
-  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md ---\n# Log stub/);
+  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n1: # Log stub/);
+  assert.match(pr, /\n3: session: sess-a1\n/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
   assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), beforeZ);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
@@ -67,6 +68,7 @@ test('pure helpers: pairUnits, parseStatus, unitText', () => {
   assert.deepEqual(parseStatus(' M a/b.md\0?? c.md\0R  y.md\0x\0?? knowledge/p/ghi-chú \"q\".md\0').map(x => x.path), ['a/b.md', 'c.md', 'y.md', 'knowledge/p/ghi-chú "q".md']);
   assert.equal(parseStatus('R  y.md\0x\0?? c.md\0')[0].line, 'R  y.md');
   assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'a', 'x\ny'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n--- stub s (line-numbered) ---\n1: x\n2: y\n');
 });
 
 // ---- validate ----
@@ -110,6 +112,25 @@ test('validateBatch: other-project targets (D4): accepted when project dir exist
   assert.match(run1(cand({ target: 'Other/x' }), () => true).errors[0], /fact target/);
 });
 
+test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {
+  const UP = [{ log: 'l1.md', lines: 5, stub: 's1.md', stubLines: 12 }];
+  const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true, okId);
+  let r = v(cand({ log: 's1.md', line: 9 }));
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 's1.md');
+  assert.match(v(cand({ log: 's1.md', line: 13 })).errors[0], /line 13 not an integer in 1\.\.12/);
+  assert.match(v(cand({ line: 9 })).errors[0], /line 9 not an integer in 1\.\.5/);
+  r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 'l1.md');
+  assert.equal(v(cand({ line: 2 })).cands[0].log, 'l1.md');
+  assert.match(v(cand({ log: 'other.md', line: 2 })).errors[0], /log 'other\.md' is not this unit's log or stub/);
+  assert.match(validateBatch({ 'l1.md': [cand({ log: 's1.md', line: 2 })] }, U, 'p', () => true, okId).errors[0], /log 's1\.md' is not this unit's log or stub/);
+});
+
+test('outcomeLines: stub-attributed todo and drop land in the unit outcome line', () => {
+  const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [], [{ log: 's1.md', target: 'item-x' }], [{ log: 's1.md', reason: 'why' }], []);
+  assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
+});
+
 function validateSetup() {
   const b = prepBank(); const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--batch', '2');
   assert.equal(r.status, 0, r.stderr);
@@ -118,6 +139,18 @@ function validateSetup() {
   const c = (log, o) => ({ log, line: 2, claim: 'claim', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
   return { b, id, d, A, B, C, c, lines };
 }
+
+test('validate: candidate with log = the unit stub is accepted and keeps the stub log', () => {
+  const { b, id, d, A, B, C, c } = validateSetup(), S = '2026-01-01-0101-stub-aaaa1111.md';
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 5 })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
+  const r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'facts/p--note-one.json'), 'utf8')).candidates.map(x => x.log), [A, S, B, C]);
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 99 })], [B]: [c(B, { log: S })] }));
+  const r2 = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r2.status, 1); assert.match(r2.stdout, /line 99 not an integer in 1\.\./); assert.match(r2.stdout, new RegExp(`${B}: #1: log '${S}' is not this unit's log or stub`));
+});
 
 test('validate: failures per batch with failed line, success writes grouped files', () => {
   const { b, id, d, A, B, C, c } = validateSetup();

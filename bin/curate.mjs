@@ -24,9 +24,9 @@ export function pairUnits(logs, stubs) {
 }
 
 // Unit text as the extractor reads it (same shape as eval/curate-pilot/run.mjs unitText).
-export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} ---\n${stubText}\n` : '');
+export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${numbered(stubText)}\n` : '');
 
-// Validate one batch object. unitsInfo: [{log, lines}]; has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
+// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has, okId) {
   const errors = [], cands = [], scoped = new RegExp(`^(${SLUG})/${SLUG}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
@@ -39,7 +39,9 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
       const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
       if (!c || typeof c !== 'object') return bad('not an object');
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
-      if (!Number.isInteger(c.line) || c.line < 1 || c.line > u.lines) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
+      const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
+      if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
+      if (!Number.isInteger(c.line) || c.line < 1 || c.line > max) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${max}`);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       if (c.label === 'drop') {
         if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
@@ -47,7 +49,7 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
       } else {
         const t = c.target, isTodo = c.label === 'todo', p = typeof t === 'string' && !isTodo && scoped.test(t) ? t.split('/')[0] : null;
         // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
-        if (p && p !== proj && p !== 'global' && !has(`knowledge/${p}`) && !has(`work/${p}`)) return cands.push({ ...c, label: 'drop', reason: `unknown-project:${p}`, target: null, match: null, log: u.log });
+        if (p && p !== proj && p !== 'global' && !has(`knowledge/${p}`) && !has(`work/${p}`)) return cands.push({ ...c, label: 'drop', reason: `unknown-project:${p}`, target: null, match: null, log: clog });
         if (typeof t !== 'string' || !(isTodo ? okId(t) : scoped.test(t))) bad(`${c.label} target '${t}' must match ${isTodo ? SLUG : `<project>/${SLUG}`}`);
         else if (c.match !== 'existing' && c.match !== 'new') bad(`match '${c.match}' must be existing|new`);
         else if (c.match === 'existing') {
@@ -55,7 +57,7 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
           if (!has(rel)) bad(`match=existing but ${rel} is missing`);
         }
       }
-      cands.push({ ...c, log: u.log });
+      cands.push({ ...c, log: clog });
     });
   }
   return { errors, cands };
@@ -113,9 +115,9 @@ export function outcomeLines({ units, noise }, reports, todos, drops, rules) {
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [...by(reports, r => [].concat(r.src || []).includes(u.log)).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
-      ...by(todos, t => t.log === u.log).map(t => `todo:${t.target}`),
+      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `todo:${t.target}`),
       ...by(rules, r => r.src === u.log).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
-      ...by(drops, d => d.log === u.log).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
+      ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }
   for (const n of noise) outs.push(`- ${n} -> noise`);
@@ -179,7 +181,8 @@ export function curateCmd(sub, args, ctx) {
     const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
-      const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: ctx.load2(join(BANK, 'work', R.project, 'log', u.log)).split('\n').length }));
+      const nl = f => ctx.load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
+      const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: nl(u.log), stub: u.stub || null, ...(u.stub ? { stubLines: nl(u.stub) } : {}) }));
       const f = join(R.dir, `batch-${k}.json`), e = [];
       let obj; try { obj = readJson(f); } catch (x) { e.push(existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`); }
       if (!e.length) { const v = validateBatch(obj, info, R.project, has, ctx.okId); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
@@ -233,7 +236,7 @@ export function curateCmd(sub, args, ctx) {
     for (const r of reports) if (!WRITES.includes(r.status) && r.path && set.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed`);
     if (bad.length) { for (const m of bad) console.log(m); console.log('nothing staged'); return 1; }
     const covered = new Set(reports.flatMap(r => [].concat(r.src || [])));
-    for (const l of new Set(((d) => existsSync(d) ? readdirSync(d).flatMap(f => readJson(join(d, f)).candidates.map(c => c.log)) : [])(join(R.dir, 'facts')))) if (!covered.has(l)) console.error(`warn: fact candidates of ${l} appear in no writer report src`);
+    for (const l of new Set(((d) => existsSync(d) ? readdirSync(d).flatMap(f => readJson(join(d, f)).candidates.map(c => c.log)) : [])(join(R.dir, 'facts')))) if (!covered.has(l) && !covered.has(R.units.find(u => u.stub === l)?.log)) console.error(`warn: fact candidates of ${l} appear in no writer report src`);
     const sum = summaryLines(reports, todos);
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
