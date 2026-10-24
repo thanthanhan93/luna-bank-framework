@@ -114,6 +114,14 @@ test('validateBatch: other-project targets (D4): accepted when project dir exist
   assert.match(run1(cand({ target: 'Other/x' }), () => true).errors[0], /fact target/);
 });
 
+test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted', () => {
+  for (const [proj, target] of [['My_Repo', 'My_Repo/some-slug'], ['foo.js', 'foo.js/x']]) {
+    const r = validateBatch({ 'l1.md': [cand({ target })] }, U, proj, () => false, okId);
+    assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, target);
+  }
+  assert.equal(validateBatch({ 'l1.md': [cand({ target: 'fooxjs/x' })] }, U, 'foo.js', () => false, okId).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+});
+
 test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {
   const UP = [{ log: 'l1.md', lines: 5, stub: 's1.md', stubLines: 12 }];
   const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true, okId);

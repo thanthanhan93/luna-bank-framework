@@ -8,6 +8,7 @@ import { unitHash, isCuratedText } from './frontmatter.mjs';
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], STATUSES = ['new', 'updated', 'invalidated', 'dup', 'already-in-bank'], WRITES = ['new', 'updated', 'invalidated'];
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
@@ -28,7 +29,7 @@ export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- lo
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has, okId) {
-  const errors = [], cands = [], scoped = new RegExp(`^(${SLUG})/${SLUG}$`);
+  const errors = [], cands = [], scoped = new RegExp(`^(${esc(proj)}|${SLUG})/${SLUG}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
