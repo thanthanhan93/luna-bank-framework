@@ -65,7 +65,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
-  - `check`: `check()` validates budgets (`RULES_MAX` on rules only, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs over 30 lines or with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
+  - `check`: `check()` validates budgets (`RULES_MAX` on rules only, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).

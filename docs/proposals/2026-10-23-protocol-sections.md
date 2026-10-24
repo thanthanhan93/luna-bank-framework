@@ -140,7 +140,7 @@ Rejected: two stacked PRs; PR 1 alone changes no behaviour and the retarget cost
 - **Eval:** `eval/questions.mjs` (write-1, guard-1, change-1, helpers, count at `:1`); `eval/README.md:3` (counts, baseline); `docs/spec/memory/eval.md:17-25` (new Trigger row); `eval/run.mjs:113` only if refs need `--add-dir`.
 
 ## Risks
-- **Agent skips the ref Read:** `bank check` already warns on log headings and on logs over 30 lines (`bin/bank.mjs:851-854`); write-1, change-1 and guard-1 measure the outcome.
+- **Agent skips the ref Read:** `bank check` already warns on log headings (`bin/bank.mjs:851-854`); write-1, change-1 and guard-1 measure the outcome.
 - **Ref path in eval:** the eval agent sees only the bank dir (`eval/run.mjs:113`); D12 covers `--add-dir` or a copy and the check for skewed numbers.
 - **Positional phrases on reorder:** D4 requires standalone bullets; review the new protocol for "below", "above", "then", "next" before merge.
 - **Lost rationale:** D13 dissent; the PR #94 text loses its research if branch `community-memory-skills` is deleted.
@@ -154,3 +154,20 @@ Grepped `docs/adr/` for protocol location, note edits and who invalidates.
   0033, 0034 and 0036 do not state the protocol location or who edits notes; `docs/adr/0034-backlog-replaces-state.md:44` mentions an old rule file as history.
 
 No new ADR is needed: the change is easy to reverse (move the files back, restore the budget sum).
+
+## Critic follow-up 2026-10-24
+
+Critics (sonnet + opus) found no lost rule, but several accidental weakenings.
+Fixes:
+- `protocol.md` Write: after a log write with a claimed item, Read `${BANK_REF}/backlog.md` before updating the Todo.
+- `protocol.md` Write: claim restored to "before starting".
+- `protocol.md` Read: "Many hits" is its own bullet and covers knowledge and docs.
+- `protocol.md` Change & delete: self-found stale note needs evidence (file:line or cmd+output) as `CORRECTS` source.
+- `protocol.md`: removed duplicates from Change & delete (own-log/curate-deletes line, `rules/` via /curate); Bank section holds them.
+- `protocol.md` Backlog item line points at `## Change & delete` for the commands.
+- `log.md`: Bash-written log is stamped with `session:` and `cwd:`.
+- `log` and `handoff` skills: "Done when" lines are checkable (five headings, evidence, sources; sections point at artifacts).
+
+30-line log cap dropped (user 2026-10-24 "ko ràng buộc rule 30 dòng nữa"): removed from `protocol/log.md`, the /log skill and `bank check`; amends ADR 0035 ("≤30 lines stays").
+
+Eval additions follow in a separate commit: log lint in write-1, change-1 body/no-commit/Done line, ref-read metric, know-1 knowledge-note question.

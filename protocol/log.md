@@ -1,8 +1,7 @@
 # Session log format
 
 - Path `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md`; stamp with `date +%Y-%m-%d-%H%M`. One per session: if this session already has a log, update that file.
-- Write it with the file write tool at the absolute path: the log-stub hook recognises that write and removes the session's stub. A log written through Bash is also detected; the write tool stays the safer path.
-- At most 30 lines.
+- Write it with the file write tool at the absolute path: the log-stub hook recognises that write and removes the session's stub. A log written through Bash is also detected and stamped with `session:` and `cwd:`; the write tool stays the safer path.
 - Headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in that order, plain (`Done:`, never `## Done:`), `none` when empty; free headings may follow.
 - `Done:` one line per piece of work with its PR or path, no SHAs or timings, rewritten on update. A bank file written ends the line `(bank: <path>)`; an Open item already in the backlog ends `(backlog <id>)`.
 - `Failures:` each cites evidence: cmd+output, file:line, or user quote with date.

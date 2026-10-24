@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
-const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, LOG_LINES = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
+const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
 const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
@@ -860,7 +860,6 @@ export function check() {
   }
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks
     const b = (parse(load2(join(BANK, 'work', p, 'log', f))).body || '').replace(/\n$/, '').split('\n'), rel = `work/${p}/log/${f}`;
-    if (b.length > LOG_LINES) warn.push(`warn: ${rel} over ${LOG_LINES} lines`);
     const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
     if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) warn.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
     if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) warn.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);

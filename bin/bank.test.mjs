@@ -1751,7 +1751,7 @@ test('K6 prep: stub lines show user/denied/bank writes; noise stub dropped, rich
   assert.doesNotMatch(r.stdout, /drop 2026-01-01-0[23]00/);
 });
 
-test('K7 check: log length and heading warnings, warn only', () => {
+test('K7 check: log heading warnings, warn only (no length cap)', () => {
   const bank = tmp();
   const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
   put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
@@ -1762,7 +1762,7 @@ test('K7 check: log length and heading warnings, warn only', () => {
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /0100-good|stub/);
-  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0200-long\.md over 30 lines/);
+  assert.doesNotMatch(r.stdout, /0200-long/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
