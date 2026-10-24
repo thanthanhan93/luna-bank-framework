@@ -24,6 +24,17 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
 });
 
+test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32));
+  put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\n');
+  put(b, L + '2026-01-01-0300-stub-gggg7777.md', stub('gggg7777', 1, 0));
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0100-stub-eeee5555.md', '2026-01-01-0200-stub-ffff6666.md']);
+  assert.deepEqual(u.noise, ['2026-01-01-0300-stub-gggg7777.md']);
+});
+
 test('prep: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
   const b = prepBank();
   assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);

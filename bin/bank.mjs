@@ -605,7 +605,7 @@ function scanSession(h, proj, dir) {
   return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
 }
 
-// Writes/updates/removes the stub for one session. h may carry _cwd/_branch overrides.
+// Writes/updates/removes the stub for one session.
 function stubRun(h, proj) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
