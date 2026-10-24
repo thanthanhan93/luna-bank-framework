@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'n
 import { join, basename, dirname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { parse } from './frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
 export { INDEX_W, OUT_MAX };
@@ -24,6 +25,8 @@ export const mdsDeep = (d, rel = '', root = d) => existsSync(d) ? readdirSync(d,
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+export const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
+export const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 export const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
   if (s.length < max) return s;

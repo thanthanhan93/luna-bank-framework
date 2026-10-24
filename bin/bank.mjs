@@ -5,7 +5,7 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
+import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, load, lines, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
 export { BANK, dirs } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
@@ -19,7 +19,6 @@ const MIRROR = '.claude/rules/bank/';
 
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
-const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 
 export { parse };
 
@@ -40,7 +39,6 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
 }
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
-const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 
 function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
