@@ -105,7 +105,7 @@ function p0Prompt(sb) {
 function outPath(sb, c) { return `${sb}/.cache/curate/pilot-${c.arm}/batch-${c.id}.json`; }
 function extractorPrompt(sb, c) {
   const labels = readFileSync(join(REPO, 'agent-skills/curate/labels.md'), 'utf8');
-  return fill(readFileSync(join(REPO, 'agent-skills/curate/extractor.md'), 'utf8'), { PROJECT, BANK: sb, REPO, N: c.units.length, OUT: outPath(sb, c), LABELS: labels, UNITS: unitText(sb, c.units[0]) && c.units.map(u => unitText(sb, u)).join('\n') }) + `\n${GUARD(sb)}\nSandbox path for logs and stubs: ${sb}/work/${PROJECT}/log/`;
+  return fill(readFileSync(join(REPO, 'agent-skills/curate/extractor.md'), 'utf8'), { PROJECT, BANK: sb, REPO, N: c.units.length, OUT: outPath(sb, c), LABELS: labels, UNITS: c.units.map(u => unitText(sb, u)).join('\n') }) + `\n${GUARD(sb)}\nSandbox path for logs and stubs: ${sb}/work/${PROJECT}/log/`;
 }
 
 async function runCall(arm, c, sb) {

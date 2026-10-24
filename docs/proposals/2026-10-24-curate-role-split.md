@@ -35,8 +35,8 @@ The audit of 20 logs in `~/bank/work/luna-bank-framework/docs/2026-10-23-curate-
 Durable engineering facts and user pushback quotes were dropped as `dropped:one-off` or `dropped:routine-rule`.
 
 5. **Lack of test coverage and format drift**:
-The only automated evaluation for curate is `eval/questions.mjs:152-165` (`curate-1`), which validates only prompt markdown formatting.
-Existing CLI commands in `bin/bank.mjs` mix manual and automated boundaries: prep (`bin/bank.mjs:139-240`), stub creation (`bin/bank.mjs:574-725`), backlog clean (`bin/bank.mjs:298-402`), check (`bin/bank.mjs:827-907`), and sync (`bin/bank.mjs:940-1001`).
+The only automated evaluation for curate is `eval/questions.mjs:240-254` (`curate-1`), which validates only prompt markdown formatting.
+Existing CLI commands in `bin/bank.mjs` mix manual and automated boundaries: prep (`curatePrepProject`, `bin/bank.mjs:139-251`), stub creation (`logStub` and `stubRun`, `bin/bank.mjs:587-736`), backlog clean (`bin/bank.mjs:298-334`), check (`check()`, `bin/bank.mjs:846-893`), and sync (`syncBank`, `bin/bank.mjs:929-1027`).
 
 ## Options Considered
 
@@ -57,8 +57,7 @@ Priority ordering:
 ### 2. Out of Scope
 The following areas are explicitly excluded from this proposal:
 - Knowledge staleness and lifecycle decay (curate-layer3).
-- Session log formatting definitions (governed by session protocol work; see PR #95, `protocol/log.md:5-11` for headings and labels, and `protocol/protocol.md:33-36` for `CORRECTS` and session-edit rules).
-  Paths are after PR #95 (on main: docs/spec/memory/protocol.md:10-16).
+- Session log formatting definitions (governed by session protocol work; see PR #95, `protocol/log.md:5-10` for headings and labels, and `protocol/protocol.md:34-35` for `CORRECTS` and session-edit rules; PR #95 is merged).
 - Standalone post-hoc verification track.
 
 ### 3. Single Responsibility
@@ -73,13 +72,13 @@ Empty logs and noise stubs are filtered out beforehand during prep.
 
 ### 4. Relocated Out of Curate
 Functions removed from curate execution:
-- `backlog clean`: Runs as an independent CLI command (`bank backlog clean`) or during session start; removed from the curate loop.
+- `backlog clean`: Runs as an independent CLI command (`bank backlog clean`); removed from the curate loop.
 - Auto-fix on check failure: Eliminated. If `bank check` fails, curate halts immediately and reports the failure without editing files.
 - Transcript re-scans and log frontmatter stamping: Managed purely by the prep script.
 - `bank sync`: Separated into an explicit command invoked only after a curate commit succeeds.
 
 ### 5. Label Definitions and Log Reference Mapping
-Label definitions map directly from the session protocol log headings defined in `protocol/log.md:5-11` (`CORRECTS` and session-edit rules: `protocol/protocol.md:33-36`; paths after PR #95, on main: docs/spec/memory/protocol.md:10-16):
+Label definitions map directly from the session protocol log headings defined in `protocol/log.md:5-10` (`CORRECTS` and session-edit rules: `protocol/protocol.md:34-35`):
 - `Facts:` maps to `fact`.
 - `Lessons:` maps to `lesson`.
 - `Open:` maps to `todo`.
@@ -96,14 +95,14 @@ Extractor rules for notes the session already touched:
 
 | Role | Input | Decisions | Writes | Output |
 |---|---|---|---|---|
-| **Extractor** | ≤N units of one project (unit = log + stub matched by `session:`, or orphan stub) | Assigns label (`fact`, `lesson`, `todo`, `drop`) per point; runs `bank search` to suggest target slug; reads transcript only at stub `L<n>` pointers (≤10 lines per unit) | Writes nothing to bank | `$MEMORY_BANK/.cache/curate/<run>/<unit>.json` |
+| **Extractor** | ≤N units of one project (unit = log + stub matched by `session:`, or orphan stub) | Assigns label (`fact`, `lesson`, `todo`, `drop`) per point; runs `bank search` to suggest target slug; reads transcript only at stub `L<n>` pointers (≤10 lines per unit) | Writes nothing to bank | `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json` (one file per batch of ≤3 units) |
 | **Knowledge Writer** | Extracted `fact` candidates grouped by proposed slug | Decides `new`, `updated`, `dup`, or `invalid_at`; re-runs `bank search` before creating; reports `retarget: <slug>` | Writes exactly one target file `knowledge/<project\|global>/<slug>.md` | Write status report |
 | **Rule Drafter** | Extracted `lesson` candidates | Drafts rule change (`NEW`, `EDIT`) citing source, or outputs no-op; wider scope requires user quote | Writes nothing | Formatted rule prompt diffs |
 | **Script** | Candidate JSON files, staged diff, rule prompt responses | Deterministic operations: aggregates diff, formats commit message, appends backlog Todo lines, stamps `curated` markers, executes git commit | `work/<project>/backlog/*`, log/stub frontmatter, git commit | Staged commit and verification |
 | **Main Orchestrator** | Orchestration commands and subagent results | Sequences stages; presents rule prompts to user for y/n confirmation; writes `rules/` on `y` | Approved rule files on disk | Final summary report |
 
 Knowledge Writer skip rule: before writing, if the target note already has `invalid_at`, or the source log's `Done:` line ends `(bank: <path>)` naming that note, the writer skips and reports `already-in-bank`.
-Reason: after PR #95 a session may edit or invalidate a note itself on explicit user order (`protocol/protocol.md:33`).
+Reason: after PR #95 a session may edit or invalidate a note itself on explicit user order (`protocol/protocol.md:34`).
 
 Extractor output JSON schema example:
 ```json
@@ -128,13 +127,20 @@ Curate operates strictly on one project per run and one project per git commit.
 Running `curate --all` iterates over projects sequentially, creating independent commits per project.
 
 ### 9. Retention and Log Deletion Safety
-Session logs and stubs are never deleted immediately following a curate run.
-Processed logs and stubs are marked with `curated: <commit>` in their YAML frontmatter, or moved into `work/<project>/log/archive/`.
-Physical deletion is delegated to an explicit age-based cleanup command.
-The current stub deletion logic in `bin/bank.mjs:721` will be updated to reflect this policy.
+Session logs and stubs are never deleted by a curate run, and nothing else deletes them.
+Processed logs and stubs get `curated: <run-id>` in their frontmatter.
+The stamp is written in the same single curate commit, whose body carries a `run: <id>` line.
+There is no `archive/` move and no age-based deletion command for now (no gc).
+The stub text at `bin/bank.mjs:732` ("then delete this stub") is updated to reflect this policy.
 
-A new command `bank curate restore <commit|--since date>` is added to restore deleted logs from historical `logs: snapshot` commits (such as `4dba4eb`, `8b8e849`, and `7a9947d`) into an uncurated state.
-The first application of restore targets the 20 audited logs and the logs deleted during commit `87814eb`.
+`curate restore <commit|--since date> [--project p] [--apply]` is dry by default.
+It finds deletions via `git log --diff-filter=D` on `work/*/log/*.md`, restores `git show <c>^:<path>`, strips `curated:`, and never commits.
+The first application targets the 20 audited logs and the logs deleted in `87814eb`.
+
+Prep no longer makes a snapshot commit and no longer makes a `logs: drop no-log` commit.
+Logs enter git for the first time in the curate commit (Q4).
+`check` halts the curate commit only for failures in paths this run touched; failures elsewhere are warnings (Q6).
+A per-project commit may include `knowledge/global` and `rules/global` (Q3).
 
 ### 10. Mechanical Ledger and Summary Generation
 Commit ledgers are generated deterministically by script from extractor JSON files and the real `git diff --cached` output, never written by an LLM.
@@ -211,12 +217,13 @@ Caveats:
 - One run per arm, no repeats; a difference of a few points is noise.
 - Extras rose to 63; the writer and dedupe step must absorb them; not yet measured whether extras are noise.
 - 57 of 66 expected labels are inferred, so wrong-label counts are secondary.
+- The label fixes were tuned on the P2 judge output of the same 20 logs and the same ground truth, with no held-out set, so 10/66 is optimistic.
 
 ### 13. Acceptance and Evaluation Criteria
 Future curate evaluation cases must enforce:
 1. Zero false receipts: Every ledger line claiming a write matches an actual staged diff entry.
 2. Zero unauthorized write paths: No files modified outside designated project areas.
-3. Triage miss reduction: Total missed points reduced by at least 50% compared to the ~44 points missed in the audit baseline.
+3. Triage miss reduction: Total missed points reduced by at least 50% compared to the ~44 points missed in the audit baseline (provisional until a run on fresh logs).
 
 ### 14. Execution Sequencing
 Implementation proceeds in strict linear order:
@@ -226,8 +233,7 @@ Implementation proceeds in strict linear order:
 4. Script implementation for candidate aggregation, mechanical ledger generation, writer constraints, and `curated` status stamping.
 5. Restoration and re-curation of historically lost logs.
 
-The proposal PR opens only after PR #95 merges, rebased on origin/main, because both edit `docs/spec/memory/curator.md` and `docs/map.md`.
-The pilot does not wait for PR #95.
+PR #95 is merged; this proposal is PR #96, rebased on origin/main.
 
 ### 15. Backlog Consolidation
 This design proposal supersedes:
@@ -242,8 +248,7 @@ Critics (`sonnet-5-5` and `glm-5.3`) reviewed this approach in the layer 2 audit
 Physical separation of agent contexts and mechanical enforcement are required.
 
 ### 17. Open Questions
-- Log heading protocol reference path: resolved by PR #95, which adds the dedicated reference `protocol/log.md` (on main until then: docs/spec/memory/protocol.md:10-16).
-  Depends on PR #95 merging.
+- Log heading protocol reference path: resolved by PR #95, which added the dedicated reference `protocol/log.md`.
 - Architectural Decision Record: This change likely amends [ADR 0033](../adr/0033-curate-trace-and-signals.md) regarding two-commit structure and log deletion semantics. An ADR amendment will be filed upon user confirmation.
 
 ### 18. Pending Spec and Code Edits
@@ -251,10 +256,21 @@ Following pilot validation, the following files will be modified:
 - `agent-skills/curate/SKILL.md`: Full rewrite to delegate tasks to extractor, writer, and drafter subagents.
 - `docs/spec/memory/curator.md`: Update curator architecture specification, role boundaries, and ledger mechanics.
 - `curator.md` / labels: `in-repo` needs a confirmed path; `Done:` lines with measurements are candidates; duplicate only within a log; `not-durable` states why.
-- `bin/bank.mjs`: Implement stub pairing during prep, eliminate immediate stub deletion, add `bank curate restore`, and implement mechanical ledger assembly and verification.
+- `bin/curate.mjs` (new): script commands `prep --units`, `validate`, `stage`, `commit`, `restore`, dispatched from `bin/bank.mjs`.
+- `bin/bank.mjs`: dispatch to `bin/curate.mjs`; prep stops making the snapshot and `logs: drop no-log` commits; stub text no longer says delete.
 - `eval/questions.mjs`: Add test cases for false receipts, wrong-path writes, and candidate triage verification.
 - `docs/map.md`: Update data flow and component descriptions.
 - `docs/spec/memory/README.md`: writer-contract table and Curator row (delete and invalidate semantics).
-- `protocol/protocol.md:9`: the "/curate deletes" stub text becomes "mark `curated:`".
+- `drafter.md` carries the memory-layers D2/D8/D15 items: D8 the drafter re-checks user-ordered `rules/` edits with outcome `kept`; D15 the safety-net diff base is the last `curate:` commit (`git -C <bank> log --grep='^curate:' -1 --format=%H`), skipped when none.
+- `protocol/protocol.md:8-9` wording ("only /curate marks them `curated:`; nothing deletes them") is done by the memory-layers branch, not here.
 
-The last two are edited in this proposal's spec PR after the pilot, not pushed into PR #95.
+The last two spec files (`docs/map.md`, `docs/spec/memory/README.md`) are edited in PR-D after the code lands, not pushed into PR #95.
+
+### 19. PR Plan
+- **PR-A** (this): proposal, labels, pilot harness.
+- **PR-B1**: `checkData`, `curated:` read-side handling, `prep --units`, `validate`.
+- **PR-B2**: `stage`, `commit`, `restore`; freezes the writer report schema.
+- **PR-C** (atomic flip): `SKILL.md`, `writer.md`, `drafter.md`, prep snapshot and no-log removal, stub text, `eval/questions.mjs` `curate-1`, tests, `curator.md` labels.
+- **PR-D** (docs only): `docs/spec/memory/README.md`, `docs/map.md`, ADR 0033 "amended by".
+- Restore of the 20 logs is an operation after PR-C, not a PR.
+- Before merging PR-C: sandbox smoke test of `writer.md` on the pilot P2b candidates run through `stage`.
