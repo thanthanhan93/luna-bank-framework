@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], STATUSES = ['new', 'updated', 'invalidated', 'dup', 'already-in-bank'], WRITES = ['new', 'updated', 'invalidated'];
-const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/, esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
@@ -35,7 +35,7 @@ export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- lo
 
 // Validate one batch object. unitsInfo: [{log, lines}]; has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has, okId) {
-  const errors = [], cands = [], scoped = new RegExp(`^(${esc(proj)}|global)/${SLUG}$`);
+  const errors = [], cands = [], scoped = new RegExp(`^(${SLUG})/${SLUG}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
@@ -52,8 +52,10 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
         if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
         if (c.target != null || c.match != null) bad('drop must have null target and match');
       } else {
-        const t = c.target, isTodo = c.label === 'todo';
-        if (typeof t !== 'string' || !(isTodo ? okId(t) : scoped.test(t))) bad(`${c.label} target '${t}' must match ${isTodo ? SLUG : `(${proj}|global)/${SLUG}`}`);
+        const t = c.target, isTodo = c.label === 'todo', p = typeof t === 'string' && !isTodo && scoped.test(t) ? t.split('/')[0] : null;
+        // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
+        if (p && p !== proj && p !== 'global' && !has(`knowledge/${p}`) && !has(`work/${p}`)) return cands.push({ ...c, label: 'drop', reason: `unknown-project:${p}`, target: null, match: null, log: u.log });
+        if (typeof t !== 'string' || !(isTodo ? okId(t) : scoped.test(t))) bad(`${c.label} target '${t}' must match ${isTodo ? SLUG : `<project>/${SLUG}`}`);
         else if (c.match !== 'existing' && c.match !== 'new') bad(`match '${c.match}' must be existing|new`);
         else if (c.match === 'existing') {
           const rel = c.label === 'fact' ? `knowledge/${t}.md` : c.label === 'lesson' ? `rules/${t}.md` : `work/${proj}/backlog/${t}.md`;

@@ -86,7 +86,7 @@ test('validateBatch: each error class', () => {
   assert.match(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: '' })] })[0], /drop without reason/);
   assert.match(val({ 'l1.md': [cand({ label: 'drop', target: 'p/x', match: null })] })[0], /null target and match/);
   assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: undefined })] }), ['l1.md: #1: drop without reason']);
-  for (const t of ['other/slug', 'p/Bad', 'slug', 'p/a/b', null]) assert.match(val({ 'l1.md': [cand({ target: t })] })[0], /fact target/);
+  for (const t of ['p/Bad', 'slug', 'p/a/b', null]) assert.match(val({ 'l1.md': [cand({ target: t })] })[0], /fact target/);
   assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/Bad' })] })[0], /lesson target/);
   assert.deepEqual(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/ok-rule' })] }), []);
   assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'p/x' })] })[0], /todo target/);
@@ -94,6 +94,20 @@ test('validateBatch: each error class', () => {
   assert.match(val({ 'l1.md': [cand({ match: 'existing' })] }, () => false)[0], /knowledge\/p\/slug\.md is missing/);
   assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'p/r', match: 'existing' })] }, () => false)[0], /rules\/p\/r\.md is missing/);
   assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'it', match: 'existing' })] }, () => false)[0], /work\/p\/backlog\/it\.md is missing/);
+});
+
+test('validateBatch: other-project targets (D4): accepted when project dir exists, else unknown-project drop', () => {
+  const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has, okId);
+  let r = run1(cand({ target: 'other/x' }), rel => rel === 'knowledge/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, 'other/x');
+  r = run1(cand({ label: 'lesson', target: 'other/y' }), rel => rel === 'work/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'lesson'); assert.equal(r.cands[0].target, 'other/y');
+  r = run1(cand({ target: 'ghost/x' }), () => false);
+  assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1);
+  assert.deepEqual([r.cands[0].label, r.cands[0].reason, r.cands[0].target, r.cands[0].match, r.cands[0].log], ['drop', 'unknown-project:ghost', null, null, 'l1.md']);
+  assert.match(run1(cand({ target: 'other/x', match: 'existing' }), rel => rel === 'knowledge/other').errors[0], /knowledge\/other\/x\.md is missing/);
+  assert.deepEqual(run1(cand({ target: 'other/x', match: 'existing' }), () => true).errors, []);
+  assert.match(run1(cand({ target: 'Other/x' }), () => true).errors[0], /fact target/);
 });
 
 function validateSetup() {
@@ -263,6 +277,19 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.equal(g(b, 'status', '--porcelain'), ''); assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0600-fresh.md'), 'utf8'), /curated:/);
   assert.equal(commitC(b, id).status, 1); // already committed
   const rc = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
+});
+
+test('commit D4: unknown-project candidate is dropped, run goes on, body has dropped:unknown-project:<p>', () => {
+  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
+  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  batch[A].push(c(A, { target: 'ghost/x' }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
+  assert.match(v.stdout, /2 drops/);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^- 2026-01-01-0100-a\.md -> .*dropped:unknown-project:ghost$/m);
 });
 
 test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {

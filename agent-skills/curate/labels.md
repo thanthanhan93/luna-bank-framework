@@ -34,3 +34,4 @@ Any other reason is allowed if specific; "one-off" or "routine" alone is not a r
 - User explicitly ordered a note change and the `Done:` line ends `(bank: <path>)`: `drop`, `already-in-bank`. (`protocol.md:34`)
 - Every user correction, pushback and interrupt-redirect quote (in `Lessons:`, `Failures:`, or a stub `user:` line) yields a `lesson` candidate or a `drop` with a specific reason.
 - Whole-log outcome `none` does not exist: every line under `Facts:`, `Lessons:`, `Open:`, `Failures:` yields a candidate or a drop.
+- A fact or lesson about another project (`protocol/protocol.md` Scope): `target` = `<that project>/<slug>`; validate drops it as `unknown-project:<p>` when the bank has no `knowledge/<p>/` or `work/<p>/`. A todo stays in this project's backlog.
