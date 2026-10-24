@@ -5,36 +5,20 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
+export { BANK, dirs } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
-const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
+const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
 const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
 const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
-// Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
-const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
-export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
 const MIRROR = '.claude/rules/bank/';
 
-const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
-const project = () => {
-   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir'); if (!g) return '';
-  if (g.includes('/.git/modules/')) return basename(g); // submodule
-  return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
-};
-const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
-// .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
-// A symlinked .md counts only when its realpath is a file inside the walked root (same rule as search).
-const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
-const mdsDeep = (d, rel = '', root = d) => existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), `${rel}${e.name}/`, root) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort() : [];
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
-const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
-export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
-const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
-const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 
 export { parse };
@@ -56,12 +40,6 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
 }
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
-const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
-  if (s.length < max) return s;
-  let n = max - 40;
-  if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
-  return s.slice(0, n) + '\n[truncated to output cap]\n';
-};
 const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 
 function rulesOf(scope) {
@@ -1065,8 +1043,7 @@ if (cmd === 'curate') {
     process.exit(2);
   }
   const { curateCmd } = await import('./curate.mjs'); // script layer; curate.mjs must not import this file
-  const gitB = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 }); // throws; output untrimmed (porcelain)
-  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, sync: syncBank, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
+  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitBank, sync: syncBank, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
 }
 if (isMain && cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);

@@ -1,0 +1,36 @@
+// Leaf module: bank location and generic git/fs/path/text helpers. Imports nothing from bank.mjs.
+import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { join, basename, dirname, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+
+const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
+export { INDEX_W, OUT_MAX };
+// Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
+export const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
+export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
+
+export const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
+export const project = () => {
+   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir'); if (!g) return '';
+  if (g.includes('/.git/modules/')) return basename(g); // submodule
+  return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
+};
+export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
+// .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
+// A symlinked .md counts only when its realpath is a file inside the walked root (same rule as search).
+export const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
+export const mdsDeep = (d, rel = '', root = d) => existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), `${rel}${e.name}/`, root) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort() : [];
+export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
+export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
+export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+export const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
+  if (s.length < max) return s;
+  let n = max - 40;
+  if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
+  return s.slice(0, n) + '\n[truncated to output cap]\n';
+};
+
+// `git -C BANK` wrapper; throws; output untrimmed (porcelain).
+export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 });
