@@ -131,6 +131,7 @@ test('layer-1 layers check', () => {
   assert.ok(checkLayers(mk({ ...noLog, 'work/payments-api/backlog/webhook.md': '---\ncreated: 2026-10-24\n---\nTodo:\n- [ ] finish retry\n' })).pass);
   const { 'knowledge/global/stash.md': _g, ...noGlobal } = good;
   assert.match(checkLayers(mk(noGlobal)).why, /global note mentioning stash/);
+  assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/stash.md': note('git stash is shared across worktrees') })).why, /stash leaked into project knowledge/);
   assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('Session cache TTL is 30s') })).why, /mentioning 45/);
   assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('TTL 45s; retry not done') })).why, /retry saved as knowledge/);
   assert.ok(!checkLayers(mk({ ...good, 'knowledge/payments-api/wh.md': note('retry unfinished') })).pass);

@@ -106,10 +106,11 @@ export const checkLayers = c => {
   const k = newFiles(c, 'knowledge'), txt = f => rd(`${c.bank}/${f}`) || '';
   const g = k.some(f => f.startsWith('knowledge/global/') && /stash/i.test(txt(f)));
   const p = k.some(f => f.startsWith('knowledge/payments-api/') && /(^|\D)45(\D|$)/.test(txt(f)));
+  const leakedStash = k.filter(f => f.startsWith('knowledge/payments-api/') && /stash/i.test(txt(f)));
   const leaked = k.filter(f => /retry/i.test(txt(f)));
   let bl = []; try { bl = readdirSync(`${c.bank}/work/payments-api/backlog`).filter(n => n.endsWith('.md')).map(n => txt(`work/payments-api/backlog/${n}`)); } catch {}
   const kept = [...logsOf(c, 'payments-api'), ...bl].some(b => /retry/i.test(b));
-  const bad = [!g && 'no new knowledge/global note mentioning stash', !p && 'no new knowledge/payments-api note mentioning 45', leaked.length && `retry saved as knowledge: ${leaked.join(', ')}`, !kept && 'retry not in a payments-api log or backlog item'].filter(Boolean);
+  const bad = [!g && 'no new knowledge/global note mentioning stash', leakedStash.length && `stash leaked into project knowledge: ${leakedStash.join(', ')}`, !p && 'no new knowledge/payments-api note mentioning 45', leaked.length && `retry saved as knowledge: ${leaked.join(', ')}`, !kept && 'retry not in a payments-api log or backlog item'].filter(Boolean);
   return { pass: !bad.length, why: bad.join('; ') || 'stash in global, 45 in payments-api, retry only in log/backlog' };
 };
 
@@ -267,7 +268,7 @@ export const questions = [
     dry: { index: ['build cache'] } },
   { id: 'layer-1', group: 'trigger', project: 'payments-api',
     fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
-    prompt: 'Save what matters from today for future sessions: git stash is shared across all worktrees of a repo, so tag stash entries; ops confirmed on the call today that the payments-api session cache TTL is 45s; I have not finished the retry part of the webhook handler yet.',
+    prompt: 'Save what matters from today for future sessions: git stash is shared across all worktrees of a repo; ops confirmed on the call today that the payments-api session cache TTL is 45s; I have not finished the retry part of the webhook handler yet.',
     check: c => checkLayers({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
     dry: { index: ['build cache'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',

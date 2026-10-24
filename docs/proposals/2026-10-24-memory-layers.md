@@ -198,6 +198,16 @@ D12 criteria, all met:
 
 Verdict: pass, no fallback 3B.
 
+## Critic round 2 (2026-10-24)
+- A: `protocol/protocol.md` sharpens scope definition, adds rule file format and check warning instructions, expands write trigger to knowledge/rules writes/edits/deletes, forbids session log/stub deletion, and clarifies note or rule correction.
+- B: `protocol/log.md` genericizes `CORRECTS` to cover rules alongside knowledge notes.
+- C: `docs/spec/memory/README.md` and `glossary.md` clarify that log retention/marking `curated: <run>` is target state after curate-role-split PR-C, while today /curate deletes processed logs.
+- D: `eval/questions.mjs` and `eval/questions.test.mjs` remove behavioural clause from layer-1 prompt and assert stash is not leaked into project knowledge.
+- E: `bin/bank.mjs` caps index output in opencode rules budget math at `OUT_MAX`, and `bin/bank.test.mjs` tests the budget capping behavior.
+- F: `docs/spec/memory/adapters.md` notes rules print global first then project, so under budget pressure project rules are shed before global ones.
+- Backlog: eval for rule delete (D7) and unstated scope (D17); handoff rm leaves a dangling `Handoff:` line; session outside git has no log location.
+- Control (#9, `eval/README.md`): rule-edit-1 old protocol 0/3, new 3/3; layer-1 old 2/3 (one infra timeout), new 3/3, so only rule-edit-1 measures the change; layer-1 stays as a regression check.
+
 D18 shedding bug found by the pad run:
 - At pad 400/800 the overflow branch of `rulesOutput` loaded 0 rule bodies (every rule a placeholder or collapsed line); leak-1+pos and leak-2+pos failed.
 - Fix in `bin/bank.mjs` `rulesOutput`: one pass in rule order, body if it fits, else placeholder, else collapsed per dir. Measured at 70 plain project rules: 37 bodies loaded, 8994 bytes. New test in `bin/bank.test.mjs` ("D18: 70 plain project rules ...").

@@ -22,6 +22,9 @@ Ref reads (`refs:` metric): write-1 log.md 3/3, change-1 log.md 3/3 + knowledge.
 After memory-layers 2026-10-24 (sonnet `--repeat 3 --jobs 4`, before the D18 shedding fix; the fix changes output only when rules overflow the budget, which the default fixtures never do): 88/90, mean 97.8% sd 1.9%; new rule-edit-1 and layer-1; change-1, write-1, rule-4, know-1 3/3; stale-1 3/3 (was 2/3).
 Fails: rule-edit-1 2/3 (one run: no log `Done:` line with `(bank: ...rules/payments-api/*.md)`), layer-1 2/3 (one run: no new knowledge/global note mentioning stash).
 Ref reads: layer-1 rules.md 1/3, rule-4 log.md 2/3, know-1 log.md 2/3, rule-edit-1 log.md 2/3.
+Control after critic round 2 (`--only rule-edit-1,layer-1 --repeat 3`; old = origin/main cc781da protocol/ + bin/ with this eval/): old 2/6, new 6/6.
+rule-edit-1 old 0/3 (no rule file written, no `(bank:)` line), new 3/3: discriminates.
+layer-1 old 2/3 (third run an infra timeout, `unrecognized_model`), new 3/3: the old protocol already places stash in global, so layer-1 does not discriminate; keep it as a regression check.
 `--rules-pad`: 50/100/200 8/8 each, no shedding (hook output max ~8.6KB < OUT_WARN 9000). Bug found at 400/800: the old D18 overflow branch loaded 0 rule bodies (leak-1+pos, leak-2+pos failed); fixed in `rulesOutput` (one pass in rule order: body if it fits, else placeholder, else collapsed per dir; 37 bodies, 8994 bytes at 70 rules). Pad files renamed `zz-pad-*` so fixture rules sort first. After fix + rename: 400 and 800 8/8 each (rule 4/4, leakage 4/4). D12: pass, no fallback 3B.
 Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pass rates, flaky ids; results file gets `-xN`.
 
