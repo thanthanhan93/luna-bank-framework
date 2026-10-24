@@ -15,7 +15,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the session audit | `bin/session-audit.mjs` | `node --test bin/` |
-| run the eval | `eval/README.md`, `docs/spec/memory/eval.md` | `node eval/run.mjs --dry` |
+| run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
 
 ## Mental model and main flows
