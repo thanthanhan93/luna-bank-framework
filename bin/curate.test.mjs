@@ -401,6 +401,12 @@ test('companionProblems: pure checks (arg: one array of reports per writer file)
   assert.deepEqual(companionProblems([[null, 3]]), []);
 });
 
+test('companionProblems: retarget report does not satisfy itself', () => {
+  const self = { status: 'dup', path: 'knowledge/p/t.md', summary: 'retarget: p/t', slug: 't', src: ['l.md'] };
+  assert.deepEqual(companionProblems([[self]]), ['retarget t -> p/t has no report for knowledge/p/t.md']);
+  assert.deepEqual(companionProblems([[self], [{ ...NEW1, path: 'knowledge/p/t.md' }]]), []);
+});
+
 test('companionProblems: non-writing companion must name an existing note', () => {
   const dup = { slug: 'p/x', status: 'dup', path: 'knowledge/p/x.md', summary: 's', src: ['a.md'] };
   assert.deepEqual(companionProblems([[INV, dup]], () => false), ['invalidated p/old has no companion report']);

@@ -96,7 +96,7 @@ export function companionProblems(files, has = () => true) {
     if (!m) continue;
     const t = m[1].replace(/[.,;:)]+$/, '');
     if (!scoped.test(t)) out.push(`retarget ${r.slug}: target '${t}' must be <scope>/<slug>`);
-    else if (!all.some(o => o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
+    else if (!all.some(o => o !== r && o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
   }
   return out;
 }
