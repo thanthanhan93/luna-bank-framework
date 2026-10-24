@@ -1,16 +1,6 @@
-# Orchestrate model tiers
+# Orchestrate non-default models
 
-User-curated: the skill reads the Defaults at invoke; alternates/combos/facts are reference for non-default picks. Swap defaults, move alternates between tiers, add models freely - the skill only needs S/M/L defaults to exist.
-
-## Defaults (what the skill uses)
-
-| Tier | Role | Claude Code (model alias) | opencode (model ref) |
-|---|---|---|---|
-| S | search, read, summarise, logs; implement & test a well-defined task | haiku | jet-helix/bedrock/eu.anthropic.claude-haiku-5-5 |
-| M | complex or uncertain implement; review (`critic`) | sonnet | jet-helix/bedrock/eu.anthropic.claude-sonnet-5-5 |
-| L | design trade-offs nobody else can settle | opus | jet-helix/bedrock/eu.anthropic.claude-opus-5-5 |
-
-Harness detection: a subagent tool that takes `providerID/modelID` refs is opencode - use the opencode column; an Agent `model` field taking bare aliases is Claude Code.
+Defaults (S/M/L) live in SKILL.md; this file is for picking a non-default model. User-curated: add or move models freely.
 
 ## Alternates (opencode only; Claude Code is limited to aliases unless you remap ANTHROPIC_DEFAULT_*_MODEL)
 

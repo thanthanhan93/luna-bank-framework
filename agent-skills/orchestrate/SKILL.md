@@ -12,10 +12,14 @@ On invoke: read the handoff doc or bank backlog item `work/<project>/backlog/<id
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
 ## Models (set `model` on every Agent call)
-Read `references/models.md` Defaults at invoke: tiers S/M/L map to concrete models per harness (user-curated); the rest of that file only when picking a non-default model.
-- S: search, read, summarise, logs (`Explore` agent), implement & test with well-defined task.
-- M: implement, test for complex or uncertain task, review (`general-purpose`, `critic`).
-- L: only design trade-offs nobody else can settle.
+| Tier | Role | Claude Code (model alias) | opencode (model ref) |
+|---|---|---|---|
+| S | search, read, summarise, logs (`Explore`); implement & test a well-defined task | haiku | jet-helix/bedrock/eu.anthropic.claude-haiku-5-5 |
+| M | complex or uncertain implement (`general-purpose`); review (`critic`) | sonnet | jet-helix/bedrock/eu.anthropic.claude-sonnet-5-5 |
+| L | design trade-offs nobody else can settle | opus | jet-helix/bedrock/eu.anthropic.claude-opus-5-5 |
+
+Harness: a subagent tool taking `providerID/modelID` refs is opencode; an Agent `model` field taking bare aliases is Claude Code.
+Non-default model (alternates, 9router, Lumen, agent-name mapping): read `references/models.md`.
 Every subagent prompt states output format and size (≤15 lines, `file:line`, no code dumps).
 
 ## Loop per request
