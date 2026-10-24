@@ -11,8 +11,6 @@ const bankPath = resolve(root, 'bin/bank.mjs');
 const mapText = () => readFileSync(mapPath, 'utf8');
 const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 const topLevel = new Set(tracked.map(f => f.split('/')[0]));
-// Generated or tool dirs that need no map entry (e.g. HTML artifacts from lavish).
-const IGNORE = ['.lavish'];
 
 test('map.md: required headings in fixed order', () => {
   const required = ['## Start here by task', '## Mental model and main flows', '## Annotated directory tree', '## Entry points and external dependencies', '## Boundaries and conventions', '## Invariants and gotchas'];
@@ -58,7 +56,6 @@ test('map.md: every bank.mjs command is listed', () => {
 test('map.md: every top-level repo dir is listed', () => {
   const dirs = new Set(tracked.filter(f => f.includes('/')).map(f => f.split('/')[0]));
   for (const d of dirs) {
-    if (IGNORE.includes(d)) continue;
     assert.ok(mapText().includes(`\`${d}/\``), `add to docs/map.md tree: - \`${d}/\`: <what it holds>`);
   }
 });

@@ -123,4 +123,3 @@ node --test bin/ adapters/
 node eval/run.mjs --dry      # see eval/README.md
 ```
 
-`adapters/opencode/probe.js` logs what the installed opencode runtime really offers.

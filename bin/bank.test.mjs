@@ -1022,13 +1022,6 @@ test('backlog list: long title clipped, status tags whole; missing title says wh
   }
 });
 
-test('git-guard: co-author rule is env-gated off; allows human co-author and plain commit', () => {
-  const gg = command => spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: tmp() }), encoding: 'utf8' });
-  assert.equal(gg('git commit -m "fix"').stdout, '');
-  assert.equal(gg('git commit -m "fix\n\nCo-Authored-By: Alice <a@x>"').stdout, '');
-  assert.equal(gg('git commit -m "fix\\n\\nCo-Authored-By: Claude <noreply@anthropic.com>"').stdout, '');
-});
-
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
   const repo = join(tmp(), 'r'); mkdirSync(repo);
   g(repo, 'init', '-q', '-b', 'main');
@@ -1562,52 +1555,6 @@ test('bank sync: merge in progress exits 0 and skips', () => {
     assert.match(r.stderr, /merge in progress, skipped/);
     assert.equal(g(repo, 'rev-parse', 'HEAD').trim(), head);
   } finally { rmSync(repo, { recursive: true, force: true }); }
-});
-
-test('bank sync: --dry flag', () => {
-  const env = mkSyncRepos();
-  try {
-    put(env.peer, 'rules/global/remote.md', '# Remote\n');
-    g(env.peer, 'add', '.');
-    g(env.peer, 'commit', '-q', '-m', 'remote commit');
-    g(env.peer, 'push', '-q', 'origin', 'main');
-
-    put(env.bank, 'rules/global/local.md', '# Local\n');
-    g(env.bank, 'add', '.');
-    g(env.bank, 'commit', '-q', '-m', 'local commit');
-
-    const dry = run(env.bank, env.bank, 'sync', '--dry');
-    assert.equal(dry.status, 0);
-    assert.equal(dry.stdout.trim(), 'bank sync: would pull 1, push 1');
-    assert.ok(!existsSync(join(env.bank, 'rules/global/remote.md')));
-
-    const sync = run(env.bank, env.bank, 'sync');
-    assert.equal(sync.status, 0);
-    assert.equal(sync.stdout.trim(), 'bank sync: pulled 1, pushed 1');
-    assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
-  } finally {
-    env.cleanup();
-  }
-});
-
-test('bank sync: --dry makes no snapshot', () => {
-  const env = mkSyncRepos();
-  try {
-    put(env.peer, 'rules/global/remote.md', '# Remote\n');
-    g(env.peer, 'add', '.');
-    g(env.peer, 'commit', '-q', '-m', 'remote commit');
-    g(env.peer, 'push', '-q', 'origin', 'main');
-    put(env.bank, 'work/myproj/log/x.md', '# Log\n');
-    const head = g(env.bank, 'rev-parse', 'HEAD').trim();
-
-    const r = run(env.bank, env.bank, 'sync', '--dry');
-    assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), 'bank sync: would pull 1, push 0');
-    assert.equal(g(env.bank, 'rev-parse', 'HEAD').trim(), head);
-    assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/log\/x\.md/);
-  } finally {
-    env.cleanup();
-  }
 });
 
 test('bank sync: not a git repo or detached HEAD', () => {

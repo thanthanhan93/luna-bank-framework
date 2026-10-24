@@ -256,7 +256,7 @@ export function curateCmd(sub, args, ctx) {
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
     const body = [head, '', ...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
     const msg = join(R.dir, 'body.txt'); writeFileSync(msg, body);
-    if (ctx.sync(false, msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
+    if (ctx.sync(msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
     // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit: find it by its run: line, anchored so run id `a` never matches `a-2`
     const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
     if (!sha) { console.error(`bank: curate commit: no commit with run: ${R.run} (see bank sync line above); rerun curate commit`); return 1; }

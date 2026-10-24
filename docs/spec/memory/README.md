@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep [--units] | curate validate|verify|commit --run <id> | recent [--days N] | sync [--dry] [--msg <file>] [--bg]
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep [--units] | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; role prompts next to it (extractor, labels, writer, drafter)
 bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep --units | validate | verify | commit
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md

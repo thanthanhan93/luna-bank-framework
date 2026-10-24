@@ -707,8 +707,6 @@ function gitGuard(input) {
   const deny = reason => process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
   }));
-  // disabled by default: replaced by Claude Code attribution config; set BANK_GIT_GUARD_COAUTHOR=1 to re-enable
-  if (process.env.BANK_GIT_GUARD_COAUTHOR === '1' && /\bgit\s+commit\b/.test(cmd) && /co-authored-by:\s*claude/i.test(cmd)) return deny('git-guard: drop the Co-Authored-By: Claude trailer (user rule: no agent co-author); commit again without it.');
   const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
   if (m) {
     // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.
@@ -840,7 +838,7 @@ function staleRefs(projects) {
   return out;
 }
 
-export function syncBank(dry = false, msgFile = '') {
+export function syncBank(msgFile = '') {
   if (!existsSync(BANK) || !isDir(BANK)) {
     console.error('bank sync: not a git repository');
     return 1;
@@ -862,7 +860,7 @@ export function syncBank(dry = false, msgFile = '') {
     return 1;
   }
 
-  if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
+  { // unmerged paths: `add -A` would resolve them and commit conflict markers
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) {
       console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
@@ -874,7 +872,7 @@ export function syncBank(dry = false, msgFile = '') {
     }
   }
 
-  if (!dry) { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
+  { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
     const ents = runGit(['status', '--porcelain', '-uall', '-z']).stdout.split('\0').filter(Boolean), paths = [];
     for (let i = 0; i < ents.length; i++) {
       paths.push(ents[i].slice(3));
@@ -924,12 +922,6 @@ export function syncBank(dry = false, msgFile = '') {
   }
   let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
 
-  if (dry) {
-    if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
-    else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
-    return 0;
-  }
-
   if (pulled === 0 && pushed === 0) {
     console.log('bank sync: up to date');
     return 0;
@@ -975,7 +967,7 @@ export function syncBank(dry = false, msgFile = '') {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1006,7 +998,7 @@ if (cmd === 'search') {
   process.exit(0);
 }
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
-if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg') && !a.includes('--dry')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(a.includes('--dry'), mi >= 0 ? a[mi + 1] : '')); }
+if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(mi >= 0 ? a[mi + 1] : '')); }
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
