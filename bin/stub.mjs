@@ -34,7 +34,6 @@ export function logStub(input) {
   stubRun(h, proj);
 }
 
-export const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
