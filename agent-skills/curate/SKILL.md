@@ -72,3 +72,4 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    Show any `held back (possible secret):` lines to the user.
    Show any `warn: not committed (non-.md): <path>` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
+   `bank sync` also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.
