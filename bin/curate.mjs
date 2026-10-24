@@ -1,4 +1,4 @@
-// Curate script layer: prep --units, validate, verify, commit. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
+// Curate script layer: prep, validate, verify, commit. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import; must NOT import bank.mjs (top-level-await cycle). Everything bank-specific arrives via ctx.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
@@ -135,18 +135,19 @@ export function curateCmd(sub, args, ctx) {
   try {
     if (sub === 'prep') return prep();
     const run = typeof o.run === 'string' ? o.run : '';
-    if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep --units)`); return 2; }
+    if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`); return 2; }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
     return { validate, verify, commit }[sub](R);
   } catch (e) { console.error(`bank: curate ${sub}: ${e.message}`); return 1; }
 
   function prep() {
+    if (o.units !== undefined) { console.error('bank: curate prep: --units was removed; plain `curate prep` runs the units pipeline'); return 2; }
     const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
-    if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep --units: --batch needs an integer >= 1'); return 2; }
+    if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep: --batch needs an integer >= 1'); return 2; }
     const projs = all ? ctx.dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : ctx.project()];
-    if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep --units needs a project (git repo or --project <name>) or --all'); return 2; }
+    if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep needs a project (git repo or --project <name>) or --all'); return 2; }
     const skip = o['skip-session'];
-    if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep --units: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
+    if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
     mkdirSync(join(BANK, '.cache'), { recursive: true });
     if (!existsSync(join(BANK, '.cache', '.gitignore'))) writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
     const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
@@ -201,7 +202,7 @@ export function curateCmd(sub, args, ctx) {
   }
   function verify(R) {
     const p = R.project;
-    if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep --units'); return 1; }
+    if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep'); return 1; }
     if (!existsSync(join(R.dir, 'todos.json'))) { console.error('bank: curate verify: run curate validate first'); return 1; }
     const todos = readJson(join(R.dir, 'todos.json'));
     for (const t of todos) {

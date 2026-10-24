@@ -32,9 +32,9 @@ function prepBank() {
   return b;
 }
 
-test('prep --units: pairing, orphan, noise, curated and fresh skip, no git change', () => {
+test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p');
+  const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^run \d{8}-\d{6}-p p: 3 units in 1 batches, 1 noise, dir /m);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
@@ -52,16 +52,15 @@ test('prep --units: pairing, orphan, noise, curated and fresh skip, no git chang
   assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
 });
 
-test('prep --units: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
+test('prep: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
   const b = prepBank();
-  assert.match(run(b, 'curate', 'prep', '--units', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);
-  assert.match(run(b, 'curate', 'prep', '--units', '--project', 'nope').stdout, /nothing to curate/);
-  assert.equal(run(b, 'curate', 'prep', '--units', '--project', 'p', '--batch', '0').status, 2);
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);
+  assert.match(run(b, 'curate', 'prep', '--project', 'nope').stdout, /nothing to curate/);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
 });
 
-test('legacy prep skips curated files; plain prep without --units unchanged', () => {
-  const b = prepBank(); const r = run(b, 'curate', 'prep', '--dry', '--project', 'p');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /0500-done/); assert.match(r.stdout, /read 2026-01-01-0100-a\.md/);
+test('prep: removed --units flag exits 2 with a message', () => {
+  const r = run(prepBank(), 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 2); assert.match(r.stderr, /--units was removed/);
 });
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -153,7 +152,7 @@ test('outcomeLines: stub-attributed report and rule decision land in the unit ou
 });
 
 function validateSetup() {
-  const b = prepBank(); const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--batch', '2');
+  const b = prepBank(); const r = run(b, 'curate', 'prep', '--project', 'p', '--batch', '2');
   assert.equal(r.status, 0, r.stderr);
   const id = runId(r.stdout), d = runDir(b, 'p'), lines = f => readFileSync(join(b, 'work/p/log', f), 'utf8').split('\n').length;
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
@@ -232,10 +231,10 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
 // ---- stage / commit / restore ----
 const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
-test('prep --units --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
+test('prep --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
   const SID = 'skipsess-1234-5678', L = 'work/p/log/', SL = '2026-01-01-0800-own.md', SS = '2026-01-01-0801-stub-skipsess.md';
   const b = prepBank(); put(b, L + SL, LOG(SID)); put(b, L + SS, stub(SID)); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'own');
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^skip session skipsess-1234: 2 files$/m);
   assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
@@ -254,18 +253,18 @@ test('prep --units --skip-session: matching old log and stub leave units and fil
   assert.match(readFileSync(join(b, L, B), 'utf8'), /^curated:/m);
 });
 
-test('prep --units --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
+test('prep --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
   const b = prepBank();
-  assert.doesNotMatch(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'cccc3333-ffff');
+  assert.doesNotMatch(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff');
   assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
-  assert.equal(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
 });
 
 function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
+  const r = run(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', target: 'item-x', claim: 'do the thing' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'in-repo: x' })], [C]: [c(C, { label: 'todo', target: 'item-x', claim: 'do the thing' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
@@ -292,7 +291,7 @@ test('commit: logs whose frontmatter setFm normalises (trailing spaces, blank li
   for (const f of [A, B]) { const t = readFileSync(join(b, 'work/p/log', f), 'utf8'); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.ok(isCuratedText(t), f); }
 });
 
-test('curated log edited after commit is uncurated again (prep --units, nudge count); unchanged and legacy stamps stay curated', () => {
+test('curated log edited after commit is uncurated again (prep, nudge count); unchanged and legacy stamps stay curated', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
@@ -300,10 +299,10 @@ test('curated log edited after commit is uncurated again (prep --units, nudge co
   put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
   const nudge = () => { const repo = join(tmp(), 'p'); mkdirSync(repo); g(repo, 'init', '-q'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
   assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
-  assert.match(run(b, 'curate', 'prep', '--units', '--project', 'p').stdout, /nothing to curate/);
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
   assert.match(nudge(), /^2 session logs not curated/m); // fresh + the edited log
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
 });
@@ -349,7 +348,7 @@ test('verify: invalidated with missing file fails; with file touched passes', ()
 
 test('verify: units.json without started fails (older run dir); malformed started too', () => {
   const { b, id, d } = flow(), f = join(d, 'units.json'), u = JSON.parse(readFileSync(f, 'utf8'));
-  for (const bad of [undefined, 'x', null]) { writeFileSync(f, JSON.stringify({ ...u, started: bad })); const r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /run predates verify; rerun curate prep --units/); }
+  for (const bad of [undefined, 'x', null]) { writeFileSync(f, JSON.stringify({ ...u, started: bad })); const r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /run predates verify; rerun curate prep/); }
 });
 
 const repArr = (d, name, a) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify(a)); };
@@ -437,7 +436,7 @@ test('verify: bad report schema, writer report validation', () => {
 test('verify: success writes summary, index untouched, backlog idempotent', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'unrelated.txt', 'dirty\n', 0);
-  const r0 = run(b, 'curate', 'prep', '--units', '--project', 'p'); // second run
+  const r0 = run(b, 'curate', 'prep', '--project', 'p'); // second run
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
@@ -498,7 +497,7 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
   assert.equal(g(b, 'status', '--porcelain'), ''); assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0600-fresh.md'), 'utf8'), /curated:/);
   assert.equal(commitC(b, id).status, 1); // already committed
-  const rc = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
+  const rc = run(b, 'curate', 'prep', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
 });
 
 test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD', () => {
@@ -643,7 +642,7 @@ test('commit: outcome none and approved rules line', () => {
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\n');
-  const r = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
 });
 
 test('stubRun: curated marker kept when signals unchanged, dropped when they change', () => {
