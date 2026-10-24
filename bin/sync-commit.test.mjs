@@ -2,13 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
 const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
+
+// A detached `sync --bg` child (node + its git children) has the repo as cwd. Wait until no process
+// holds anything under repo (lsof), bounded; false on timeout or when lsof is missing (rm retries cover that).
+const settle = (repo, ms = 10000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const r = spawnSync('lsof', ['-t', '+D', repo], { encoding: 'utf8' });
+    if (r.error) return false;
+    if (!r.stdout.trim()) return true;
+    if (Date.now() >= end) return false;
+    spawnSync('sleep', ['0.05']);
+  }
+};
+const rmBg = repo => { settle(repo); rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
 
 test('bank sync: commits a dirty knowledge/ file', () => {
   const repo = bareSync('kn');
@@ -166,7 +180,7 @@ test('bank sync --bg: returns fast, detached child commits', () => {
     let ok = false;
     while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
     assert.ok(ok, 'background commit not made');
-  } finally { rmSync(repo, { recursive: true, force: true }); }
+  } finally { rmBg(repo); }
 });
 
 test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => {
@@ -180,7 +194,22 @@ test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => 
     let m = '';
     while (Date.now() < end && m !== 'bg: custom') { const r = spawnSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' }); m = r.status === 0 ? r.stdout.trim() : ''; if (m !== 'bg: custom') spawnSync('sleep', ['0.1']); }
     assert.equal(m, 'bg: custom');
-  } finally { rmSync(repo, { recursive: true, force: true }); }
+  } finally { rmBg(repo); }
+});
+
+test('settle: true on idle repo and missing dir; false (bounded) while a process holds the repo', () => {
+  const repo = bareSync('settle');
+  try {
+    assert.equal(settle(repo), true);
+    assert.equal(settle(join(repo, 'nope')), true);
+    const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},3000)'], { cwd: repo, stdio: 'ignore' });
+    try {
+      spawnSync('sleep', ['0.3']);
+      const t0 = Date.now();
+      assert.equal(settle(repo, 300), false);
+      assert.ok(Date.now() - t0 < 2000);
+    } finally { c.kill(); }
+  } finally { rmBg(repo); }
 });
 
 test('bank sync --bg: missing bank and --msg without path never fail the hook', () => {
