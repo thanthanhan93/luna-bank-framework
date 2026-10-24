@@ -70,7 +70,6 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
    Body: the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, `session-written` lines for unrecorded knowledge/rules paths, and `run: <id>`.
    The script generates the body from the run JSON and committed paths, never an LLM.
 8. `bank sync` once; on failure report it, do not retry.
-   It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.
 
 Completion: one `curate:` commit exists, `bank check` has no failure in this run's paths, processed logs carry `curated:`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.

@@ -1540,7 +1540,7 @@ test('bank sync: autostash conflict', () => {
     const sha = r.stderr.match(/\b[0-9a-f]{40}\b/)?.[0];
     assert.ok(sha, r.stderr);
     assert.match(r.stderr, /rebased locally, not pushed/);
-    assert.ok(r.stderr.includes(`git stash apply ${sha}`), r.stderr);
+    assert.ok(r.stderr.includes(`git stash apply ${sha}; do not drop it`), r.stderr);
     assert.ok(g(env.bank, 'stash', 'list', '--format=%H').split(/\r?\n/).includes(sha));
     assert.equal(g(env.remote, 'rev-parse', 'main').trim(), remoteHead);
   } finally {
