@@ -250,6 +250,7 @@ test('commit: non-.md files under knowledge/ are not owned (secret scan covers .
   put(b, 'knowledge/p/creds.json', `{"k":"${'AKIA' + 'X'.repeat(16)}"}\n`, 0); put(b, 'knowledge/p/.a.md.swp', 'junk\n', 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.match(r.stdout, /^warn: not committed \(non-\.md\): knowledge\/p\/creds\.json$/m);
   for (const f of ['knowledge/p/creds.json', 'knowledge/p/.a.md.swp']) { assert.ok(!inHead(b).includes(f), f); assert.ok(g(b, 'status', '--porcelain', '-uall').includes(`?? ${f}`), f); }
 });
 

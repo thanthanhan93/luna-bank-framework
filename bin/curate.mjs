@@ -244,7 +244,7 @@ export function curateCmd(sub, args, ctx) {
       if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
     }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
-    const owned = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path).filter(x => x.endsWith('.md')); // curator owns .md under knowledge/ and rules/ of every project; the secret scan covers .md only, other files stay untouched
+    const dirty = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path), owned = dirty.filter(x => x.endsWith('.md')); // curator owns .md under knowledge/ and rules/ of every project; the secret scan covers .md only, other files stay untouched
     const todoFiles = readJson(join(R.dir, 'todos.json')).map(t => `work/${p}/backlog/${t.target}.md`);
     let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
     const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
@@ -255,6 +255,7 @@ export function curateCmd(sub, args, ctx) {
     const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && pathOf(m, paths));
     const held = [...new Set(sec.map(m => pathOf(m, paths)))];
     for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
+    for (const x of dirty.filter(x => !x.endsWith('.md'))) console.log(`warn: not committed (non-.md): ${x}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
     for (const x of held) console.log(`held back (possible secret): ${x}`);
     const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? lit('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
@@ -275,7 +276,7 @@ export function curateCmd(sub, args, ctx) {
       lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {
       for (const [f, t] of orig) { writeFileSync(f, t); utimesSync(f, ...times.get(f)); } // old mtime: a fresh prep must not see them as fresh
-      const undo = paths.filter(x => !pre.has(x)); // every commit path not staged before the run, not only unit files
+      const undo = paths.filter(x => !pre.has(x)); // every commit path not staged before the run, not only unit files; pre-staged paths keep membership, but add -A may have replaced their staged content with the working-tree version
       try { if (undo.length) lit('reset', '-q', '--', ...undo); } catch {}
       console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
     }
