@@ -46,8 +46,9 @@ D6. Git reads stay: `bank recent` (`git log`), drafter dedupe over the last 20 `
 
 D7. Protocol: replace `protocol/protocol.md:48` with "A session never runs git in the bank; the SessionEnd hook and /curate snapshot it; `bank sync` pushes."
 
-D8. Rename `curate stage` to `curate verify`: it applies todos and checks receipts, no git index involved.
-Open: user did not confirm D8; default keep `stage` unless approved.
+D8. Rename `curate stage` to `curate verify`: it applies todos and checks receipts, no git index involved (user 2026-10-24).
+
+D9. opencode does not sync: it has no session end (`bin/bank.mjs:727`) and a sync per turn end is too many commits; the next Claude Code session end or /curate snapshots its changes (user 2026-10-24).
 
 ## Consequences
 
@@ -57,19 +58,14 @@ Open: user did not confirm D8; default keep `stage` unless approved.
 - SessionEnd gets network work; run sync detached (spawn, unref) so the hook returns at once.
 - Closes `bank-commit-ad-path` (no `--only`); `curate-stage-commit-robust` Todo is all done except merging PR 106, which has merged: close it.
 
-## Open questions
-
-1. opencode has no session end (`bin/bank.mjs:727`); sync on every turn end is too many commits. Proposed: opencode does not sync; the next Claude Code session end or /curate snapshots its changes.
-2. D8 rename: yes or no.
-
 ## Touch points
 
 | File | Change |
 |---|---|
 | `bin/bank.mjs` | `syncBank`: whole-bank add, `--msg`, never non-zero on network/lock; usage string; drop restore dispatch |
-| `bin/curate.mjs` | prep `started`; `stage` receipt by mtime; `commit` per D3; delete `changes`, `restore` |
+| `bin/curate.mjs` | prep `started`; `stage` renamed `verify`, receipt by mtime; `commit` per D3; delete `changes`, `restore` |
 | `hooks/hooks.json` | SessionEnd adds detached `bank sync` |
-| `agent-skills/curate/SKILL.md` | steps 5-8 |
+| `agent-skills/curate/SKILL.md` | steps 5-8, `stage` -> `verify` |
 | `protocol/protocol.md` | line 48 per D7 |
 | `docs/spec/memory/curator.md` | Behaviour (commit, halt), Steps 1, 5, 7, 8, Restore section |
 | `docs/spec/memory/README.md` | who-writes-what: script and session rows |
