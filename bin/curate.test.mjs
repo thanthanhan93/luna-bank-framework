@@ -294,18 +294,18 @@ test('commit: bad frontmatter in a run path (writer-reported note) halts, nothin
   const r2 = commitC(b2.b, b2.id); assert.equal(r2.status, 0, r2.stdout); assert.match(r2.stdout, /warn: knowledge\/z\/bad\.md: missing frontmatter/);
 });
 
-test('commit: git failure restores unit files and unstages them; rerun succeeds', () => {
+test('commit: git failure restores unit files (text, mtime), unstages every run path; rerun succeeds', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(stage(b, id).status, 0);
   const units = [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md'].map(f => `work/p/log/${f}`);
-  const before = units.map(f => readFileSync(join(b, f), 'utf8')), n0 = +g(b, 'rev-list', '--count', 'HEAD'), hook = join(b, '.git/hooks/pre-commit');
+  const before = units.map(f => readFileSync(join(b, f), 'utf8')), mt0 = units.map(f => statSync(join(b, f)).mtimeMs), n0 = +g(b, 'rev-list', '--count', 'HEAD'), hook = join(b, '.git/hooks/pre-commit');
   mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
   const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /curate commit: git commit failed: .*; unit files restored, rerun curate commit/);
   assert.deepEqual(units.map(f => readFileSync(join(b, f), 'utf8')), before);
-  const cached = g(b, 'diff', '--cached', '--name-only').split('\n');
-  for (const f of units) assert.ok(!cached.includes(f), f);
+  assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // no path of this run stays staged (note, logs, backlog)
+  units.forEach((f, i) => assert.ok(Math.abs(statSync(join(b, f)).mtimeMs - mt0[i]) <= 1, `mtime ${f}`)); // fresh prep must not skip them as fresh
   assert.ok(!existsSync(join(d, 'committed.txt'))); assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0);
   rmSync(hook);
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
