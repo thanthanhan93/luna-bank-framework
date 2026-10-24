@@ -18,7 +18,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
 - **No auto-fix.** A failing `bank check` on paths the run wrote halts it: report the failing lines, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
-- One run and one commit per curated project's logs; the commit may hold notes for other projects (D4) and dirty `knowledge/`/`rules/` of every project. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
+- One run and one commit per curated project's logs; the commit may hold notes for other projects (D4). `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Skip your own current session's log if listed.
 
 ## Steps
@@ -73,4 +73,3 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    Show any `held back (possible secret):` lines to the user.
    Show any `warn: not committed (non-.md): <path>` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
-   It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.

@@ -772,6 +772,16 @@ test('commit D3: PROMOTE commits the approved target and the deleted source; bod
   assert.match(g(b, 'log', '-1', '--format=%b'), /^session-written rules\/p\/x\.md$/m);
 });
 
+test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
+  for (const bad of ['../x.md', 'knowledge/global/x.md']) {
+    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0)); decide(d, [[bad, 'approved']]);
+    assert.equal(stage(b, id).status, 0);
+    const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+    assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved rule path not allowed: ${bad}`), r.stderr);
+    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+  }
+});
+
 test('commit D3: DEMOTE commits the deleted source rule and a knowledge note written after stage', () => {
   const { b, id, d } = flow(b => commitRule(b, 'rules/p/x.md'));
   rmSync(join(b, 'rules/p/x.md')); decide(d, [['rules/p/x.md', 'approved']]);
