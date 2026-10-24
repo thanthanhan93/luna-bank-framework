@@ -249,10 +249,11 @@ export function curateCmd(sub, args, ctx) {
     let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
     const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
     const { bad, warn } = ctx.checkData();
-    const hitIn = (set, m) => { const k = m.split(':')[0], tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === k || x.startsWith(k + '/') || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
+    const pathOf = (m, set) => set.filter(x => m.startsWith(x + ':')).sort((a, b) => b.length - a.length)[0]; // longest known path: names may contain ':'
+    const hitIn = (set, m) => { const own = pathOf(m, set), k = own ?? (pathOf(m, paths) ? null : m.split(':')[0]), tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === own || (k != null && (x === k || x.startsWith(k + '/'))) || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
     const halt = bad.filter(m => hitIn(runPaths, m));
-    const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && paths.includes(m.split(':')[0]));
-    const held = [...new Set(sec.map(m => m.split(':')[0]))];
+    const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && pathOf(m, paths));
+    const held = [...new Set(sec.map(m => pathOf(m, paths)))];
     for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
     for (const x of held) console.log(`held back (possible secret): ${x}`);

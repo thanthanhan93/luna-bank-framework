@@ -606,6 +606,15 @@ test('commit: glob chars in a note name are literal pathspecs (a held-back a.md 
   assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/a\.md/);
 });
 
+test("commit: a possible secret in a note whose name contains ':' is held back (path matched, not split on ':')", () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a:b.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a:b\.md$/m);
+  assert.ok(!g(b, 'show', '--name-only', '--format=', 'HEAD').split('\n').includes('knowledge/p/a:b.md'));
+});
+
 test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {
   const { b, id } = ready();
   assert.equal(stage(b, id).status, 0);
