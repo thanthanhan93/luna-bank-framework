@@ -1,0 +1,63 @@
+// Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
+export const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
+// mkput(age): put() writes a file and sets its mtime to `age` seconds ago (default per factory); put(..., age) overrides.
+export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); const t = Date.now() / 1000 - age; utimesSync(f, t, t); };
+export const put = mkput(2 * 3600);
+export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+export const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
+export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
+export const mkrepo = name => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q'); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
+export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
+export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
+
+export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
+export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
+export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), r = readdirSync(d).find(x => x.endsWith(`-${proj}`)); return join(d, r); };
+export const runId = out => out.match(/^run (\S+) /m)[1];
+
+// transcript builders
+export const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
+export const uMsg = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: typeof text === 'string' ? [{ type: 'text', text }] : text }, ...extra });
+export const tUse = (name, input, id) => ({ type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+export const tRes = (id, text) => ({ type: 'user', timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
+export const stubIn = (bank, cwd, h) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ cwd, ...h }), encoding: 'utf8' });
+
+// curate fixtures
+export function prepBank() {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
+  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3'));                // orphan stub, real work
+  put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
+  put(b, L + '2026-01-01-0500-done.md', `---\ncurated: 20260101-000000-p\n---\nDone:\n`);
+  put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  return b;
+}
+
+export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
+
+export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
+
+export function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
+  const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  pre(b);
+  const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', target: 'item-x', claim: 'do the thing' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'in-repo: x' })], [C]: [c(C, { label: 'todo', target: 'item-x', claim: 'do the thing' })] }));
+  assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
+  return { b, id, d, A, B, C };
+}
+
+export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+
+export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
+export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);

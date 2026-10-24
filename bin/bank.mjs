@@ -77,37 +77,6 @@ function logs(proj) {
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
-function findRepoRoot(proj, noRel = false) {
-  const logDir = join(BANK, 'work', proj, 'log');
-  const top = raw => { // nearest existing ancestor -> git toplevel
-    let d = raw.startsWith('~') ? join(homedir(), raw.slice(1)) : raw;
-    while (d && d !== dirname(d) && !existsSync(d)) d = dirname(d);
-    return d && existsSync(d) ? git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel') : '';
-  };
-  const files = mds(logDir).sort((x, y) => isStub(y) - isStub(x)); // stubs first, then any log's frontmatter cwd:
-  for (const f of files) {
-    const c = load2(join(logDir, f)), raw = (isStub(f) ? c.match(/^cwd:\s*(.*)$/m)?.[1] : parse(c).fm?.cwd)?.trim();
-    if (raw) { const root = top(raw); if (root) return root; }
-  }
-  const ovPath = join(BANK, 'knowledge', proj, 'overview.md');
-  if (existsSync(ovPath)) {
-    const src = [].concat(load(ovPath)?.fm?.source || []).join(' ');
-    const m = src.match(/(?:~|\/)[^\s;:,]+/);
-    if (m) { const root = top(m[0]); if (root) return root; }
-    const rel = src.split(/[\s;,]+/).find(t => /^[\w.@-]+(?:\/[\w.@-]+)+$/.test(t));
-    if (rel && !noRel) { // relative source: try known clone roots
-      const bases = [join(homedir(), 'workspace'), homedir(), ...dirs(join(BANK, 'work')).filter(o => o !== proj).map(o => findRepoRoot(o, true)).filter(Boolean).map(r => dirname(r))];
-      const segs = rel.split('/'), tails = segs.map((_, i) => segs.slice(i).join('/')).filter(t => t.includes('/')); // also drop leading segments (group/repo/README.md -> repo/README.md)
-      for (const base of bases) for (const t of tails) {
-        let d = join(base, t);
-        while (d !== base && !existsSync(d)) d = dirname(d);
-        if (d !== base) { const root = git('-C', isDir(d) ? d : dirname(d), 'rev-parse', '--show-toplevel'); if (root) return root; }
-      }
-    }
-  }
-  return '';
-}
-
 function extractSignals(content) {
   const m = content.match(/^\s*signals:\s*$/m);
   if (!m) return '';
@@ -137,7 +106,7 @@ function stubSection(content, name) {
   return out;
 }
 
-// Freshness of a log/stub, shared by `curate prep` and `curate prep --units`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
+// Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
 export function logState(fullPath, f, p, now = Date.now()) {
   let st; try { st = statSync(fullPath); } catch { return null; }
   const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
@@ -150,84 +119,13 @@ export function logState(fullPath, f, p, now = Date.now()) {
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
 }
-// Stub with nothing to curate (same decision as legacy prep's noise/no-log drop; a stub whose log covers the session counts only by its signals).
+// Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
 export function stubNoise(content) {
   const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
   if (extractSignals(content)) return false;
   if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
   const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
-}
-
-function curatePrepProject(proj, dry = false) {
-  const logDir = join(BANK, 'work', proj, 'log');
-  const allFiles = mds(logDir);
-  const now = Date.now();
-  const kept = [];
-  const skipCounts = {};
-  const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
-
-  for (const f of allFiles) {
-    const fullPath = join(logDir, f);
-    const p = load(fullPath), S = logState(fullPath, f, p, now);
-    if (!S) { addSkip('unreadable'); continue; }
-    if (p && isCuratedText(p.raw)) { addSkip('curated'); continue; } // already curated and unchanged
-    const { fileAgeMs, closedMs, isClosed } = S;
-    if (S.fresh) {
-      addSkip('fresh');
-      continue;
-    }
-    const relPath = join('work', proj, 'log', f);
-    if (isStub(f)) {
-      let content = p?.raw ?? '';
-      const detail = c => ['user', 'assistant final', 'denied', 'bank writes'].flatMap(n => stubSection(c, n).map(l => `\n  ${n}: ${l.slice(2)}`)).join('');
-      let header = (p?.body ?? '').split('\n').find(l => l.trim()) || '';
-      const hasLog = header.includes('transcript for signals only') || header.includes('session wrote a log');
-      if (hasLog) { // the log covers the session: only its signals matter
-        const sg = extractSignals(content);
-        if (sg) kept.push({ f, relPath, line: `signals ${f}: ${sg}${detail(content)}` });
-        continue;
-      }
-      const sid = content.match(/^session:\s*(.*)$/m)?.[1]?.trim() || '';
-      const tr = content.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
-      const isOpencode = tr.startsWith('opencode ') || (sid.startsWith('ses_') && tr.includes('opencode'));
-      const trExpanded = !isOpencode && tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
-      let trStat = null;
-      if (!isOpencode && tr && tr !== '?' && existsSync(trExpanded)) {
-        try { trStat = statSync(trExpanded); } catch {}
-      }
-      const liveTr = !isClosed && (trStat ? now - trStat.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
-      // Rescan from the transcript: late log (resumed/forked after SessionEnd, same id; transcript newer than `closed:`) or old-format stub (no `user turns:`).
-      const late = trStat && header.includes('session left no log') && Number.isFinite(closedMs) && trStat.mtimeMs > closedMs;
-      const rescan = trStat && sid && (late || !/^user turns:/m.test(content));
-      // A rescan runs a fake SessionEnd that closes the session's logs: never on a live/resumed session.
-      if (liveTr || (rescan && now - trStat.mtimeMs < TRANSCRIPT_FRESH)) { addSkip('live-transcript'); continue; }
-      if (rescan) {
-        const hk = { session_id: sid, transcript_path: trExpanded, hook_event_name: 'SessionEnd', _rescan: true, _cwd: content.match(/^cwd:\s*(.*)$/m)?.[1]?.trim(), _branch: content.match(/^branch:\s*(.*)$/m)?.[1]?.trim() };
-        let sc = null; try { sc = scanSession(hk, proj, logDir); } catch {}
-        if (sc?.wrote) { if (!dry) { try { stubRun(hk, proj); } catch {} } continue; }
-        if (sc) {
-          if (!dry && !extractSignals(content)) { try { stubRun(hk, proj); } catch {} const np = load(fullPath); if (np) content = np.raw; } // stub with signals: keep its recorded signals, show the fresh sections in memory only
-          else content = `user turns: ${sc.turns}\ntool uses: ${sc.toolUses}\n${[['user', sc.userLines], ['assistant final', sc.asstLines], ['denied', sc.denied], ['bank writes', sc.bankWrites.map(w => `- ${w}`)]].map(([n, l]) => l.length ? `${n}:\n${l.join('\n')}\n` : '').join('')}${content}`;
-        }
-      }
-      const sigs2 = extractSignals(content);
-      if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
-      const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
-      if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
-      addSkip('noise'); // never deleted: /curate marks it `curated:`
-    } else {
-      kept.push({ f, relPath, line: `read ${f}` });
-    }
-  }
-
-  for (const k of kept) console.log(k.line);
-
-  const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
-  const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
-  const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
-  const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
-  console.log(`${proj}: ${toReadStr}, ${skipStr}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -707,7 +605,7 @@ function scanSession(h, proj, dir) {
   return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
 }
 
-// Writes/updates/removes the stub for one session. h may carry _cwd/_branch overrides (curate prep has no live cwd).
+// Writes/updates/removes the stub for one session.
 function stubRun(h, proj) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
@@ -716,19 +614,19 @@ function stubRun(h, proj) {
   // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
   if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !S.user) return;
   const isSessionEnd = h.hook_event_name === 'SessionEnd';
-  const iso = new Date().toISOString(), cwd = one(h._cwd || process.cwd());
+  const iso = new Date().toISOString(), cwd = one(process.cwd());
   if (isSessionEnd) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
   }
-  if (isSessionEnd && !wrote && stub && !h._rescan) {
+  if (isSessionEnd && !wrote && stub) {
     try { closeLogFile(join(dir, stub), iso); } catch {}
   }
   // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
   const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
   const sig = (isSessionEnd || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
     ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if ((wrote || stub) && !(h._rescan && !wrote)) return; } // a prep rescan of a no-log stub rewrites it
+  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
   mkdirSync(dir, { recursive: true });
@@ -736,10 +634,9 @@ function stubRun(h, proj) {
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
   const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
   const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
-  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
-  const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
+  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(branch() || '?')}\n${body}${sig}\n${cur}\n`;
   const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
-  const out = isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent;
+  const out = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent;
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }
 
@@ -810,8 +707,6 @@ function gitGuard(input) {
   const deny = reason => process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
   }));
-  // disabled by default: replaced by Claude Code attribution config; set BANK_GIT_GUARD_COAUTHOR=1 to re-enable
-  if (process.env.BANK_GIT_GUARD_COAUTHOR === '1' && /\bgit\s+commit\b/.test(cmd) && /co-authored-by:\s*claude/i.test(cmd)) return deny('git-guard: drop the Co-Authored-By: Claude trailer (user rule: no agent co-author); commit again without it.');
   const m = cmd.match(/\bgit\s+(checkout|switch)\b/);
   if (m) {
     // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.
@@ -943,7 +838,7 @@ function staleRefs(projects) {
   return out;
 }
 
-export function syncBank(dry = false, msgFile = '') {
+export function syncBank(msgFile = '') {
   if (!existsSync(BANK) || !isDir(BANK)) {
     console.error('bank sync: not a git repository');
     return 1;
@@ -965,7 +860,7 @@ export function syncBank(dry = false, msgFile = '') {
     return 1;
   }
 
-  if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
+  { // unmerged paths: `add -A` would resolve them and commit conflict markers
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) {
       console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
@@ -977,7 +872,7 @@ export function syncBank(dry = false, msgFile = '') {
     }
   }
 
-  if (!dry) { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
+  { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
     const ents = runGit(['status', '--porcelain', '-uall', '-z']).stdout.split('\0').filter(Boolean), paths = [];
     for (let i = 0; i < ents.length; i++) {
       paths.push(ents[i].slice(3));
@@ -1027,12 +922,6 @@ export function syncBank(dry = false, msgFile = '') {
   }
   let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
 
-  if (dry) {
-    if (pulled === 0 && pushed === 0) console.log('bank sync: up to date');
-    else console.log(`bank sync: would pull ${pulled}, push ${pushed}`);
-    return 0;
-  }
-
   if (pulled === 0 && pushed === 0) {
     console.log('bank sync: up to date');
     return 0;
@@ -1078,7 +967,7 @@ export function syncBank(dry = false, msgFile = '') {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1109,7 +998,7 @@ if (cmd === 'search') {
   process.exit(0);
 }
 if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
-if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg') && !a.includes('--dry')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(a.includes('--dry'), mi >= 0 ? a[mi + 1] : '')); }
+if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(mi >= 0 ? a[mi + 1] : '')); }
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
@@ -1170,48 +1059,14 @@ if (cmd === 'backlog') {
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
-if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate', 'verify', 'commit'].includes(sub))) { // script layer; curate.mjs must not import this file
-  const { curateCmd } = await import('./curate.mjs');
+if (cmd === 'curate') {
+  if (!['prep', 'validate', 'verify', 'commit'].includes(sub)) {
+    console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--skip-session <id>] | validate|verify|commit --run <id>');
+    process.exit(2);
+  }
+  const { curateCmd } = await import('./curate.mjs'); // script layer; curate.mjs must not import this file
   const gitB = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 }); // throws; output untrimmed (porcelain)
   process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, sync: syncBank, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
-}
-if (cmd === 'curate') {
-  if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units [--skip-session <id>] | validate|verify|commit --run <id>');
-    process.exit(2);
-  }
-  const dry = rest.includes('--dry');
-  const all = rest.includes('--all');
-  const pi = rest.indexOf('--project');
-  const optProj = pi >= 0 ? rest[pi + 1] : '';
-  if (all) {
-    try {
-      const workDir = join(BANK, 'work');
-      const projects = dirs(workDir).sort();
-      for (const p of projects) {
-        const logDir = join(BANK, 'work', p, 'log');
-        const logFiles = mds(logDir);
-        if (!logFiles.length) continue;
-        const repoRoot = findRepoRoot(p);
-        if (!repoRoot) {
-          console.log(`skip ${p} no-repo`);
-          continue;
-        }
-        console.log(`project ${p} ${repoRoot}`);
-        curatePrepProject(p, dry);
-      }
-      process.exit(0);
-    } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
-  }
-  const proj = optProj || project();
-  if (!proj || !/^\w[\w.-]*$/.test(proj)) {
-    console.error('bank: curate prep needs a project (git repo or --project <name>)');
-    process.exit(2);
-  }
-  try {
-    curatePrepProject(proj, dry);
-    process.exit(0);
-  } catch (e) { console.error(`bank: curate prep: ${e.message}`); process.exit(2); }
 }
 if (isMain && cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);

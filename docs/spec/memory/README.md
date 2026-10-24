@@ -23,14 +23,14 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep [--units] | curate validate|verify|commit --run <id> | recent [--days N] | sync [--dry] [--msg <file>] [--bg]
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; role prompts next to it (extractor, labels, writer, drafter)
-bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep --units | validate | verify | commit
+bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep | validate | verify | commit
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
-bin/session-audit.mjs                     # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
-agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs bin/session-audit.mjs and interprets by token-turns
+tools/session-audit.mjs                   # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
+agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs tools/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
@@ -159,7 +159,7 @@ Context is about 5-6k tokens:
 
 Formats and per-type rules live in the reference files under [`protocol/`](../../../protocol/) (`log.md`, `backlog.md`, `handoff.md`, `knowledge.md`), loaded on demand via `${BANK_REF}`.
 
-The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep --units` lists a stub without signals as noise, not as a unit; nothing deletes it.
+The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep` lists a stub without signals as noise, not as a unit; nothing deletes it.
 
 ## Project docs
 

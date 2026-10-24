@@ -7,7 +7,7 @@ import os from 'node:os';
 const READ_BIG_LINES = 300, BASH_BIG_BYTES = 15000, CW_REBUILD_TOKENS = 30000, BIG_ITEM_TOKENS = 4000;
 const TOP_SOURCES = 12, TOP_ITEMS = 8, TOP_RUNS = 5, TOP_FILES = 5, CHARS_PER_TOKEN = 3.5, IMAGE_BYTES = 6000;
 const IMG_EXT = /\.(png|jpe?g|gif|webp|pdf)$/i;
-const USAGE = 'node bin/session-audit.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project <substr>] [--session <id prefix>] [--forks] [--json] [--root <dir>] [--router-db <path>]';
+const USAGE = 'node tools/session-audit.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project <substr>] [--session <id prefix>] [--forks] [--json] [--root <dir>] [--router-db <path>]';
 
 export function parseArgs(argv) {
   const o = { json: false, forks: false }; const t = new Date();
