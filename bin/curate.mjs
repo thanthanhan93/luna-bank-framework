@@ -222,7 +222,7 @@ export function curateCmd(sub, args, ctx) {
     const sum = summaryLines(reports, todos);
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
-    const paths = [...new Set([...reports.filter(r => WRITES.includes(r.status)).map(r => r.path), ...todos.map(t => `work/${p}/backlog/${t.target}.md`)])]; // the run's own non-log paths; commit does the git add
+    const paths = [...new Set(reports.filter(r => WRITES.includes(r.status)).map(r => r.path))]; // writer notes only, hash-checked by commit; todo targets are not (parallel backlog claim/done is normal; commit takes them whole)
     const hashes = Object.fromEntries(paths.map(x => [x, hashOf(x)]));
     writeJson(join(R.dir, 'staged.json'), hashes);
     console.log(`staged ${paths.length} paths`);

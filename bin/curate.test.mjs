@@ -202,7 +202,7 @@ test('stage: false receipts both directions; unreported knowledge file no longer
   let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new p\/note-one but knowledge\/p\/note-one\.md has no change/);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
   put(b, 'knowledge/p/note-one.md', KN(), 0); put(b, 'knowledge/p/sneaky.md', KN(), 0);
-  r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8'))).sort(), ['knowledge/p/note-one.md', 'work/p/backlog/item-x.md']);
+  r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8'))).sort(), ['knowledge/p/note-one.md']);
   rep(d, 'w1', { status: 'dup' }); // dup but path changed
   assert.match(stage(b, id).stdout, /false receipt: dup/);
 });
@@ -231,8 +231,8 @@ test('stage: success writes summary and staged.json hashes, index untouched, bac
   assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
   assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
-  assert.match(r.stdout, /^staged 2 paths$/m);
-  assert.deepEqual(JSON.parse(readFileSync(join(d2, 'staged.json'), 'utf8')), { 'knowledge/p/note-one.md': g(b, 'hash-object', 'knowledge/p/note-one.md').trim(), 'work/p/backlog/item-x.md': g(b, 'hash-object', 'work/p/backlog/item-x.md').trim() });
+  assert.match(r.stdout, /^staged 1 paths$/m);
+  assert.deepEqual(JSON.parse(readFileSync(join(d2, 'staged.json'), 'utf8')), { 'knowledge/p/note-one.md': g(b, 'hash-object', 'knowledge/p/note-one.md').trim() });
   const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
   assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2); assert.match(item, /^Todo:\n- \[ \]/m);
   assert.equal(stage(b, id2).status, 0); // idempotent
@@ -530,9 +530,18 @@ test('stage/commit: todo target dirty before prep (session edit) gets the todo a
   const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
   assert.match(item, /session edit/); assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2);
-  assert.ok('work/p/backlog/item-x.md' in JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8')));
+  assert.ok(!('work/p/backlog/item-x.md' in JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8')))); // todo targets are committed whole, not hash-checked
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('work/p/backlog/item-x.md'));
+  assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');
+});
+
+test('commit: parallel edit of a todo-target backlog item after stage does not fail #12; committed whole (D1)', () => {
+  const { b, id, d } = ready();
+  assert.equal(stage(b, id).status, 0);
+  const f = join(b, 'work/p/backlog/item-x.md'); writeFileSync(f, readFileSync(f, 'utf8') + '- [x] parallel claim edit\n');
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const t = g(b, 'show', 'HEAD:work/p/backlog/item-x.md'); assert.match(t, /- \[ \] do the thing/); assert.match(t, /parallel claim edit/);
   assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');
 });
 
