@@ -33,7 +33,7 @@ D3. `curate commit` shrinks to:
 1. Stamp `curated: <run-id>` on processed logs and stubs (stays at run end: an earlier stamp loses lessons if the run stops before the rule prompt).
 2. Run `bank check`; print errors, never halt on them.
 3. Write `body.txt` from run JSON as today: summary lines, `<log> -> <outcomes>`, rule decisions, `run: <id>`.
-4. `bank sync --msg body.txt`; write `committed.txt` with the new HEAD.
+4. `bank sync --msg body.txt`; write `committed.txt` with the sha of the commit whose body has `run: <id>`.
 
 D4. Drop: `baseline.txt`, `baseline-hash.json`, `changes()`, `staged.json` and the `changed after stage` check, `git commit --only`, halt/warn split by run path, reset-on-failure, the `work/`-only snapshot path in sync, `curate restore` (code, tests, spec section).
 

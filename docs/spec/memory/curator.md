@@ -67,7 +67,7 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
    Accepted gap: a session editing the same note during the run hides a false `dup`.
    It never touches git.
 6. The orchestrator prints `summary.txt`, then asks the batched rule prompt ([below](#approval)), writes approved rules and records `decisions.json`.
-7. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt`.
+7. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe.
    `body.txt`: first line `curate: <project>: <counts>`, the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, and `run: <id>`.
    The script generates the body from the run JSON, never an LLM.
    The commit is `git add -A` of the whole bank; a `bank sync` failure makes `commit` return 1.
