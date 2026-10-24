@@ -6,25 +6,20 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
-export { items } from './backlog.mjs';
 import { rulesOutput, mirror, pathsOutput, indexOutput } from './context.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
 import { check } from './check.mjs';
-export { check } from './check.mjs'; // setup.mjs
 import { syncBank } from './sync.mjs';
-export { BANK, dirs } from './paths.mjs';
 import { logStub } from './stub.mjs';
 import { closeLogFile } from './logs.mjs';
-import { parse } from './frontmatter.mjs';
 import { recent } from './recent.mjs';
 
 const OC_MAX = 20000;
 
 
-export { parse }; // serve.mjs
 
 
-const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
+const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // not run as a script: no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
 const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
@@ -36,7 +31,7 @@ if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
 }
 const [cmd, sub, ...rest] = rawArgs;
 const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
-if (cmd === 'setup') import('./setup.mjs'); // bank may not exist yet; no await (TLA cycle, like ui)
+if (cmd === 'setup') import('./setup.mjs'); // lazy: hook startup cost; bank may not exist yet
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'search') {
@@ -56,7 +51,7 @@ if (cmd === 'search') {
   } catch (e) { console.error(`bank: search: ${e.message}`); process.exit(2); }
   process.exit(0);
 }
-if (cmd === 'ui') import('./serve.mjs'); // browse/delete UI; keeps running. No await: serve.mjs imports this module back (TLA cycle deadlocks)
+if (cmd === 'ui') import('./serve.mjs'); // lazy: hook startup cost; browse/delete UI, keeps running
 if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(mi >= 0 ? a[mi + 1] : '')); }
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
