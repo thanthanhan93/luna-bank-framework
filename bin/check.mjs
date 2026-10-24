@@ -1,0 +1,111 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
+import { parse, isCuratedText } from './frontmatter.mjs';
+import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput } from './context.mjs';
+import { bdir } from './backlog.mjs';
+import { isStub } from './logs.mjs';
+import { SECRETS } from './bank.mjs';
+const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000;
+
+// Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
+export const lintLog = (body, rel) => {
+  const b = body.replace(/\n$/, '').split('\n'), w = [];
+  const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
+  if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
+  if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
+  return w;
+};
+export function checkData() {
+  const bad = [], warn = [];
+  if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
+  bad.push(...checkProtocolRefs(load2(PROTOCOL)));
+  const projects = new Set();
+  for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
+  projects.delete('global');
+  const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
+  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
+    const rel = join(k, scope, f), p = load(join(BANK, rel));
+    if (!p) { bad.push(`${rel}: unreadable`); continue; }
+    const { fm } = p;
+    if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
+    else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
+      need(rel, fm, ['source', 'created']);
+      if (fm.source && /^(\w+:\/\/|www\.)/i.test(String(fm.source).trim())) bad.push(`${rel}: lesson source must be external evidence, not a url`);
+    }
+  }
+  for (const p of projects) {
+    for (const f of mds(bdir(p))) {
+      if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
+    }
+  }
+  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
+    const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
+    if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
+  }
+  // Prints file:line and pattern name, never the match.
+  for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
+    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  }
+  for (const p of ['', ...projects]) {
+    const tag = p || 'global';
+    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
+    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
+    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
+    for (const [name, o] of [['rules', r], ['index', i]]) {
+      if (o.length >= OUT_MAX) bad.push(`context ${name} (${tag}): ${o.length} chars, limit ${OUT_MAX}`);
+      else if (o.length >= OUT_WARN) warn.push(`warn: context ${name} (${tag}): ${o.length} chars, warn at ${OUT_WARN}`);
+    }
+    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
+      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
+      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
+    }
+    const oc = g.length + i.length;
+    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);
+    else if (oc >= OC_WARN) warn.push(`warn: opencode context (${tag}): rules --global + index ${oc} chars, warn at ${OC_WARN}`);
+    if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
+  }
+  warn.push(...staleRefs([...projects]));
+  return { bad, warn };
+}
+export function check() {
+  const { bad, warn } = checkData();
+  for (const l of [...bad, ...warn]) console.log(l);
+  return bad.length ? 1 : 0;
+}
+
+// Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project.
+function staleRefs(projects) {
+  const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
+  const seen = new Map(), ok = new Map();
+  const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
+  const commit = h => { if (!ok.has(h)) ok.set(h, !!root && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: root, stdio: 'ignore' }).status === 0); return ok.get(h); };
+  const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
+  const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
+  const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
+  for (const p of ['global', ...projects]) for (const f of mds(join(BANK, 'knowledge', p))) {
+    const rel = join('knowledge', p, f), mine = p === cur;
+    let fence = false;
+    load2(join(BANK, rel)).split('\n').forEach((l, i) => {
+      if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }
+      if (fence) return;
+      const src = /^source:/.test(l) && i < 10;
+      const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
+      for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
+      if (src) for (const m of l.matchAll(PATH)) {
+        let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
+        if (!t || /^[<*{]/.test(l.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
+        const abs = t.startsWith('/') || t.startsWith('~/');
+        if (!abs && (!mine || !root || !(/\.[A-Za-z]\w*$/.test(t) || t.endsWith('/')))) continue;
+        if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
+        if (!abs && /^\.\.?\//.test(t)) continue;
+        const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
+        if (!exists(full)) w(t, 'missing path');
+      }
+      if (mine) for (const m of l.matchAll(COMMIT)) if (!commit(m[1])) w(m[1], 'unknown commit');
+    });
+  }
+  return out;
+}
