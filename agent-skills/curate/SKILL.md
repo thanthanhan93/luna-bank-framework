@@ -16,7 +16,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 ## Rules
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
-- **No auto-fix.** A failing `bank check` halts the run only for paths the run wrote (report the failing lines, change nothing); possible secrets elsewhere are held back and named, and other check errors warn.
+- **No auto-fix.** A failing `bank check` on paths the run wrote halts it: report the failing lines, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
 - One run and one commit per curated project's logs; the commit may hold notes for other projects (D4) and dirty `knowledge/`/`rules/` of every project. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Pass your session id to prep as `--skip-session`.
@@ -71,8 +71,9 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
-   It checks unit files and staged paths, stamps `curated:` on unit logs/stubs, commits dirty `knowledge/` and `rules/` plus run paths with `git commit --only`, and adds summary lines, `session-written` lines and `run: <id>` to the body.
-   Halt (unit issue, unwritten approved rule, declined rule changed, staged path changed after stage, or check failure on run paths): report, do not fix.
+   It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
+   Halt: report, do not fix.
    Show any `held back (possible secret):` lines to the user.
+   Show any `warn: not committed (non-.md): <path>` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
    It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.
