@@ -7,7 +7,7 @@ import { parse, isCuratedText } from './frontmatter.mjs';
 import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput } from './context.mjs';
 import { bdir } from './backlog.mjs';
 import { isStub } from './logs.mjs';
-import { SECRETS } from './bank.mjs';
+import { SECRETS } from './stub.mjs';
 const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000;
 
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
