@@ -16,7 +16,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 ## Rules
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files.
-- **No auto-fix.** A failing `bank check` halts the run: report the failing lines, change nothing.
+- **No auto-fix.** A failing `bank check` on paths the run wrote halts it: report the failing lines, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
 - One project per run and per commit. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Skip your own current session's log if listed.
@@ -67,6 +67,8 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
-    It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
-    Halt: report, do not fix.
-    Then run `bank sync` once; on failure report it, do not retry.
+   It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
+   Halt: report, do not fix.
+   Show any `held back (possible secret):` lines to the user.
+   Show any `warn: not committed (non-.md): <path>` lines to the user.
+   Then run `bank sync` once; on failure report it, do not retry.

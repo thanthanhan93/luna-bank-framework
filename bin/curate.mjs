@@ -1,7 +1,7 @@
 // Curate script layer: prep --units, validate, stage, commit, restore. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import; must NOT import bank.mjs (top-level-await cycle). Everything bank-specific arrives via ctx.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -12,7 +12,13 @@ const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 // Content hash of a unit file ignoring the `curated:` frontmatter line (the only edit commit makes).
-export const unitHash = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/); return createHash('sha1').update(m ? t.replace(m[0], m[0].replace(/^curated:[^\r\n]*\r?\n/m, '')) : t).digest('hex'); };
+export const unitHash = t => {
+  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
+  if (!m) return createHash('sha1').update(norm).digest('hex');
+  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
+  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
+  return createHash('sha1').update(out).digest('hex');
+};
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -60,16 +66,8 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
   return { errors, cands };
 }
 
-// `git status --porcelain` text -> [{line, path}] (rename: new path; quotes stripped).
-export const parseStatus = t => t.split('\n').filter(Boolean).map(line => ({ line, path: line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '') }));
-
-// Allow-list for paths a curate run may change. approved: Set of rules paths approved in decisions.json.
-export function allowed(path, proj, approved = new Set()) {
-  if (path.includes('..')) return false;
-  if (path.startsWith(`knowledge/${proj}/`) || path.startsWith('knowledge/global/') || path.startsWith(`work/${proj}/backlog/`) || path.startsWith(`work/${proj}/log/`)) return true;
-  return (path.startsWith(`rules/${proj}/`) || path.startsWith('rules/global/')) && approved.has(path);
-}
-export const isLogPath = (p, proj) => p.startsWith(`work/${proj}/log/`);
+// `git status --porcelain -z` text -> [{line, path}] (line: the `XY path` entry; rename: new path, the extra source field is consumed).
+export const parseStatus = t => { const f = t.split('\0'), out = []; for (let i = 0; i < f.length; i++) { if (!f[i]) continue; out.push({ line: f[i], path: f[i].slice(3) }); if (/^[RC]/.test(f[i])) i++; } return out; };
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
 export function summaryLines(reports, todos) {
@@ -120,7 +118,8 @@ const parseArgs = a => { const o = { _: [] }; for (let i = 0; i < a.length; i++)
 
 export function curateCmd(sub, args, ctx) {
   const { BANK } = ctx, o = parseArgs(args);
-  const git = (...a) => { try { return ctx.git(...a); } catch (e) { throw new Error(`git ${a[0]}: ${one(e.stderr || e.message)}`); } };
+  const git = (...a) => { try { return ctx.git(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
+  const lit = (...a) => git('--literal-pathspecs', ...a); // real file names: [ * ? and leading : are not pathspec magic
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
   try {
     if (sub === 'prep') return prep();
@@ -153,7 +152,7 @@ export function curateCmd(sub, args, ctx) {
       mkdirSync(rdir, { recursive: true });
       const files = Object.fromEntries([...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))]));
       writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files });
-      const st = git('status', '--porcelain', '-uall');
+      const st = git('status', '--porcelain', '-z', '-uall');
       writeFileSync(join(rdir, 'baseline.txt'), st);
       writeJson(join(rdir, 'baseline-hash.json'), Object.fromEntries(parseStatus(st).map(x => [x.path, hashOf(x.path)])));
       for (let k = 0; k < nb; k++) writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), keep.slice(k * batch, (k + 1) * batch).map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : '')).join('\n'));
@@ -164,6 +163,7 @@ export function curateCmd(sub, args, ctx) {
   function hashOf(path) { return existsSync(join(BANK, path)) ? git('hash-object', '--', path).trim() : 'deleted'; }
 
   function validate(R) {
+    const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
       const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: ctx.load2(join(BANK, 'work', R.project, 'log', u.log)).split('\n').length }));
@@ -184,9 +184,9 @@ export function curateCmd(sub, args, ctx) {
   function relPath(p) { return p.startsWith(BANK + '/') ? p.slice(BANK.length + 1) : p; }
   // Paths this run changed (status now minus baseline); baseline-dirty paths count only when their content hash moved.
   function changes(R) {
-    const base = new Set(readFileSync(join(R.dir, 'baseline.txt'), 'utf8').split('\n').filter(Boolean)), bh = readJson(join(R.dir, 'baseline-hash.json'));
+    const base = new Set(parseStatus(readFileSync(join(R.dir, 'baseline.txt'), 'utf8')).map(x => x.line)), bh = readJson(join(R.dir, 'baseline-hash.json'));
     const changed = [], touchedBase = Object.keys(bh).filter(x => hashOf(x) !== bh[x]); // keys, not status: a baseline-dirty path may be deleted or reverted
-    for (const { line, path } of parseStatus(git('status', '--porcelain', '-uall'))) if (!(path in bh) && !base.has(line)) changed.push(path);
+    for (const { line, path } of parseStatus(git('status', '--porcelain', '-z', '-uall'))) if (!(path in bh) && !base.has(line)) changed.push(path);
     return { changed, touchedBase };
   }
   // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
@@ -195,21 +195,10 @@ export function curateCmd(sub, args, ctx) {
     for (const [f, h] of Object.entries(R.files || {})) { const rel = `work/${R.project}/log/${f}`; if (!has(rel)) out.push(`unit file missing: ${rel}`); else if (unitHash(readFileSync(join(BANK, rel), 'utf8')) !== h) out.push(`unit file edited during run: ${rel}`); }
     return out;
   }
-  // Path problems shared by stage and commit. Non-unit logs (live sessions) may move; units are covered by unitProblems.
-  function pathProblems(R, { changed, touchedBase }, approved, todos) {
-    const p = R.project, bad = [], tg = new Set(todos.map(t => `work/${p}/backlog/${t.target}.md`));
-    const other = x => /^work\/[^/]+\/log\//.test(x) && !isLogPath(x, p), unit = x => isLogPath(x, p) && x.slice(`work/${p}/log/`.length) in (R.files || {}); // other projects' logs are live sessions: never ours, never staged (stage adds exact paths)
-    for (const x of changed.filter(x => !other(x))) { if (!allowed(x, p, approved)) bad.push(`path outside allow-list: ${x}`); else if (x.startsWith(`work/${p}/backlog/`) && !tg.has(x)) bad.push(`backlog item not a todo target: ${x}`); }
-    for (const x of touchedBase) if (!other(x) && !unit(x) && !isLogPath(x, p)) bad.push(`baseline-dirty path also touched by this run: ${x}`); // unit files: unitProblems reports them
-    return bad;
-  }
-
   function stage(R) {
-    const p = R.project, dec = decisions(R), approved = new Set((dec || []).filter(d => d.outcome === 'approved').map(d => d.path));
-    const base = readJson(join(R.dir, 'baseline-hash.json'));
+    const p = R.project;
     if (!existsSync(join(R.dir, 'todos.json'))) { console.error('bank: curate stage: run curate validate first'); return 1; }
     const todos = readJson(join(R.dir, 'todos.json'));
-    for (const t of todos) if (`work/${p}/backlog/${t.target}.md` in base) { console.error(`baseline-dirty backlog item, not touched: work/${p}/backlog/${t.target}.md (commit or stash it, then rerun prep)`); return 1; }
     for (const t of todos) {
       const file = join(BANK, 'work', p, 'backlog', `${t.target}.md`), line = `- [ ] ${one(t.claim)} (src: ${t.log})`;
       if (!existsSync(file)) {
@@ -222,11 +211,10 @@ export function curateCmd(sub, args, ctx) {
     }
     const reports = readReports(R), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
-    const ch = changes(R), { changed } = ch;
-    bad.push(...unitProblems(R), ...pathProblems(R, ch, approved, todos));
-    const set = new Set(changed), claimed = new Set(reports.filter(r => WRITES.includes(r.status)).map(r => r.path));
-    for (const r of reports) if (WRITES.includes(r.status) && !set.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} has no change`);
-    for (const x of changed) if (x.startsWith('knowledge/') && !claimed.has(x)) bad.push(`changed without a writer report: ${x}`);
+    const { changed, touchedBase } = changes(R);
+    bad.push(...unitProblems(R));
+    const set = new Set(changed), moved = new Set([...changed, ...touchedBase]); // moved: a writer may update a session-written (baseline-dirty) note
+    for (const r of reports) if (WRITES.includes(r.status) && !moved.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} has no change`);
     for (const r of reports) if (!WRITES.includes(r.status) && r.path && set.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed`);
     if (bad.length) { for (const m of bad) console.log(m); console.log('nothing staged'); return 1; }
     const covered = new Set(reports.flatMap(r => [].concat(r.src || [])));
@@ -234,9 +222,9 @@ export function curateCmd(sub, args, ctx) {
     const sum = summaryLines(reports, todos);
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
-    const paths = changed.filter(x => !/^work\/[^/]+\/log\//.test(x)); // logs are staged by commit only (a new log may belong to a live session)
-    if (paths.length) git('add', '--', ...paths);
-    writeJson(join(R.dir, 'staged.json'), paths);
+    const paths = [...new Set(reports.filter(r => WRITES.includes(r.status)).map(r => r.path))]; // writer notes only, hash-checked by commit; todo targets are not (parallel backlog claim/done is normal; commit takes them whole)
+    const hashes = Object.fromEntries(paths.map(x => [x, hashOf(x)]));
+    writeJson(join(R.dir, 'staged.json'), hashes);
     console.log(`staged ${paths.length} paths`);
     return 0;
   }
@@ -246,37 +234,52 @@ export function curateCmd(sub, args, ctx) {
     if (existsSync(join(R.dir, 'committed.txt'))) { console.error(`bank: curate commit: run ${R.run} already committed (${readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim()})`); return 1; }
     if (!existsSync(join(R.dir, 'staged.json'))) { console.error('bank: curate commit: run curate stage first'); return 1; }
     for (const d of dec) if (!['approved', 'declined', 'kept'].includes(d.outcome)) { console.error(`bank: curate commit: bad decision outcome '${d.outcome}' for ${d.path}`); return 1; }
-    const staged = new Set(readJson(join(R.dir, 'staged.json')));
-    const ch = changes(R), { changed, touchedBase } = ch, bh = readJson(join(R.dir, 'baseline-hash.json')), ruleStaged = [];
+    const stagedH = readJson(join(R.dir, 'staged.json')), staged = Object.keys(stagedH);
+    const { changed, touchedBase } = changes(R);
     const up = unitProblems(R); if (up.length) { for (const m of up) console.error(`bank: curate commit: ${m}`); return 1; }
-    for (const x of approved) {
-      if (!allowed(x, p, approved) || !x.startsWith('rules/')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
-      if (changed.includes(x) || touchedBase.includes(x)) { if (x in bh) { console.error(`bank: curate commit: baseline-dirty rule also touched: ${x}`); return 1; } ruleStaged.push(x); }
-      else { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
-    }
-    const pp = pathProblems(R, ch, approved, readJson(join(R.dir, 'todos.json')));
-    if (pp.length) { for (const m of pp) console.error(`bank: curate commit: ${m}`); return 1; }
-    const late = changed.filter(x => !/^work\/[^/]+\/log\//.test(x) && !staged.has(x) && !ruleStaged.includes(x));
+    const late = staged.filter(x => hashOf(x) !== stagedH[x]);
     if (late.length) { console.error(`bank: curate commit: changed after stage: ${late.join(', ')}; rerun curate stage`); return 1; }
-    if (ruleStaged.length) git('add', '--', ...ruleStaged);
-    ruleStaged.forEach(x => staged.add(x));
+    for (const x of approved) {
+      if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
+      if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
+    }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
-    const cached = git('diff', '--cached', '--name-only').split('\n').filter(Boolean), expected = new Set([...staged, ...files]);
-    const extra = cached.filter(x => !expected.has(x));
-    if (extra.length) { console.error(`bank: curate commit: index has paths this run did not stage: ${extra.join(', ')}\ninspect: git -C ${BANK} diff --cached --stat`); return 1; }
-    const { bad, warn } = ctx.checkData(), mine = [...staged, ...files];
-    const hit = m => { const k = m.split(':')[0], tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return mine.some(x => x === k || x.startsWith(k + '/') || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
-    const halt = bad.filter(hit);
-    for (const m of [...bad.filter(m => !hit(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
+    const dirty = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path), owned = dirty.filter(x => x.endsWith('.md')); // curator owns .md under knowledge/ and rules/ of every project; the secret scan covers .md only, other files stay untouched
+    const todoFiles = readJson(join(R.dir, 'todos.json')).map(t => `work/${p}/backlog/${t.target}.md`);
+    let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
+    const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
+    const { bad, warn } = ctx.checkData();
+    const pathOf = (m, set) => set.filter(x => m.startsWith(x + ':')).sort((a, b) => b.length - a.length)[0]; // longest known path: names may contain ':'
+    const hitIn = (set, m) => { const own = pathOf(m, set), k = own ?? (pathOf(m, paths) ? null : m.split(':')[0]), tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === own || (k != null && (x === k || x.startsWith(k + '/'))) || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
+    const halt = bad.filter(m => hitIn(runPaths, m));
+    const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && pathOf(m, paths));
+    const held = [...new Set(sec.map(m => pathOf(m, paths)))];
+    for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
+    for (const x of dirty.filter(x => !x.endsWith('.md'))) console.log(`warn: not committed (non-.md): ${x}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
-    for (const rel of files) { const f = join(BANK, rel); writeFileSync(f, ctx.setFm(readFileSync(f, 'utf8'), { curated: R.run })); }
-    git('add', '--', ...files);
+    for (const x of held) console.log(`held back (possible secret): ${x}`);
+    const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? lit('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
+    paths = paths.filter(x => !held.includes(x) && !(gone.includes(x) && !inHead.has(x))); // missing on disk and in HEAD (AD note, moved todo target): git rejects the pathspec
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
-    const todos = rd('todos.json'), drops = rd('drops.json'), rules = dec.filter(d => d.outcome !== 'approved' || ruleStaged.includes(d.path));
-    const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = rules.filter(d => d.outcome === 'approved').length;
+    const todos = rd('todos.json'), drops = rd('drops.json');
+    const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
     const counts = `${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
-    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, rules), ...rules.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n');
-    git('commit', '-m', `curate: ${p}: ${counts}`, '-m', body); // index only (no -a); index == expected was checked above
+    const named = new Set([...reports.filter(r => WRITES.includes(r.status)).map(r => r.path), ...dec.map(d => d.path)]);
+    const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
+    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
+    const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
+    let pre = new Set();
+    try { pre = new Set(lit('diff', '--cached', '--name-only', '-z', '--', ...paths).split('\0')); } catch {} // already staged before this run (parallel session); no HEAD or git error: treat none as staged
+    try {
+      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
+      lit('add', '-A', '--', ...paths);
+      lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
+    } catch (e) {
+      for (const [f, t] of orig) { writeFileSync(f, t); utimesSync(f, ...times.get(f)); } // old mtime: a fresh prep must not see them as fresh
+      const undo = paths.filter(x => !pre.has(x)); // every commit path not staged before the run, not only unit files; pre-staged paths keep membership, but add -A may have replaced their staged content with the working-tree version
+      try { if (undo.length) lit('reset', '-q', '--', ...undo); } catch {}
+      console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
+    }
     const sha = git('rev-parse', '--short', 'HEAD').trim();
     writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
     console.log(`committed ${sha}: curate: ${p}: ${counts}`);

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync, chmodSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { validateBatch, pairUnits, parseStatus, unitText } from './curate.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -31,7 +31,7 @@ function prepBank() {
 }
 
 test('prep --units: pairing, orphan, noise, curated and fresh skip, no git change', () => {
-  const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
+  const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain'), beforeZ = g(b, 'status', '--porcelain', '-z', '-uall');
   const r = run(b, 'curate', 'prep', '--units', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^run \d{8}-\d{6}-p p: 3 units in 1 batches, 1 noise, dir /m);
@@ -43,7 +43,7 @@ test('prep --units: pairing, orphan, noise, curated and fresh skip, no git chang
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n1: ---\n2: session: sess-a1/);
   assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md ---\n# Log stub/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
-  assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), before);
+  assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), beforeZ);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
   assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(g(b, 'status', '--porcelain'), before);
   assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
@@ -64,7 +64,8 @@ test('legacy prep skips curated files; plain prep without --units unchanged', ()
 test('pure helpers: pairUnits, parseStatus, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.deepEqual(parseStatus(' M a/b.md\n?? c.md\nR  x -> y.md\n').map(x => x.path), ['a/b.md', 'c.md', 'y.md']);
+  assert.deepEqual(parseStatus(' M a/b.md\0?? c.md\0R  y.md\0x\0?? knowledge/p/ghi-chú \"q\".md\0').map(x => x.path), ['a/b.md', 'c.md', 'y.md', 'knowledge/p/ghi-chú "q".md']);
+  assert.equal(parseStatus('R  y.md\0x\0?? c.md\0')[0].line, 'R  y.md');
   assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
 });
 
@@ -125,6 +126,19 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.equal(run(b, 'curate', 'validate', '--run', 'nope').status, 2);
 });
 
+test('validate: re-validate clears stale fact files (#11)', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/first' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/first' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(existsSync(join(d, 'facts/p--first.json')));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/second' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/second' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(existsSync(join(d, 'facts/p--second.json')));
+  assert.ok(!existsSync(join(d, 'facts/p--first.json')));
+});
+
 // ---- curated: marker handling in bank.mjs ----
 test('logs() count and recent skip curated; check lint skips curated logs; stubRun drops curated on changed signals', () => {
   const b = mkbank(), repo = join(tmp(), 'cur'); mkdirSync(repo); g(repo, 'init', '-q'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'i');
@@ -150,43 +164,45 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
 // ---- stage / commit / restore ----
 const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
-function flow() { // prep + valid batch (fact new, todo new, drop) -> validated run
+function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  pre(b);
   const r = run(b, 'curate', 'prep', '--units', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', target: 'item-x', claim: 'do the thing' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'in-repo: x' })], [C]: [c(C, { label: 'todo', target: 'item-x', claim: 'do the thing' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   return { b, id, d, A, B, C };
 }
+const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
+const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 const stage = (b, id) => run(b, 'curate', 'stage', '--run', id), commitC = (b, id) => run(b, 'curate', 'commit', '--run', id);
 
-test('stage: allow-list violation anywhere (not only in reports) stages nothing', () => {
+test('stage/commit: file outside knowledge/rules/run paths is ignored: stage exit 0, never staged or committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   put(b, 'state.md', 'oops\n', 0);
-  const r = stage(b, id);
-  assert.equal(r.status, 1); assert.match(r.stdout, /path outside allow-list: state\.md/); assert.match(r.stdout, /nothing staged/);
+  const r = stage(b, id); assert.equal(r.status, 0, r.stdout + r.stderr); assert.doesNotMatch(r.stdout, /nothing staged|allow-list/);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
+  assert.equal(commitC(b, id).status, 0); assert.ok(!inHead(b).includes('state.md')); assert.match(g(b, 'status', '--porcelain'), /\?\? state\.md/);
 });
 
-test('stage: rules path needs an approved decision; other project path rejected', () => {
+test('stage/commit: unapproved rules path and other-project knowledge are committed as session-written (curator owns knowledge/ and rules/)', () => {
   const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {}); put(b, 'rules/p/r.md', 'rule\n', 0);
-  assert.match(stage(b, id).stdout, /outside allow-list: rules\/p\/r\.md/);
-  writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/r.md', outcome: 'approved', src: 'x.md' }] }));
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {}); put(b, 'rules/p/r.md', RULE, 0);
   assert.equal(stage(b, id).status, 0);
   put(b, 'knowledge/q/other.md', KN(), 0);
-  assert.match(stage(b, id).stdout, /outside allow-list: knowledge\/q\/other\.md/);
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const f of ['rules/p/r.md', 'knowledge/q/other.md']) { assert.ok(inHead(b).includes(f), f); assert.match(g(b, 'log', '-1', '--format=%b'), new RegExp(`^session-written ${f.replace(/[./]/g, '\\$&')}$`, 'm')); }
 });
 
-test('stage: false receipts both directions', () => {
+test('stage: false receipts both directions; unreported knowledge file no longer halts', () => {
   const { b, id, d } = flow();
   rep(d, 'w1', {}); // claims new, nothing on disk
   let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new p\/note-one but knowledge\/p\/note-one\.md has no change/);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
   put(b, 'knowledge/p/note-one.md', KN(), 0); put(b, 'knowledge/p/sneaky.md', KN(), 0);
-  r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /changed without a writer report: knowledge\/p\/sneaky\.md/);
-  assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
+  r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8'))).sort(), ['knowledge/p/note-one.md']);
   rep(d, 'w1', { status: 'dup' }); // dup but path changed
   assert.match(stage(b, id).stdout, /false receipt: dup/);
 });
@@ -199,7 +215,7 @@ test('stage: bad report schema, writer report validation', () => {
   rep(d, 'w1', { path: 'knowledge/p/a/b.md' }); assert.match(stage(b, id).stdout, /path .* must be knowledge/);
 });
 
-test('stage: success writes summary, stages exact paths, baseline-dirty files never staged, backlog idempotent', () => {
+test('stage: success writes summary and staged.json hashes, index untouched, backlog idempotent', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'unrelated.txt', 'dirty\n', 0); // dirty before prep? no: created after prep, so rerun prep for a baseline
   const r0 = run(b, 'curate', 'prep', '--units', '--project', 'p'); // second run, baseline now has unrelated.txt
@@ -214,21 +230,48 @@ test('stage: success writes summary, stages exact paths, baseline-dirty files ne
   assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0100-a\.md\)$/m);
   assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
   assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
-  assert.deepEqual(g(b, 'diff', '--cached', '--name-only').trim().split('\n').sort(), ['knowledge/p/note-one.md', 'work/p/backlog/item-x.md']);
+  assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
+  assert.match(r.stdout, /^staged 1 paths$/m);
+  assert.deepEqual(JSON.parse(readFileSync(join(d2, 'staged.json'), 'utf8')), { 'knowledge/p/note-one.md': g(b, 'hash-object', 'knowledge/p/note-one.md').trim() });
   const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
   assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2); assert.match(item, /^Todo:\n- \[ \]/m);
   assert.equal(stage(b, id2).status, 0); // idempotent
   assert.equal(readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8'), item);
   assert.doesNotMatch(g(b, 'diff', '--cached', '--name-only'), /unrelated/);
-  // a baseline-dirty path touched again by the run: refuse
-  writeFileSync(join(b, 'unrelated.txt'), 'dirty\n'); // same content as baseline: allowed to remain (outside allow-list but baseline)
+  // (baseline-dirty path touched by the run: covered by 'writer updating a baseline-dirty note')
+  writeFileSync(join(b, 'unrelated.txt'), 'dirty\n');
   assert.equal(stage(b, id2).status, 0);
-  put(b, 'knowledge/p/dirty-at-baseline.md', KN(), 0);
-  const r3 = run(b, 'curate', 'prep', '--units', '--project', 'p'), id3 = runId(r3.stdout), d3 = join(b, '.cache/curate', id3);
-  const dr = l => [{ log: l, line: 2, claim: 'c', label: 'drop', target: null, match: null, reason: 'why' }];
-  writeFileSync(join(d3, 'batch-1.json'), JSON.stringify({ [A]: dr(A), [B]: dr(B), [C]: dr(C) })); assert.equal(run(b, 'curate', 'validate', '--run', id3).status, 0);
-  writeFileSync(join(b, 'knowledge/p/dirty-at-baseline.md'), KN('changed by run')); rep(d3, 'w1', { path: 'knowledge/p/dirty-at-baseline.md', slug: 'p/dirty-at-baseline', status: 'updated' });
-  const r4 = stage(b, id3); assert.equal(r4.status, 1, r4.stderr); assert.match(r4.stdout + r4.stderr, /baseline-dirty path also touched by this run: knowledge\/p\/dirty-at-baseline\.md/);
+});
+
+test('commit: non-.md files under knowledge/ are not owned (secret scan covers .md only): not committed, left untracked', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/creds.json', `{"k":"${'AKIA' + 'X'.repeat(16)}"}\n`, 0); put(b, 'knowledge/p/.a.md.swp', 'junk\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.match(r.stdout, /^warn: not committed \(non-\.md\): knowledge\/p\/creds\.json$/m);
+  for (const f of ['knowledge/p/creds.json', 'knowledge/p/.a.md.swp']) { assert.ok(!inHead(b).includes(f), f); assert.ok(g(b, 'status', '--porcelain', '-uall').includes(`?? ${f}`), f); }
+});
+
+test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths still commit', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/ad.md', KN(), 0); g(b, 'add', 'knowledge/p/ad.md'); rmSync(join(b, 'knowledge/p/ad.md'));
+  assert.match(g(b, 'status', '--porcelain'), /^AD knowledge\/p\/ad\.md$/m);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('knowledge/p/ad.md'));
+});
+
+test('commit: todo target created by stage then moved away (backlog done) before commit: skipped, exit 0', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const old = join(b, 'work/p/backlog/item-x.md'); assert.ok(existsSync(old));
+  mkdirSync(join(b, 'work/p/backlog/done'), { recursive: true }); renameSync(old, join(b, 'work/p/backlog/done/item-x.md'));
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('work/p/backlog/item-x.md'));
 });
 
 test('commit: marks curated, one commit, body has summary, OUTCOME lines and run:', () => {
@@ -253,36 +296,74 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   const rc = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
 });
 
-test('commit: rules decisions staged, declined recorded; check halts only for touched paths', () => {
+test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/ok.md', outcome: 'approved', src: '2026-01-01-0100-a.md' }, { path: 'rules/p/no.md', outcome: 'declined', src: '2026-01-01-0200-b.md' }] }));
   assert.equal(stage(b, id).status, 0);
-  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: not in this run -> must not be committed
-  const late = commitC(b, id); assert.equal(late.status, 1); assert.match(late.stderr, /changed after stage: knowledge\/p\/unrelated-bad\.md/);
-  rmSync(join(b, 'knowledge/p/unrelated-bad.md'));
-  // pre-existing bad file outside this run: warn, commit proceeds
+  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: not a run path, so the check only warns (D2) and the file is committed
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warn: knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.ok(inHead(b).includes('knowledge/p/unrelated-bad.md'));
   assert.match(g(b, 'log', '-1', '--format=%s'), /1 knowledge, 1 rules, 2 todo, 5 logs/);
   assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined \(src: 2026-01-01-0200-b\.md\)$/m);
   assert.ok(g(b, 'show', '--name-only', '--format=', 'HEAD').includes('rules/p/ok.md'));
 });
 
-test('commit: bad staged path halts, nothing committed, index kept; bad elsewhere is a warning', () => {
+test('commit: bad frontmatter in a run path (writer-reported note) halts, nothing committed; bad elsewhere (committed earlier) is a warning', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', 'no frontmatter\n', 0); rep(d, 'w1', {});
   assert.equal(stage(b, id).status, 0);
   const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
   assert.equal(r.status, 1); assert.match(r.stdout, /knowledge\/p\/note-one\.md: missing frontmatter/); assert.match(r.stderr, /halted by check/);
-  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.match(g(b, 'diff', '--cached', '--name-only'), /knowledge\/p\/note-one\.md/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.ok(!existsSync(join(d, 'committed.txt')));
   assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0100-a.md'), 'utf8'), /curated:/);
   // fix the staged file, add a bad note of another project already committed earlier
-  put(b, 'knowledge/p/note-one.md', KN(), 0); g(b, 'add', 'knowledge/p/note-one.md');
   const b2 = flow(); put(b2.b, 'knowledge/z/bad.md', 'x\n', 0); g(b2.b, 'add', '-A'); g(b2.b, 'commit', '-q', '-m', 'bad elsewhere');
   put(b2.b, 'knowledge/p/note-one.md', KN(), 0); rep(b2.d, 'w1', {});
   assert.equal(stage(b2.b, b2.id).status, 0);
   const r2 = commitC(b2.b, b2.id); assert.equal(r2.status, 0, r2.stdout); assert.match(r2.stdout, /warn: knowledge\/z\/bad\.md: missing frontmatter/);
+});
+
+test('commit: failed commit keeps paths staged before the run, unstages the rest', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/pre.md', KN(), 0); g(b, 'add', 'knowledge/p/pre.md'); // staged by a parallel session before the run
+  const hook = join(b, '.git/hooks/pre-commit'); mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(g(b, 'diff', '--cached', '--name-only').trim().split('\n'), ['knowledge/p/pre.md']); // pre-staged stays, unit files and note-one do not
+  assert.ok(!existsSync(join(d, 'committed.txt')));
+});
+
+test('commit: git failure restores unit files (text, mtime), unstages every run path; rerun succeeds', () => {
+  const { b, id, d, A, B, C } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const units = [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md'].map(f => `work/p/log/${f}`);
+  const before = units.map(f => readFileSync(join(b, f), 'utf8')), mt0 = units.map(f => statSync(join(b, f)).mtimeMs), n0 = +g(b, 'rev-list', '--count', 'HEAD'), hook = join(b, '.git/hooks/pre-commit');
+  mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /curate commit: git commit failed: .*; unit files restored, rerun curate commit/);
+  assert.deepEqual(units.map(f => readFileSync(join(b, f), 'utf8')), before);
+  assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // no path of this run stays staged (note, logs, backlog)
+  units.forEach((f, i) => assert.ok(Math.abs(statSync(join(b, f)).mtimeMs - mt0[i]) <= 1, `mtime ${f}`)); // fresh prep must not skip them as fresh
+  assert.ok(!existsSync(join(d, 'committed.txt'))); assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0);
+  rmSync(hook);
+  const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
+  const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+});
+
+test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
+  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output (bank.mjs has CLI side effects, not importable)
+  const log = LOG('s1'), crlf = '---\r\nsession: s1\r\n---\r\nDone:\r\nx\r\n';
+  assert.equal(unitHash(log), unitHash(stamp('Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n', 'session: s1\n')));
+  assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
+  assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
+  assert.notEqual(unitHash(log), unitHash(log + 'edit'));
+  assert.equal(unitHash('---\ncustom: $& and $\'\n---\nbody\n'), unitHash(stamp('body\n', "custom: $& and $'\n")));
 });
 
 test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {
@@ -327,24 +408,24 @@ test('unit log edited during the run: stage and commit exit 1; curated: line its
   const z = ready(); assert.equal(stage(z.b, z.id).status, 0); assert.equal(commitC(z.b, z.id).status, 0); // commit adds curated: and still passes
 });
 
-test('baseline-dirty path outside the allow-list: changed or deleted -> stage exit 1', () => {
+test('baseline-dirty path outside knowledge/rules/run paths: changed or deleted -> stage and commit exit 0, never committed', () => {
   for (const mode of ['edit', 'delete']) {
     const b = prepBank(); put(b, 'unrelated.txt', 'dirty\n', 0);
     const r0 = run(b, 'curate', 'prep', '--units', '--project', 'p'), id = runId(r0.stdout), d = join(b, '.cache/curate', id), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
     const dr = l => [{ log: l, line: 2, claim: 'c', label: 'drop', target: null, match: null, reason: 'why' }];
     writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: dr(A), [B]: dr(B), [C]: dr(C) })); assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
     if (mode === 'edit') writeFileSync(join(b, 'unrelated.txt'), 'changed\n'); else rmSync(join(b, 'unrelated.txt'));
-    const r = stage(b, id); assert.equal(r.status, 1, mode); assert.match(r.stdout, /baseline-dirty path also touched by this run: unrelated\.txt/);
+    const r = stage(b, id); assert.equal(r.status, 0, mode + r.stdout); assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
+    const c = commitC(b, id); assert.equal(c.status, 0, mode + c.stdout + c.stderr); assert.ok(!inHead(b).includes('unrelated.txt'), mode);
   }
 });
 
-test('writer editing a backlog item that is not a todo target: stage and commit exit 1', () => {
+test('writer editing a backlog item that is not a todo target: stage and commit exit 0, item never committed', () => {
   const { b, id } = ready();
   put(b, 'work/p/backlog/other.md', '---\nstatus: open\n---\nx\n', 0);
-  const r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /backlog item not a todo target: work\/p\/backlog\/other\.md/);
-  rmSync(join(b, 'work/p/backlog/other.md')); assert.equal(stage(b, id).status, 0);
-  put(b, 'work/p/backlog/other.md', 'x\n', 0);
-  const c = commitC(b, id); assert.equal(c.status, 1); assert.match(c.stderr, /backlog item not a todo target/);
+  const r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.ok(!(`work/p/backlog/other.md` in JSON.parse(readFileSync(join(runDir(b, 'p'), 'staged.json'), 'utf8'))));
+  const c = commitC(b, id); assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.ok(!inHead(b).includes('work/p/backlog/other.md')); assert.ok(inHead(b).includes('work/p/backlog/item-x.md')); assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? work\/p\/backlog\/other\.md/);
 });
 
 test('commit: secret in a unit log stamped by this run halts', () => {
@@ -357,7 +438,7 @@ test('commit: secret in a unit log stamped by this run halts', () => {
   assert.equal(r.status, 1); assert.match(r.stdout, /possible secret \(aws key\)/); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
 });
 
-test('commit: approved rule unchanged halts, nothing committed; kept commits; foreign index path halts', () => {
+test('commit: approved rule unchanged halts, nothing committed; kept commits; foreign index path stays staged and uncommitted', () => {
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   put(b, 'rules/p/unchanged.md', 'r\n', 0); g(b, 'add', 'rules/p/unchanged.md'); g(b, 'commit', '-q', '-m', 'rule');
   put(b, 'foreign.txt', 'x\n', 0); g(b, 'add', 'foreign.txt'); // baseline-dirty and staged by someone else
@@ -373,9 +454,8 @@ test('commit: approved rule unchanged halts, nothing committed; kept commits; fo
   assert.equal(existsSync(join(d, 'committed.txt')), false);
   assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /curated:/);
   writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/unchanged.md', outcome: 'kept', src: B }] }));
-  let r2 = commitC(b, id); assert.equal(r2.status, 1); assert.match(r2.stderr, /index has paths this run did not stage: foreign\.txt/);
-  g(b, 'reset', '-q', 'foreign.txt');
-  r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.ok(!inHead(b).includes('foreign.txt')); assert.equal(g(b, 'diff', '--cached', '--name-only').trim(), 'foreign.txt');
   assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/unchanged\.md: kept/m); assert.match(g(b, 'log', '-1', '--format=%s'), /0 rules/);
 });
 
@@ -443,3 +523,132 @@ test('other project logs written during the run neither block stage/commit nor g
   const z = ready(); rmSync(join(z.b, LF(z.A)));
   const r3 = stage(z.b, z.id); assert.equal(r3.status, 1); assert.match(r3.stdout, /unit file missing/); assert.doesNotMatch(r3.stdout, /baseline-dirty/);
 });
+
+// ---- D1: curator owns knowledge/ and rules/; commit --only; parallel activity ignored ----
+
+test('commit: session-written knowledge/rules files (any project) are committed with session-written body lines', () => {
+  const { b, id, d } = flow(b => {
+    put(b, 'knowledge/p/x.md', KN('old'), 0); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'x');
+    put(b, 'knowledge/p/x.md', KN('session edit'), 0); put(b, 'rules/global/y.md', RULE, 0);
+  });
+  put(b, 'knowledge/other/z.md', KN(), 0); put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ch = inHead(b);
+  for (const f of ['knowledge/p/x.md', 'rules/global/y.md', 'knowledge/other/z.md', 'knowledge/p/note-one.md']) assert.ok(ch.includes(f), f);
+  const body = g(b, 'log', '-1', '--format=%b');
+  for (const f of ['knowledge/p/x.md', 'rules/global/y.md', 'knowledge/other/z.md']) assert.match(body, new RegExp(`^session-written ${f.replace(/[./]/g, '\\$&')}$`, 'm'));
+  assert.doesNotMatch(body, /session-written knowledge\/p\/note-one/);
+  assert.equal(g(b, 'status', '--porcelain', '--', 'knowledge', 'rules'), '');
+});
+
+test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
+  const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
+  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); rep(d, 'w1', { slug: 'p/ghi-chu-hai', path: 'knowledge/p/ghi-chú-hai.md' });
+  const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ch = g(b, '-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+  for (const f of ['knowledge/p/ghi-chú.md', 'knowledge/p/ghi-chú-hai.md']) assert.ok(ch.includes(f), f);
+  assert.equal(g(b, 'status', '--porcelain', '-z', '--', 'knowledge', 'rules'), '');
+});
+
+test('commit: parallel claim/handoff files ignored, foreign index entry stays staged and uncommitted', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'work/p/backlog/foo.claim', 'claimed\n', 0); put(b, 'work/p/handoff/h.md', 'h\n', 0);
+  put(b, 'work/other/backlog/q.md', 'q\n', 0); g(b, 'add', 'work/other/backlog/q.md');
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ch = inHead(b);
+  for (const f of ['work/p/backlog/foo.claim', 'work/p/handoff/h.md', 'work/other/backlog/q.md']) assert.ok(!ch.includes(f), f);
+  assert.deepEqual(g(b, 'diff', '--cached', '--name-only').trim().split('\n'), ['work/other/backlog/q.md']);
+  assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? work\/p\/handoff\/h\.md/);
+});
+
+test('stage/commit: todo target dirty before prep (session edit) gets the todo appended and the whole file committed', () => {
+  const { b, id, d } = flow(b => {
+    put(b, 'work/p/backlog/item-x.md', '---\nstatus: open\n---\nsession note\n', 0); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'item');
+    put(b, 'work/p/backlog/item-x.md', '---\nstatus: open\n---\nsession note\nsession edit\n', 0);
+  });
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
+  const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
+  assert.match(item, /session edit/); assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2);
+  assert.ok(!('work/p/backlog/item-x.md' in JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8')))); // todo targets are committed whole, not hash-checked
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('work/p/backlog/item-x.md'));
+  assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');
+});
+
+test('commit: parallel edit of a todo-target backlog item after stage does not fail #12; committed whole (D1)', () => {
+  const { b, id, d } = ready();
+  assert.equal(stage(b, id).status, 0);
+  const f = join(b, 'work/p/backlog/item-x.md'); writeFileSync(f, readFileSync(f, 'utf8') + '- [x] parallel claim edit\n');
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const t = g(b, 'show', 'HEAD:work/p/backlog/item-x.md'); assert.match(t, /- \[ \] do the thing/); assert.match(t, /parallel claim edit/);
+  assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');
+});
+
+test('stage/commit: writer updating a baseline-dirty (session-written) note is no false receipt and is committed', () => {
+  const { b, id, d } = flow(b => put(b, 'knowledge/p/note-one.md', KN('session version'), 0));
+  put(b, 'knowledge/p/note-one.md', KN('writer version'), 0); rep(d, 'w1', { status: 'updated' });
+  const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.match(g(b, 'show', 'HEAD:knowledge/p/note-one.md'), /writer version/);
+});
+
+test('commit: session-written file with a possible secret is held back (not committed, stays on disk, named in stdout and body)', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/s.md', KN() + 'key AKIAABCDEFGHIJKLMNOP\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/s\.md$/m); assert.doesNotMatch(r.stdout, /warn: .*possible secret/);
+  assert.ok(!inHead(b).includes('knowledge/p/s.md')); assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.ok(existsSync(join(b, 'knowledge/p/s.md'))); assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/s\.md/);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^held-back knowledge\/p\/s\.md: possible secret$/m);
+});
+
+test('commit: glob chars in a note name are literal pathspecs (a held-back a.md is not swept in by [a].md)', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0); put(b, 'knowledge/p/[a].md', KN(), 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a\.md$/m);
+  assert.ok(inHead(b).includes('knowledge/p/[a].md')); assert.ok(!inHead(b).includes('knowledge/p/a.md'));
+  assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/a\.md/);
+});
+
+test("commit: a possible secret in a note whose name contains ':' is held back (path matched, not split on ':')", () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a:b.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a:b\.md$/m);
+  assert.ok(!g(b, 'show', '--name-only', '--format=', 'HEAD').split('\n').includes('knowledge/p/a:b.md'));
+});
+
+test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/bad.md', 'no frontmatter\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^warn: knowledge\/p\/bad\.md: missing frontmatter$/m); assert.ok(inHead(b).includes('knowledge/p/bad.md'));
+});
+
+test('commit: staged path changed after stage fails; rerun stage and commit succeeds (#12)', () => {
+  const { b, id, d } = ready();
+  assert.equal(stage(b, id).status, 0);
+  const head = g(b, 'rev-parse', 'HEAD');
+  writeFileSync(join(b, 'knowledge/p/note-one.md'), KN() + 'late edit\n');
+  let r = commitC(b, id);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bank: curate commit: changed after stage: knowledge\/p\/note-one\.md; rerun curate stage/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head);
+  assert.equal(existsSync(join(d, 'committed.txt')), false);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0100-a.md'), 'utf8'), /curated:/);
+  assert.equal(stage(b, id).status, 0);
+  r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(d, 'committed.txt')), true);
+});
+

@@ -138,7 +138,7 @@ Context is about 5-6k tokens:
 | User | answer y/n on every RULES change; order session edits to any bank file |
 | [Curator](curator.md) extractor (subagent) | writes only `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json`; nothing in the bank |
 | Curator knowledge writer (subagent) | writes one `knowledge/<project\|global>/<slug>.md` per slug (new, update, or `invalid_at`), then reports; never deletes; sessions invalidate only on explicit user order |
-| Curator script (`bin/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id>` on processed logs and stubs, and of the one `curate:` commit per project run (body from the staged diff, `run: <id>` line); never deletes logs or stubs; no snapshot or `logs: drop no-log` commit |
+| Curator script (`bin/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id>` on processed logs and stubs, and of the one `curate:` commit per project run (body names each committed path's source, `run: <id>` line; the commit can also include other projects' session-written `.md` notes/rules); never deletes logs or stubs; no snapshot or `logs: drop no-log` commit |
 | Curator rule drafter (subagent) | drafts RULES changes and re-checks user-ordered `rules/` edits named in logs (outcome `kept` or an `EDIT` draft); writes nothing |
 | Curator orchestrator (main session) | sequences the run; writes approved `rules/` changes on `y`; never edits `knowledge/`, backlog or logs |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
