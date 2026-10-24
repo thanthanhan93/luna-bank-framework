@@ -4,18 +4,18 @@ import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK, project, mds, dirs, load2, clip, cap, gitBank } from './paths.mjs';
-import { okId, items, backlogCmd } from './backlog.mjs';
+import { BANK, project, clip, cap } from './paths.mjs';
+import { backlogCmd } from './backlog.mjs';
 export { items } from './backlog.mjs';
 import { rulesOutput, mirror, pathsOutput, indexOutput } from './context.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
-import { checkData, check } from './check.mjs';
+import { check } from './check.mjs';
 export { check } from './check.mjs'; // setup.mjs
 import { syncBank } from './sync.mjs';
 export { BANK, dirs } from './paths.mjs';
 import { logStub } from './stub.mjs';
-import { closeLogFile, logState, stubNoise, OUTCOME_RE, isStub } from './logs.mjs';
-import { parse, setFm } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
+import { closeLogFile } from './logs.mjs';
+import { parse } from './frontmatter.mjs';
 import { recent } from './recent.mjs';
 
 const OC_MAX = 20000;
@@ -123,8 +123,8 @@ if (cmd === 'curate') {
     console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--skip-session <id>] | validate|verify|commit --run <id>');
     process.exit(2);
   }
-  const { curateCmd } = await import('./curate.mjs'); // script layer; curate.mjs must not import this file
-  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitBank, sync: syncBank, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
+  const { curateCmd } = await import('./curate.mjs'); // script layer, lazy
+  process.exit(curateCmd(sub, rest));
 }
 if (isMain && cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);
