@@ -31,3 +31,14 @@ export const isCuratedText = t => {
   const [run, h] = curatedTokens(parse(t).fm);
   return !!run && (!h || h === unitHash(t).slice(0, 12));
 };
+
+// Set/replace flat frontmatter keys (creates the block when missing).
+export function setFm(content, kv) {
+  const m = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  let fm = m ? m[1] : '';
+  for (const [k, v] of Object.entries(kv)) {
+    const re = new RegExp(`^${k}:[^\\r\\n]*`, 'm');
+    fm = re.test(fm) ? fm.replace(re, () => `${k}: ${v}`) : (fm.trimEnd() ? `${fm.trimEnd()}\n${k}: ${v}` : `${k}: ${v}`);
+  }
+  return `---\n${fm.trimEnd()}\n---\n${m ? content.slice(m[0].length) : content}`;
+}

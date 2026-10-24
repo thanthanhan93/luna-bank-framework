@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
-import { setFm, setClosedFrontmatter } from './bank.mjs';
+import { setClosedFrontmatter } from './logs.mjs';
+import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines } from './curate.mjs';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 

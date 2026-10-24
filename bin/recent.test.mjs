@@ -95,7 +95,7 @@ test('recent: line caps with +N more across projects', () => {
 });
 
 test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async () => {
-  const { OUTCOME_RE } = await import('./bank.mjs');
+  const { OUTCOME_RE } = await import('./logs.mjs');
   for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
   assert.equal('a.md x'.match(OUTCOME_RE), null);
 });

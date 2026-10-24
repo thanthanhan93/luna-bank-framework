@@ -7,7 +7,9 @@ import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, load, lines, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
 export { BANK, dirs } from './paths.mjs';
-import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
+import { setClosedFrontmatter, closeLogFile, logState, stubNoise, OUTCOME_RE, isStub, logs, extractSignals, closedMs } from './logs.mjs';
+export { setClosedFrontmatter, closeLogFile, logState, stubNoise, OUTCOME_RE } from './logs.mjs';
+import { parse, isCuratedText, curatedTokens, setFm } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
 const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
@@ -20,89 +22,14 @@ const MIRROR = '.claude/rules/bank/';
 const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 
-export { parse };
+export { parse, setFm };
 
-// Set/replace flat frontmatter keys (creates the block when missing).
-export function setFm(content, kv) {
-  const m = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  let fm = m ? m[1] : '';
-  for (const [k, v] of Object.entries(kv)) {
-    const re = new RegExp(`^${k}:[^\\r\\n]*`, 'm');
-    fm = re.test(fm) ? fm.replace(re, () => `${k}: ${v}`) : (fm.trimEnd() ? `${fm.trimEnd()}\n${k}: ${v}` : `${k}: ${v}`);
-  }
-  return `---\n${fm.trimEnd()}\n---\n${m ? content.slice(m[0].length) : content}`;
-}
-export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });
-
-export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
-  if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
-  writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
-}
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
 
 function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
 const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
-
-// Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
-const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
-function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
-  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
-}
-
-function extractSignals(content) {
-  const m = content.match(/^\s*signals:\s*$/m);
-  if (!m) return '';
-  const lines = content.slice(m.index + m[0].length).split('\n');
-  const sigs = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      if (sigs.length > 0) break;
-      continue;
-    }
-    if (trimmed.startsWith('-')) {
-      sigs.push(trimmed.replace(/^-\s*/, ''));
-    } else {
-      break;
-    }
-  }
-  return sigs.join('; ');
-}
-
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `assistant final:`): the `- ` items right after the header.
-function stubSection(content, name) {
-  const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
-  if (!m) return [];
-  const out = [];
-  for (const l of content.slice(m.index + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
-  return out;
-}
-
-// Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
-export function logState(fullPath, f, p, now = Date.now()) {
-  let st; try { st = statSync(fullPath); } catch { return null; }
-  const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
-  let liveTr = false;
-  if (isStub(f) && !isClosed) {
-    const tr = p?.raw?.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
-    let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
-    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
-  }
-  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
-}
-// Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
-export function stubNoise(content) {
-  const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
-  if (extractSignals(content)) return false;
-  if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
-  const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
-  return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
-}
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
 // ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
@@ -327,8 +254,6 @@ function rulesOutput(proj, global = false) {
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
-export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/;
-const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
 export function recentData(days, deep = true) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   const onDisk = new Set();
