@@ -13,7 +13,7 @@ Implementer errors came from briefs, not models.
 
 ## Decision
 - Every implement or fix brief carries the decision verbatim, spec and code pointers as line ranges, and a fixed block: the implementer lists consumers, related findings and edge cases with `file:line` before editing, and stops on a contradiction or missing fact (`agent-skills/orchestrate/SKILL.md` step 3).
-- A report's deviation, surprise or blocker touching a later call's file or function is pasted into that brief.
+- A report's deviation, assumption or blocker touching a later call's file or function is pasted into that brief.
 - Calls within a task run sequentially in its worktree; tasks run in parallel, one worktree each, merged into the integration branch.
 - Main triages critic findings: blocking gets a fix call; non-blocking goes to the PR body or backlog.
 - Rule `subagent-task-size`: briefs point to line ranges instead of pasting sources; decisions stay verbatim.
