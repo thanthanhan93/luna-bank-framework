@@ -1526,6 +1526,21 @@ test('bank sync: no remote', () => {
   }
 });
 
+test('bank sync: no remote still snapshots work/', () => {
+  const repo = mkrepo('noremote-work');
+  try {
+    g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t');
+    put(repo, 'work/note.md', '# Note\n');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), 'bank sync: no remote, skipped');
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: snapshot /);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'work/').trim(), 'work/note.md');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('bank sync: --dry flag', () => {
   const env = mkSyncRepos();
   try {
