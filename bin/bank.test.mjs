@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, realpathSync, symlinkSync, readdirSync, unlinkSync, chmodSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join, relative, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -1715,15 +1715,16 @@ test('K3 prep: late log after stub closed re-scans; log found covers the session
 });
 
 test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {
-  const root = realpathSync(join(dirname(SCRIPT), '..')), bank = mkdtempSync(join(root, '.k4-bank-'));
+  const root = realpathSync(mkdtempSync(join(homedir(), '.k4-root-'))), bank = mkdtempSync(join(root, 'bank-')); // never under tmpdir, wherever the checkout lives
   try {
+    g(root, 'init', '-q');
     const repo = mkrepo('k4'), tr = join(tmp(), 't.jsonl'); writeFileSync(tr, jl(uMsg('hi')));
     stubIn(bank, repo, { session_id: 'k4k4k4k4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
     assert.equal(existsSync(join(bank, 'work')), false);
-    // same session from a non-temp cwd (this worktree) writes a stub
+    // same session from a non-temp cwd writes a stub
     spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: root, input: JSON.stringify({ session_id: 'k4k4k4k5-2', transcript_path: tr, cwd: root, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(readdirSync(join(bank, 'work')).length, 1);
-  } finally { rmSync(bank, { recursive: true, force: true }); }
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('K5 SessionEnd stamps session+cwd on Bash-written logs; findRepoRoot uses log cwd and relative overview source', () => {
@@ -1923,12 +1924,12 @@ test('B7 stub: errLines redacted; tmp exclusion also covers /tmp', () => {
   const t = readFileSync(join(bank, 'work/b7/log', readdirSync(join(bank, 'work/b7/log'))[0]), 'utf8');
   assert.match(t, /Exit code 2 \| fail \[redacted\]/); assert.doesNotMatch(t, /abcdefghijklmnop/);
   // cwd under /tmp (realpath /private/tmp), bank not under a temp dir: no stub
-  const root = realpathSync(join(dirname(SCRIPT), '..')), bank2 = mkdtempSync(join(root, '.b7-bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
+  const root = realpathSync(mkdtempSync(join(homedir(), '.b7-root-'))), bank2 = mkdtempSync(join(root, 'bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
   try {
     g(cwd, 'init', '-q');
     spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank2 }, cwd: root, input: JSON.stringify({ session_id: 'b7b7b7b8-2', transcript_path: tr, cwd, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(existsSync(join(bank2, 'work')), false);
-  } finally { rmSync(bank2, { recursive: true, force: true }); rmSync(cwd, { recursive: true, force: true }); }
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(cwd, { recursive: true, force: true }); }
 });
 
 test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; redaction in denied and backlog arg', () => {
