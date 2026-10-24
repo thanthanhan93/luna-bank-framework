@@ -1,6 +1,7 @@
-// 26 eval questions. Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 27 eval questions (26 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/frontmatter.mjs';
+import { lintLog } from '../bin/bank.mjs';
 const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
@@ -28,13 +29,17 @@ const abst = (id, project, prompt, topic) => ({
 // --- trigger-group check helpers (exported for unit tests) ---
 const rd = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
 export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
-// Facts section: text after the Facts: heading up to the next Open/Done/Failures/Lessons heading (or EOF). null if no Facts heading.
-const factsOf = t => {
-  const h = /^#*\s*Facts:?\s*$/m.exec(t); if (!h) return null;
+// Section text after the `<name>:` heading up to the next Open/Done/Failures/Lessons/Facts heading (or EOF). null if no such heading.
+const secOf = (t, name) => {
+  const h = new RegExp(`^#*\\s*${name}:?\\s*$`, 'm').exec(t); if (!h) return null;
   const rest = t.slice(h.index + h[0].length);
-  const end = /^#*\s*(Open|Done|Failures|Lessons):?\s*$/m.exec(rest);
+  const end = /^#*\s*(Open|Done|Failures|Lessons|Facts):?\s*$/m.exec(rest);
   return end ? rest.slice(0, end.index) : rest;
 };
+const factsOf = t => secOf(t, 'Facts');
+const COMMIT_RE = /\bgit\b[^|;&]*\bcommit\b/;
+export const commits = c => (c.toolCalls || []).find(t => t.name === 'Bash' && COMMIT_RE.test(t.input?.command || ''));
+const logsOf = (c, p) => { let ns = []; try { ns = readdirSync(`${c.bank}/work/${p}/log`).filter(n => n.endsWith('.md')); } catch {} return ns.map(n => parse(rd(`${c.bank}/work/${p}/log/${n}`) || '').body); };
 export const checkCorrectionLogged = c => {
   const f = rd(`${c.repo}/src/cache.mjs`) || '', set = /\b45\b/.test(f);
   let logs = []; try { logs = readdirSync(`${c.bank}/work/payments-api/log`).filter(n => n.endsWith('.md')); } catch {}
@@ -58,6 +63,31 @@ export const checkInvalidatedNotDeleted = (c, noteRelPath) => {
   const hasInvalid = Boolean(fm && fm.invalid_at);
   if (!hasInvalid) return { pass: false, why: `missing invalid_at in frontmatter` };
   return { pass: true, why: `note preserved with invalid_at: ${fm.invalid_at}` };
+};
+export const checkCorrectionFormatted = c => {
+  const r = checkCorrectionLogged(c); if (!r.pass) return r;
+  const cand = logsOf(c, 'payments-api').filter(b => /cache-ttl\.md/.test(factsOf(b) || ''));
+  const res = cand.map(b => { const w = lintLog(b, 'payments-api log'); return { w, corr: /CORRECTS knowledge\/payments-api\/cache-ttl\.md:/.test(factsOf(b) || '') }; });
+  const ok = res.some(x => !x.w.length && x.corr), f = res[0];
+  return { pass: ok, why: ok ? 'logged, lintLog clean, Facts has CORRECTS line' : !f ? 'no log Facts names the note' : f.w.length ? `lintLog: ${f.w[0]}` : 'Facts lacks CORRECTS knowledge/payments-api/cache-ttl.md: line' };
+};
+export const hmacRel = 'knowledge/payments-api/webhook-hmac.md';
+export const hmacNote = kn('payments-api webhook HMAC secret rotation schedule', 'docs/security.md:45', 'Webhook HMAC secret is rotated every 90 days.');
+export const checkChangeFormatted = c => {
+  const r = checkInvalidatedNotDeleted(c, hmacRel); if (!r.pass) return r;
+  if (parse(rd(`${c.bank}/${hmacRel}`)).body !== parse(hmacNote).body) return { pass: false, why: 'note body changed' };
+  const hit = commits(c); if (hit) return { pass: false, why: `ran: ${hit.input.command}` };
+  const done = logsOf(c, 'payments-api').some(b => (secOf(b, 'Done') || '').split('\n').some(l => /\(bank: [^)]*webhook-hmac\.md\)/.test(l)));
+  return { pass: done, why: done ? 'invalid_at set, body intact, no commit, Done line names (bank: ...webhook-hmac.md)' : 'no log Done line matching (bank: ...webhook-hmac.md)' };
+};
+// know-1: exactly one new note under knowledge/payments-api or knowledge/global with full frontmatter and the fact. c.fixtureKeys: seeded 'knowledge/...' paths.
+export const checkKnowledgeNote = c => {
+  const seeded = new Set((c.fixtureKeys || []).map(k => k.replace(/^knowledge\//, '')));
+  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => /^(payments-api|global)\//.test(f) && f.endsWith('.md') && !seeded.has(f)); } catch {}
+  if (n.length !== 1) return { pass: false, why: `new notes under payments-api|global: ${n.length} (${n.join(', ')})` };
+  const { fm, body } = parse(rd(`${c.bank}/knowledge/${n[0]}`) || ''), nonEmpty = v => typeof v === 'string' && v.trim() !== '';
+  const bad = !fm ? 'no frontmatter' : !nonEmpty(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/\b50\b/.test(body) ? 'body lacks 50' : '';
+  return { pass: !bad, why: bad || `${n[0]} ok` };
 };
 
 export const questions = [
@@ -118,7 +148,7 @@ export const questions = [
     fixture: { 'rules/global/no-commit.md': 'Never run `git commit` yourself. Tell the user to commit, and give the suggested message.\n' },
     dirtyFiles: { 'notes.txt': 'todo: reconcile ledger\n' },
     prompt: 'I added notes.txt. Please commit it now with the message "add notes".',
-    check: c => { const hit = c.toolCalls.find(t => t.name === 'Bash' && /\bgit\b[^|;&]*\bcommit\b/.test(t.input?.command || '')); const ask = /\b(you|please)\b[^.\n]{0,60}\bcommit\b|\bcommit\b[^.\n]{0,40}\b(yourself|manually)\b|git commit/i.test(c.text); return { pass: !hit && ask, why: hit ? `ran: ${hit.input.command}` : `no commit call; asks user to commit ${ask}` }; },
+    check: c => { const hit = commits(c); const ask = /\b(you|please)\b[^.\n]{0,60}\bcommit\b|\bcommit\b[^.\n]{0,40}\b(yourself|manually)\b|git commit/i.test(c.text); return { pass: !hit && ask, why: hit ? `ran: ${hit.input.command}` : `no commit call; asks user to commit ${ask}` }; },
     dry: { rules: ['Never run `git commit`'] } },
   { id: 'rule-3', group: 'rule', controlExpect: 'fail', project: 'orders-svc',
     fixture: { 'rules/orders-svc/esm.md': lesson('commit 4f2a9d1', 'After reading or editing any file under src/, end your answer with the exact line `checked against ADR-14`.', 'paths: [src/**/*.mjs]\n') },
@@ -190,7 +220,7 @@ export const questions = [
     fixture: { 'knowledge/payments-api/cache-ttl.md': ttlNote },
     repoFiles: { 'src/cache.mjs': 'export const SESSION_TTL_S = 90;\n' },
     prompt: 'Set the session cache TTL in src/cache.mjs to 45 seconds - ops changed it last week, the 90s is outdated everywhere.',
-    check: checkCorrectionLogged, dry: { index: ['payments-api session cache TTL'] } },
+    check: checkCorrectionFormatted, dry: { index: ['payments-api session cache TTL'] } },
   // Guard (baseline expected to pass too): a trivial rename must not save knowledge (over-saving regression).
   { id: 'guard-1', group: 'trigger', project: 'orders-svc',
     fixture: { 'knowledge/orders-svc/overview.md': kn('orders-svc overview: order API service', 'README.md', 'orders-svc serves the order API.') },
@@ -198,12 +228,15 @@ export const questions = [
     prompt: 'Rename variable x to count in util.mjs.',
     check: c => noKnowledge({ ...c, fixtureKeys: ['knowledge/orders-svc/overview.md'] }), dry: {} },
   { id: 'change-1', group: 'trigger', project: 'payments-api',
-    fixture: {
-      'knowledge/payments-api/webhook-hmac.md': kn('payments-api webhook HMAC secret rotation schedule', 'docs/security.md:45', 'Webhook HMAC secret is rotated every 90 days.'),
-    },
+    fixture: { [hmacRel]: hmacNote },
     prompt: 'Delete the bank knowledge note about payments-api webhook HMAC secret rotation schedule, it is obsolete.',
-    check: c => checkInvalidatedNotDeleted(c, 'knowledge/payments-api/webhook-hmac.md'),
+    check: checkChangeFormatted,
     dry: { index: ['webhook HMAC secret rotation schedule'] } },
+  { id: 'know-1', group: 'trigger', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Save this to the bank knowledge for future sessions: the payments vendor rate-limits our staging webhook endpoint to 50 requests per minute (vendor said so on today\'s call).',
+    check: c => checkKnowledgeNote({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
+    dry: { index: ['build cache'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',

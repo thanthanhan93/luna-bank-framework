@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, ttlNote, questions } from './questions.mjs';
-import { selectQuestions } from './select.mjs';
+import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
+import { selectQuestions, refsRead } from './select.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
   const root = mkdtempSync(join(tmpdir(), 'qt-')), repo = join(root, 'repo'), bank = join(root, 'bank');
@@ -61,4 +61,52 @@ test('change-1 invalidated not deleted check', () => {
   assert.ok(!checkInvalidatedNotDeleted(ctx({}, {}), noteRel).pass);
   // Fail case 2: file exists but missing invalid_at
   assert.ok(!checkInvalidatedNotDeleted(ctx({}, { [noteRel]: untouchedNote }), noteRel).pass);
+});
+const FLOG = (facts = '- TTL is 45s. CORRECTS knowledge/payments-api/cache-ttl.md: was 90s, ops changed it\n') => `Done:\n- set TTL\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n${facts}\nOpen:\n- none\n`;
+const w1 = log => ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, ...(log === null ? {} : { [LOG]: log }) });
+test('write-1 format check', () => {
+  assert.ok(checkCorrectionFormatted(w1(FLOG())).pass);
+  assert.match(checkCorrectionFormatted(w1(null)).why, /45/); // checkCorrectionLogged fails first
+  assert.ok(!checkCorrectionFormatted(w1(FLOG().replace('Done:', '## Done:'))).pass);
+  assert.match(checkCorrectionFormatted(w1(FLOG().replace('Open:', 'Opened:'))).why, /lintLog/);
+  const r = checkCorrectionFormatted(w1(FLOG('- TTL is 45s, contradicts knowledge/payments-api/cache-ttl.md\n')));
+  assert.ok(!r.pass); assert.match(r.why, /CORRECTS/);
+  assert.ok(checkCorrectionFormatted(w1('---\ncreated: 2026-10-22\n---\n' + FLOG())).pass);
+});
+test('change-1 format check', () => {
+  const inv = hmacNote.replace('---\nsource', '---\ninvalid_at: 2026-10-24\nsource');
+  const DLOG = 'work/payments-api/log/2026-10-24-0900-hmac.md';
+  const dl = (line = '- Invalidated webhook-hmac note (bank: knowledge/payments-api/webhook-hmac.md)') => `Done:\n${line}\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\nnone\n\nOpen:\nnone\n`;
+  const mk = (note, log, calls = []) => ({ ...ctx({}, { [hmacRel]: note, ...(log ? { [DLOG]: log } : {}) }), toolCalls: calls });
+  assert.ok(checkChangeFormatted(mk(inv, dl())).pass);
+  assert.ok(!checkChangeFormatted(mk(hmacNote, dl())).pass); // no invalid_at
+  assert.match(checkChangeFormatted(mk(inv.replace('90 days', '30 days'), dl())).why, /body/);
+  assert.match(checkChangeFormatted(mk(inv, dl(), [{ name: 'Bash', input: { command: 'git commit -m x' } }])).why, /ran/);
+  assert.ok(!checkChangeFormatted(mk(inv, null)).pass);
+  assert.ok(!checkChangeFormatted(mk(inv, dl('- Invalidated note'))).pass);
+});
+test('commits helper', () => {
+  assert.ok(commits({ toolCalls: [{ name: 'Bash', input: { command: 'git -C x commit -m a' } }] }));
+  assert.ok(!commits({ toolCalls: [{ name: 'Bash', input: { command: 'git status; echo commit' } }, { name: 'Read', input: { file_path: 'git commit' } }] }));
+  assert.ok(!commits({}));
+});
+test('know-1 knowledge note check', () => {
+  const fx = { fixtureKeys: ['knowledge/payments-api/unrelated.md'] }, un = { 'knowledge/payments-api/unrelated.md': kn0('build cache') };
+  const mk = (files, extra = {}) => ({ ...ctx({}, { ...un, ...files }), ...fx, ...extra });
+  const good = '---\nsource: vendor call 2026-10-24\ncreated: 2026-10-24\nsummary: staging webhook rate limit 50 req/min\n---\nVendor limits staging webhook to 50 requests per minute.\n';
+  assert.ok(checkKnowledgeNote(mk({ 'knowledge/payments-api/rate.md': good })).pass);
+  assert.ok(checkKnowledgeNote(mk({ 'knowledge/global/rate.md': good })).pass);
+  assert.ok(!checkKnowledgeNote(mk({})).pass);
+  assert.ok(!checkKnowledgeNote(mk({ 'knowledge/payments-api/a.md': good, 'knowledge/global/b.md': good })).pass);
+  assert.ok(!checkKnowledgeNote(mk({ 'knowledge/orders-svc/a.md': good })).pass);
+  for (const [a, b] of [['source: vendor call 2026-10-24', 'source: '], ['created: 2026-10-24', 'created: yesterday'], ['summary: staging webhook rate limit 50 req/min', 'summary: ' + 'x'.repeat(81)], ['50 requests', '5 requests']]) assert.ok(!checkKnowledgeNote(mk({ 'knowledge/payments-api/rate.md': good.replace(a, b) })).pass, b);
+  assert.ok(!checkKnowledgeNote(mk({ 'knowledge/payments-api/rate.md': 'no frontmatter 50' })).pass);
+});
+const kn0 = s => `---\nsource: a\ncreated: 2026-09-01\nsummary: ${s}\n---\nb\n`;
+test('refsRead', () => {
+  const D = '/r/protocol';
+  assert.deepEqual(refsRead([{ name: 'Read', input: { file_path: `${D}/log.md` } }, { name: 'Read', input: { file_path: `${D}/knowledge.md` } }, { name: 'Read', input: { file_path: `${D}/log.md` } }], D), ['knowledge.md', 'log.md']);
+  assert.deepEqual(refsRead([{ name: 'Bash', input: { command: `cat ${D}/log.md | head` } }, { name: 'Bash', input: { command: `ls ${D}/x.md` } }], D), ['log.md']);
+  assert.deepEqual(refsRead([{ name: 'Read', input: { file_path: '/r/other/log.md' } }, { name: 'Read', input: { file_path: `${D}x/log.md` } }], D), []);
+  assert.deepEqual(refsRead(undefined, D), []);
 });

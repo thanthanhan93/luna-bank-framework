@@ -835,6 +835,14 @@ function gitGuard(input) {
   }
 }
 
+// Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
+export const lintLog = (body, rel) => {
+  const b = body.replace(/\n$/, '').split('\n'), w = [];
+  const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
+  if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
+  if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
+  return w;
+};
 export function check() {
   const bad = [], warn = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
@@ -859,10 +867,7 @@ export function check() {
     }
   }
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks
-    const b = (parse(load2(join(BANK, 'work', p, 'log', f))).body || '').replace(/\n$/, '').split('\n'), rel = `work/${p}/log/${f}`;
-    const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
-    if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) warn.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
-    if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) warn.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
+    warn.push(...lintLog(parse(load2(join(BANK, 'work', p, 'log', f))).body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
