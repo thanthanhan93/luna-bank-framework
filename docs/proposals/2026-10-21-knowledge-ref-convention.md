@@ -19,7 +19,7 @@ Bank today: ~59 absolute or `~` paths, ~64 relative `file:line` refs, ~10 commit
    - Commit-pinned `<commit>:<path>` is a valid file ref; the checker skips it.
    - Commit hashes, transcripts, logs, user quotes, URLs: unchanged; only commits are checked.
    - Considered and dropped: `path#symbol` (detects content drift, but adds syntax and grep rules); commit-pinned `<commit>:<path>:<line>`.
-   Accepted cost: a file that still exists but whose content changed is not caught here; that is the knowledge-staleness pass.
+   Accepted cost: a file that still exists but whose content changed is not caught here; that is the curate-layer3-staleness pass.
 2. **`bank check` warns, never fails, on stale refs.**
    Line format: `warn: knowledge/<p>/<note>:<line>: <ref> (<reason>)`, reasons `missing path`, `unknown commit`, `line ref; ref the file only`.
    Exit code unchanged.
@@ -34,7 +34,7 @@ Bank today: ~59 absolute or `~` paths, ~64 relative `file:line` refs, ~10 commit
    Existing bare `file:line` refs warn; curate fixes them over time.
    Curate running the check and fixing flagged notes with user y/n is a separate Todo of the backlog item.
 5. **Out of scope.**
-   Semantic contradictions between notes stay in the knowledge-staleness pass (LLM), not in `bank check`.
+   Semantic contradictions between notes stay in the curate-layer3-staleness pass (LLM), not in `bank check`.
 
 ## Spec edits (done)
 - `docs/spec/memory/protocol.md`: knowledge `source` lists `file path` instead of `file:line`; the overview line drops `:1` (`source: <repo>/README.md`).
