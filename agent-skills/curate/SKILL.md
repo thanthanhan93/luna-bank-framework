@@ -20,8 +20,9 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
 - One run and one commit per curated project's logs; the commit may hold notes for other projects (D4) and dirty `knowledge/`/`rules/` of every project. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 - Pass your session id to prep as `--skip-session`.
-  The id is the hook's `session_id`, written as `session:` in this session's log and stub (stub file `...-stub-<first 8 chars>.md`); a prefix of >=8 chars works.
+  The id is `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else the `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); a prefix of >=8 chars works.
   Id unknown: omit the flag (the 45-min freshness rule still skips an open session).
+  Prep matches by the `session:` line, so a live log without it is still a unit; its later edits are re-curated because the `curated:` hash moves.
 
 ## Steps
 1. **Prep**: `bank curate prep --units --skip-session <your session id>` (add `--all` for `/curate all`, `--batch 3` is the default).

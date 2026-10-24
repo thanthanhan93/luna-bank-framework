@@ -1172,7 +1172,7 @@ if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate'
 }
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units | validate|stage|commit --run <id> | restore <commit>|--since <date> [--apply]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units [--skip-session <id>] | validate|stage|commit --run <id> | restore <commit>|--since <date> [--project <p>] [--apply]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');

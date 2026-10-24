@@ -16,7 +16,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
   There is no `archive/` move and no age-based deletion.
 - Prep makes no commit and no `logs: snapshot` or `logs: drop no-log` commit; logs enter git for the first time in the curate commit.
   Noise stubs (one turn, no tools, no bank writes, no signals) are skipped by prep, kept on disk, and marked `curated:` by the curate commit.
-- Skips its own session's log and stub (the orchestrator passes its session id: `prep --skip-session <id>`, id >= 8 chars), any log modified in the last 45 minutes, and a plain stub whose transcript was modified in the last hour (or the stub's mtime when there is no transcript file).
+- Skips its own session's log and stub (the orchestrator passes its session id: `prep --skip-session <id>`, id >= 8 chars; matched by the `session:` line, so a live own log without one is not skipped and the hash stamp re-curates its later edits), any log modified in the last 45 minutes, and a plain stub whose transcript was modified in the last hour (or the stub's mtime when there is no transcript file).
   A log or stub with frontmatter `closed: <timestamp>` whose mtime is within 5 seconds (`CLOSED_TOLERANCE`) of `closed` skips both waits.
   A closed log or stub edited after `closed + 5s` falls back to the waits.
 - Single-context fallback is forbidden: every role below runs in its own subagent, or the run stops.
