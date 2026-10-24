@@ -71,8 +71,9 @@ const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
 const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
+const isCurated = f => !!parse(load2(f)).fm?.curated; // marker written by `curate commit` (curated: <run-id>)
 function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log'));
+  const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 
@@ -136,6 +137,28 @@ function stubSection(content, name) {
   return out;
 }
 
+// Freshness of a log/stub, shared by `curate prep` and `curate prep --units`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
+export function logState(fullPath, f, p, now = Date.now()) {
+  let st; try { st = statSync(fullPath); } catch { return null; }
+  const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
+  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
+  let liveTr = false;
+  if (isStub(f) && !isClosed) {
+    const tr = p?.raw?.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+    let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
+    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+  }
+  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
+}
+// Stub with nothing to curate (same decision as legacy prep's noise/no-log drop; a stub whose log covers the session counts only by its signals).
+export function stubNoise(content) {
+  const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
+  if (extractSignals(content)) return false;
+  if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
+  const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
+  return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
+}
+
 function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
@@ -146,12 +169,11 @@ function curatePrepProject(proj, dry = false) {
 
   for (const f of allFiles) {
     const fullPath = join(logDir, f);
-    let st; try { st = statSync(fullPath); } catch { addSkip('unreadable'); continue; }
-    const fileAgeMs = now - st.mtimeMs;
-    const p = load(fullPath);
-    const closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-    const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
-    if (!isClosed && fileAgeMs < LOG_FRESH) {
+    const p = load(fullPath), S = logState(fullPath, f, p, now);
+    if (!S) { addSkip('unreadable'); continue; }
+    if (p?.fm?.curated) { addSkip('curated'); continue; } // already curated (curated: <run-id>)
+    const { fileAgeMs, closedMs, isClosed } = S;
+    if (S.fresh) {
       addSkip('fresh');
       continue;
     }
@@ -461,7 +483,8 @@ export function recentData(days, deep = true) {
     let t = 0, approx = false;
     if (!isStub(f)) t = closedMs(load2(file));
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: 'uncurated', open: file });
+    const cur = parse(load2(file)).fm?.curated;
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   const snap = {}; // rel path -> newest snapshot {sha, t}
   const out = git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^logs: snapshot', '--name-only', '--format=%x01%h %ct');
@@ -471,8 +494,10 @@ export function recentData(days, deep = true) {
     if (cur && /^work\/[^/]+\/log\/[^/]+\.md$/.test(l) && !onDisk.has(l) && !snap[l]) snap[l] = cur;
   }
   let outcomes = {};
-  if (deep && Object.keys(snap).length) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
+  const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
+  if (deep && (Object.keys(snap).length || anyCur)) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
     for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
+  for (const es of Object.values(byProj)) for (const e of es) if (e.run) e.outcome = outcomes[e.f] || `run ${e.run}`;
   for (const [rel, { sha, t: ct }] of Object.entries(snap)) {
     const [, p, , f] = rel.split('/'); let t = ct, approx = true;
     if (!isStub(f)) { const c = closedMs(git('-C', BANK, 'show', `${sha}:${rel}`)); if (c) { t = c; approx = false; } }
@@ -732,7 +757,9 @@ function stubRun(h, proj) {
   const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
   const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
-  writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
+  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
+  const out = isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent;
+  writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
@@ -843,7 +870,7 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-export function check() {
+export function checkData() {
   const bad = [], warn = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -866,8 +893,9 @@ export function check() {
       if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
-  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks
-    warn.push(...lintLog(parse(load2(join(BANK, 'work', p, 'log', f))).body || '', `work/${p}/log/${f}`));
+  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
+    const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
+    if (!pl.fm?.curated) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
@@ -888,6 +916,10 @@ export function check() {
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...staleRefs([...projects]));
+  return { bad, warn };
+}
+export function check() {
+  const { bad, warn } = checkData();
   for (const l of [...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
 }
@@ -1028,7 +1060,7 @@ export function syncBank(dry = false) {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1120,9 +1152,14 @@ if (cmd === 'backlog') {
   if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); process.exit(2); }
   try { process.exit(backlogCmd(proj, allRest)); } catch (e) { console.error(`bank: backlog: ${e.message}`); process.exit(2); }
 }
+if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate', 'stage', 'commit', 'restore'].includes(sub))) { // script layer; curate.mjs must not import this file
+  const { curateCmd } = await import('./curate.mjs');
+  const gitB = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 }); // throws; output untrimmed (porcelain)
+  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
+}
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units | validate|stage|commit --run <id> | restore <commit>|--since <date> [--apply]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');
