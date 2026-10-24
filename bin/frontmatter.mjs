@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 // ponytail: flat `key: value`, inline `[a, b]` and block `- x` lists only; no nested YAML/multiline. Files read whole (no size cap; huge files ceiling). Upgrade: real parser if notes need it.
 export function parse(t) {
   const fm = {};
@@ -19,18 +18,3 @@ export function parse(t) {
   }
   return { fm, body: t.slice(m[0].length), raw: t };
 }
-
-// Content hash ignoring the `curated:` frontmatter line (the only edit `curate commit` makes).
-export const unitHash = t => {
-  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
-  if (!m) return createHash('sha1').update(norm).digest('hex');
-  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
-  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
-  return createHash('sha1').update(out).digest('hex');
-};
-// `curated: <run-id> [<12hex>]`. Hash token (logs) must match current content; no hash (stubs, legacy stamps) = curated.
-export const curatedTokens = fm => String(fm?.curated || '').split(/\s+/).filter(Boolean);
-export const isCuratedText = t => {
-  const [run, h] = curatedTokens(parse(t).fm);
-  return !!run && (!h || h === unitHash(t).slice(0, 12));
-};
