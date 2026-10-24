@@ -90,7 +90,7 @@ Entry points:
 - `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--forks] [--json] [--root] [--router-db]`.
 
 External CLIs shelled out to:
-- `git`: bank commits (`curate commit`, `syncBank()` snapshot), repo root and branch lookup, `syncBank()`, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
+- `git`: bank commits (`curate commit`, `syncBank()` snapshot), repo root and branch lookup, `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
 - `gh`: `backlog clean` lists merged PRs to release claims; `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
 - `opencode`: `opencodeRecords()` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
@@ -105,7 +105,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`, `recent`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
   - `recent`: also 1 when `recent()` throws.
-  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, snapshot commit failure, fetch/rebase/autostash conflict/push failure); 0 with no remote, up to date, or after a sync.
+  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, unresolved conflict or merge in progress, snapshot commit failure, fetch/rebase/autostash conflict, untracked files block rebase, push failure); 0 with no remote, up to date, or after a sync.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.
 - Tests: `*.test.mjs` next to the code, `node:test`; `bin/map.test.mjs` guards this map.
