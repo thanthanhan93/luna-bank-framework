@@ -395,6 +395,13 @@ test('companionProblems: pure checks (arg: one array of reports per writer file)
   assert.deepEqual(companionProblems([[null, 3]]), []);
 });
 
+test('companionProblems: non-writing companion must name an existing note', () => {
+  const dup = { slug: 'p/x', status: 'dup', path: 'knowledge/p/x.md', summary: 's', src: ['a.md'] };
+  assert.deepEqual(companionProblems([[INV, dup]], () => false), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, dup]], () => true), []);
+  assert.deepEqual(companionProblems([[INV, { ...dup, status: 'new' }]], () => false), []); // WRITES status: stage's false-receipt check covers it
+});
+
 test('stage: bad report schema, writer report validation', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0);

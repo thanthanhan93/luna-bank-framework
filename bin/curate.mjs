@@ -86,12 +86,12 @@ export function validateReport(r) {
   return e;
 }
 
-// Same-run pairing, `files` = one array of reports per writer file. `invalidated` needs, in its own file, a non-invalidated report with a different path;
+// Same-run pairing, `files` = one array of reports per writer file. `invalidated` needs, in its own file, a non-invalidated report with a different path (a non-writing status must name a note that `has`);
 // `retarget: <scope>/<slug>` (trailing punctuation ignored) needs a report for that note anywhere.
-export function companionProblems(files) {
+export function companionProblems(files, has = () => true) {
   const fs = files.map(f => [].concat(f).filter(r => r && typeof r === 'object')), all = fs.flat(), out = [], scoped = new RegExp(`^${SLUG}/${SLUG}$`);
   for (const f of fs) for (const r of f) {
-    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && typeof o.path === 'string' && o.path !== r.path)) out.push(`invalidated ${r.slug} has no companion report`);
+    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && typeof o.path === 'string' && o.path !== r.path && (WRITES.includes(o.status) || has(o.path)))) out.push(`invalidated ${r.slug} has no companion report`);
     const m = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*(\S*)/);
     if (!m) continue;
     const t = m[1].replace(/[.,;:)]+$/, '');
@@ -230,7 +230,7 @@ export function curateCmd(sub, args, ctx) {
     }
     const rfiles = readReportFiles(R), reports = rfiles.flat(), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
-    bad.push(...companionProblems(rfiles));
+    bad.push(...companionProblems(rfiles, has));
     const { changed, touchedBase } = changes(R);
     bad.push(...unitProblems(R));
     const set = new Set(changed), moved = new Set([...changed, ...touchedBase]); // moved: a writer may update a session-written (baseline-dirty) note
