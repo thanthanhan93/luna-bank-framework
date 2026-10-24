@@ -591,3 +591,44 @@ test('commit: staged path changed after stage fails; rerun stage and commit succ
   assert.equal(existsSync(join(d, 'committed.txt')), true);
 });
 
+
+// ---- D3: decisions.json keeps one primary path; declined changed halts, side paths commit through D1 ----
+const commitRule = (b, rel) => { put(b, rel, RULE, 0); g(b, 'add', rel); g(b, 'commit', '-q', '-m', `add ${rel}`); };
+const files = (b) => g(b, 'show', '--name-only', '--no-renames', '--format=', 'HEAD').trim().split('\n'); // no rename pairing: PROMOTE looks like a rename
+const decide = (d, rules) => writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: rules.map(([path, outcome]) => ({ path, outcome, src: '2026-01-01-0100-a.md' })) }));
+
+test('commit D3: declined rule edited during the run halts, nothing committed', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/no.md'));
+  put(b, 'rules/p/no.md', RULE + 'edited\n', 0); decide(d, [['rules/p/no.md', 'declined']]);
+  assert.equal(stage(b, id).status, 0);
+  const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr); assert.match(r.stderr, /declined rule changed: rules\/p\/no\.md; undo the edit/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+});
+
+test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
+  const { b, id, d } = flow(b => put(b, 'rules/p/no.md', RULE, 0));
+  decide(d, [['rules/p/no.md', 'declined']]);
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined/m);
+});
+
+test('commit D3: PROMOTE commits the approved target and the deleted source; body lists the side path', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/x.md'));
+  put(b, 'rules/global/x.md', RULE, 0); rmSync(join(b, 'rules/p/x.md')); decide(d, [['rules/global/x.md', 'approved']]);
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(files(b).includes('rules/global/x.md')); assert.ok(files(b).includes('rules/p/x.md')); assert.equal(existsSync(join(b, 'rules/p/x.md')), false);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^session-written rules\/p\/x\.md$/m);
+});
+
+test('commit D3: DEMOTE commits the deleted source rule and a knowledge note written after stage', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/x.md'));
+  rmSync(join(b, 'rules/p/x.md')); decide(d, [['rules/p/x.md', 'approved']]);
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/demoted.md', KN(), 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(files(b).includes('rules/p/x.md')); assert.ok(files(b).includes('knowledge/p/demoted.md'));
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^session-written knowledge\/p\/demoted\.md$/m);
+});

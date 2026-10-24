@@ -238,8 +238,8 @@ export function curateCmd(sub, args, ctx) {
     const up = unitProblems(R); if (up.length) { for (const m of up) console.error(`bank: curate commit: ${m}`); return 1; }
     const late = staged.filter(x => hashOf(x) !== stagedH[x]);
     if (late.length) { console.error(`bank: curate commit: changed after stage: ${late.join(', ')}; rerun curate stage`); return 1; }
+    for (const d of dec) if (d.outcome === 'declined' && (changed.includes(d.path) || touchedBase.includes(d.path))) { console.error(`bank: curate commit: declined rule changed: ${d.path}; undo the edit`); return 1; }
     for (const x of approved) {
-      if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
       if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
     }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);

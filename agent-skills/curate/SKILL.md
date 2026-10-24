@@ -15,7 +15,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 
 ## Rules
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
-- **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files.
+- **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
 - **No auto-fix.** A failing `bank check` halts the run only for paths the run wrote (report the failing lines, change nothing); possible secrets elsewhere are held back and named, and other check errors warn.
 - **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
 - One project per run and per commit. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
@@ -61,14 +61,14 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 > **y** write · **n** skip · **e** edit text
 ````
 8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary` (and `paths` only if the draft has it); print the written diff.
-   Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`.
+   Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
    `no-op` draft: do not prompt the user, do not record in `decisions.json`.
    `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
    It checks unit files and staged paths, stamps `curated:` on unit logs/stubs, commits dirty `knowledge/` and `rules/` plus run paths with `git commit --only`, and adds summary lines, `session-written` lines and `run: <id>` to the body.
-   Halt (unit issue, unwritten rule, staged path changed after stage, or check failure on run paths): report, do not fix.
+   Halt (unit issue, unwritten approved rule, declined rule changed, staged path changed after stage, or check failure on run paths): report, do not fix.
    Show any `held back (possible secret):` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
    It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.
