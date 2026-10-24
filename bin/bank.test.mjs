@@ -2355,3 +2355,44 @@ test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; r
   assert.match(t, /backlog add fix \[redacted\]/);
   assert.doesNotMatch(t, /abcdefghijklmnop/);
 });
+
+test('bank sync --bg: returns fast, detached child commits', () => {
+  const repo = bareSync('bg');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0}ms`);
+    const end = Date.now() + 10000;
+    let ok = false;
+    while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
+    assert.ok(ok, 'background commit not made');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => {
+  const repo = bareSync('bgmsg');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const d = join(tmp(), 'sp ace é'); mkdirSync(d, { recursive: true });
+    const mf = join(d, 'm.txt'); writeFileSync(mf, 'bg: custom\n');
+    assert.equal(run(repo, repo, 'sync', '--bg', '--msg', mf).status, 0);
+    const end = Date.now() + 10000;
+    let m = '';
+    while (Date.now() < end && m !== 'bg: custom') { const r = spawnSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' }); m = r.status === 0 ? r.stdout.trim() : ''; if (m !== 'bg: custom') spawnSync('sleep', ['0.1']); }
+    assert.equal(m, 'bg: custom');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync --bg: missing bank and --msg without path never fail the hook', () => {
+  const r = run(join(tmp(), 'nope'), tmp(), 'sync', '--bg');
+  assert.equal(r.status, 0);
+  assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
+});
+
+test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
+  const h = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionEnd[0].hooks.map(x => x.command);
+  assert.equal(h.length, 2);
+  assert.ok(h[0].endsWith('bank.mjs" log-stub'));
+  assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
+});
