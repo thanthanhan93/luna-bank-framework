@@ -70,3 +70,4 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
     It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
     Halt: report, do not fix.
     Then run `bank sync` once; on failure report it, do not retry.
+    It also commits leftover `work/` files as `bank: snapshot`; on an autostash conflict report the files and the stash SHA, never pop or drop the stash.

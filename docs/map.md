@@ -79,7 +79,7 @@ Entry points:
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`); `bin/curate.mjs` (dynamic import; `curateCmd()` gets bank helpers via ctx and must not import `bin/bank.mjs`): `curate prep --units [--project p|--all] [--batch N]` writes run dir `bank:.cache/curate/<yyyymmdd-hhmmss>-<p>/` (`units.json` incl. `files`: content hash of every unit log, stub and noise stub; `baseline.txt`, `baseline-hash.json`, `batch-<k>.prompt.md`), no git writes; `curate validate --run <id>` checks `batch-<k>.json` per batch (last line `failed: 2,5`), writes `facts/`, `lessons.json`, `todos.json`, `drops.json`; `curate stage --run <id>` is the only backlog writer, checks every path changed vs `baseline.txt` against the allow-list and writer reports, exits 1 (stages nothing) when a unit file is missing or edited since prep (hash, ignoring the `curated:` line), a baseline-dirty path changed or was deleted (even outside the allow-list), or a `backlog/` path is not a todo target (logs of other projects are ignored: live sessions, never staged), writes `summary.txt`, `git add`s exact paths; `curate commit --run <id>` re-runs the unit file and path checks (exit 1, nothing committed), stamps `curated: <run-id>` on the unit logs and stubs, runs `checkData()` (halts for staged paths and the stamped logs/stubs, e.g. secrets), makes one commit with `run: <id>` in the body, no sync; `curate restore <commit>|--since <date> [--project p] [--apply]` brings back deleted logs (dry by default, never stages; deletions it cannot read, e.g. in a root commit, are reported as `skip` and ignored).
   - `recent`: `recent()` (`recent [--days N]`), read-only timeline of sessions across projects.
   - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>strength<TAB>summary` + `  > snippet` (strength `cos=0.612` best-chunk cosine when via includes sem, `bm25=4.31` when via is fts; RRF score only in `--json`; snippet from body without frontmatter; `# no matches` when empty; no usable terms: usage on stderr, exit 0); a `# mode: ...` line first when degraded (`fts-only (embeddings unavailable: ...)` or `fts-only (OLLAMA_HOST not loopback)`, or partial index); notes with `invalid_at` are not indexed (parser shared with `context index`); non-loopback `OLLAMA_HOST` is refused. `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs, and symlinked `.md` files count only if their target is inside the bank (behaviour change in this branch; applies to `check`, `ui`, `search`).
-  - `sync`: `syncBank()` rebases and pushes the bank.
+  - `sync`: `syncBank()` snapshots dirty `work/` files (`bank: snapshot <YYYY-MM-DD>`, holding back secrets), rebases with `--autostash`, and pushes the bank.
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
@@ -91,7 +91,7 @@ Entry points:
 - `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--forks] [--json] [--root] [--router-db]`.
 
 External CLIs shelled out to:
-- `git`: bank commits (`curate commit`), repo root and branch lookup, `syncBank()`, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
+- `git`: bank commits (`curate commit`, `syncBank()` snapshot), repo root and branch lookup, `syncBank()`, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
 - `gh`: `backlog clean` lists merged PRs to release claims; `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
 - `opencode`: `opencodeRecords()` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
@@ -106,7 +106,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`, `recent`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
   - `recent`: also 1 when `recent()` throws.
-  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, dirty tracked files, fetch/rebase/push failure); 0 with no remote, up to date, or after a sync.
+  - `syncBank()`: 1 (no bank, not a repo, detached HEAD, snapshot commit failure, fetch/rebase/autostash conflict/push failure); 0 with no remote, up to date, or after a sync.
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `log-close`: always 0.
 - Tests: `*.test.mjs` next to the code, `node:test`; `bin/map.test.mjs` guards this map.
