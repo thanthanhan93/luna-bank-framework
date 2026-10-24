@@ -1,7 +1,7 @@
 // Curate script layer: prep --units, validate, stage, commit, restore. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import; must NOT import bank.mjs (top-level-await cycle). Everything bank-specific arrives via ctx.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -164,6 +164,7 @@ export function curateCmd(sub, args, ctx) {
   function hashOf(path) { return existsSync(join(BANK, path)) ? git('hash-object', '--', path).trim() : 'deleted'; }
 
   function validate(R) {
+    const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
       const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: ctx.load2(join(BANK, 'work', R.project, 'log', u.log)).split('\n').length }));

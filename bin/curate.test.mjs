@@ -125,6 +125,19 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.equal(run(b, 'curate', 'validate', '--run', 'nope').status, 2);
 });
 
+test('validate: re-validate clears stale fact files (#11)', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/first' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/first' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(existsSync(join(d, 'facts/p--first.json')));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/second' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/second' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(existsSync(join(d, 'facts/p--second.json')));
+  assert.ok(!existsSync(join(d, 'facts/p--first.json')));
+});
+
 // ---- curated: marker handling in bank.mjs ----
 test('logs() count and recent skip curated; check lint skips curated logs; stubRun drops curated on changed signals', () => {
   const b = mkbank(), repo = join(tmp(), 'cur'); mkdirSync(repo); g(repo, 'init', '-q'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'i');
