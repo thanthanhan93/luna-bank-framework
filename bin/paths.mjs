@@ -12,6 +12,7 @@ export const cfgBank = () => { try { return realpathSync(join(homedir(), '.confi
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
 
 export const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
+export const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 export const project = () => {
    const g = git('rev-parse', '--path-format=absolute', '--git-common-dir'); if (!g) return '';
   if (g.includes('/.git/modules/')) return basename(g); // submodule

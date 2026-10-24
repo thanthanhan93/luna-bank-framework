@@ -2,9 +2,8 @@ import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync
 import { join, basename, dirname, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { BANK, project, mds, isDir, load2, clip } from './paths.mjs';
+import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
-import { branch } from './backlog.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter } from './logs.mjs';
 
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)

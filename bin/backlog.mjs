@@ -1,9 +1,8 @@
 import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, statSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { BANK, git, project, isDir, load2, load, clip } from './paths.mjs';
+import { BANK, git, branch, project, isDir, load2, load, clip } from './paths.mjs';
 
-export const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.

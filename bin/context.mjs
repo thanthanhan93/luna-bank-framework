@@ -5,8 +5,10 @@ import { BANK, git, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
+import { FM_RE } from './frontmatter.mjs';
 
-const INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
+// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
+export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const MIRROR = '.claude/rules/bank/';
 
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
@@ -86,7 +88,7 @@ export function mirror(proj) {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
   for (const [path, p] of files) {
-    const m = p.raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)[0];
+    const m = p.raw.match(FM_RE)[0];
     const f = join(tmp, basename(path));
     writeFileSync(f, `${m}<!-- generated from $MEMORY_BANK (${path}); edit there -->\n${p.body}`);
     chmodSync(f, 0o444);

@@ -4,11 +4,10 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput } from './context.mjs';
+import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_WARN, OC_MAX } from './context.mjs';
 import { bdir } from './backlog.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
-const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000;
 
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
 export const lintLog = (body, rel) => {

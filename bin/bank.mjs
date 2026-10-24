@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
-import { rulesOutput, mirror, pathsOutput, indexOutput } from './context.mjs';
+import { rulesOutput, mirror, pathsOutput, indexOutput, OC_MAX } from './context.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
 import { check } from './check.mjs';
 import { syncBank } from './sync.mjs';
@@ -14,7 +14,6 @@ import { logStub } from './stub.mjs';
 import { closeLogFile } from './logs.mjs';
 import { recent } from './recent.mjs';
 
-const OC_MAX = 20000;
 
 
 
