@@ -100,7 +100,7 @@ function setup(arm) {
 
 function p0Prompt(sb) {
   const skill = readFileSync(join(REPO, 'agent-skills/curate/SKILL.md'), 'utf8').replace(/^---[\s\S]*?---\n/, '');
-  return `${GUARD(sb)}\nRun the curate skill below on project ${PROJECT} over ALL its logs: \`node ${REPO}/bin/bank.mjs curate prep --all\` is replaced by \`curate prep --project ${PROJECT}\`. Headless run: no user is present. Answer every y/n/e prompt yourself with y (write the rule text you proposed, outcome \`approved\`). Skip \`bank sync\` (no remote exists). Commit inside the sandbox clone only. Process all logs in this one context window; do not spawn subagents.\n\n--- SKILL ---\n${skill}`;
+  return `${GUARD(sb)}\nRun the curate skill below on project ${PROJECT} over ALL its logs: run the prep step as \`node ${REPO}/bin/bank.mjs curate prep --project ${PROJECT}\` (not \`--all\`). Headless run: no user is present. Answer every y/n/e prompt yourself with y (write the rule text you proposed, outcome \`approved\`). Skip \`bank sync\` (no remote exists). Commit inside the sandbox clone only. Process all logs in this one context window; do not spawn subagents.\n\n--- SKILL ---\n${skill}`;
 }
 function outPath(sb, c) { return `${sb}/.cache/curate/pilot-${c.arm}/batch-${c.id}.json`; }
 function extractorPrompt(sb, c) {

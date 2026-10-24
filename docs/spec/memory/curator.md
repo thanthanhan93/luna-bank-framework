@@ -56,7 +56,7 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
 
 ## Steps
 
-1. `bank curate prep --units [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
+1. `bank curate prep [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
 2. Extractors run in parallel, one per batch, each writing `batch-<k>.json`.
 3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.

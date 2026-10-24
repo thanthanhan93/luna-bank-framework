@@ -3,6 +3,16 @@
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
 
+## 2026-10-24 · arch dead code
+### Changed
+- curate: `curate prep [--project p|--all] [--batch N] [--skip-session <id>]` is the units pipeline (430af64)
+### Removed
+- curate: legacy `curate prep` (list mode) and its `--units` flag; `curate prep --units` exits 2 (430af64)
+- sync: `--dry` flag (446e7c2)
+- hooks: coauthor guard (446e7c2)
+- opencode: `adapters/opencode/probe.js` (446e7c2)
+- upgrade: call plain `curate prep` instead of `curate prep --units`
+
 ## 2026-10-21 · bank setup
 ### Added
 - setup: `bank setup [--dry]` does the new-machine install (bank skeleton, `~/.config/luna-bank` links, `~/.local/bin/bank`, skills, rules, plugin, opencode) (pending)
