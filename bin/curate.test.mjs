@@ -178,6 +178,36 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
 // ---- stage / commit / restore ----
 const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
+test('prep --units --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
+  const SID = 'skipsess-1234-5678', L = 'work/p/log/', SL = '2026-01-01-0800-own.md', SS = '2026-01-01-0801-stub-skipsess.md';
+  const b = prepBank(); put(b, L + SL, LOG(SID)); put(b, L + SS, stub(SID)); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'own');
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session skipsess-1234: 2 files$/m);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
+  const d = runDir(b, 'p'), id = runId(r.stdout), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
+  assert.deepEqual(Object.keys(u.files).filter(f => [SL, SS].includes(f)), []);
+  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && '2026-01-01-0100-a.md' in u.files);
+  assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'drop', target: null, match: null, reason: 'in-repo: x', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.equal(run(b, 'curate', 'stage', '--run', id).status, 0);
+  const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
+  for (const f of [SL, SS]) assert.doesNotMatch(readFileSync(join(b, L, f), 'utf8'), /^curated:/m);
+  assert.match(readFileSync(join(b, L, B), 'utf8'), /^curated:/m);
+});
+
+test('prep --units --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
+  const b = prepBank();
+  assert.doesNotMatch(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'cccc3333-ffff');
+  assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
+  assert.equal(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+});
+
 function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);

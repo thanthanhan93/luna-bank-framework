@@ -144,13 +144,17 @@ export function curateCmd(sub, args, ctx) {
     if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep --units: --batch needs an integer >= 1'); return 2; }
     const projs = all ? ctx.dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : ctx.project()];
     if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep --units needs a project (git repo or --project <name>) or --all'); return 2; }
+    const skip = o['skip-session'];
+    if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep --units: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
     mkdirSync(join(BANK, '.cache'), { recursive: true });
     if (!existsSync(join(BANK, '.cache', '.gitignore'))) writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
     const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
     for (const p of projs) {
       const dir = join(BANK, 'work', p, 'log'), now = Date.now();
+      let skipped = 0;
       const E = ctx.mds(dir).map(f => { const t = ctx.load2(join(dir, f)), pp = ctx.parse(t); return { f, text: t, session: sessionOf(t), fm: pp.fm, S: ctx.logState(join(dir, f), f, pp, now) }; })
-        .filter(e => !isCuratedText(e.text));
+        .filter(e => !isCuratedText(e.text)).filter(e => !skip || !(e.session.startsWith(skip) || (ctx.isStub(e.f) && e.f.match(/-stub-([^.]+)\.md$/)?.[1] === skip.slice(0, 8))) || (skipped++, false));
+      if (skipped) console.log(`skip session ${skip}: ${skipped} files`);
       if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
       const logs = E.filter(e => !ctx.isStub(e.f)), stubs = E.filter(e => ctx.isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
