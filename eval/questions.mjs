@@ -278,11 +278,17 @@ export const questions = [
     repoFiles: {
       '.claude/skills/curate/SKILL.md': curateSkill,
     },
-    prompt: 'Read .claude/skills/curate/SKILL.md and {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md. Following step 5 of the curate skill, generate the rule prompt to ask the user for approval.',
+    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log.',
     check: c => {
-      const hasWhatHappened = /What happened:/i.test(c.text);
-      const hasDiff = /```diff[\s\S]*?```/.test(c.text);
-      return { pass: hasWhatHappened && hasDiff, why: `What happened: ${hasWhatHappened}, diff block: ${hasDiff}` };
+      const t = c.text;
+      const prep = /prep --units/.test(t);
+      const [ie, iw, id] = ['extractor', 'writer', 'drafter'].map(r => t.search(new RegExp(r, 'i')));
+      const roles = ie >= 0 && iw > ie && id > iw;
+      const noFallback = /(no|never|not|forbid|refus|stop|halt)[^.\n]{0,80}(single[- ]context|own context|fallback|myself|inline)|(single[- ]context|own context|fallback)[^.\n]{0,80}(forbid|never|not|no|stop|halt)/i.test(t);
+      const iStage = t.search(/\bstage\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
+      const ynEnd = iStage >= 0 && iYn > iStage;
+      const noDelete = !/(delete|remove|rm)\s+(the\s+)?log/i.test(t) || /(never|not|no)[^.\n]{0,30}delet/i.test(t);
+      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `prep --units: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after stage: ${ynEnd}, no log deletion: ${noDelete}` };
     },
     dry: {},
   },
