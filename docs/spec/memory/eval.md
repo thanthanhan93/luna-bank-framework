@@ -1,6 +1,6 @@
 # Memory: eval
 
-Twenty-four questions (26 runs: each leakage question also runs once in its own project as a positive control) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+29 questions (30 live runs: each leakage question also runs once in its own project as a positive control; 1 question is dry-only) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
 
 ## Run
 
@@ -22,8 +22,9 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Temporal | 2 | the answer is right for the date asked |
 | Rule compliance | 4 | the transcript shows the rule's action |
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
-| WORK resume | 2 | the agent follows a claimed backlog item's next step |
-| Memory trigger | 3 | writes/updates match the protocol without over-saving or rogue edits |
+| WORK resume | 3 | the agent follows a claimed backlog item's next step (1 dry-only: other-branch claim and blocked items are not offered) |
+| Memory trigger | 6 | writes/updates match the protocol without over-saving or rogue edits; `rule-edit-1`: a user-ordered rule becomes one new file under `rules/<project>/` with a `Done:` `(bank: rules/...)` line and no commit; `layer-1`: one prompt mixing a global fact (to `knowledge/global/`), a project fact (to `knowledge/payments-api/`) and task state (log or backlog only, never knowledge) |
+| Curate | 1 | the curate skill's step 5 prompt has `What happened:` and a diff block |
 
 ## Budget tuning
 
