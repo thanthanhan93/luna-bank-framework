@@ -1387,6 +1387,37 @@ test('bank sync: untracked file blocks rebase', () => {
   }
 });
 
+test('bank sync: rebase conflict on a dirty tree restores local edits', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/init.md', '# Conflict Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote conflict');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+    const peerHead = g(env.peer, 'rev-parse', 'HEAD').trim();
+
+    put(env.bank, 'knowledge/k.md', 'k base\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local k base');
+    put(env.bank, 'rules/global/init.md', '# Conflict Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local conflict');
+    put(env.bank, 'knowledge/k.md', 'k base\nlocal edit\n'); // tracked + unstaged: autostash must stash it
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted/);
+    assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nlocal edit\n');
+    assert.equal(g(env.bank, 'stash', 'list').trim(), '');
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Conflict Local\n');
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
+    assert.equal(g(env.remote, 'rev-parse', 'main').trim(), peerHead);
+  } finally {
+    env.cleanup();
+  }
+});
+
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: snapshot ').split(/\r?\n/).filter(Boolean);
 const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
