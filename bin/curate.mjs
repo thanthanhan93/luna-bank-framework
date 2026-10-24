@@ -255,7 +255,8 @@ export function curateCmd(sub, args, ctx) {
     for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
     for (const x of held) console.log(`held back (possible secret): ${x}`);
-    paths = paths.filter(x => !held.includes(x));
+    const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? git('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
+    paths = paths.filter(x => !held.includes(x) && !(gone.includes(x) && !inHead.has(x))); // missing on disk and in HEAD (AD note, moved todo target): git rejects the pathspec
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json');
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
