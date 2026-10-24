@@ -252,58 +252,28 @@ export function curateCmd(sub, args, ctx) {
   function commit(R) {
     const p = R.project, dec = decisions(R) || [], approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
     if (existsSync(join(R.dir, 'committed.txt'))) { console.error(`bank: curate commit: run ${R.run} already committed (${readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim()})`); return 1; }
-    if (!existsSync(join(R.dir, 'staged.json'))) { console.error('bank: curate commit: run curate stage first'); return 1; }
+    if (!existsSync(join(R.dir, 'summary.txt'))) { console.error('bank: curate commit: run curate stage first'); return 1; }
     for (const d of dec) if (!['approved', 'declined', 'kept'].includes(d.outcome)) { console.error(`bank: curate commit: bad decision outcome '${d.outcome}' for ${d.path}`); return 1; }
-    const stagedH = readJson(join(R.dir, 'staged.json')), staged = Object.keys(stagedH);
-    const { changed, touchedBase } = changes(R);
     const up = unitProblems(R); if (up.length) { for (const m of up) console.error(`bank: curate commit: ${m}`); return 1; }
-    const late = staged.filter(x => hashOf(x) !== stagedH[x]);
-    if (late.length) { console.error(`bank: curate commit: changed after stage: ${late.join(', ')}; rerun curate stage`); return 1; }
-    for (const d of dec) if (d.outcome === 'declined' && (changed.includes(d.path) || touchedBase.includes(d.path))) { console.error(`bank: curate commit: declined rule changed: ${d.path}; undo the edit`); return 1; }
-    for (const x of approved) {
-      if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
-      if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
-    }
+    for (const x of approved) if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
-    const dirty = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path), owned = dirty.filter(x => x.endsWith('.md')); // curator owns .md under knowledge/ and rules/ of every project; the secret scan covers .md only, other files stay untouched
-    const todoFiles = readJson(join(R.dir, 'todos.json')).map(t => `work/${p}/backlog/${t.target}.md`);
-    let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
-    const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
-    const { bad, warn } = ctx.checkData();
-    const pathOf = (m, set) => set.filter(x => m.startsWith(x + ':')).sort((a, b) => b.length - a.length)[0]; // longest known path: names may contain ':'
-    const hitIn = (set, m) => { const own = pathOf(m, set), k = own ?? (pathOf(m, paths) ? null : m.split(':')[0]), tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === own || (k != null && (x === k || x.startsWith(k + '/'))) || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
-    const halt = bad.filter(m => hitIn(runPaths, m));
-    const sec = bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && pathOf(m, paths));
-    const held = [...new Set(sec.map(m => pathOf(m, paths)))];
-    for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
-    for (const x of dirty.filter(x => !x.endsWith('.md'))) console.log(`warn: not committed (non-.md): ${x}`);
-    if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
-    for (const x of held) console.log(`held back (possible secret): ${x}`);
-    const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? lit('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
-    paths = paths.filter(x => !held.includes(x) && !(gone.includes(x) && !inHead.has(x))); // missing on disk and in HEAD (AD note, moved todo target): git rejects the pathspec
+    for (const rel of files) { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id; setFm is idempotent, a rerun restamps the same text
+      const f = join(BANK, rel); let u = ctx.setFm(readFileSync(f, 'utf8'), { curated: R.run });
+      if (!ctx.isStub(rel.split('/').pop())) u = ctx.setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); // hash the setFm-normalised text, so the stamp verifies
+      writeFileSync(f, u);
+    }
+    const { bad, warn } = ctx.checkData(); // errors are shown, never halt
+    for (const m of [...bad, ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json');
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
-    const counts = `${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
-    const named = new Set([...reports.filter(r => WRITES.includes(r.status)).map(r => r.path), ...dec.map(d => d.path)]);
-    const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
-    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
-    const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
-    let pre = new Set();
-    try { pre = new Set(lit('diff', '--cached', '--name-only', '-z', '--', ...paths).split('\0')); } catch {} // already staged before this run (parallel session); no HEAD or git error: treat none as staged
-    try { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id
-      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); let u = ctx.setFm(t, { curated: R.run }); if (!ctx.isStub(rel.split('/').pop())) u = ctx.setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); writeFileSync(f, u); } // hash the setFm-normalised text, so the stamp verifies
-      lit('add', '-A', '--', ...paths);
-      lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
-    } catch (e) {
-      for (const [f, t] of orig) { writeFileSync(f, t); utimesSync(f, ...times.get(f)); } // old mtime: a fresh prep must not see them as fresh
-      const undo = paths.filter(x => !pre.has(x)); // every commit path not staged before the run, not only unit files; pre-staged paths keep membership, but add -A may have replaced their staged content with the working-tree version
-      try { if (undo.length) lit('reset', '-q', '--', ...undo); } catch {}
-      console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
-    }
+    const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
+    const body = [head, '', ...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
+    const msg = join(R.dir, 'body.txt'); writeFileSync(msg, body);
+    if (ctx.sync(false, msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
     const sha = git('rev-parse', '--short', 'HEAD').trim();
     writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
-    console.log(`committed ${sha}: curate: ${p}: ${counts}`);
+    console.log(`committed ${sha}: ${head}`);
     return 0;
   }
 

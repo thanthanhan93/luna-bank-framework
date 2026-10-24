@@ -1173,7 +1173,7 @@ if (cmd === 'backlog') {
 if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate', 'stage', 'commit', 'restore'].includes(sub))) { // script layer; curate.mjs must not import this file
   const { curateCmd } = await import('./curate.mjs');
   const gitB = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 }); // throws; output untrimmed (porcelain)
-  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
+  process.exit(curateCmd(sub, rest, { BANK, setFm, parse, load2, items, backlogCmd, okId, git: gitB, sync: syncBank, checkData, isStub, mds, dirs, project, OUTCOME_RE, logState, stubNoise }));
 }
 if (cmd === 'curate') {
   if (sub !== 'prep') {
