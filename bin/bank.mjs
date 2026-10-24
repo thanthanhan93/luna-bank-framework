@@ -970,6 +970,10 @@ export function syncBank(dry = false) {
       console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
       process.exit(1);
     }
+    if (runGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD']).status === 0) { // `commit --only` fails mid-merge with a cryptic fatal
+      console.error('bank sync: merge in progress, skipped (finish or abort it)');
+      process.exit(1);
+    }
   }
 
   if (!dry) { // D6: snapshot dirty work/ files only (never the whole index); possible secrets stay out (D2)
@@ -979,7 +983,7 @@ export function syncBank(dry = false) {
       if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
     }
     const keep = paths.filter(f => {
-      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {}
+      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted work file: let through, committed as deletion
       if (name) console.error(`bank sync: held back ${f} (possible secret ${name})`);
       return !name;
     });
@@ -1052,7 +1056,7 @@ export function syncBank(dry = false) {
     if (unmerged.length) { // rebase ok, autostash apply conflicted: git keeps the entry, exits 0
       const short = `${rebaseRes.stdout}\n${rebaseRes.stderr}`.match(/Created autostash: ([0-9a-f]+)/)?.[1];
       const sha = short ? runGit(['rev-parse', '--verify', `${short}^{commit}`]).stdout.trim() : '';
-      console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}, changes kept in stash ${sha || '(unknown, see git stash list)'} (resolve by hand)`);
+      console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}; rebased locally, not pushed; changes kept in stash ${sha ? `${sha} (resolve by hand, restore with git stash apply ${sha})` : '(unknown, see git stash list) (resolve by hand)'}`);
       process.exit(1);
     }
   }
