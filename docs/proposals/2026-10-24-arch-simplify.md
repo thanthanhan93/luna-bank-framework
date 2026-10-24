@@ -1,6 +1,6 @@
 # Architecture simplify: dead code, test layout, bank.mjs split
 
-Status: accepted (steps 1-2), step 3 pending design.
+Status: accepted; steps 1-3 done (step 3: 2026-10-25).
 Date: 2026-10-24.
 
 ## Problem
@@ -31,11 +31,15 @@ The suite takes about 35 s (`bank.test.mjs` 33 s, `curate.test.mjs` 17 s), so ag
 - Done when: each test file is at most about 400 lines, the full suite runs in at most 15 s, and one file runs alone in a few seconds.
 - No line-count warning for test files.
 
-### Step 3: split bank.mjs (later)
+### Step 3: split bank.mjs (done 2026-10-25)
 
 - Candidate modules: `logs.mjs` (log/stub naming, fields, curated, noise), `backlog.mjs`, `stub.mjs`, leaf fs/git/sync helpers; `bank.mjs` keeps only dispatch, which removes the `curateCmd` ctx bag and the import cycle.
-- `BANK` and `git()` become parameters here (about 45 uses in `bank.mjs`, plus `serve.mjs`, `setup.mjs`), not in step 2.
-- Designed in a separate grilling round.
+- `BANK` stays a const in leaf `bin/paths.mjs`; no parameterisation (user 2026-10-24, reverses the earlier plan).
+- Shipped: flat modules in `bin/`: `paths.mjs` (leaf), `frontmatter.mjs`, `logs.mjs`, `backlog.mjs`, `context.mjs`, `recent.mjs`, `stub.mjs`, `guards.mjs`, `check.mjs`, `sync.mjs`.
+- `bin/bank.mjs` went from 1074 lines to about 130 (usage plus dispatch, lazy dynamic imports of setup, serve, search, curate).
+- `curateCmd(sub, args)` takes no ctx bag; `curate.mjs`, `serve.mjs`, `setup.mjs` import leaf modules directly; no module imports `bank.mjs`.
+- Dedup folded in: one owner for the knowledge walk, the bank git wrapper (`gitBank()`) and the frontmatter regex (`FM_RE`).
+- `docs/map.md` Entry points lists each module with its key exports.
 
 ## Rejected
 
