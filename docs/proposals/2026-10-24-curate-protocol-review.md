@@ -156,6 +156,7 @@ Principle: a bank file on disk is already live, so blocking its commit protects 
   Other work changes (parallel `backlog claim/done`, handoffs, docs, live logs) are ignored, never staged, never halt.
   Commit body names the source of each path (writer report, session-written, rule decision).
   Assumes one /curate at a time.
+  Implemented for `.md` files only (secret scan covers `.md`); non-`.md` dirty files are skipped with a warning.
 - **D2 `bank check` at commit.**
   A file flagged `possible secret` is held back from the commit and named to the user.
   Other check errors in files the run did not write (frontmatter, lesson source, budget, INDEX length) print as warnings; the file is committed.

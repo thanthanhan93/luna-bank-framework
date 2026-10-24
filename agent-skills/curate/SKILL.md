@@ -67,7 +67,8 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
-   It checks unit files and staged paths, stamps `curated:` on unit logs/stubs, commits dirty `knowledge/` and `rules/` plus run paths with `git commit --only`, and adds summary lines, `session-written` lines and `run: <id>` to the body.
+   It checks unit files and staged paths, stamps `curated:` on unit logs/stubs, commits dirty `.md` under `knowledge/` and `rules/` plus run paths with `git commit --only`, and adds summary lines, `session-written` lines and `run: <id>` to the body.
    Halt (unit issue, unwritten rule, staged path changed after stage, or check failure on run paths): report, do not fix.
    Show any `held back (possible secret):` lines to the user.
+   Show any `warn: not committed (non-.md): <path>` lines to the user.
    Then run `bank sync` once; on failure report it, do not retry.
