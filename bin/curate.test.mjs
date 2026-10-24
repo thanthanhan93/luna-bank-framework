@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync, chmodSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -318,6 +318,37 @@ test('stage: success writes summary and staged.json hashes, index untouched, bac
   assert.equal(stage(b, id2).status, 0);
 });
 
+test('commit: non-.md files under knowledge/ are not owned (secret scan covers .md only): not committed, left untracked', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/creds.json', `{"k":"${'AKIA' + 'X'.repeat(16)}"}\n`, 0); put(b, 'knowledge/p/.a.md.swp', 'junk\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.match(r.stdout, /^warn: not committed \(non-\.md\): knowledge\/p\/creds\.json$/m);
+  for (const f of ['knowledge/p/creds.json', 'knowledge/p/.a.md.swp']) { assert.ok(!inHead(b).includes(f), f); assert.ok(g(b, 'status', '--porcelain', '-uall').includes(`?? ${f}`), f); }
+});
+
+test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths still commit', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/ad.md', KN(), 0); g(b, 'add', 'knowledge/p/ad.md'); rmSync(join(b, 'knowledge/p/ad.md'));
+  assert.match(g(b, 'status', '--porcelain'), /^AD knowledge\/p\/ad\.md$/m);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('knowledge/p/ad.md'));
+});
+
+test('commit: todo target created by stage then moved away (backlog done) before commit: skipped, exit 0', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const old = join(b, 'work/p/backlog/item-x.md'); assert.ok(existsSync(old));
+  mkdirSync(join(b, 'work/p/backlog/done'), { recursive: true }); renameSync(old, join(b, 'work/p/backlog/done/item-x.md'));
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('work/p/backlog/item-x.md'));
+});
+
 test('commit: marks curated, one commit, body has summary, OUTCOME lines and run:', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
@@ -380,6 +411,17 @@ test('commit: bad frontmatter in a run path (writer-reported note) halts, nothin
   put(b2.b, 'knowledge/p/note-one.md', KN(), 0); rep(b2.d, 'w1', {});
   assert.equal(stage(b2.b, b2.id).status, 0);
   const r2 = commitC(b2.b, b2.id); assert.equal(r2.status, 0, r2.stdout); assert.match(r2.stdout, /warn: knowledge\/z\/bad\.md: missing frontmatter/);
+});
+
+test('commit: failed commit keeps paths staged before the run, unstages the rest', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/pre.md', KN(), 0); g(b, 'add', 'knowledge/p/pre.md'); // staged by a parallel session before the run
+  const hook = join(b, '.git/hooks/pre-commit'); mkdirSync(join(b, '.git/hooks'), { recursive: true }); writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755);
+  const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(g(b, 'diff', '--cached', '--name-only').trim().split('\n'), ['knowledge/p/pre.md']); // pre-staged stays, unit files and note-one do not
+  assert.ok(!existsSync(join(d, 'committed.txt')));
 });
 
 test('commit: git failure restores unit files (text, mtime), unstages every run path; rerun succeeds', () => {
@@ -652,6 +694,25 @@ test('commit: session-written file with a possible secret is held back (not comm
   assert.ok(!inHead(b).includes('knowledge/p/s.md')); assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
   assert.ok(existsSync(join(b, 'knowledge/p/s.md'))); assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/s\.md/);
   assert.match(g(b, 'log', '-1', '--format=%b'), /^held-back knowledge\/p\/s\.md: possible secret$/m);
+});
+
+test('commit: glob chars in a note name are literal pathspecs (a held-back a.md is not swept in by [a].md)', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0); put(b, 'knowledge/p/[a].md', KN(), 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a\.md$/m);
+  assert.ok(inHead(b).includes('knowledge/p/[a].md')); assert.ok(!inHead(b).includes('knowledge/p/a.md'));
+  assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/a\.md/);
+});
+
+test("commit: a possible secret in a note whose name contains ':' is held back (path matched, not split on ':')", () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a:b.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a:b\.md$/m);
+  assert.ok(!g(b, 'show', '--name-only', '--format=', 'HEAD').split('\n').includes('knowledge/p/a:b.md'));
 });
 
 test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {

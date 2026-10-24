@@ -1363,6 +1363,61 @@ test('bank sync: conflict', () => {
   }
 });
 
+test('bank sync: untracked file blocks rebase', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'knowledge/n.md', '# Remote n\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote n');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/local.md', '# Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local commit');
+    put(env.bank, 'knowledge/n.md', '# Local n\n'); // untracked, collides with remote's file
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /untracked files block rebase: knowledge\/n\.md/);
+    assert.equal(readFileSync(join(env.bank, 'knowledge/n.md'), 'utf8'), '# Local n\n');
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('bank sync: rebase conflict on a dirty tree restores local edits', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'rules/global/init.md', '# Conflict Remote\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote conflict');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+    const peerHead = g(env.peer, 'rev-parse', 'HEAD').trim();
+
+    put(env.bank, 'knowledge/k.md', 'k base\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local k base');
+    put(env.bank, 'rules/global/init.md', '# Conflict Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local conflict');
+    put(env.bank, 'knowledge/k.md', 'k base\nlocal edit\n'); // tracked + unstaged: autostash must stash it
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted/);
+    assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nlocal edit\n');
+    assert.equal(g(env.bank, 'stash', 'list').trim(), '');
+    assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Conflict Local\n');
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
+    assert.equal(g(env.remote, 'rev-parse', 'main').trim(), peerHead);
+  } finally {
+    env.cleanup();
+  }
+});
+
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: snapshot ').split(/\r?\n/).filter(Boolean);
 const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
@@ -1484,6 +1539,8 @@ test('bank sync: autostash conflict', () => {
     assert.match(r.stderr, /init\.md/);
     const sha = r.stderr.match(/\b[0-9a-f]{40}\b/)?.[0];
     assert.ok(sha, r.stderr);
+    assert.match(r.stderr, /rebased locally, not pushed/);
+    assert.ok(r.stderr.includes(`git stash apply ${sha}; do not drop it`), r.stderr);
     assert.ok(g(env.bank, 'stash', 'list', '--format=%H').split(/\r?\n/).includes(sha));
     assert.equal(g(env.remote, 'rev-parse', 'main').trim(), remoteHead);
   } finally {
@@ -1520,7 +1577,7 @@ test('bank sync: no remote', () => {
   try {
     const r = run(repo, repo, 'sync');
     assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), 'bank sync: no remote, skipped');
+    assert.equal(r.stdout.trim(), 'bank sync: no remote, push skipped');
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -1533,7 +1590,7 @@ test('bank sync: no remote still snapshots work/', () => {
     put(repo, 'work/note.md', '# Note\n');
     const r = run(repo, repo, 'sync');
     assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), 'bank sync: no remote, skipped');
+    assert.equal(r.stdout.trim(), 'bank sync: no remote, push skipped');
     assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: snapshot /);
     assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'work/').trim(), 'work/note.md');
   } finally {
