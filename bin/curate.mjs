@@ -3,22 +3,15 @@
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { unitHash, isCuratedText } from './frontmatter.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], STATUSES = ['new', 'updated', 'invalidated', 'dup', 'already-in-bank'], WRITES = ['new', 'updated', 'invalidated'];
-const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/, esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-// Content hash of a unit file ignoring the `curated:` frontmatter line (the only edit commit makes).
-export const unitHash = t => {
-  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
-  if (!m) return createHash('sha1').update(norm).digest('hex');
-  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
-  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
-  return createHash('sha1').update(out).digest('hex');
-};
+export { unitHash }; // shared with bank.mjs via frontmatter.mjs
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -31,11 +24,11 @@ export function pairUnits(logs, stubs) {
 }
 
 // Unit text as the extractor reads it (same shape as eval/curate-pilot/run.mjs unitText).
-export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} ---\n${stubText}\n` : '');
+export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${numbered(stubText)}\n` : '');
 
-// Validate one batch object. unitsInfo: [{log, lines}]; has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
+// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has, okId) {
-  const errors = [], cands = [], scoped = new RegExp(`^(${esc(proj)}|global)/${SLUG}$`);
+  const errors = [], cands = [], scoped = new RegExp(`^(${SLUG})/${SLUG}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
@@ -46,21 +39,25 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
       const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
       if (!c || typeof c !== 'object') return bad('not an object');
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
-      if (!Number.isInteger(c.line) || c.line < 1 || c.line > u.lines) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
+      const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
+      if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
+      if (!Number.isInteger(c.line) || c.line < 1 || c.line > max) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${max}`);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       if (c.label === 'drop') {
         if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
         if (c.target != null || c.match != null) bad('drop must have null target and match');
       } else {
-        const t = c.target, isTodo = c.label === 'todo';
-        if (typeof t !== 'string' || !(isTodo ? okId(t) : scoped.test(t))) bad(`${c.label} target '${t}' must match ${isTodo ? SLUG : `(${proj}|global)/${SLUG}`}`);
+        const t = c.target, isTodo = c.label === 'todo', p = typeof t === 'string' && !isTodo && scoped.test(t) ? t.split('/')[0] : null;
+        // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
+        if (p && p !== proj && p !== 'global' && !has(`knowledge/${p}`) && !has(`work/${p}`)) return cands.push({ ...c, label: 'drop', reason: `unknown-project:${p}`, target: null, match: null, log: clog });
+        if (typeof t !== 'string' || !(isTodo ? okId(t) : scoped.test(t))) bad(`${c.label} target '${t}' must match ${isTodo ? SLUG : `<project>/${SLUG}`}`);
         else if (c.match !== 'existing' && c.match !== 'new') bad(`match '${c.match}' must be existing|new`);
         else if (c.match === 'existing') {
           const rel = c.label === 'fact' ? `knowledge/${t}.md` : c.label === 'lesson' ? `rules/${t}.md` : `work/${proj}/backlog/${t}.md`;
           if (!has(rel)) bad(`match=existing but ${rel} is missing`);
         }
       }
-      cands.push({ ...c, log: u.log });
+      cands.push({ ...c, log: clog });
     });
   }
   return { errors, cands };
@@ -88,6 +85,21 @@ export function validateReport(r) {
   return e;
 }
 
+// Same-run pairing, `files` = one array of reports per writer file. `invalidated` needs, in its own file, a non-invalidated report with a different path;
+// `retarget: <scope>/<slug>` (trailing punctuation ignored) needs a report for that note anywhere.
+export function companionProblems(files) {
+  const fs = files.map(f => [].concat(f).filter(r => r && typeof r === 'object')), all = fs.flat(), out = [], scoped = new RegExp(`^${SLUG}/${SLUG}$`);
+  for (const f of fs) for (const r of f) {
+    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && typeof o.path === 'string' && o.path !== r.path)) out.push(`invalidated ${r.slug} has no companion report`);
+    const m = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*(\S*)/);
+    if (!m) continue;
+    const t = m[1].replace(/[.,;:)]+$/, '');
+    if (!scoped.test(t)) out.push(`retarget ${r.slug}: target '${t}' must be <scope>/<slug>`);
+    else if (!all.some(o => o.path === `knowledge/${t}.md`)) out.push(`retarget ${r.slug} -> ${t} has no report for knowledge/${t}.md`);
+  }
+  return out;
+}
+
 // Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
 export function appendTodo(content, line) {
   if (content.split('\n').includes(line)) return content;
@@ -102,10 +114,10 @@ export function appendTodo(content, line) {
 export function outcomeLines({ units, noise }, reports, todos, drops, rules) {
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
-    const o = [...by(reports, r => [].concat(r.src || []).includes(u.log)).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
-      ...by(todos, t => t.log === u.log).map(t => `todo:${t.target}`),
-      ...by(rules, r => r.src === u.log).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
-      ...by(drops, d => d.log === u.log).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
+    const o = [...by(reports, r => [].concat(r.src || []).some(x => x === u.log || (u.stub && x === u.stub))).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
+      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `todo:${t.target}`),
+      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
+      ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }
   for (const n of noise) outs.push(`- ${n} -> noise`);
@@ -135,13 +147,17 @@ export function curateCmd(sub, args, ctx) {
     if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep --units: --batch needs an integer >= 1'); return 2; }
     const projs = all ? ctx.dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : ctx.project()];
     if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep --units needs a project (git repo or --project <name>) or --all'); return 2; }
+    const skip = o['skip-session'];
+    if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep --units: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
     mkdirSync(join(BANK, '.cache'), { recursive: true });
     if (!existsSync(join(BANK, '.cache', '.gitignore'))) writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
     const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
     for (const p of projs) {
       const dir = join(BANK, 'work', p, 'log'), now = Date.now();
+      let skipped = 0;
       const E = ctx.mds(dir).map(f => { const t = ctx.load2(join(dir, f)), pp = ctx.parse(t); return { f, text: t, session: sessionOf(t), fm: pp.fm, S: ctx.logState(join(dir, f), f, pp, now) }; })
-        .filter(e => !e.fm?.curated);
+        .filter(e => !isCuratedText(e.text)).filter(e => !skip || !(e.session.startsWith(skip) || (ctx.isStub(e.f) && e.f.match(/-stub-([^.]+)\.md$/)?.[1] === skip.slice(0, 8))) || (skipped++, false));
+      if (skipped) console.log(`skip session ${skip}: ${skipped} files`);
       if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
       const logs = E.filter(e => !ctx.isStub(e.f)), stubs = E.filter(e => ctx.isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
@@ -166,7 +182,8 @@ export function curateCmd(sub, args, ctx) {
     const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
-      const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: ctx.load2(join(BANK, 'work', R.project, 'log', u.log)).split('\n').length }));
+      const nl = f => ctx.load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
+      const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: nl(u.log), stub: u.stub || null, ...(u.stub ? { stubLines: nl(u.stub) } : {}) }));
       const f = join(R.dir, `batch-${k}.json`), e = [];
       let obj; try { obj = readJson(f); } catch (x) { e.push(existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`); }
       if (!e.length) { const v = validateBatch(obj, info, R.project, has, ctx.okId); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
@@ -180,7 +197,8 @@ export function curateCmd(sub, args, ctx) {
   }
 
   function decisions(R) { const f = join(R.dir, 'decisions.json'); return existsSync(f) ? (readJson(f).rules || []) : null; }
-  function readReports(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().flatMap(f => [].concat(readJson(join(d, f)))) : []; }
+  function readReportFiles(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().map(f => [].concat(readJson(join(d, f)))) : []; }
+  function readReports(R) { return readReportFiles(R).flat(); }
   function relPath(p) { return p.startsWith(BANK + '/') ? p.slice(BANK.length + 1) : p; }
   // Paths this run changed (status now minus baseline); baseline-dirty paths count only when their content hash moved.
   function changes(R) {
@@ -209,8 +227,9 @@ export function curateCmd(sub, args, ctx) {
       const cur = readFileSync(file, 'utf8'), nxt = appendTodo(cur, line);
       if (nxt !== cur) writeFileSync(file, nxt);
     }
-    const reports = readReports(R), bad = [];
+    const rfiles = readReportFiles(R), reports = rfiles.flat(), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
+    bad.push(...companionProblems(rfiles));
     const { changed, touchedBase } = changes(R);
     bad.push(...unitProblems(R));
     const set = new Set(changed), moved = new Set([...changed, ...touchedBase]); // moved: a writer may update a session-written (baseline-dirty) note
@@ -218,7 +237,7 @@ export function curateCmd(sub, args, ctx) {
     for (const r of reports) if (!WRITES.includes(r.status) && r.path && set.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed`);
     if (bad.length) { for (const m of bad) console.log(m); console.log('nothing staged'); return 1; }
     const covered = new Set(reports.flatMap(r => [].concat(r.src || [])));
-    for (const l of new Set(((d) => existsSync(d) ? readdirSync(d).flatMap(f => readJson(join(d, f)).candidates.map(c => c.log)) : [])(join(R.dir, 'facts')))) if (!covered.has(l)) console.error(`warn: fact candidates of ${l} appear in no writer report src`);
+    for (const l of new Set(((d) => existsSync(d) ? readdirSync(d).flatMap(f => readJson(join(d, f)).candidates.map(c => c.log)) : [])(join(R.dir, 'facts')))) if (!covered.has(l) && !covered.has(R.units.find(u => u.stub === l)?.log)) console.error(`warn: fact candidates of ${l} appear in no writer report src`);
     const sum = summaryLines(reports, todos);
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
@@ -239,6 +258,7 @@ export function curateCmd(sub, args, ctx) {
     const up = unitProblems(R); if (up.length) { for (const m of up) console.error(`bank: curate commit: ${m}`); return 1; }
     const late = staged.filter(x => hashOf(x) !== stagedH[x]);
     if (late.length) { console.error(`bank: curate commit: changed after stage: ${late.join(', ')}; rerun curate stage`); return 1; }
+    for (const d of dec) if (d.outcome === 'declined' && (changed.includes(d.path) || touchedBase.includes(d.path))) { console.error(`bank: curate commit: declined rule changed: ${d.path}; undo the edit`); return 1; }
     for (const x of approved) {
       if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
       if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
@@ -270,8 +290,8 @@ export function curateCmd(sub, args, ctx) {
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
     let pre = new Set();
     try { pre = new Set(lit('diff', '--cached', '--name-only', '-z', '--', ...paths).split('\0')); } catch {} // already staged before this run (parallel session); no HEAD or git error: treat none as staged
-    try {
-      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
+    try { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id
+      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); let u = ctx.setFm(t, { curated: R.run }); if (!ctx.isStub(rel.split('/').pop())) u = ctx.setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); writeFileSync(f, u); } // hash the setFm-normalised text, so the stamp verifies
       lit('add', '-A', '--', ...paths);
       lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {
