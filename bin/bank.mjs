@@ -140,7 +140,7 @@ function curatePrepProject(proj, dry = false) {
   const logDir = join(BANK, 'work', proj, 'log');
   const allFiles = mds(logDir);
   const now = Date.now();
-  const kept = [], dropped = [];
+  const kept = [];
   const skipCounts = {};
   const addSkip = k => { skipCounts[k] = (skipCounts[k] || 0) + 1; };
 
@@ -193,61 +193,19 @@ function curatePrepProject(proj, dry = false) {
       if (sigs2) { kept.push({ f, relPath, line: `signals ${f}: ${sigs2}${detail(content)}` }); continue; }
       const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1); // missing count (unreadable transcript) counts as work
       if (turns && (+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length)) { kept.push({ f, relPath, line: `stub ${f}: no log${detail(content)}` }); continue; }
-      dropped.push({ f, relPath, line: `drop ${f} ${turns ? 'noise' : 'no-log'}` });
+      addSkip('noise'); // never deleted: /curate marks it `curated:`
     } else {
       kept.push({ f, relPath, line: `read ${f}` });
     }
   }
 
   for (const k of kept) console.log(k.line);
-  if (dry) {
-    for (const d of dropped) console.log(d.line);
-  }
-
-  let snapshotSha = 'none';
-  if (dry) {
-    snapshotSha = 'dry';
-  } else {
-    const allSnapshotRelPaths = [
-      ...kept.map(k => k.relPath),
-      ...dropped.map(d => d.relPath),
-    ];
-    if (allSnapshotRelPaths.length > 0) {
-      try {
-        execFileSync('git', ['-C', BANK, 'add', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-        let changed = false;
-        try {
-          execFileSync('git', ['-C', BANK, 'diff', '--cached', '--quiet', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-        } catch {
-          changed = true;
-        }
-        if (changed) {
-          execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: snapshot', '--', ...allSnapshotRelPaths], { stdio: 'ignore', timeout: 5000 });
-          const sha = git('-C', BANK, 'rev-parse', '--short', 'HEAD');
-          snapshotSha = sha || 'none';
-        }
-      } catch {
-        snapshotSha = 'none';
-      }
-    }
-    if (dropped.length > 0) {
-      const dropRelPaths = dropped.map(d => d.relPath);
-      try {
-        execFileSync('git', ['-C', BANK, 'rm', '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-        const commitBody = dropped.map(d => d.f).join('\n');
-        execFileSync('git', ['-C', BANK, 'commit', '-m', 'logs: drop no-log', '-m', commitBody, '--', ...dropRelPaths], { stdio: 'ignore', timeout: 5000 });
-      } catch {
-        for (const d of dropped) console.log(d.line);
-      }
-    }
-  }
 
   const toReadStr = kept.length ? `${kept.length} to read` : 'nothing to read';
-  const dropStr = dropped.length ? `, ${dropped.length} dropped` : '';
   const totalSkipped = Object.values(skipCounts).reduce((a, b) => a + b, 0);
   const reasonsStr = Object.entries(skipCounts).map(([k, n]) => `${n} ${k}`).join(', ');
   const skipStr = totalSkipped ? `${totalSkipped} skipped (${reasonsStr})` : '0 skipped';
-  console.log(`${proj}: ${toReadStr}${dropStr}, ${skipStr}, snapshot ${dry ? 'dry' : snapshotSha}`);
+  console.log(`${proj}: ${toReadStr}, ${skipStr}`);
 }
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
@@ -729,7 +687,7 @@ function stubRun(h, proj) {
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
   const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals, then delete this stub.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(h._branch ?? (branch() || '?'))}\n${body}${sig}\n${cur}\n`;
   const prevClosed = stub && h._rescan ? readFileSync(join(dir, stub), 'utf8').match(/^closed:\s*(.*)$/m)?.[1]?.trim() : '';
   writeFileSync(join(dir, name), isSessionEnd ? setClosedFrontmatter(stubContent, prevClosed || iso) : stubContent);
