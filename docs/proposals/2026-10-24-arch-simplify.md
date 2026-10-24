@@ -17,8 +17,9 @@ The suite takes about 35 s (`bank.test.mjs` 33 s, `curate.test.mjs` 17 s), so ag
 
 - Delete the legacy `curate prep` (`curatePrepProject`, `findRepoRoot`, the old `--all` loop) and its tests.
 - Rename `curate prep --units` to `curate prep`; drop the `--units` flag, no alias; update callers (`agent-skills/curate/SKILL.md`, `eval/curate-pilot/run.mjs`, `docs/map.md`, `README.md`, `docs/spec/memory/curator.md`).
-- Delete `log-close` (`closeLogFile`), `sync --dry`, the `BANK_GIT_GUARD_COAUTHOR` branch in `gitGuard()`, `adapters/opencode/probe.js`, `eval/results/*.json`, `agent-skills/handoff/agents/openai.yaml`, `.lavish/`.
+- Delete `sync --dry`, the `BANK_GIT_GUARD_COAUTHOR` branch in `gitGuard()`, `adapters/opencode/probe.js`, `eval/results/*.json`, `agent-skills/handoff/agents/openai.yaml`, `.lavish/`.
 - Move `bin/session-audit.mjs` and its test to `tools/`; the test command becomes `node --test --test-reporter=dot bin/ adapters/ tools/`; drop it from `docs/map.md` except one line.
+- Keep `log-close`: `/log` final stamps `closed:` so `logState()` takes the log without the 45 min wait.
 - Keep: opencode adapter and its extras (`mirror()`, `context paths`, `context rules --global`), semantic search, `eval/curate-pilot/` (base for future pilots), skills `redesign` and `changelog`.
 
 ### Step 2: test layout
