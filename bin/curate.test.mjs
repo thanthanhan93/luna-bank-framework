@@ -264,22 +264,21 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   const rc = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
 });
 
-test('commit: rules decisions staged, declined recorded; check halts only for touched paths', () => {
+test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/ok.md', outcome: 'approved', src: '2026-01-01-0100-a.md' }, { path: 'rules/p/no.md', outcome: 'declined', src: '2026-01-01-0200-b.md' }] }));
   assert.equal(stage(b, id).status, 0);
-  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: owned by the curator, so the check halts on it
-  const head = g(b, 'rev-parse', 'HEAD'), late = commitC(b, id); assert.equal(late.status, 1); assert.match(late.stdout, /knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
-  rmSync(join(b, 'knowledge/p/unrelated-bad.md'));
+  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: not a run path, so the check only warns (D2) and the file is committed
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warn: knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.ok(inHead(b).includes('knowledge/p/unrelated-bad.md'));
   assert.match(g(b, 'log', '-1', '--format=%s'), /1 knowledge, 1 rules, 2 todo, 5 logs/);
   assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined \(src: 2026-01-01-0200-b\.md\)$/m);
   assert.ok(g(b, 'show', '--name-only', '--format=', 'HEAD').includes('rules/p/ok.md'));
 });
 
-test('commit: bad owned path halts, nothing committed; bad elsewhere (committed earlier) is a warning', () => {
+test('commit: bad frontmatter in a run path (writer-reported note) halts, nothing committed; bad elsewhere (committed earlier) is a warning', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', 'no frontmatter\n', 0); rep(d, 'w1', {});
   assert.equal(stage(b, id).status, 0);
@@ -533,4 +532,23 @@ test('stage/commit: writer updating a baseline-dirty (session-written) note is n
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
   assert.match(g(b, 'show', 'HEAD:knowledge/p/note-one.md'), /writer version/);
+});
+
+test('commit: session-written file with a possible secret is held back (not committed, stays on disk, named in stdout and body)', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/s.md', KN() + 'key AKIAABCDEFGHIJKLMNOP\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/s\.md$/m); assert.doesNotMatch(r.stdout, /warn: .*possible secret/);
+  assert.ok(!inHead(b).includes('knowledge/p/s.md')); assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  assert.ok(existsSync(join(b, 'knowledge/p/s.md'))); assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/s\.md/);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^held-back knowledge\/p\/s\.md: possible secret$/m);
+});
+
+test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/bad.md', 'no frontmatter\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^warn: knowledge\/p\/bad\.md: missing frontmatter$/m); assert.ok(inHead(b).includes('knowledge/p/bad.md'));
 });

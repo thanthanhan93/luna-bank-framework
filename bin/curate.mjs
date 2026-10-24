@@ -245,19 +245,24 @@ export function curateCmd(sub, args, ctx) {
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
     const owned = parseStatus(git('status', '--porcelain', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path); // curator owns knowledge/ and rules/ of every project
     const todoFiles = readJson(join(R.dir, 'todos.json')).map(t => `work/${p}/backlog/${t.target}.md`);
-    const paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
-    const { bad, warn } = ctx.checkData(), mine = paths;
-    const hit = m => { const k = m.split(':')[0], tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return mine.some(x => x === k || x.startsWith(k + '/') || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
-    const halt = bad.filter(hit);
-    for (const m of [...bad.filter(m => !hit(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
+    let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
+    const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
+    const { bad, warn } = ctx.checkData();
+    const hitIn = (set, m) => { const k = m.split(':')[0], tag = m.match(/^(?:opencode )?context .*\((\S+)\)/)?.[1]; return set.some(x => x === k || x.startsWith(k + '/') || (tag && (x.startsWith(`knowledge/${tag}/`) || x.startsWith(`rules/${tag}/`)))); };
+    const halt = bad.filter(m => hitIn(runPaths, m));
+    const held = [...new Set(bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m)).map(m => m.split(':')[0]).filter(k => paths.includes(k)))];
+    const heldMsgs = new Set(bad.filter(m => !halt.includes(m) && /: possible secret \(/.test(m) && held.includes(m.split(':')[0])));
+    for (const m of [...bad.filter(m => !halt.includes(m) && !heldMsgs.has(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
+    for (const x of held) console.log(`held back (possible secret): ${x}`);
+    paths = paths.filter(x => !held.includes(x));
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json'), rules = dec; // approved ones passed the checks above
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = rules.filter(d => d.outcome === 'approved').length;
     const counts = `${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
     const named = new Set([...reports.filter(r => WRITES.includes(r.status)).map(r => r.path), ...dec.map(d => d.path)]);
     const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
-    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, rules), ...rules.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, `run: ${R.run}`].join('\n');
+    const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, rules), ...rules.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
     const orig = new Map(); // pre-stamp texts, written back if the commit fails
     try {
       for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
