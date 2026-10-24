@@ -17,12 +17,12 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
 - **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
 - **No auto-fix.** A failing `bank check` on paths the run wrote halts it: report the failing lines, change nothing.
-- **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
+- **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id> <hash12>` (stubs: `curated: <run-id>`).
 - One run and one commit per curated project's logs; the commit may hold notes for other projects (D4). `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
-- Skip your own current session's log if listed.
 
 ## Steps
-1. **Prep**: `bank curate prep --units` (add `--all` for `/curate all`, `--batch 3` is the default).
+1. **Prep**: `bank curate prep --units --skip-session <your session id>` (add `--all` for `/curate all`, `--batch 3` is the default).
+   Session id: `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else the `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); a prefix of >=8 chars works. Id unknown: omit the flag.
    It prints `run <id> <project>: <n> units in <k> batches, <m> noise, dir <run dir>` and writes `<run dir>` = `$MEMORY_BANK/.cache/curate/<id>/` (`units.json`, `baseline.txt`, `batch-<k>.prompt.md`).
    `--all` prints one such line per project; each is a separate run (steps 2-9 per run id).
    Only `<project>: nothing to curate` lines: stop and report that.
