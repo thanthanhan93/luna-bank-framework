@@ -61,7 +61,6 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
 - `agent-skills/`: skills (list: `ls agent-skills/`); touch to change an agent workflow.
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
-- `.claude/`: repo-local skills (changelog, orchestrate), used only in this repo.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `bin/`: CLI, `bin/setup.mjs`, `bin/serve.mjs`, `bin/session-audit.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate.test.mjs`) and their tests; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.

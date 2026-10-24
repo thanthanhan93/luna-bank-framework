@@ -26,9 +26,19 @@ Scope gate runs only when the user asks for it (explore/research/settle the appr
 
 1. Split into tasks. One task = one branch + worktree `.worktrees/<task>`; an existing backlog item, or `bank.mjs backlog add "<task>"`; claim it from inside its worktree (`bank.mjs backlog claim <id>`) before work starts. Several tasks: integration worktree `.worktrees/<request>-integration`.
 2. Decision between options for the user: brief (today, finding, options) and ask numbered questions; run 2 `critic` agents (M + L) only if the user asks. Plain clarification questions: ask directly. Don't edit files until the user answers.
-3. Implement: split each task into Agent calls per the `subagent-task-size` rule (one behaviour + its test per call, fresh Agent per step), M tier, each with a precise spec: files it may touch (nothing else), behaviour, test to add. Parallel only when calls touch different files.
-4. Verify in the worktree: run the project's own test/lint/build commands; plus `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs check`; judge by exit code and real output, never the subagent's word; report pass/fail + first error only.
-5. Review: `critic` (M, stance reviewer) gets the range `main...HEAD`, the task in the user's words, and only that, no session history. Findings cover spec (does it do what was asked, nothing more) and simplicity (what can be deleted). Report only findings it is confident in. Fix blocking findings (back to 3), max 2 rounds, then ask the user.
+3. Implement: split each task into Agent calls per the `subagent-task-size` rule (one behaviour + its test per call, fresh Agent per step); S for a well-defined call, M otherwise.
+   Calls within a task run sequentially in its worktree; tasks run in parallel, each in its own worktree.
+   Every implement or fix brief holds: files it may touch (nothing else), behaviour, test to add, the decision verbatim, spec and code pointers as line ranges (`proposal.md:146-182`, `curate.mjs:208-295`), and this block verbatim:
+   ```
+   Before editing, list with `file:line` in the report (this list is outside the report's line limit):
+   - every caller/consumer of what you change: kept working or changed here;
+   - spec findings touching the same code: an assertion shows each still holds;
+   - edge cases of each new input that can occur (e.g. empty, malformed, quoting/non-ASCII, missing, concurrent writer): a test each.
+   Brief contradicts the code or itself, or a needed fact is missing: stop and report it as a blocker before editing.
+   ```
+   A report's deviation, assumption or blocker that touches a later call's file or function: paste it verbatim into that brief.
+4. Verify in the worktree: run the project's own test/lint/build commands; plus `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs check`; judge by exit code and real output, never the subagent's word; grep each deletion or rename the subagent reports; report pass/fail + first error only.
+5. Review: `critic` (M, stance reviewer) gets the range `main...HEAD`, the task in the user's words, and only that, no session history. Findings cover spec (does it do what was asked, nothing more) and simplicity (what can be deleted). Report only findings it is confident in. You triage each finding: blocking gets a fix call (back to 3, the critic's text and repro in the brief); non-blocking goes to the PR body or `bank.mjs backlog add`, unless the user asks to fix it. Max 2 rounds, then ask the user.
 6. Several tasks: merge task branches into integration, re-run step 4 there. One task: its branch is the PR branch.
 7. Ask the user before push/PR.
    On yes: `git fetch && git merge origin/main` in the worktree, re-run step 4, then `git push -u origin <branch>`, write the PR body with `Skill({ skill: 'pr' })`, create PR plus the PR link to the user.
