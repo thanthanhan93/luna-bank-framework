@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { isCuratedText } from './frontmatter.mjs';
 import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
@@ -261,6 +262,14 @@ test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHas
   const rd = f => readFileSync(join(b, 'work/p/log', f), 'utf8');
   for (const f of [A, B]) { const t = rd(f); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.equal(t.match(/^curated: \S+ (\S+)$/m)[1], unitHash(t).slice(0, 12)); assert.equal(unitHash(t), unitHash(t.replace(/^curated:.*\n/m, ''))); }
   for (const f of ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) assert.match(rd(f), new RegExp(`^curated: ${id}$`, 'm'));
+});
+
+test('commit: logs whose frontmatter setFm normalises (trailing spaces, blank line before ---, empty block) are curated after commit', () => {
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
+  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, `---\nsession: sess-a1   \n\n---\n${body}`); put(b, 'work/p/log/' + B, `---\n---\n${body}`); });
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
+  for (const f of [A, B]) { const t = readFileSync(join(b, 'work/p/log', f), 'utf8'); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.ok(isCuratedText(t), f); }
 });
 
 test('curated log edited after commit is uncurated again (prep --units, nudge count); unchanged and legacy stamps stay curated', () => {

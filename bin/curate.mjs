@@ -284,7 +284,7 @@ export function curateCmd(sub, args, ctx) {
     const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
     try { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id
-      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: ctx.isStub(rel.split('/').pop()) ? R.run : `${R.run} ${unitHash(t).slice(0, 12)}` })); }
+      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); let u = ctx.setFm(t, { curated: R.run }); if (!ctx.isStub(rel.split('/').pop())) u = ctx.setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); writeFileSync(f, u); } // hash the setFm-normalised text, so the stamp verifies
       git('add', '-A', '--', ...paths);
       git('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {
