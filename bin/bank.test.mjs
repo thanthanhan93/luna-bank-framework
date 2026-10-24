@@ -1491,6 +1491,30 @@ test('bank sync: autostash conflict', () => {
   }
 });
 
+test('bank sync: unresolved conflict blocks snapshot', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.bank, 'work/myproj/n.md', 'base\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'add n');
+    put(env.bank, 'work/myproj/n.md', 'stashed\n');
+    g(env.bank, 'stash', 'push', '-q', '-m', 'conflict-repro');
+    put(env.bank, 'work/myproj/n.md', 'committed\n');
+    g(env.bank, 'commit', '-q', '-am', 'edit n');
+    assert.throws(() => g(env.bank, 'stash', 'apply', '-q'), /./); // autostash-style leftover: unmerged, no MERGE_HEAD
+    assert.match(g(env.bank, 'status', '--porcelain'), /^UU work\/myproj\/n\.md/m);
+    const head = g(env.bank, 'rev-parse', 'HEAD').trim();
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /bank sync: unresolved conflict in .*work\/myproj\/n\.md.*skipped \(resolve by hand\)/);
+    assert.equal(g(env.bank, 'rev-parse', 'HEAD').trim(), head);
+    assert.ok(!g(env.bank, 'log', '-p', '--all', '--format=%s').includes('<<<<<<<'));
+  } finally {
+    env.cleanup();
+  }
+});
+
 test('bank sync: no remote', () => {
   const repo = mkrepo('noremote');
   try {

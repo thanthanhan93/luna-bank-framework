@@ -970,6 +970,14 @@ export function syncBank(dry = false) {
     process.exit(0);
   }
 
+  if (!dry) { // unmerged paths: `add -A` would resolve them and commit conflict markers
+    const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (unmerged.length) {
+      console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
+      process.exit(1);
+    }
+  }
+
   if (!dry) { // D6: snapshot dirty work/ files only (never the whole index); possible secrets stay out (D2)
     const ents = runGit(['status', '--porcelain', '-uall', '-z', '--', 'work/']).stdout.split('\0').filter(Boolean), paths = [];
     for (let i = 0; i < ents.length; i++) {
