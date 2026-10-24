@@ -5,7 +5,7 @@ import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolut
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
+import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
 const RULES_MAX = 100, INDEX_MAX = 120, INDEX_W = 80, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_MAX = 10000, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
 const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
@@ -71,7 +71,7 @@ const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
 const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
-const isCurated = f => !!parse(load2(f)).fm?.curated; // marker written by `curate commit` (curated: <run-id>)
+const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
@@ -171,7 +171,7 @@ function curatePrepProject(proj, dry = false) {
     const fullPath = join(logDir, f);
     const p = load(fullPath), S = logState(fullPath, f, p, now);
     if (!S) { addSkip('unreadable'); continue; }
-    if (p?.fm?.curated) { addSkip('curated'); continue; } // already curated (curated: <run-id>)
+    if (p && isCuratedText(p.raw)) { addSkip('curated'); continue; } // already curated and unchanged
     const { fileAgeMs, closedMs, isClosed } = S;
     if (S.fresh) {
       addSkip('fresh');
@@ -463,7 +463,7 @@ export function recentData(days, deep = true) {
     let t = 0, approx = false;
     if (!isStub(f)) t = closedMs(load2(file));
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
-    const cur = parse(load2(file)).fm?.curated;
+    const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
     if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   const snap = {}; // rel path -> newest snapshot {sha, t}
@@ -876,7 +876,7 @@ export function checkData() {
   }
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
-    if (!pl.fm?.curated) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
+    if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
@@ -1079,7 +1079,7 @@ export function syncBank(dry = false) {
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
 const rawArgs = isMain ? process.argv.slice(2) : [];
-const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--dry] [--all] [--project p] | curate prep --units [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|stage|commit --run <id> | curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply] | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--dry] | ui [port] [--no-open] | setup [--dry]';
 export function printUsage() {
   console.log(USAGE);
 }
@@ -1178,7 +1178,7 @@ if (cmd === 'curate' && (sub === 'prep' ? rest.includes('--units') : ['validate'
 }
 if (cmd === 'curate') {
   if (sub !== 'prep') {
-    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units | validate|stage|commit --run <id> | restore <commit>|--since <date> [--apply]');
+    console.error('usage: bank.mjs curate prep [--dry] [--all] [--project <p>] | prep --units [--skip-session <id>] | validate|stage|commit --run <id> | restore <commit>|--since <date> [--project <p>] [--apply]');
     process.exit(2);
   }
   const dry = rest.includes('--dry');

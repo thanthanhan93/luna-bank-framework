@@ -15,14 +15,14 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 
 ## Rules
 - **No single-context fallback.** If subagents are unavailable, stop and report; never extract, write or draft in your own context.
-- **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files.
+- **You never edit** `knowledge/`, `work/*/backlog/` or logs. Only writers, `bank curate` and the commit touch them. You write only approved `rules/` files, plus the side paths of an approved draft: PROMOTE source (delete), merged rules, DEMOTE note under `knowledge/`.
 - **No auto-fix.** A failing `bank check` on paths the run wrote halts it: report the failing lines, change nothing.
-- **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id>`.
-- One project per run and per commit. `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
-- Skip your own current session's log if listed.
+- **Logs are never deleted.** `bank curate commit` marks them `curated: <run-id> <hash12>` (stubs: `curated: <run-id>`).
+- One run and one commit per curated project's logs; the commit may hold notes for other projects (D4). `/curate all`: use `--all` in step 1, then run steps 2-9 once per run id it prints.
 
 ## Steps
-1. **Prep**: `bank curate prep --units` (add `--all` for `/curate all`, `--batch 3` is the default).
+1. **Prep**: `bank curate prep --units --skip-session <your session id>` (add `--all` for `/curate all`, `--batch 3` is the default).
+   Session id: `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else the `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); a prefix of >=8 chars works. Id unknown: omit the flag.
    It prints `run <id> <project>: <n> units in <k> batches, <m> noise, dir <run dir>` and writes `<run dir>` = `$MEMORY_BANK/.cache/curate/<id>/` (`units.json`, `baseline.txt`, `batch-<k>.prompt.md`).
    `--all` prints one such line per project; each is a separate run (steps 2-9 per run id).
    Only `<project>: nothing to curate` lines: stop and report that.
@@ -36,7 +36,8 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    On success it writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. **Write knowledge**: spawn one writer subagent per `facts/*.json`, all in parallel, with `writer.md`.
    Placeholders you fill (writer and drafter): `{{BANK}}`, `{{PROJECT}}`, `{{REPO}}` (the framework checkout, `${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}`), `{{FACTS}}` (absolute path of that `facts/<scope>--<slug>.json`), `{{REPORT}}` (`<run dir>/writer/<same basename>`), `{{LESSONS}}` (absolute path of `lessons.json`).
-   Each writes one note and `writer/<scope>--<slug>.json`.
+   Each writes one note and `writer/<scope>--<slug>.json` (an `invalidated` writer writes two notes, one report file holding both reports).
+   Stage fails on an `invalidated` report without a companion report, or a `retarget: <scope>/<slug>` with no report for that note; for retarget, copy the facts file to `<run dir>/facts/<scope>--<slug>.json` with `target` set to `<scope>/<slug>`, spawn a writer on it with `{{REPORT}}` = `<run dir>/writer/<scope>--<slug>.json`, then rerun stage.
 5. **Draft rules**: spawn one drafter subagent with `drafter.md` and `lessons.json`.
    Parallel with step 4.
 6. **Stage**: `bank curate stage --run <id>`.
@@ -61,13 +62,13 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 > **y** write · **n** skip · **e** edit text
 ````
 8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary` (and `paths` only if the draft has it); print the written diff.
-   Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`.
+   Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
    `no-op` draft: do not prompt the user, do not record in `decisions.json`.
    `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.
    `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
-   It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
+   It marks the logs `curated: <run-id> <hash12>` (stubs: `<run-id>`), halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
    Halt: report, do not fix.
    Show any `held back (possible secret):` lines to the user.
    Show any `warn: not committed (non-.md): <path>` lines to the user.

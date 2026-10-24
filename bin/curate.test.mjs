@@ -4,7 +4,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { validateBatch, pairUnits, parseStatus, unitText, unitHash } from './curate.mjs';
+import { isCuratedText } from './frontmatter.mjs';
+import { setFm, setClosedFrontmatter } from './bank.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines, validateReport } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -41,7 +43,8 @@ test('prep --units: pairing, orphan, noise, curated and fresh skip, no git chang
   assert.equal(u.batch, 3); assert.equal(u.project, 'p');
   const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n1: ---\n2: session: sess-a1/);
-  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md ---\n# Log stub/);
+  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n1: # Log stub/);
+  assert.match(pr, /\n3: session: sess-a1\n/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
   assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), beforeZ);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
@@ -67,6 +70,7 @@ test('pure helpers: pairUnits, parseStatus, unitText', () => {
   assert.deepEqual(parseStatus(' M a/b.md\0?? c.md\0R  y.md\0x\0?? knowledge/p/ghi-chú \"q\".md\0').map(x => x.path), ['a/b.md', 'c.md', 'y.md', 'knowledge/p/ghi-chú "q".md']);
   assert.equal(parseStatus('R  y.md\0x\0?? c.md\0')[0].line, 'R  y.md');
   assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'a', 'x\ny'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n--- stub s (line-numbered) ---\n1: x\n2: y\n');
 });
 
 // ---- validate ----
@@ -86,7 +90,7 @@ test('validateBatch: each error class', () => {
   assert.match(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: '' })] })[0], /drop without reason/);
   assert.match(val({ 'l1.md': [cand({ label: 'drop', target: 'p/x', match: null })] })[0], /null target and match/);
   assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: undefined })] }), ['l1.md: #1: drop without reason']);
-  for (const t of ['other/slug', 'p/Bad', 'slug', 'p/a/b', null]) assert.match(val({ 'l1.md': [cand({ target: t })] })[0], /fact target/);
+  for (const t of ['p/Bad', 'slug', 'p/a/b', null]) assert.match(val({ 'l1.md': [cand({ target: t })] })[0], /fact target/);
   assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/Bad' })] })[0], /lesson target/);
   assert.deepEqual(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/ok-rule' })] }), []);
   assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'p/x' })] })[0], /todo target/);
@@ -94,6 +98,60 @@ test('validateBatch: each error class', () => {
   assert.match(val({ 'l1.md': [cand({ match: 'existing' })] }, () => false)[0], /knowledge\/p\/slug\.md is missing/);
   assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'p/r', match: 'existing' })] }, () => false)[0], /rules\/p\/r\.md is missing/);
   assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'it', match: 'existing' })] }, () => false)[0], /work\/p\/backlog\/it\.md is missing/);
+});
+
+test('validateBatch: other-project targets (D4): accepted when project dir exists, else unknown-project drop', () => {
+  const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has, okId);
+  let r = run1(cand({ target: 'other/x' }), rel => rel === 'knowledge/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, 'other/x');
+  r = run1(cand({ label: 'lesson', target: 'other/y' }), rel => rel === 'work/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'lesson'); assert.equal(r.cands[0].target, 'other/y');
+  r = run1(cand({ target: 'ghost/x' }), () => false);
+  assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1);
+  assert.deepEqual([r.cands[0].label, r.cands[0].reason, r.cands[0].target, r.cands[0].match, r.cands[0].log], ['drop', 'unknown-project:ghost', null, null, 'l1.md']);
+  assert.match(run1(cand({ target: 'other/x', match: 'existing' }), rel => rel === 'knowledge/other').errors[0], /knowledge\/other\/x\.md is missing/);
+  assert.deepEqual(run1(cand({ target: 'other/x', match: 'existing' }), () => true).errors, []);
+  assert.match(run1(cand({ target: 'Other/x' }), () => true).errors[0], /fact target/);
+});
+
+test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted', () => {
+  for (const [proj, target] of [['My_Repo', 'My_Repo/some-slug'], ['foo.js', 'foo.js/x']]) {
+    const r = validateBatch({ 'l1.md': [cand({ target })] }, U, proj, () => false, okId);
+    assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, target);
+  }
+  assert.equal(validateBatch({ 'l1.md': [cand({ target: 'fooxjs/x' })] }, U, 'foo.js', () => false, okId).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+});
+
+test('validateReport: path with . or .. segment rejected', () => {
+  const rep = path => ({ slug: 'a', status: 'new', path, summary: 's', src: ['l1.md'] });
+  for (const p of ['knowledge/../x.md', 'knowledge/./x.md']) assert.deepEqual(validateReport(rep(p)), [`path '${p}' must be knowledge/<scope>/<slug>.md`]);
+  for (const p of ['knowledge/My_Repo/a.md', 'knowledge/foo.js/a.md']) assert.deepEqual(validateReport(rep(p)), []);
+});
+
+test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {
+  const UP = [{ log: 'l1.md', lines: 5, stub: 's1.md', stubLines: 12 }];
+  const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true, okId);
+  let r = v(cand({ log: 's1.md', line: 9 }));
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 's1.md');
+  assert.match(v(cand({ log: 's1.md', line: 13 })).errors[0], /line 13 not an integer in 1\.\.12/);
+  assert.match(v(cand({ line: 9 })).errors[0], /line 9 not an integer in 1\.\.5/);
+  r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 'l1.md');
+  assert.equal(v(cand({ line: 2 })).cands[0].log, 'l1.md');
+  assert.match(v(cand({ log: 'other.md', line: 2 })).errors[0], /log 'other\.md' is not this unit's log or stub/);
+  assert.match(validateBatch({ 'l1.md': [cand({ log: 's1.md', line: 2 })] }, U, 'p', () => true, okId).errors[0], /log 's1\.md' is not this unit's log or stub/);
+});
+
+test('outcomeLines: stub-attributed todo and drop land in the unit outcome line', () => {
+  const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [], [{ log: 's1.md', target: 'item-x' }], [{ log: 's1.md', reason: 'why' }], []);
+  assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
+});
+
+test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
+  const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [{ src: ['s1.md'], status: 'new', slug: 'p/note-one' }], [], [], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  assert.equal(out[0], '- l1.md -> knowledge:p/note-one, rules:r.md(added)');
+  assert.equal(out[1], '- l2.md -> none');
 });
 
 function validateSetup() {
@@ -104,6 +162,18 @@ function validateSetup() {
   const c = (log, o) => ({ log, line: 2, claim: 'claim', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
   return { b, id, d, A, B, C, c, lines };
 }
+
+test('validate: candidate with log = the unit stub is accepted and keeps the stub log', () => {
+  const { b, id, d, A, B, C, c } = validateSetup(), S = '2026-01-01-0101-stub-aaaa1111.md';
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 5 })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
+  const r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'facts/p--note-one.json'), 'utf8')).candidates.map(x => x.log), [A, S, B, C]);
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 99 })], [B]: [c(B, { log: S })] }));
+  const r2 = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r2.status, 1); assert.match(r2.stdout, /line 99 not an integer in 1\.\./); assert.match(r2.stdout, new RegExp(`${B}: #1: log '${S}' is not this unit's log or stub`));
+});
 
 test('validate: failures per batch with failed line, success writes grouped files', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
@@ -164,6 +234,36 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
 // ---- stage / commit / restore ----
 const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
+test('prep --units --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
+  const SID = 'skipsess-1234-5678', L = 'work/p/log/', SL = '2026-01-01-0800-own.md', SS = '2026-01-01-0801-stub-skipsess.md';
+  const b = prepBank(); put(b, L + SL, LOG(SID)); put(b, L + SS, stub(SID)); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'own');
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session skipsess-1234: 2 files$/m);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
+  const d = runDir(b, 'p'), id = runId(r.stdout), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
+  assert.deepEqual(Object.keys(u.files).filter(f => [SL, SS].includes(f)), []);
+  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && '2026-01-01-0100-a.md' in u.files);
+  assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'drop', target: null, match: null, reason: 'in-repo: x', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.equal(run(b, 'curate', 'stage', '--run', id).status, 0);
+  const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
+  for (const f of [SL, SS]) assert.doesNotMatch(readFileSync(join(b, L, f), 'utf8'), /^curated:/m);
+  assert.match(readFileSync(join(b, L, B), 'utf8'), /^curated:/m);
+});
+
+test('prep --units --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
+  const b = prepBank();
+  assert.doesNotMatch(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'cccc3333-ffff');
+  assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
+  assert.equal(run(b, 'curate', 'prep', '--units', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+});
+
 function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
@@ -176,6 +276,39 @@ function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop)
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 const stage = (b, id) => run(b, 'curate', 'stage', '--run', id), commitC = (b, id) => run(b, 'curate', 'commit', '--run', id);
+
+test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
+  const { b, id, d, A, B } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
+  const rd = f => readFileSync(join(b, 'work/p/log', f), 'utf8');
+  for (const f of [A, B]) { const t = rd(f); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.equal(t.match(/^curated: \S+ (\S+)$/m)[1], unitHash(t).slice(0, 12)); assert.equal(unitHash(t), unitHash(t.replace(/^curated:.*\n/m, ''))); }
+  for (const f of ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) assert.match(rd(f), new RegExp(`^curated: ${id}$`, 'm'));
+});
+
+test('commit: logs whose frontmatter setFm normalises (trailing spaces, blank line before ---, empty block) are curated after commit', () => {
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
+  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, `---\nsession: sess-a1   \n\n---\n${body}`); put(b, 'work/p/log/' + B, `---\n---\n${body}`); });
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
+  for (const f of [A, B]) { const t = readFileSync(join(b, 'work/p/log', f), 'utf8'); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.ok(isCuratedText(t), f); }
+});
+
+test('curated log edited after commit is uncurated again (prep --units, nudge count); unchanged and legacy stamps stay curated', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
+  const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
+  const nudge = () => { const repo = join(tmp(), 'p'); mkdirSync(repo); g(repo, 'init', '-q'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
+  assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
+  assert.match(run(b, 'curate', 'prep', '--units', '--project', 'p').stdout, /nothing to curate/);
+  const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
+  assert.match(nudge(), /^2 session logs not curated/m); // fresh + the edited log
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
+});
 
 test('stage/commit: file outside knowledge/rules/run paths is ignored: stage exit 0, never staged or committed', () => {
   const { b, id, d } = flow();
@@ -205,6 +338,80 @@ test('stage: false receipts both directions; unreported knowledge file no longer
   r = stage(b, id); assert.equal(r.status, 0, r.stdout); assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d, 'staged.json'), 'utf8'))).sort(), ['knowledge/p/note-one.md']);
   rep(d, 'w1', { status: 'dup' }); // dup but path changed
   assert.match(stage(b, id).stdout, /false receipt: dup/);
+});
+
+const repArr = (d, name, a) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify(a)); };
+const INV = { slug: 'p/old', status: 'invalidated', path: 'knowledge/p/old.md', summary: 'old fact invalid', src: ['2026-01-01-0100-a.md'] };
+const NEW1 = { slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'] };
+const RT = { slug: 'p/note-one', status: 'dup', path: null, summary: 'retarget: p/other better home', src: ['2026-01-01-0100-a.md'] };
+
+test('stage: invalidated report without companion fails; with companion in same file passes', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/old.md', KN(), 0);
+  repArr(d, 'w1', [INV]);
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /nothing staged/);
+  put(b, 'knowledge/p/note-one.md', KN(), 0);
+  repArr(d, 'w1', [INV, NEW1]); r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+  repArr(d, 'w1', [INV, { ...NEW1, path: INV.path }]); // same path is not a companion
+  assert.match(stage(b, id).stdout, /invalidated p\/old has no companion report/);
+});
+
+test('stage: retarget without report for target note fails; with it passes', () => {
+  const { b, id, d } = flow();
+  repArr(d, 'w1', [RT]);
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one -> p\/other has no report for knowledge\/p\/other\.md/); assert.match(r.stdout, /nothing staged/);
+  put(b, 'knowledge/p/other.md', KN(), 0);
+  repArr(d, 'w1', [RT]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/other', path: 'knowledge/p/other.md' }]);
+  r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('stage: invalidated companion must be in the same file', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/old.md', KN(), 0); put(b, 'knowledge/p/note-one.md', KN(), 0);
+  repArr(d, 'w1', [INV]); repArr(d, 'w2', [NEW1]); // sibling writer, same src, other file
+  let r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/);
+  put(b, 'knowledge/p/old2.md', KN(), 0);
+  repArr(d, 'w1', [INV]); repArr(d, 'w2', [{ ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]); // two invalidated, other files, same src
+  r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /invalidated p\/old2 has no companion report/);
+});
+
+test('stage: retarget token tolerates trailing punctuation, must be scope/slug', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/b.md', KN(), 0);
+  repArr(d, 'w1', [{ ...RT, summary: 'retarget: p/b.' }]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/b', path: 'knowledge/p/b.md' }]);
+  let r = stage(b, id); assert.equal(r.status, 0, r.stdout);
+  repArr(d, 'w1', [{ ...RT, summary: 'retarget: b' }]);
+  r = stage(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one: target 'b' must be <scope>\/<slug>/);
+});
+
+test('companionProblems: pure checks (arg: one array of reports per writer file)', () => {
+  assert.deepEqual(companionProblems([[INV, NEW1]]), []);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, status: 'already-in-bank', path: null }]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, path: INV.path }]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, { slug: 'p/x', status: 'dup', path: null, summary: 's', src: ['a.md'] }]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, { ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]]).length, 2); // invalidated is not a companion
+  assert.deepEqual(companionProblems([[INV], [NEW1]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV], [{ ...INV, slug: 'p/x', path: 'knowledge/p/x.md' }]]).length, 2);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, src: ['other.md'] }]]), []); // same-file companion needs no shared src
+  assert.deepEqual(companionProblems([[RT]]), ['retarget p/note-one -> p/other has no report for knowledge/p/other.md']);
+  assert.deepEqual(companionProblems([[RT], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: p/other.' }], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: other' }]]), ["retarget p/note-one: target 'other' must be <scope>/<slug>"]);
+  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget:' }]]), ["retarget p/note-one: target '' must be <scope>/<slug>"]);
+  assert.deepEqual(companionProblems([[null, 3]]), []);
+});
+
+test('companionProblems: retarget report does not satisfy itself', () => {
+  const self = { status: 'dup', path: 'knowledge/p/t.md', summary: 'retarget: p/t', slug: 't', src: ['l.md'] };
+  assert.deepEqual(companionProblems([[self]]), ['retarget t -> p/t has no report for knowledge/p/t.md']);
+  assert.deepEqual(companionProblems([[self], [{ ...NEW1, path: 'knowledge/p/t.md' }]]), []);
+});
+
+test('companionProblems: non-writing companion must name an existing note', () => {
+  const dup = { slug: 'p/x', status: 'dup', path: 'knowledge/p/x.md', summary: 's', src: ['a.md'] };
+  assert.deepEqual(companionProblems([[INV, dup]], () => false), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, dup]], () => true), []);
+  assert.deepEqual(companionProblems([[INV, { ...dup, status: 'new' }]], () => false), []); // WRITES status: stage's false-receipt check covers it
 });
 
 test('stage: bad report schema, writer report validation', () => {
@@ -289,11 +496,24 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
-  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) { assert.ok(changed.includes(`work/p/log/${f}`), f); assert.match(readFileSync(join(b, 'work/p/log', f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) { assert.ok(changed.includes(`work/p/log/${f}`), f); assert.match(readFileSync(join(b, 'work/p/log', f), 'utf8'), new RegExp(`^curated: ${id}( [0-9a-f]{12})?$`, 'm')); }
   assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
   assert.equal(g(b, 'status', '--porcelain'), ''); assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0600-fresh.md'), 'utf8'), /curated:/);
   assert.equal(commitC(b, id).status, 1); // already committed
   const rc = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
+});
+
+test('commit D4: unknown-project candidate is dropped, run goes on, body has dropped:unknown-project:<p>', () => {
+  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
+  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  batch[A].push(c(A, { target: 'ghost/x' }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
+  assert.match(v.stdout, /2 drops/);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^- 2026-01-01-0100-a\.md -> .*dropped:unknown-project:ghost$/m);
 });
 
 test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
@@ -353,17 +573,26 @@ test('commit: git failure restores unit files (text, mtime), unstages every run 
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
-  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}( [0-9a-f]{12})?$`, 'm')); }
 });
 
 test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
-  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output (bank.mjs has CLI side effects, not importable)
+  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output
   const log = LOG('s1'), crlf = '---\r\nsession: s1\r\n---\r\nDone:\r\nx\r\n';
   assert.equal(unitHash(log), unitHash(stamp('Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n', 'session: s1\n')));
   assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
   assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
   assert.notEqual(unitHash(log), unitHash(log + 'edit'));
   assert.equal(unitHash('---\ncustom: $& and $\'\n---\nbody\n'), unitHash(stamp('body\n', "custom: $& and $'\n")));
+});
+
+test('unitHash: closing the session after the curated: stamp keeps the log curated; a body edit does not', () => {
+  const log = LOG('s1'), stamped = setFm(log, { curated: `r ${unitHash(log).slice(0, 12)}` });
+  assert.ok(isCuratedText(stamped));
+  const closed = setClosedFrontmatter(stamped, '2026-10-24T10:00:00.000Z', { session: 'abc12345-0000-4000-8000-000000000000', cwd: '/x' });
+  assert.match(closed, /^closed: /m);
+  assert.ok(isCuratedText(closed));
+  assert.ok(!isCuratedText(closed + 'edit'));
 });
 
 test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {
@@ -652,3 +881,54 @@ test('commit: staged path changed after stage fails; rerun stage and commit succ
   assert.equal(existsSync(join(d, 'committed.txt')), true);
 });
 
+
+// ---- D3: decisions.json keeps one primary path; declined changed halts, side paths commit through D1 ----
+const commitRule = (b, rel) => { put(b, rel, RULE, 0); g(b, 'add', rel); g(b, 'commit', '-q', '-m', `add ${rel}`); };
+const files = (b) => g(b, 'show', '--name-only', '--no-renames', '--format=', 'HEAD').trim().split('\n'); // no rename pairing: PROMOTE looks like a rename
+const decide = (d, rules) => writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: rules.map(([path, outcome]) => ({ path, outcome, src: '2026-01-01-0100-a.md' })) }));
+
+test('commit D3: declined rule edited during the run halts, nothing committed', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/no.md'));
+  put(b, 'rules/p/no.md', RULE + 'edited\n', 0); decide(d, [['rules/p/no.md', 'declined']]);
+  assert.equal(stage(b, id).status, 0);
+  const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr); assert.match(r.stderr, /declined rule changed: rules\/p\/no\.md; undo the edit/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+});
+
+test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
+  const { b, id, d } = flow(b => put(b, 'rules/p/no.md', RULE, 0));
+  decide(d, [['rules/p/no.md', 'declined']]);
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined/m);
+});
+
+test('commit D3: PROMOTE commits the approved target and the deleted source; body lists the side path', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/x.md'));
+  put(b, 'rules/global/x.md', RULE, 0); rmSync(join(b, 'rules/p/x.md')); decide(d, [['rules/global/x.md', 'approved']]);
+  assert.equal(stage(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(files(b).includes('rules/global/x.md')); assert.ok(files(b).includes('rules/p/x.md')); assert.equal(existsSync(join(b, 'rules/p/x.md')), false);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^session-written rules\/p\/x\.md$/m);
+});
+
+test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
+  for (const bad of ['../x.md', 'knowledge/global/x.md']) {
+    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0)); decide(d, [[bad, 'approved']]);
+    assert.equal(stage(b, id).status, 0);
+    const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+    assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved rule path not allowed: ${bad}`), r.stderr);
+    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+  }
+});
+
+test('commit D3: DEMOTE commits the deleted source rule and a knowledge note written after stage', () => {
+  const { b, id, d } = flow(b => commitRule(b, 'rules/p/x.md'));
+  rmSync(join(b, 'rules/p/x.md')); decide(d, [['rules/p/x.md', 'approved']]);
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/demoted.md', KN(), 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(files(b).includes('rules/p/x.md')); assert.ok(files(b).includes('knowledge/p/demoted.md'));
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^session-written knowledge\/p\/demoted\.md$/m);
+});
