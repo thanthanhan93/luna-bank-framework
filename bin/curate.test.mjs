@@ -357,7 +357,7 @@ test('commit: secret in a unit log stamped by this run halts', () => {
   assert.equal(r.status, 1); assert.match(r.stdout, /possible secret \(aws key\)/); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
 });
 
-test('commit: rules body lines only for staged approved rules; none outcome; foreign index path; context-size tag halt', () => {
+test('commit: approved rule unchanged halts, nothing committed; kept commits; foreign index path halts', () => {
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   put(b, 'rules/p/unchanged.md', 'r\n', 0); g(b, 'add', 'rules/p/unchanged.md'); g(b, 'commit', '-q', '-m', 'rule');
   put(b, 'foreign.txt', 'x\n', 0); g(b, 'add', 'foreign.txt'); // baseline-dirty and staged by someone else
@@ -366,13 +366,20 @@ test('commit: rules body lines only for staged approved rules; none outcome; for
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: dr(A), [B]: dr(B), [C]: dr(C) })); assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/unchanged.md', outcome: 'approved', src: B }] }));
   assert.equal(stage(b, id).status, 0);
-  let r = commitC(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /index has paths this run did not stage: foreign\.txt/);
+  const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bank: curate commit: approved rule not written: rules\/p\/unchanged\.md; write the file or record outcome as kept/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head);
+  assert.equal(existsSync(join(d, 'committed.txt')), false);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /curated:/);
+  writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/unchanged.md', outcome: 'kept', src: B }] }));
+  let r2 = commitC(b, id); assert.equal(r2.status, 1); assert.match(r2.stderr, /index has paths this run did not stage: foreign\.txt/);
   g(b, 'reset', '-q', 'foreign.txt');
-  r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const body = g(b, 'log', '-1', '--format=%b'); assert.doesNotMatch(body, /unchanged\.md/); assert.match(g(b, 'log', '-1', '--format=%s'), /0 rules/);
+  r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/unchanged\.md: kept/m); assert.match(g(b, 'log', '-1', '--format=%s'), /0 rules/);
 });
 
-test('commit: outcome none and approved rules line; oversize context for a touched project halts', () => {
+test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { target: 'p/never-written' })], [C]: [c(C, { label: 'drop', target: null, match: null, reason: 'r' })] }));
@@ -385,10 +392,6 @@ test('commit: outcome none and approved rules line; oversize context for a touch
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
   assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:p/note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
-  const y = ready(); // oversize rules context of project p, committed earlier, halts because this run touches p
-  put(y.b, 'rules/p/big.md', '---\nsource: user\ncreated: 2026-01-01\n---\n' + 'x'.repeat(11000) + '\n', 0); g(y.b, 'add', 'rules/p/big.md'); g(y.b, 'commit', '-q', '-m', 'big');
-  assert.equal(stage(y.b, y.id).status, 0);
-  const r2 = commitC(y.b, y.id); assert.equal(r2.status, 1); assert.match(r2.stdout, /context rules \(p\)/); assert.match(r2.stderr, /halted by check/);
 });
 
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {

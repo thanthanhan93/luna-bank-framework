@@ -252,7 +252,7 @@ export function curateCmd(sub, args, ctx) {
     for (const x of approved) {
       if (!allowed(x, p, approved) || !x.startsWith('rules/')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
       if (changed.includes(x) || touchedBase.includes(x)) { if (x in bh) { console.error(`bank: curate commit: baseline-dirty rule also touched: ${x}`); return 1; } ruleStaged.push(x); }
-      else console.error(`warn: approved rule unchanged: ${x}`);
+      else { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
     }
     const pp = pathProblems(R, ch, approved, readJson(join(R.dir, 'todos.json')));
     if (pp.length) { for (const m of pp) console.error(`bank: curate commit: ${m}`); return 1; }
