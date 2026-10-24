@@ -14,7 +14,6 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | recall what was done recently | `bin/bank.mjs` (`recent`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
-| change the session audit | `bin/session-audit.mjs` | `node --test bin/` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
 
@@ -40,7 +39,6 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin; ends with `check()`.
 - `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
 - opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context rules --global --no-mirror` and `context index`.
-- Session audit: `bin/session-audit.mjs` reads Claude Code transcripts under `~/.claude/projects` and optionally USD cost from the 9router sqlite db (`--router-db`, default `~/.9router/db/data.sqlite`); `forkGuard()` detects dead fork copies and skips them, `--forks` resolves a session to the live copy; it never touches the bank.
 
 ## Data and storage layout
 
@@ -61,7 +59,8 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `agent-skills/`: skills (list: `ls agent-skills/`); touch to change an agent workflow.
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
-- `bin/`: CLI, `bin/setup.mjs`, `bin/serve.mjs`, `bin/session-audit.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate.test.mjs`) and their tests; touch for any behavior change.
+- `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
+- `bin/`: CLI, `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate.test.mjs`) and their tests; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
@@ -86,7 +85,6 @@ Entry points:
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
 - `adapters/opencode/bank.js`: opencode v2 plugin.
 - `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`.
-- `bin/session-audit.mjs`: `node bin/session-audit.mjs [--since] [--until] [--project] [--session] [--forks] [--json] [--root] [--router-db]`.
 
 External CLIs shelled out to:
 - `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup, `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).

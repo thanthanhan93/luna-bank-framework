@@ -119,7 +119,7 @@ Page: `bin/serve.html`, edit and reload.
 Project map for agents: [docs/map.md](docs/map.md).
 
 ```sh
-node --test bin/ adapters/
+node --test bin/ adapters/ tools/
 node eval/run.mjs --dry      # see eval/README.md
 ```
 

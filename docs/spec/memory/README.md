@@ -29,8 +29,8 @@ bin/curate.mjs                            # curate script (dispatched from bank.
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
-bin/session-audit.mjs                     # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
-agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs bin/session-audit.mjs and interprets by token-turns
+tools/session-audit.mjs                   # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
+agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs tools/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
 eval/                                     # harness + 21 questions
 docs/                                     # spec + ADR 0032
