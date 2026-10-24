@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkProtocolRefs, lintLog } from './bank.mjs';
+import { checkProtocolRefs } from './bank.mjs';
+import { lintLog } from './check.mjs';
 import { tmp, mkput, run, mkrepo, note } from './testkit.mjs';
 
 

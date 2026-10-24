@@ -6,6 +6,8 @@ import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, load, lines, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
+import { lintLog, checkData, check } from './check.mjs';
+export { lintLog, checkData, check } from './check.mjs';
 export { BANK, dirs } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
 
@@ -43,10 +45,10 @@ const hasPaths = fm => fm && fm.paths && fm.paths.length;
 function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
-const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
+export const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
+export const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
@@ -106,7 +108,7 @@ export function stubNoise(content) {
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
 // ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
-const bdir = proj => join(BANK, 'work', proj, 'backlog');
+export const bdir = proj => join(BANK, 'work', proj, 'backlog');
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
 const okId = id => /^[a-z0-9][a-z0-9-]*$/.test(id);
 export function items(proj) {
@@ -262,7 +264,7 @@ function backlogCmd(proj, [verb, ...args]) {
 }
 
 // Protocol prints first; global rules only with 'global'.
-const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
+export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(import.meta.url);
 export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
@@ -275,8 +277,8 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
   return bad;
 };
-const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
-function rulesOutput(proj, global = false) {
+export const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
+export function rulesOutput(proj, global = false) {
   const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
   add(protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`);
   let backlog = '';
@@ -430,7 +432,7 @@ function pathsOutput(proj, file) {
   return hit.map(([path, p]) => `<!-- ${path} -->\n${p.body.trim()}`).join('\n\n') + (hit.length ? '\n' : '');
 }
 
-function indexOutput(proj) {
+export function indexOutput(proj) {
   const groups = [];
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
     const items = [];
@@ -451,7 +453,7 @@ function indexOutput(proj) {
 }
 
 // ponytail: known token shapes + `key: <long value>`; misses free-form secrets. Upgrade: gitleaks in a pre-push hook.
-const SECRETS = [
+export const SECRETS = [
   ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
   ['api key sk-', /\bsk-[A-Za-z0-9_-]{20,}/], ['slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['jwt', /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/],
@@ -712,106 +714,6 @@ function gitGuard(input) {
       }
     }
   }
-}
-
-// Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
-export const lintLog = (body, rel) => {
-  const b = body.replace(/\n$/, '').split('\n'), w = [];
-  const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
-  if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
-  if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
-  return w;
-};
-export function checkData() {
-  const bad = [], warn = [];
-  if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
-  bad.push(...checkProtocolRefs(load2(PROTOCOL)));
-  const projects = new Set();
-  for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
-  projects.delete('global');
-  const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
-  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
-    const rel = join(k, scope, f), p = load(join(BANK, rel));
-    if (!p) { bad.push(`${rel}: unreadable`); continue; }
-    const { fm } = p;
-    if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
-    else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
-      need(rel, fm, ['source', 'created']);
-      if (fm.source && /^(\w+:\/\/|www\.)/i.test(String(fm.source).trim())) bad.push(`${rel}: lesson source must be external evidence, not a url`);
-    }
-  }
-  for (const p of projects) {
-    for (const f of mds(bdir(p))) {
-      if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
-    }
-  }
-  for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
-    const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
-    if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
-  }
-  // Prints file:line and pattern name, never the match.
-  for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
-    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
-  }
-  for (const p of ['', ...projects]) {
-    const tag = p || 'global';
-    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
-    for (const [name, o] of [['rules', r], ['index', i]]) {
-      if (o.length >= OUT_MAX) bad.push(`context ${name} (${tag}): ${o.length} chars, limit ${OUT_MAX}`);
-      else if (o.length >= OUT_WARN) warn.push(`warn: context ${name} (${tag}): ${o.length} chars, warn at ${OUT_WARN}`);
-    }
-    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
-      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
-      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
-    }
-    const oc = g.length + i.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    else if (oc >= OC_WARN) warn.push(`warn: opencode context (${tag}): rules --global + index ${oc} chars, warn at ${OC_WARN}`);
-    if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
-  }
-  warn.push(...staleRefs([...projects]));
-  return { bad, warn };
-}
-export function check() {
-  const { bad, warn } = checkData();
-  for (const l of [...bad, ...warn]) console.log(l);
-  return bad.length ? 1 : 0;
-}
-
-// Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project.
-function staleRefs(projects) {
-  const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
-  const seen = new Map(), ok = new Map();
-  const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
-  const commit = h => { if (!ok.has(h)) ok.set(h, !!root && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: root, stdio: 'ignore' }).status === 0); return ok.get(h); };
-  const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
-  const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
-  const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
-  for (const p of ['global', ...projects]) for (const f of mds(join(BANK, 'knowledge', p))) {
-    const rel = join('knowledge', p, f), mine = p === cur;
-    let fence = false;
-    load2(join(BANK, rel)).split('\n').forEach((l, i) => {
-      if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }
-      if (fence) return;
-      const src = /^source:/.test(l) && i < 10;
-      const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
-      for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
-      if (src) for (const m of l.matchAll(PATH)) {
-        let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
-        if (!t || /^[<*{]/.test(l.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
-        const abs = t.startsWith('/') || t.startsWith('~/');
-        if (!abs && (!mine || !root || !(/\.[A-Za-z]\w*$/.test(t) || t.endsWith('/')))) continue;
-        if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
-        if (!abs && /^\.\.?\//.test(t)) continue;
-        const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
-        if (!exists(full)) w(t, 'missing path');
-      }
-      if (mine) for (const m of l.matchAll(COMMIT)) if (!commit(m[1])) w(m[1], 'unknown commit');
-    });
-  }
-  return out;
 }
 
 export function syncBank(msgFile = '') {
