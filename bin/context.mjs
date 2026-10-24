@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK, git, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine } from './backlog.mjs';
 import { logs } from './logs.mjs';
-import { recentLine } from './bank.mjs';
+import { recentLine } from './recent.mjs';
 
 const INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
 const MIRROR = '.claude/rules/bank/';
