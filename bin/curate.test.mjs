@@ -59,6 +59,34 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
 });
 
+test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = d => new Date((mt - d) * 1000).toISOString();
+  const A = '2026-01-01-0001.md', B = '2026-01-01-0002.md';
+  put(b, L + A, `---\nclosed: ${iso(2)}\n---\nDone:\nx\nFacts:\n- a\n`, 60);
+  put(b, L + B, `---\nclosed: ${iso(10)}\n---\nDone:\nx\nFacts:\n- b\n`, 60);
+  for (const f of [A, B]) utimesSync(join(b, L + f), mt, mt);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: null }]);
+  assert.deepEqual(u.noise, []);
+});
+
+test('prep: stub with closed skips the live-transcript wait', () => {
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 10 * 60, tr = join(tmp(), 'live.jsonl');
+  writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n'); utimesSync(tr, mt, mt);
+  const body = `# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${tr}\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: triage\n`;
+  const S = '2026-01-01-0100-stub-cls1234.md', O = '2026-01-01-0200-stub-opn5678.md';
+  put(b, L + S, `---\nclosed: ${new Date(mt * 1000).toISOString()}\n---\n${body}`, 10 * 60);
+  put(b, L + O, body.replace('cls1234', 'opn5678'), 10 * 60); // no closed: live transcript, stays waiting
+  utimesSync(join(b, L + S), mt, mt);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.noise, [S]);
+  assert.deepEqual(u.units, []);
+});
+
 test('prep: removed --units flag exits 2 with a message', () => {
   const r = run(prepBank(), 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 2); assert.match(r.stderr, /--units was removed/);
 });
