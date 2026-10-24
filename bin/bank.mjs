@@ -1,38 +1,27 @@
 #!/usr/bin/env node
 // Memory bank CLI; usage: see end of file. Spec: docs/spec/memory/{README,adapters}.md.
-import { readFileSync, readdirSync, openSync, readSync, fstatSync, closeSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, statSync, realpathSync, linkSync, unlinkSync } from 'node:fs';
-import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
-import { execFileSync, spawnSync, spawn } from 'node:child_process';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK, git, project, mds, mdsDeep, inRoot, isDir, dirs, load2, load, lines, clip, cap, gitBank, OUT_MAX } from './paths.mjs';
-import { branch, claimKey, bdir, okId, items, byTaken, itemLine, backlogCmd } from './backlog.mjs';
+import { BANK, project, mds, dirs, load2, clip, cap, gitBank } from './paths.mjs';
+import { okId, items, backlogCmd } from './backlog.mjs';
 export { items } from './backlog.mjs';
-import { plainRules, PROTOCOL, protocol, checkProtocolRefs, rulesOutput, mirror, pathsOutput, indexOutput } from './context.mjs';
-export { BANK_REF, checkProtocolRefs } from './context.mjs';
+import { rulesOutput, mirror, pathsOutput, indexOutput } from './context.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
-import { lintLog, checkData, check } from './check.mjs';
-export { lintLog, checkData, check } from './check.mjs';
+import { checkData, check } from './check.mjs';
+export { check } from './check.mjs'; // setup.mjs
 import { syncBank } from './sync.mjs';
-export { syncBank } from './sync.mjs';
 export { BANK, dirs } from './paths.mjs';
 import { logStub } from './stub.mjs';
-import { setClosedFrontmatter, closeLogFile, logState, stubNoise, OUTCOME_RE, isStub, logs, extractSignals, closedMs } from './logs.mjs';
-export { setClosedFrontmatter, closeLogFile, logState, stubNoise, OUTCOME_RE } from './logs.mjs';
-import { parse, isCuratedText, curatedTokens, setFm } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
-import { recent, recentLine } from './recent.mjs';
-export { recentData, recentLine } from './recent.mjs';
+import { closeLogFile, logState, stubNoise, OUTCOME_RE, isStub } from './logs.mjs';
+import { parse, setFm } from './frontmatter.mjs'; // separate module: search.mjs needs it and bank.mjs awaits an import of search.mjs
+import { recent } from './recent.mjs';
 
-const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
-const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
-const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
-const CTX_WARN = 150000, CTX_TAIL = 1 << 20; // context-guard: warn at tokens (user choice 2026-10-17); transcript bytes read from the end
-const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000; // curate prep skip thresholds: log mtime 45m, transcript mtime 1h
-const CLOSED_TOLERANCE = 5000; // closed log/stub mtime tolerance: within 5s of closed stamp skips the wait
-const MIRROR = '.claude/rules/bank/';
+const OC_MAX = 20000;
 
 
-export { parse, setFm };
+export { parse }; // serve.mjs
 
 
 const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // imported (serve.mjs): no CLI
