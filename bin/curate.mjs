@@ -3,7 +3,7 @@
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { unitHash, isCuratedText } from './frontmatter.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], STATUSES = ['new', 'updated', 'invalidated', 'dup', 'already-in-bank'], WRITES = ['new', 'updated', 'invalidated'];
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
@@ -11,14 +11,7 @@ const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').tri
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-// Content hash of a unit file ignoring the `curated:` frontmatter line (the only edit commit makes).
-export const unitHash = t => {
-  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
-  if (!m) return createHash('sha1').update(norm).digest('hex');
-  const rest = m[1] ? m[1].replace(/^curated:[^\n]*\n?/m, '') : '';
-  const out = rest ? `---\n${rest}---\n` + norm.slice(m[0].length) : norm.slice(m[0].length);
-  return createHash('sha1').update(out).digest('hex');
-};
+export { unitHash }; // shared with bank.mjs via frontmatter.mjs
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -157,7 +150,7 @@ export function curateCmd(sub, args, ctx) {
     for (const p of projs) {
       const dir = join(BANK, 'work', p, 'log'), now = Date.now();
       const E = ctx.mds(dir).map(f => { const t = ctx.load2(join(dir, f)), pp = ctx.parse(t); return { f, text: t, session: sessionOf(t), fm: pp.fm, S: ctx.logState(join(dir, f), f, pp, now) }; })
-        .filter(e => !e.fm?.curated);
+        .filter(e => !isCuratedText(e.text));
       if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
       const logs = E.filter(e => !ctx.isStub(e.f)), stubs = E.filter(e => ctx.isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
@@ -283,8 +276,8 @@ export function curateCmd(sub, args, ctx) {
     const sessionWritten = paths.filter(x => /^(knowledge|rules)\//.test(x) && !named.has(x)).map(x => `session-written ${x}`);
     const body = [...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), ...sessionWritten, ...held.map(x => `held-back ${x}: possible secret`), `run: ${R.run}`].join('\n');
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
-    try {
-      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
+    try { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id
+      for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: ctx.isStub(rel.split('/').pop()) ? R.run : `${R.run} ${unitHash(t).slice(0, 12)}` })); }
       git('add', '-A', '--', ...paths);
       git('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {

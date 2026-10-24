@@ -191,6 +191,31 @@ const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 const stage = (b, id) => run(b, 'curate', 'stage', '--run', id), commitC = (b, id) => run(b, 'curate', 'commit', '--run', id);
 
+test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
+  const { b, id, d, A, B } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
+  const rd = f => readFileSync(join(b, 'work/p/log', f), 'utf8');
+  for (const f of [A, B]) { const t = rd(f); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.equal(t.match(/^curated: \S+ (\S+)$/m)[1], unitHash(t).slice(0, 12)); assert.equal(unitHash(t), unitHash(t.replace(/^curated:.*\n/m, ''))); }
+  for (const f of ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) assert.match(rd(f), new RegExp(`^curated: ${id}$`, 'm'));
+});
+
+test('curated log edited after commit is uncurated again (prep --units, nudge count); unchanged and legacy stamps stay curated', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
+  const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
+  const nudge = () => { const repo = join(tmp(), 'p'); mkdirSync(repo); g(repo, 'init', '-q'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
+  assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
+  assert.match(run(b, 'curate', 'prep', '--units', '--project', 'p').stdout, /nothing to curate/);
+  const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
+  assert.match(nudge(), /^2 session logs not curated/m); // fresh + the edited log
+  const r = run(b, 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
+});
+
 test('stage/commit: file outside knowledge/rules/run paths is ignored: stage exit 0, never staged or committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
@@ -333,7 +358,7 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
-  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) { assert.ok(changed.includes(`work/p/log/${f}`), f); assert.match(readFileSync(join(b, 'work/p/log', f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) { assert.ok(changed.includes(`work/p/log/${f}`), f); assert.match(readFileSync(join(b, 'work/p/log', f), 'utf8'), new RegExp(`^curated: ${id}( [0-9a-f]{12})?$`, 'm')); }
   assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
   assert.equal(g(b, 'status', '--porcelain'), ''); assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0600-fresh.md'), 'utf8'), /curated:/);
   assert.equal(commitC(b, id).status, 1); // already committed
@@ -399,7 +424,7 @@ test('commit: git failure restores unit files (text, mtime), unstages every run 
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
-  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}$`, 'm')); }
+  for (const f of units) { assert.ok(changed.includes(f), f); assert.match(readFileSync(join(b, f), 'utf8'), new RegExp(`^curated: ${id}( [0-9a-f]{12})?$`, 'm')); }
 });
 
 test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
