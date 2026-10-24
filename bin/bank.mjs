@@ -600,6 +600,7 @@ function logStub(input) {
   stubRun(h, proj);
 }
 
+const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
@@ -967,6 +968,29 @@ export function syncBank(dry = false) {
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
     console.log('bank sync: no remote, skipped');
     process.exit(0);
+  }
+
+  if (!dry) { // D6: snapshot dirty work/ files only (never the whole index); possible secrets stay out (D2)
+    const ents = runGit(['status', '--porcelain', '-uall', '-z', '--', 'work/']).stdout.split('\0').filter(Boolean), paths = [];
+    for (let i = 0; i < ents.length; i++) {
+      paths.push(ents[i].slice(3));
+      if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
+    }
+    const keep = paths.filter(f => {
+      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {}
+      if (name) console.error(`bank sync: held back ${f} (possible secret ${name})`);
+      return !name;
+    });
+    if (keep.length) {
+      const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      let snap = runGit(['add', '-A', '--', ...keep]);
+      if (snap.status === 0) snap = runGit(['commit', '-q', '--only', '-m', `bank: snapshot ${day}`, '--', ...keep]);
+      if (snap.status !== 0) {
+        const errLine = (snap.stderr || snap.stdout || snap.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'commit failed';
+        console.error(`bank sync: snapshot failed: ${errLine}`);
+        process.exit(1);
+      }
+    }
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
