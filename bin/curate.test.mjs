@@ -596,6 +596,16 @@ test('commit: session-written file with a possible secret is held back (not comm
   assert.match(g(b, 'log', '-1', '--format=%b'), /^held-back knowledge\/p\/s\.md: possible secret$/m);
 });
 
+test('commit: glob chars in a note name are literal pathspecs (a held-back a.md is not swept in by [a].md)', () => {
+  const { b, id } = ready();
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/a.md', KN() + 'key ' + 'AKIA' + 'X'.repeat(16) + '\n', 0); put(b, 'knowledge/p/[a].md', KN(), 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^held back \(possible secret\): knowledge\/p\/a\.md$/m);
+  assert.ok(inHead(b).includes('knowledge/p/[a].md')); assert.ok(!inHead(b).includes('knowledge/p/a.md'));
+  assert.match(g(b, 'status', '--porcelain', '-uall'), /\?\? knowledge\/p\/a\.md/);
+});
+
 test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {
   const { b, id } = ready();
   assert.equal(stage(b, id).status, 0);

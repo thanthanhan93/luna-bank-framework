@@ -118,7 +118,8 @@ const parseArgs = a => { const o = { _: [] }; for (let i = 0; i < a.length; i++)
 
 export function curateCmd(sub, args, ctx) {
   const { BANK } = ctx, o = parseArgs(args);
-  const git = (...a) => { try { return ctx.git(...a); } catch (e) { throw new Error(`git ${a[0]}: ${one(e.stderr || e.message)}`); } };
+  const git = (...a) => { try { return ctx.git(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
+  const lit = (...a) => git('--literal-pathspecs', ...a); // real file names: [ * ? and leading : are not pathspec magic
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
   try {
     if (sub === 'prep') return prep();
@@ -255,7 +256,7 @@ export function curateCmd(sub, args, ctx) {
     for (const m of [...bad.filter(m => !halt.includes(m) && !sec.includes(m)), ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     if (halt.length) { for (const m of halt) console.log(m); console.error(`bank: curate commit halted by check; nothing committed, index left as is; inspect: git -C ${BANK} diff --cached --stat`); return 1; }
     for (const x of held) console.log(`held back (possible secret): ${x}`);
-    const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? git('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
+    const gone = paths.filter(x => !existsSync(join(BANK, x))), inHead = new Set(gone.length ? lit('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...gone).split('\0') : []);
     paths = paths.filter(x => !held.includes(x) && !(gone.includes(x) && !inHead.has(x))); // missing on disk and in HEAD (AD note, moved todo target): git rejects the pathspec
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json');
@@ -267,11 +268,11 @@ export function curateCmd(sub, args, ctx) {
     const orig = new Map(), times = new Map(); // pre-stamp texts and atime/mtime, written back if the commit fails
     try {
       for (const rel of files) { const f = join(BANK, rel), t = readFileSync(f, 'utf8'); orig.set(f, t); const st = statSync(f); times.set(f, [st.atime, st.mtime]); writeFileSync(f, ctx.setFm(t, { curated: R.run })); }
-      git('add', '-A', '--', ...paths);
-      git('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
+      lit('add', '-A', '--', ...paths);
+      lit('commit', '--only', '-m', `curate: ${p}: ${counts}`, '-m', body, '--', ...paths);
     } catch (e) {
       for (const [f, t] of orig) { writeFileSync(f, t); utimesSync(f, ...times.get(f)); } // old mtime: a fresh prep must not see them as fresh
-      try { git('reset', '-q', '--', ...paths); } catch {} // every commit path, not only unit files
+      try { lit('reset', '-q', '--', ...paths); } catch {} // every commit path, not only unit files
       console.error(`bank: curate commit: git commit failed: ${one(e.message)}; unit files restored, rerun curate commit`); return 1;
     }
     const sha = git('rev-parse', '--short', 'HEAD').trim();
