@@ -6,9 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { parse } from './frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
-export { INDEX_W, OUT_MAX };
+export { OUT_MAX };
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
-export const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
+const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
 
 export const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };

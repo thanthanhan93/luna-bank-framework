@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Memory bank CLI; usage: see end of file. Spec: docs/spec/memory/{README,adapters}.md.
-import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -18,13 +18,12 @@ import { recent } from './recent.mjs';
 
 
 
-const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); // not run as a script: no CLI
-const rawArgs = isMain ? process.argv.slice(2) : [];
+const rawArgs = process.argv.slice(2);
 const USAGE = 'usage: bank.mjs context rules [--global] [--no-mirror] | context index | context paths <file> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done|clean [--apply] [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
-export function printUsage() {
+function printUsage() {
   console.log(USAGE);
 }
-if (isMain && (rawArgs.includes('--help') || rawArgs.includes('-h'))) {
+if ((rawArgs.includes('--help') || rawArgs.includes('-h'))) {
   printUsage();
   process.exit(0);
 }
@@ -120,7 +119,7 @@ if (cmd === 'curate') {
   const { curateCmd } = await import('./curate.mjs'); // script layer, lazy
   process.exit(curateCmd(sub, rest));
 }
-if (isMain && cmd !== 'ui' && cmd !== 'setup') {
+if (cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);
   process.exit(cmd === 'context' ? 0 : 2);
 }

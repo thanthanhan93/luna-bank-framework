@@ -82,7 +82,7 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
   } finally { srv.kill(); }
 });
 
-test('bank.mjs ui dispatch starts the server (import-cycle guard)', async () => {
+test('bank.mjs ui dispatch starts the server and serves /', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
   const srv = spawn('node', [new URL('./bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
   let guard;

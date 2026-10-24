@@ -2,7 +2,7 @@
 // Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
 // Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Never commits: the page shows the uncommitted count. Localhost only. Page: bin/serve.html (re-read per request).
 import { createServer } from 'node:http';
-import { readFileSync, statSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
@@ -33,7 +33,7 @@ function state() {
     const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
     f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
   }
-  // backlog state from bank.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
+  // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   for (const p of new Set(files.map(f => f.p.match(/^work\/([^/]+)\/backlog\//)?.[1]).filter(Boolean)))
     for (const x of items(p)) { const f = files.find(f => f.p === `work/${p}/backlog/${x.id}.md`); if (f && (x.owner || x.blocked)) f.state = x.owner ? 'taken' : 'blocked'; }
   for (const f of files) delete f.t;

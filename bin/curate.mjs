@@ -17,7 +17,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-export { unitHash }; // shared with bank.mjs via frontmatter.mjs
+export { unitHash }; // re-exported from frontmatter.mjs for tests
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----

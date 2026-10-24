@@ -1,6 +1,6 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bank.mjs (hook startup cost).
-import { existsSync, mkdirSync, lstatSync, readlinkSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, realpathSync, symlinkSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';

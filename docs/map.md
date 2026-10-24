@@ -128,7 +128,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 ## Invariants and gotchas
 
-- `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; none imports `bin/bank.mjs`. `bin/bank.mjs` skips its CLI when imported (`isMain`).
+- `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; none imports `bin/bank.mjs`.
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
