@@ -552,3 +552,21 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^warn: knowledge\/p\/bad\.md: missing frontmatter$/m); assert.ok(inHead(b).includes('knowledge/p/bad.md'));
 });
+
+test('commit: staged path changed after stage fails; rerun stage and commit succeeds (#12)', () => {
+  const { b, id, d } = ready();
+  assert.equal(stage(b, id).status, 0);
+  const head = g(b, 'rev-parse', 'HEAD');
+  writeFileSync(join(b, 'knowledge/p/note-one.md'), KN() + 'late edit\n');
+  let r = commitC(b, id);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bank: curate commit: changed after stage: knowledge\/p\/note-one\.md; rerun curate stage/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head);
+  assert.equal(existsSync(join(d, 'committed.txt')), false);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0100-a.md'), 'utf8'), /curated:/);
+  assert.equal(stage(b, id).status, 0);
+  r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(d, 'committed.txt')), true);
+});
+

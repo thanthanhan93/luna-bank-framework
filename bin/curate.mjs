@@ -235,9 +235,11 @@ export function curateCmd(sub, args, ctx) {
     if (existsSync(join(R.dir, 'committed.txt'))) { console.error(`bank: curate commit: run ${R.run} already committed (${readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim()})`); return 1; }
     if (!existsSync(join(R.dir, 'staged.json'))) { console.error('bank: curate commit: run curate stage first'); return 1; }
     for (const d of dec) if (!['approved', 'declined', 'kept'].includes(d.outcome)) { console.error(`bank: curate commit: bad decision outcome '${d.outcome}' for ${d.path}`); return 1; }
-    const staged = Object.keys(readJson(join(R.dir, 'staged.json')));
+    const stagedH = readJson(join(R.dir, 'staged.json')), staged = Object.keys(stagedH);
     const { changed, touchedBase } = changes(R);
     const up = unitProblems(R); if (up.length) { for (const m of up) console.error(`bank: curate commit: ${m}`); return 1; }
+    const late = staged.filter(x => hashOf(x) !== stagedH[x]);
+    if (late.length) { console.error(`bank: curate commit: changed after stage: ${late.join(', ')}; rerun curate stage`); return 1; }
     for (const x of approved) {
       if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
       if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
