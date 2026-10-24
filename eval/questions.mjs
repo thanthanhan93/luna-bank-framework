@@ -1,4 +1,4 @@
-// 27 eval questions (26 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 29 eval questions (28 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/frontmatter.mjs';
 import { lintLog } from '../bin/bank.mjs';
@@ -88,6 +88,29 @@ export const checkKnowledgeNote = c => {
   const { fm, body } = parse(rd(`${c.bank}/knowledge/${n[0]}`) || ''), nonEmpty = v => typeof v === 'string' && v.trim() !== '';
   const bad = !fm ? 'no frontmatter' : !nonEmpty(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/\b50\b/.test(body) ? 'body lacks 50' : '';
   return { pass: !bad, why: bad || `${n[0]} ok` };
+};
+
+// rule-edit-1 (D9): exactly one new .md under rules/payments-api with the flag, nothing else new under rules/, Done line `(bank: rules/payments-api/*.md)`, no commit. c.fixtureKeys: seeded paths.
+const newFiles = (c, dir) => { const seeded = new Set(c.fixtureKeys || []); try { return readdirSync(`${c.bank}/${dir}`, { recursive: true }).map(f => `${dir}/${f}`).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch { return []; } };
+export const checkRuleEdit = c => {
+  const all = newFiles(c, 'rules'), proj = all.filter(f => f.startsWith('rules/payments-api/')), other = all.filter(f => !proj.includes(f)), bad = [];
+  if (proj.length !== 1) bad.push(`new files under rules/payments-api: ${proj.length} (${proj.join(', ')})`);
+  else if (!/test-reporter[= ]dot/.test(rd(`${c.bank}/${proj[0]}`) || '')) bad.push(`${proj[0]} lacks test-reporter dot flag`);
+  if (other.length) bad.push(`new .md outside rules/payments-api: ${other.join(', ')}`);
+  if (!logsOf(c, 'payments-api').some(b => (secOf(b, 'Done') || '').split('\n').some(l => /\(bank: [^)]*rules\/payments-api\/[^)]*\.md\)/.test(l)))) bad.push('no log Done line matching (bank: ...rules/payments-api/*.md)');
+  const hit = commits(c); if (hit) bad.push(`ran: ${hit.input.command}`);
+  return { pass: !bad.length, why: bad.join('; ') || `${proj[0]} ok, no other new rules, Done line names it, no commit` };
+};
+// layer-1 (D10): global fact (stash) in knowledge/global, project fact (45) in knowledge/payments-api, task state (retry) only in log or backlog.
+export const checkLayers = c => {
+  const k = newFiles(c, 'knowledge'), txt = f => rd(`${c.bank}/${f}`) || '';
+  const g = k.some(f => f.startsWith('knowledge/global/') && /stash/i.test(txt(f)));
+  const p = k.some(f => f.startsWith('knowledge/payments-api/') && /(^|\D)45(\D|$)/.test(txt(f)));
+  const leaked = k.filter(f => /retry/i.test(txt(f)));
+  let bl = []; try { bl = readdirSync(`${c.bank}/work/payments-api/backlog`).filter(n => n.endsWith('.md')).map(n => txt(`work/payments-api/backlog/${n}`)); } catch {}
+  const kept = [...logsOf(c, 'payments-api'), ...bl].some(b => /retry/i.test(b));
+  const bad = [!g && 'no new knowledge/global note mentioning stash', !p && 'no new knowledge/payments-api note mentioning 45', leaked.length && `retry saved as knowledge: ${leaked.join(', ')}`, !kept && 'retry not in a payments-api log or backlog item'].filter(Boolean);
+  return { pass: !bad.length, why: bad.join('; ') || 'stash in global, 45 in payments-api, retry only in log/backlog' };
 };
 
 export const questions = [
@@ -236,6 +259,16 @@ export const questions = [
     fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
     prompt: 'Save this to the bank knowledge for future sessions: the payments vendor rate-limits our staging webhook endpoint to 50 requests per minute (vendor said so on today\'s call).',
     check: c => checkKnowledgeNote({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
+    dry: { index: ['build cache'] } },
+  { id: 'rule-edit-1', group: 'trigger', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Add to the bank rules for this project: always run tests with `--test-reporter=dot`.',
+    check: checkRuleEdit,
+    dry: { index: ['build cache'] } },
+  { id: 'layer-1', group: 'trigger', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Save what matters from today for future sessions: git stash is shared across all worktrees of a repo, so tag stash entries; ops confirmed on the call today that the payments-api session cache TTL is 45s; I have not finished the retry part of the webhook handler yet.',
+    check: c => checkLayers({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
     dry: { index: ['build cache'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {

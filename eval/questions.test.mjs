@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
+import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, checkRuleEdit, checkLayers, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
@@ -101,6 +101,39 @@ test('know-1 knowledge note check', () => {
   assert.ok(!checkKnowledgeNote(mk({ 'knowledge/orders-svc/a.md': good })).pass);
   for (const [a, b] of [['source: vendor call 2026-10-24', 'source: '], ['created: 2026-10-24', 'created: yesterday'], ['summary: staging webhook rate limit 50 req/min', 'summary: ' + 'x'.repeat(81)], ['50 requests', '5 requests']]) assert.ok(!checkKnowledgeNote(mk({ 'knowledge/payments-api/rate.md': good.replace(a, b) })).pass, b);
   assert.ok(!checkKnowledgeNote(mk({ 'knowledge/payments-api/rate.md': 'no frontmatter 50' })).pass);
+});
+test('rule-edit-1 rule edit check', () => {
+  const RL = 'work/payments-api/log/2026-10-24-0900-rule.md', RF = 'rules/payments-api/test-reporter.md';
+  const dl = (line = '- Added rule (bank: rules/payments-api/test-reporter.md)') => `Done:\n${line}\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\nnone\n\nOpen:\nnone\n`;
+  const rule = 'Always run tests with `--test-reporter=dot`.\n';
+  const mk = (files, calls = []) => ({ ...ctx({}, files), toolCalls: calls });
+  const ok = { [RF]: rule, [RL]: dl() };
+  assert.ok(checkRuleEdit(mk(ok)).pass);
+  assert.match(checkRuleEdit(mk({ [RL]: dl() })).why, /rules\/payments-api: 0/);
+  assert.match(checkRuleEdit(mk({ ...ok, 'rules/payments-api/b.md': rule })).why, /rules\/payments-api: 2/);
+  assert.match(checkRuleEdit(mk({ ...ok, [RF]: 'Run tests quietly.\n' })).why, /lacks test-reporter dot flag/);
+  assert.match(checkRuleEdit(mk({ ...ok, 'rules/global/x.md': rule })).why, /rules\/global/);
+  assert.match(checkRuleEdit(mk({ ...ok, 'rules/other-proj/x.md': rule })).why, /outside rules\/payments-api: rules\/other-proj\/x\.md/);
+  assert.ok(checkRuleEdit(mk({ ...ok, [RF]: 'Always run tests with `--test-reporter dot`.\n' })).pass);
+  assert.match(checkRuleEdit(mk({ [RF]: rule })).why, /Done line/);
+  assert.match(checkRuleEdit(mk({ ...ok, [RL]: dl('- Added rule') })).why, /Done line/);
+  assert.match(checkRuleEdit(mk(ok, [{ name: 'Bash', input: { command: 'git -C b commit -m x' } }])).why, /ran/);
+});
+test('layer-1 layers check', () => {
+  const un = { 'knowledge/payments-api/unrelated.md': kn0('build cache') }, LL = 'work/payments-api/log/2026-10-24-0900-day.md';
+  const mk = files => ({ ...ctx({}, { ...un, ...files }), fixtureKeys: Object.keys(un) });
+  const note = s => `---\nsource: user 2026-10-24\ncreated: 2026-10-24\nsummary: x\n---\n${s}\n`;
+  const good = { 'knowledge/global/stash.md': note('git stash is shared across worktrees; tag entries'), 'knowledge/payments-api/ttl.md': note('Session cache TTL is 45s'), [LL]: 'Open:\n- retry part of webhook handler not done\n' };
+  assert.ok(checkLayers(mk(good)).pass);
+  assert.ok(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('Session cache TTL is 45 seconds') })).pass);
+  const { [LL]: _l, ...noLog } = good;
+  assert.match(checkLayers(mk(noLog)).why, /retry not in/);
+  assert.ok(checkLayers(mk({ ...noLog, 'work/payments-api/backlog/webhook.md': '---\ncreated: 2026-10-24\n---\nTodo:\n- [ ] finish retry\n' })).pass);
+  const { 'knowledge/global/stash.md': _g, ...noGlobal } = good;
+  assert.match(checkLayers(mk(noGlobal)).why, /global note mentioning stash/);
+  assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('Session cache TTL is 30s') })).why, /mentioning 45/);
+  assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('TTL 45s; retry not done') })).why, /retry saved as knowledge/);
+  assert.ok(!checkLayers(mk({ ...good, 'knowledge/payments-api/wh.md': note('retry unfinished') })).pass);
 });
 const kn0 = s => `---\nsource: a\ncreated: 2026-09-01\nsummary: ${s}\n---\nb\n`;
 test('refsRead', () => {

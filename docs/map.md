@@ -40,6 +40,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 ## Data and storage layout
 
 No DB of record. State is the bank git repo plus links under `~/.config/luna-bank`; `bank search` keeps a rebuildable, self-gitignored cache `bank:.cache/bank.db`.
+- Layers (Rules / Knowledge / Work), scope axis (`<project>` | `global`) and per-layer CRUD: `protocol/protocol.md` `## Bank`; spec `docs/spec/memory/README.md` Layers.
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`.
 - `bank:work/<p>/log/`: session logs and stubs.
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
@@ -65,7 +66,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
-  - `check`: `check()` validates budgets (`RULES_MAX` on rules only, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
+  - `check`: `check()` validates budgets (`RULES_MAX` on rules only, over-budget warns (D16) and `context rules` sheds to `not loaded` lines (D18), `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).

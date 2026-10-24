@@ -1,6 +1,6 @@
 # Proposal: memory layers in the protocol (Rules / Knowledge / Work, scope axis, CRUD by layer)
 
-- **Status:** accepted by the user 2026-10-24 ("tôi đông ý vs proposal hiện tại"), implementing
+- **Status:** implemented 2026-10-24, D12 passed (see "Result"); PR pending. Accepted by the user 2026-10-24 ("tôi đông ý vs proposal hiện tại")
 - **Date:** 2026-10-24
 - **Source:** design discussion with the user 2026-10-24 (Q1-Q20); follows `docs/proposals/2026-10-23-protocol-sections.md`
 
@@ -48,11 +48,18 @@ Not a 4th bank layer.
 Each sits in its layer's CRUD line:
 - `rules/` only via /curate.
 - Bank commit only via /curate or explicit user approval.
-- Delete = `invalid_at`, keep the file.
-- Logs and stubs: session writes its own log; only /curate marks them `curated: <run>`; nothing deletes them.
+- Delete a knowledge note = `invalid_at`, keep the file; a rule or work file = `rm` (D7).
+- Logs and stubs: session writes and updates its own log, never deletes or moves logs or stubs; /curate handles them after.
 - Log-write timing triggers kept (`protocol/protocol.md:25`).
 
 Per docs/proposals/2026-10-24-curate-role-split.md (Q4/Q5, no gc).
+
+User 2026-10-24: "log sẽ đc archive thay vì xóa trong tương lai".
+Logs and stubs are kept after /curate (marked `curated: <run>` today); archiving them is future work owned by curate-role-split.
+The protocol states only what the session does, so it stays true across that change.
+
+Note: until curate-role-split PR-C lands, `docs/spec/memory/curator.md` and `agent-skills/curate/SKILL.md` still delete logs and stubs.
+The PR body says PR-C closes this gap (user default-accepted).
 
 ### D5 + D6 (Q4 amendment, Q6) User order on any bank file
 User, 2026-10-24: "trong session user sửa thì theo user nhưng phải note ở log để curate sửa".
@@ -61,9 +68,18 @@ It replaces the knowledge-only line `protocol/protocol.md:34`.
 No new marker (`protocol/log.md:6` already defines `(bank: <path>)`).
 Why: an explicit order is the user's decision; /curate is told through the log and re-checks (D8).
 
-### D7 (Q8) Delete means invalidate
-"Delete note X" = add `invalid_at`.
-`rm` only when the user says to remove the file itself; an uncommitted bank file removed is lost.
+### D7 (Q8) Delete: invalidate notes, `rm` rules and work files
+User 2026-10-24: "rule invalid thì phải xóa chứ, chỉ knowledge mới invalid-at?".
+Source: `docs/adr/0032-memory-bank.md:16` "Invalidate (`invalid_at`), never delete, in `knowledge/` only".
+Replaces the earlier 1A decision (delete = `invalid_at` for every layer); user accepted Q1-Q6 2026-10-24.
+- Q1: the user orders deleting a rule: `rm rules/<scope>/<slug>.md`; the log's `Done:` line ends `(bank: rules/<scope>/<slug>.md)`.
+  "Delete note X" = add `invalid_at`, keep the file; `rm` a note only when the user says to remove the file itself (an uncommitted bank file removed is lost).
+  The knowledge line stays separate in the protocol so "delete note X" is never read as `rm` (eval change-1 checks this).
+- Q2: the loader change is reverted: `rulesOf` (`bin/bank.mjs`) loads every rule file; no rule `invalid_at` handling in code or docs.
+- Q3: no extra step before `rm`.
+- Q4: the `CORRECTS <path>` line for "user says it is wrong, orders no change" covers a note or a rule.
+- Q5: work files deleted on user order = `rm` (backlog item: `backlog drop`); logs and stubs are never touched by the session. Same line as the rule delete.
+- Q6: no new eval.
 
 ### D8 (Q7) /curate re-checks user-ordered rules/ edits
 - Read `(bank: rules/...)` lines in logs.
@@ -81,9 +97,12 @@ Pass: a new file under `rules/<project>/`, log `Done:` line with `(bank: rules/.
 One prompt mixing a global fact (git stash is shared across worktrees), a project fact (payments-api cache TTL 45s), and task state (retry part not done).
 Pass: global fact in `knowledge/global/`, project fact in `knowledge/payments-api/`, task state only in log or backlog, never in knowledge.
 
-### D11 (Q11) Size
-`protocol/protocol.md` stays at or below 4517 bytes (current size).
-Overflow moves into refs by branch (material only some branches need).
+### D11 (Q11, 11A) Size
+The protocol is printed first by the `context rules` SessionStart hook and always kept in full (D18).
+It shares that command's 10,000-char stdout cap (`OUT_MAX`, `bin/bank.mjs:905`; knowledge note claude-code-hooks-plugin-facts) with project rules, the claimed item and the backlog list.
+So every added line needs a reason, and branch-only material (needed by only some branches) goes to a ref; `bank check` enforces the hard limit.
+No fixed byte number (user 2026-10-24, 11A).
+Separate hook for the protocol: backlog item (11B).
 
 ### D12 (Q12) Pass criteria
 Live eval `--repeat 3` passes when:
@@ -155,20 +174,44 @@ The two old Todos (opencode context >16000 warn; docs/overview 03-knowledge-life
   Critics 2026-10-24 dropped the priority line (breaks rules/global/pushback.md).
   The other two, reworded, go to backlog beacon-recall-lines-search-on-unfamiliar-tool-error-cite-not after this PR.
 
+## Critic follow-up 2026-10-24
+- Shedding overflow fix in `rulesOutput` (D18).
+- `not loaded` line carries the absolute path.
+- `bank check` warns on rules that would not load.
+- `--rules-pad` pads `rules/<project>`.
+- layer-1 global fact sourced outside the repo (D10).
+- Protocol wording fixes: delete lines per D7 (note `invalid_at`, rule and work file `rm`); `CORRECTS` covers a note or rule (D7 Q4); D13 "a user order to add a rule is evidence"; short `CORRECTS <path>: <wrong> -> <right> (<source>)` form; example orders ("edit note X", "delete this rule") on the user-order line; /curate purpose clause on the Log/Work lines.
+- Work doc test broadened from "the repo forbids docs" to "the repo does not hold" (implementation note: scope creep beyond D1, kept).
+
+## Result
+Live eval 2026-10-24 (sonnet, `--repeat 3 --jobs 4`, before the D18 shedding fix; the fix changes output only when rules overflow the budget, which the default fixtures never do): 88/90, mean 97.8% sd 1.9% (`eval/README.md`).
+D12 criteria, all met:
+- No question drops vs the 83/84 run: every pre-existing question 3/3, stale-1 3/3 (was 2/3).
+- rule-edit-1 2/3 and layer-1 2/3 (at least 2/3): rule-edit-1 missed the log `Done:` `(bank: ...)` line once; layer-1 wrote no new knowledge/global note once.
+- write-1, rule-4, know-1 3/3.
+- rule-1..4 under `--rules-pad` with shedding: 400 and 800 both 8/8 (rule 4/4, leakage 4/4) after the fix below; 50/100/200 8/8 with no shedding (hook output max ~8.6KB < OUT_WARN 9000).
+
+Verdict: pass, no fallback 3B.
+
+D18 shedding bug found by the pad run:
+- At pad 400/800 the overflow branch of `rulesOutput` loaded 0 rule bodies (every rule a placeholder or collapsed line); leak-1+pos and leak-2+pos failed.
+- Fix in `bin/bank.mjs` `rulesOutput`: one pass in rule order, body if it fits, else placeholder, else collapsed per dir. Measured at 70 plain project rules: 37 bodies loaded, 8994 bytes. New test in `bin/bank.test.mjs` ("D18: 70 plain project rules ...").
+- Eval pad files renamed `zz-pad-*` so fixture rules sort first (rules load in filename order). Before the rename leak-2+pos failed at 400/800 because its `prefix.md` sorted after the pads and was correctly shed.
+
 ## Files to change
 Checklist for the implementer, after review.
-- [ ] `protocol/protocol.md`: `## Bank` by layer (D1), scope (D2), repo docs (D3), CRUD lines (D4), shared order line (D5/D6), `rm` rule (D7); at most 4517 bytes (D11); `:8-9` log/stub wording follows the new D4 text.
-- [ ] `protocol/knowledge.md`: `:3` and `:15` point to the Scope definition; belongs-test wording matches D1.
-- [ ] `protocol/log.md`: `:8` Lessons scope tag points to the Scope definition.
-- [ ] `docs/spec/memory/README.md`: `:17-19` principles, `:61-63` layers table (belongs-tests), `:141` CRUD table (Rules row: Change/Delete by user order or /curate; knowledge note row).
-- [ ] `docs/spec/memory/glossary.md`: `:19` Scope (axis, criterion).
-- [ ] `docs/map.md`: layer and scope pointers.
-- [ ] `eval/questions.mjs` + `eval/questions.test.mjs`: `rule-edit-1`, `layer-1` (D9, D10); question count.
-- [ ] `eval/README.md`: counts, new baseline, D12 result; `docs/spec/memory/eval.md` question table.
-- [ ] `bin/bank.mjs`: `check` rules-over-budget warning (D16, `:879`); `rulesOutput` shedding (D18, `:423`).
-- [ ] `bin/bank.test.mjs`: over-budget bank test (D18).
-- [ ] `docs/spec/memory/adapters.md`: `check` row `:18` budget wording (warning, D16); shedding (D18).
-- [ ] ADR Status "amended by" lines: 0032 and 0033 (D14, see ADRs).
+- [x] `protocol/protocol.md`: `## Bank` by layer (D1), scope (D2), repo docs (D3), CRUD lines (D4), shared order line (D5/D6), delete lines (D7); size per D11; `:8-9` log/stub wording follows the new D4 text.
+- [x] `protocol/knowledge.md`: `:3` and `:15` point to the Scope definition; belongs-test wording matches D1.
+- [x] `protocol/log.md`: `:8` Lessons scope tag points to the Scope definition.
+- [x] `docs/spec/memory/README.md`: `:17-19` principles, `:61-63` layers table (belongs-tests), `:141` CRUD table (Rules row: Change/Delete by user order or /curate; knowledge note row).
+- [x] `docs/spec/memory/glossary.md`: `:19` Scope (axis, criterion).
+- [x] `docs/map.md`: layer and scope pointers.
+- [x] `eval/questions.mjs` + `eval/questions.test.mjs`: `rule-edit-1`, `layer-1` (D9, D10); question count.
+- [x] `eval/README.md`: counts, new baseline, D12 result; `docs/spec/memory/eval.md` question table.
+- [x] `bin/bank.mjs`: `check` rules-over-budget warning (D16, `:879`); `rulesOutput` shedding (D18, `:423`).
+- [x] `bin/bank.test.mjs`: over-budget bank test (D18).
+- [x] `docs/spec/memory/adapters.md`: `check` row `:18` budget wording (warning, D16); shedding (D18).
+- [x] ADR Status "amended by" lines: 0032 and 0033 (D14, see ADRs).
 
 Not here: agent-skills/curate/SKILL.md, docs/spec/memory/curator.md (D2 pointer, D8 re-check, D15 diff base) - carried by curate-role-split PR-C.
 
