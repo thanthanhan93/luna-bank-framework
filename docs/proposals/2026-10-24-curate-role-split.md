@@ -1,6 +1,6 @@
 # Curate role split
 
-- **Status:** accepted 2026-10-24, spec edits pending; pilot pending
+- **Status:** accepted 2026-10-24, pilot done (sonnet N=3), spec edits pending
 - **Date:** 2026-10-24
 - **Source:** audit of 20 logs and 35 curate commits; grilling with user 2026-10-24; no critics run
 
@@ -145,9 +145,9 @@ This identical summary forms the body of the curate git commit.
 All rule approval prompts are batched at the very end of the run.
 
 ### 11. Model Selection
-The default model tier is `sonnet` for the Extractor, Knowledge Writer, and Rule Drafter roles.
+The model tier is `sonnet` for the Extractor, Knowledge Writer, and Rule Drafter roles.
+Extractor: `sonnet`, batch size N=3 (chosen by the pilot, see Pilot Results).
 Model selection remains configurable via CLI flags.
-Final production assignment between `sonnet` and `haiku` will be determined by pilot quality and cost metrics.
 
 ### 12. Pilot Validation Plan
 A controlled pilot runs before implementing production skill and script changes.
@@ -171,6 +171,46 @@ Decision rules:
 - If P1 scores within acceptable parity of P2, adopt `haiku`.
 - If P2 scores within acceptable parity of P3, adopt `N=3`.
 - If no experimental arm demonstrates clear superiority over P0, halt the role split and fix label definitions directly.
+
+### Pilot Results (2026-10-24)
+P0 was dropped by the user to fit a $20-30 budget; the audit of 20 logs is the baseline.
+The user assumed the role split goes ahead, so the "halt the split" rule was not tested against P0.
+All 20 logs per arm; P3s on 15 logs.
+Source: `/tmp/curate-pilot/report.md`; harness in `eval/curate-pilot/`; method in `docs/reference/eval-pilot-design.md`.
+
+| arm | M+P missed | M+P partial | M+P covered | COVERED lost | wrong labels | extras | arm cost |
+|---|---|---|---|---|---|---|---|
+| P1 haiku N=3 | 21/63 (1 unparsed) | 3 | 39 | 6/10 | 4 | 57 | $5.44 |
+| P2 sonnet N=3 | 22/66 | 4 | 40 | 6/10 | 4 | 45 | $4.32 |
+| P2b sonnet N=3 fixed labels | 10/66 | 4 | 52 | 3/10 | 5 | 63 | $4.32 |
+| P3s sonnet N=1 fixed labels, 15 logs | 13/62 | 2 | 47 | 1/4 | 4 | 58 | $4.45 |
+| P5 sonnet N=5 fixed labels, 20 logs | 14/66 | 3 | 49 | 5/10 | 2 | 55 | $5.27 |
+
+Common 14 logs, missed: P5 12/59, P2b 9/59, P3s 13/59, P1 20/59, P2 20/59.
+Common 14 logs, COVERED lost: P5 3/4, P2b 1/4, P3s 1/4.
+P5 (sonnet N=5): worse than N=3 (14 vs 10 missed of 66; COVERED lost 5/10 vs 3/10), costs more ($5.27 vs $4.32), and is slower (1064s). N=3 stays.
+Judge cost is about $0.45-0.54 per arm.
+Total pilot spend is about $26 including about $0.90 smoke.
+The real bank was untouched (git status 40 lines before and after).
+
+Fixes in P2b (`labels.md`, `extractor.md`):
+- `in-repo` drop needs a confirmed path.
+- `Done:` lines with numbers or findings become candidates.
+- Duplicate-in-batch only within one log.
+- `not-durable` must say why.
+
+Conclusions:
+- The label definition fix halved misses (22 -> 10 of 66).
+- The model barely matters (haiku ~ sonnet; haiku costs more because of 2x output tokens), so the extractor is `sonnet`.
+- N=3 beats N=1 on common logs (9 vs 13 missed) at the same cost, so N=3.
+
+Decision: extractor = `sonnet`, N=3.
+The label fixes move into the curate spec, because the extractor uses those labels (see Pending Spec and Code Edits).
+
+Caveats:
+- One run per arm, no repeats; a difference of a few points is noise.
+- Extras rose to 63; the writer and dedupe step must absorb them; not yet measured whether extras are noise.
+- 57 of 66 expected labels are inferred, so wrong-label counts are secondary.
 
 ### 13. Acceptance and Evaluation Criteria
 Future curate evaluation cases must enforce:
@@ -210,6 +250,7 @@ Physical separation of agent contexts and mechanical enforcement are required.
 Following pilot validation, the following files will be modified:
 - `agent-skills/curate/SKILL.md`: Full rewrite to delegate tasks to extractor, writer, and drafter subagents.
 - `docs/spec/memory/curator.md`: Update curator architecture specification, role boundaries, and ledger mechanics.
+- `curator.md` / labels: `in-repo` needs a confirmed path; `Done:` lines with measurements are candidates; duplicate only within a log; `not-durable` states why.
 - `bin/bank.mjs`: Implement stub pairing during prep, eliminate immediate stub deletion, add `bank curate restore`, and implement mechanical ledger assembly and verification.
 - `eval/questions.mjs`: Add test cases for false receipts, wrong-path writes, and candidate triage verification.
 - `docs/map.md`: Update data flow and component descriptions.
