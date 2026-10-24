@@ -1,7 +1,7 @@
 # Memory: curator
 
 The curator turns session logs into durable memory.
-It is the only committer to the bank and the only one who applies RULES changes.
+It is the only committer of `knowledge/` and `rules/` and the only one who applies RULES changes; `bank sync` commits `work/` (`protocol/protocol.md`).
 Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 ## Behaviour
@@ -15,7 +15,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
   A processed log gets `curated: <run-id>` in its frontmatter, in the same commit as its outcomes.
   Prep skips files with `curated:`.
   There is no `archive/` move and no age-based deletion.
-- Prep makes no commit and no `logs: snapshot` or `logs: drop no-log` commit; logs enter git for the first time in the curate commit.
+- Prep makes no commit and no `logs: snapshot` or `logs: drop no-log` commit; a log may already be in git from a `bank sync` snapshot, and prep reads disk and `curated:`, not git state.
   Noise stubs (one turn, no tools, no bank writes, no signals) are skipped by prep, kept on disk, and marked `curated:` by the curate commit.
 - Skips its own session's log, any log modified in the last 45 minutes, and a plain stub whose transcript was modified in the last hour (or the stub's mtime when there is no transcript file).
   A log or stub with frontmatter `closed: <timestamp>` whose mtime is within 5 seconds (`CLOSED_TOLERANCE`) of `closed` skips both waits.

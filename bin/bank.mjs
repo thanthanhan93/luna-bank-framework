@@ -1001,7 +1001,7 @@ export function syncBank(dry = false) {
 
   const remoteRes = runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
-    console.log('bank sync: no remote, skipped');
+    console.log('bank sync: no remote, push skipped');
     process.exit(0);
   }
 
