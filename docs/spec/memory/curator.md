@@ -52,7 +52,7 @@ Completion: `bank.mjs check` exits 0, processed logs are gone, the snapshot and 
 
 ## Approval
 
-The curator asks in-session, once per RULES change (a lesson changing `protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR).
+The curator asks in-session, once per RULES change (a lesson changing `protocol/protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR).
 Prompts are separated by `---`.
 Never wrap the whole prompt in one plain code block.
 

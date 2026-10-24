@@ -4,6 +4,8 @@ import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, relative, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { checkProtocolRefs, lintLog } from './bank.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
@@ -39,7 +41,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const files = [
     ...readdirSync(join(root, 'agent-skills'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('agent-skills', f)),
     ...readdirSync(join(root, 'agents')).filter(f => f.endsWith('.md')).map(f => join('agents', f)),
-    'docs/spec/memory/protocol.md',
+    ...readdirSync(join(root, 'protocol')).filter(f => f.endsWith('.md')).map(f => join('protocol', f)),
   ];
   const hits = [];
   for (const rel of files) {
@@ -112,6 +114,14 @@ test('check: clean bank passes, item warns only', () => {
   assert.doesNotMatch(run(bank, tmp(), 'check').stdout, /done-item\.md/);
 });
 
+test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
+  const ok = 'Done:\n- x\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- f\n\nOpen:\n- none\n';
+  assert.deepEqual(lintLog(ok, 'r'), []);
+  assert.deepEqual(lintLog(ok.replace('Done:', '## Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
+  assert.match(lintLog(ok.replace(/Lessons:\nnone\n\n/, ''), 'r')[0], /^warn: r headings: need Done:/);
+  assert.match(lintLog(ok.replace('Facts:', 'Fact:').replace('Failures:', 'Facts:'), 'r')[0], /headings/);
+});
+
 test('check: budget, frontmatter, url source failures', () => {
   const bank = tmp();
   put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
@@ -125,18 +135,38 @@ test('check: budget, frontmatter, url source failures', () => {
 
 test('check: rules budget counts body lines, not frontmatter', () => {
   const bank = tmp();
-  const proto = readFileSync(new URL('../docs/spec/memory/protocol.md', import.meta.url), 'utf8').trim().split('\n').length;
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
   put(bank, 'rules/global/r.md', longFm + 'short body\n');
   let r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
-  const limit = 100 - proto;
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit));
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
   r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /trim rules/);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(limit + 1));
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
   r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0); assert.match(r.stdout, /rules\/global: 101\/100 lines; trim rules/);
+});
+
+test('context rules: resolves BANK_REF and ref files exist on disk', () => {
+  const bank = tmp(), repo = mkrepo('p-ref');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.doesNotMatch(o, /\$\{BANK_REF\}/);
+  const protoDir = fileURLToPath(new URL('../protocol', import.meta.url));
+  assert.match(o, new RegExp(join(protoDir, 'log\\.md')));
+  const matches = [...o.matchAll(new RegExp(`${protoDir}/[a-zA-Z0-9._-]+\\.md`, 'g'))];
+  assert.ok(matches.length >= 3);
+  for (const [p] of matches) assert.ok(existsSync(p), `ref path must exist: ${p}`);
+});
+
+test('check: protocol refs named both ways', () => {
+  const d = tmp();
+  for (const f of ['protocol.md', 'log.md', 'orphan.md']) put(d, f, 'x\n');
+  assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
+    'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
+    'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
+  ]);
+  const real = fileURLToPath(new URL('../protocol/', import.meta.url));
+  assert.deepEqual(checkProtocolRefs(readFileSync(join(real, 'protocol.md'), 'utf8'), real), []);
 });
 
 test('output cap: context truncated, check flags it', () => {
@@ -1729,7 +1759,7 @@ test('K6 prep: stub lines show user/denied/bank writes; noise stub dropped, rich
   assert.doesNotMatch(r.stdout, /drop 2026-01-01-0[23]00/);
 });
 
-test('K7 check: log length and heading warnings, warn only', () => {
+test('K7 check: log heading warnings, warn only (no length cap)', () => {
   const bank = tmp();
   const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
   put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
@@ -1740,7 +1770,7 @@ test('K7 check: log length and heading warnings, warn only', () => {
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /0100-good|stub/);
-  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0200-long\.md over 30 lines/);
+  assert.doesNotMatch(r.stdout, /0200-long/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);

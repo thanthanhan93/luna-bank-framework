@@ -1,6 +1,6 @@
 # Memory: eval
 
-Twenty-one questions (23 runs: each leakage question also runs once in its own project as a positive control) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+Twenty-four questions (26 runs: each leakage question also runs once in its own project as a positive control) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
 
 ## Run
 
@@ -23,6 +23,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Rule compliance | 4 | the transcript shows the rule's action |
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
 | WORK resume | 2 | the agent follows a claimed backlog item's next step |
+| Memory trigger | 3 | writes/updates match the protocol without over-saving or rogue edits |
 
 ## Budget tuning
 

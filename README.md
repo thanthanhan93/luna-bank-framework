@@ -63,7 +63,7 @@ It does these steps:
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships the critic agent as `luna-bank:critic`.
 7. Only when `~/.config/opencode` exists: links the plugin, critic agent and the `handoff`/`log` commands.
 
-An empty bank works; the protocol ([docs/spec/memory/protocol.md](docs/spec/memory/protocol.md)) is printed by `context rules`, so the agent is told to write logs.
+An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context rules`, so the agent is told to write logs.
 
 Optional overrides (no shell profile needed otherwise):
 

@@ -1,6 +1,6 @@
 # 0032: One memory bank, shared by all projects and CLIs, curated manually
 
-- **Status:** accepted; amended by [0034](0034-backlog-replaces-state.md) (WORK layer: backlog replaces `state.md` and branch states); amended by [bank search](../proposals/2026-10-21-bank-search.md) (retrieval: `bank search` replaces `rg -i`); amended by [work docs](../proposals/2026-10-23-work-docs-dir.md) (work docs: `work/<project>/docs/` for repos forbidding docs)
+- **Status:** accepted; amended by [0034](0034-backlog-replaces-state.md) (WORK layer: backlog replaces `state.md` and branch states); amended by [bank search](../proposals/2026-10-21-bank-search.md) (retrieval: `bank search` replaces `rg -i`); amended by [work docs](../proposals/2026-10-23-work-docs-dir.md) (work docs: `work/<project>/docs/` for repos forbidding docs); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md)
 - **Date:** 2026-10-16
 - **Updated:** 2026-10-17
 - **Source:** design discussion with the user (2026-10-16, 2026-10-17); spec [`../spec/memory/`](../spec/memory/README.md)

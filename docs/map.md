@@ -10,7 +10,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | set up a new machine | `README.md`, `bin/setup.mjs` | `node bin/bank.mjs setup --dry` |
 | fix a CLI bug | `bin/bank.mjs` | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
-| change protocol text | `docs/spec/memory/protocol.md` | `node bin/bank.mjs check` |
+| change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
 | recall what was done recently | `bin/bank.mjs` (`recent`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
@@ -24,7 +24,7 @@ Single-file Node CLI (`bin/bank.mjs`, no npm deps) driven by Claude Code hook ev
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
-- `SessionStart`: `hooks/hooks.json` runs `bank.mjs context rules` then `context index`; `rulesOutput()` and `indexOutput()` print rules, the claimed backlog item and the knowledge index to stdout (injected into the session); `mirror()` also writes path-scoped rules to `<repo>/.claude/rules/bank/` (read-only copies). See `docs/spec/memory/protocol.md`.
+- `SessionStart`: `hooks/hooks.json` runs `bank.mjs context rules` then `context index`; `rulesOutput()` and `indexOutput()` print rules, the claimed backlog item and the knowledge index to stdout (injected into the session); `mirror()` also writes path-scoped rules to `<repo>/.claude/rules/bank/` (read-only copies). See `protocol/protocol.md`.
 - `UserPromptSubmit` and `Stop`: `context-guard` reads hook JSON on stdin; `contextGuard()` warns on stdout once the transcript passes `CTX_WARN` tokens and keeps a per-session marker file.
 - `PreCompact`: `log-stub` then `context-guard`; `contextGuard()` clears the session marker.
 - `PreToolUse`: `git-guard`; `gitGuard()` answers with JSON `permissionDecision: deny` on stdout.
@@ -46,7 +46,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:work/<p>/handoff/`: handoff notes.
 - `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
-- Format and budgets: `docs/spec/memory/protocol.md`; `bank check` enforces them.
+- Format and budgets: `protocol/protocol.md` and reference files; `bank check` enforces them.
 
 ## Annotated directory tree
 
@@ -59,12 +59,13 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
+- `protocol/`: `protocol.md` printed at SessionStart, refs read on demand via `${BANK_REF}`.
 
 ## Entry points and external dependencies
 
 Entry points:
 - `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
-  - `check`: `check()` validates budgets (`RULES_MAX`, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs over 30 lines or with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
+  - `check`: `check()` validates budgets (`RULES_MAX` on rules only, `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
   - `curate`: `curatePrepProject()` (`curate prep [--dry] [--all] [--project p]`).

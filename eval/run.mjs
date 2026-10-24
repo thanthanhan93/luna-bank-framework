@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { questions } from './questions.mjs';
+import { selectQuestions, refsRead } from './select.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
@@ -110,16 +112,16 @@ async function judge(q, text, e) {
 
 async function realRun(q, e) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
-  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank], { cwd: e.repo, env, timeout: 180000 });
+  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
   const resEv = events.findLast(x => x.type === 'result');
   const text = resEv?.result ?? events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
-  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length };
+  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
   const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
   let out = q.check(ctx);
   if (out === 'judge') out = await judge(q, text, e);
-  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length };
+  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
 }
 
 async function one(q) {
@@ -133,7 +135,7 @@ async function one(q) {
   } catch (err) { return { ...base, pass: false, why: `harness error: ${err.message}` }; }
 }
 
-const base = questions.filter(q => !opt.only || opt.only.includes(q.id));
+const base = selectQuestions(questions, opt);
 // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
 const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
 const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
@@ -145,7 +147,7 @@ await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : opt.jobs, qs.lengt
 
 const pad = (s, n) => String(s).padEnd(n);
 console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
-for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}`);
+for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}`);
 const tot = {};
 for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
 console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
@@ -155,6 +157,8 @@ if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of p
   const rates = Array.from({ length: opt.repeat }, (_, k) => results.filter((r, i) => Math.floor(i / qs1.length) === k && r.pass).length / qs1.length);
   const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rates.length - 1));
   console.log('\nper-question k/N: ' + Object.entries(by).map(([id, v]) => `${id} ${v.filter(Boolean).length}/${v.length}`).join('  '));
+  const rr = Object.entries(by).flatMap(([id, v]) => { const m = {}; results.filter(r => r.id === id).forEach(r => new Set(r.refs).forEach(b => m[b] = (m[b] || 0) + 1)); return Object.entries(m).sort().map(([b, k]) => `${id} ${b} ${k}/${v.length}`); });
+  if (rr.length) console.log('ref reads: ' + rr.join(', '));
   console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
 }
 if (!opt.dry) {

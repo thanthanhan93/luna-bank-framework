@@ -42,7 +42,7 @@ work/<project>/backlog/<id>.md            # one file per open item, <=~20 lines;
 work/<project>/backlog/<id>.claim         # atomic claim file (linkSync), content = branch name
 work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg only
 work/<project>/docs/<date>-<slug>.md      # proposals/design/analysis docs when repo forbids docs; not in INDEX
-work/<project>/log/*.md                   # one short file per session, name in protocol.md; consumed by the curator
+work/<project>/log/*.md                   # one short file per session, name in protocol/protocol.md; consumed by the curator
 work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
@@ -129,12 +129,25 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log (name in [protocol.md](protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; never commit |
+| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; edit or invalidate (`invalid_at`) a note only on explicit user order; never commit |
 | User | answer y/n on every RULES change |
-| [Curator](curator.md) | runs `backlog clean --apply`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes; commits a log snapshot, then one `curate:` commit per run |
+| [Curator](curator.md) | runs `backlog clean --apply`, consume logs (delete processed ones), apply approved RULES changes, invalidate `knowledge/` notes (sessions only on explicit user order); commits a log snapshot, then one `curate:` commit per run |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, classifier outage, denials, tool errors, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
+
+| Type | Path | Create | Read | Change | Delete |
+|---|---|---|---|---|---|
+| Knowledge note | `knowledge/<project\|global>/<slug>.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
+| Overview | `knowledge/<project>/overview.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
+| Log | `work/<project>/log/<date>-<hhmm>-<slug>.md` | session | /curate / `recent` | session (own, in place) | /curate |
+| Stub | `work/<project>/log/<date>-<hhmm>-stub-<id>.md` | log-stub hook | /curate / `recent` | log-stub hook | /curate |
+| Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) / /curate (`clean`) |
+| Handoff | `work/<project>/handoff/<branch>.md` | session (`/handoff`) | session | session (`/handoff` overwrite) | session (`backlog done`) |
+| Rules | `rules/<project\|global>/<slug>.md` | /curate | session / /curate | /curate | /curate |
+| Work doc | `work/<project>/docs/<date>-<slug>.md` | session | session | session | session |
+
+Formats and per-type rules live in the reference files under [`protocol/`](../../../protocol/) (`log.md`, `backlog.md`, `handoff.md`, `knowledge.md`), loaded on demand via `${BANK_REF}`.
 
 The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep` drops a stub without signals (`logs: drop no-log`).
 
@@ -146,7 +159,7 @@ Where a project's ADRs and specs live is per project or company. WORK is always 
 - When the repo forbids docs: proposals, design notes, and analyses go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
 - In Confluence or Jira: a pointer note `knowledge/<project>/links.md` whose `source` is the URL.
 
-Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: edited in place, invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
+Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed only on explicit user order; format in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
 
 ## Retrieval
 
