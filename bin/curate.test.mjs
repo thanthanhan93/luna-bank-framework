@@ -31,7 +31,7 @@ function prepBank() {
 }
 
 test('prep --units: pairing, orphan, noise, curated and fresh skip, no git change', () => {
-  const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
+  const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain'), beforeZ = g(b, 'status', '--porcelain', '-z', '-uall');
   const r = run(b, 'curate', 'prep', '--units', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^run \d{8}-\d{6}-p p: 3 units in 1 batches, 1 noise, dir /m);
@@ -43,7 +43,7 @@ test('prep --units: pairing, orphan, noise, curated and fresh skip, no git chang
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n1: ---\n2: session: sess-a1/);
   assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md ---\n# Log stub/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
-  assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), before);
+  assert.equal(readFileSync(join(d, 'baseline.txt'), 'utf8'), beforeZ);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
   assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(g(b, 'status', '--porcelain'), before);
   assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
@@ -64,7 +64,8 @@ test('legacy prep skips curated files; plain prep without --units unchanged', ()
 test('pure helpers: pairUnits, parseStatus, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.deepEqual(parseStatus(' M a/b.md\n?? c.md\nR  x -> y.md\n').map(x => x.path), ['a/b.md', 'c.md', 'y.md']);
+  assert.deepEqual(parseStatus(' M a/b.md\0?? c.md\0R  y.md\0x\0?? knowledge/p/ghi-chú \"q\".md\0').map(x => x.path), ['a/b.md', 'c.md', 'y.md', 'knowledge/p/ghi-chú "q".md']);
+  assert.equal(parseStatus('R  y.md\0x\0?? c.md\0')[0].line, 'R  y.md');
   assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
 });
 
@@ -496,6 +497,16 @@ test('commit: session-written knowledge/rules files (any project) are committed 
   for (const f of ['knowledge/p/x.md', 'rules/global/y.md', 'knowledge/other/z.md']) assert.match(body, new RegExp(`^session-written ${f.replace(/[./]/g, '\\$&')}$`, 'm'));
   assert.doesNotMatch(body, /session-written knowledge\/p\/note-one/);
   assert.equal(g(b, 'status', '--porcelain', '--', 'knowledge', 'rules'), '');
+});
+
+test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
+  const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
+  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); rep(d, 'w1', { slug: 'p/ghi-chu-hai', path: 'knowledge/p/ghi-chú-hai.md' });
+  const s = stage(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ch = g(b, '-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+  for (const f of ['knowledge/p/ghi-chú.md', 'knowledge/p/ghi-chú-hai.md']) assert.ok(ch.includes(f), f);
+  assert.equal(g(b, 'status', '--porcelain', '-z', '--', 'knowledge', 'rules'), '');
 });
 
 test('commit: parallel claim/handoff files ignored, foreign index entry stays staged and uncommitted', () => {
