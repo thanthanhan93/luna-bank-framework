@@ -1,7 +1,7 @@
-// Curate script layer: prep --units, validate, verify, commit, restore. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
+// Curate script layer: prep --units, validate, verify, commit. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import; must NOT import bank.mjs (top-level-await cycle). Everything bank-specific arrives via ctx.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, utimesSync, statSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, isCuratedText } from './frontmatter.mjs';
 
@@ -134,7 +134,6 @@ export function curateCmd(sub, args, ctx) {
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
   try {
     if (sub === 'prep') return prep();
-    if (sub === 'restore') return restore();
     const run = typeof o.run === 'string' ? o.run : '';
     if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep --units)`); return 2; }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
@@ -260,34 +259,6 @@ export function curateCmd(sub, args, ctx) {
     const sha = git('rev-parse', '--short', 'HEAD').trim();
     writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
     console.log(`committed ${sha}: ${head}`);
-    return 0;
-  }
-
-  function restore() {
-    const proj = typeof o.project === 'string' ? o.project : '*', spec = `work/${proj}/log/*.md`, since = typeof o.since === 'string' ? o.since : '';
-    const c = o._[0];
-    if (!c && !since || c && since || since && !/^\d{4}-\d\d-\d\d$/.test(since)) { console.error('usage: bank.mjs curate restore <commit>|--since <YYYY-MM-DD> [--project p] [--apply]'); return 2; }
-    const out = c ? git('diff-tree', '--no-commit-id', '-r', '--name-only', '--diff-filter=D', '--format=%x01%H %ct', c, '--', spec) : git('log', `--since=${since}`, '--diff-filter=D', '--name-only', '--format=%x01%H %ct', '--', spec);
-    const found = new Map(); let cur = null; // newest deletion wins
-    if (c) { const [h, ct] = git('log', '-1', '--format=%H %ct', c).trim().split(' '); cur = { h, ct: +ct * 1000 }; }
-    for (const l of out.split('\n')) {
-      if (l.startsWith('\x01')) { const [h, ct] = l.slice(1).split(' '); cur = { h, ct: +ct * 1000 }; continue; }
-      if (cur && /^work\/[^/]+\/log\/[^/]+\.md$/.test(l) && !found.has(l)) found.set(l, cur);
-    }
-    let n = 0; const plan = [];
-    for (const [path, { h, ct }] of found) { // pre-check every deletion before writing anything
-      if (existsSync(join(BANK, path))) continue;
-      let t; try { t = git('show', `${h}^:${path}`); } catch (e) { console.log(`skip ${path}: cannot read parent of ${h.slice(0, 7)} (${one(e.message).slice(0, 80)})`); continue; }
-      n++; console.log(`restore ${path} from ${h.slice(0, 7)}`); plan.push({ path, ct, t });
-    }
-    for (const { path, ct, t } of o.apply ? plan : []) {
-      const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-      const text = m ? t.replace(m[0], m[0].replace(/^curated:[^\r\n]*\r?\n/m, '')) : t;
-      const f = join(BANK, path); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text);
-      const cl = Date.parse(ctx.parse(text).fm?.closed), when = new Date(Number.isFinite(cl) ? cl : ct); // closed: keeps prep's 45m wait off; no stamp: commit time
-      utimesSync(f, when, when);
-    }
-    console.log(`total ${n}${o.apply ? ' restored' : ' (dry run; rerun with --apply)'}`);
     return 0;
   }
 }

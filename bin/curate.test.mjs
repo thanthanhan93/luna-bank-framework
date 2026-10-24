@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, statSync, chmodSync, renameSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, utimesSync, readdirSync, rmSync, chmodSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -584,23 +584,8 @@ test('unitHash: closing the session after the curated: stamp keeps the log curat
   assert.ok(!isCuratedText(closed + 'edit'));
 });
 
-test('restore: dry by default; --apply strips curated and sets mtime from closed:; never stages', () => {
-  const b = mkbank(), f = 'work/p/log/2026-01-01-0100-x.md', closed = '2026-01-01T01:00:00.000Z';
-  put(b, f, `---\nclosed: ${closed}\ncurated: r1\n---\nDone:\n`); put(b, 'work/p/log/2026-01-01-0101-stub-aaaa1111.md', stub('s1'));
-  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'snap');
-  g(b, 'rm', '-q', f, 'work/p/log/2026-01-01-0101-stub-aaaa1111.md'); g(b, 'commit', '-q', '-m', 'del');
-  const c = g(b, 'rev-parse', '--short', 'HEAD').trim(), head = g(b, 'rev-parse', 'HEAD');
-  let r = run(b, 'curate', 'restore', c);
-  assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, new RegExp(`restore ${f} from ${c}`)); assert.match(r.stdout, /total 2 \(dry run/);
-  assert.equal(existsSync(join(b, f)), false);
-  r = run(b, 'curate', 'restore', '--since', '2000-01-01', '--project', 'p', '--apply');
-  assert.match(r.stdout, /total 2 restored/);
-  const t = readFileSync(join(b, f), 'utf8'); assert.doesNotMatch(t, /curated:/); assert.match(t, /closed: 2026-01-01T01:00:00/);
-  assert.equal(Math.round(statSync(join(b, f)).mtimeMs), Date.parse(closed));
-  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
-  assert.match(run(b, 'curate', 'restore', '--since', '2000-01-01', '--project', 'other').stdout, /total 0/);
-  assert.match(run(b, 'curate', 'restore', '--since', '2000-01-01').stdout, /total 0/); // present on disk now
-  assert.equal(run(b, 'curate', 'restore').status, 2);
+test('curate restore: removed; unknown sub prints usage, exits 2', () => {
+  const r = run(mkbank(), 'curate', 'restore', 'HEAD'); assert.equal(r.status, 2); assert.match(r.stderr, /usage: bank.mjs curate prep/);
 });
 
 // ---- review fixes ----
@@ -662,14 +647,6 @@ test('stubRun: curated marker kept when signals unchanged, dropped when they cha
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
   writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st();
   const t = readFileSync(f, 'utf8'); assert.match(t, /repeated 6x/); assert.doesNotMatch(t, /curated:/);
-});
-
-test('restore: mtime falls back to commit time without closed:', () => {
-  const b = mkbank(), f = 'work/p/log/2026-01-01-0100-x.md';
-  put(b, f, 'Done:\n'); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'snap'); g(b, 'rm', '-q', f); g(b, 'commit', '-q', '-m', 'del');
-  const ct = +g(b, 'log', '-1', '--format=%ct').trim() * 1000;
-  assert.match(run(b, 'curate', 'restore', 'HEAD', '--apply').stdout, /total 1 restored/);
-  assert.equal(Math.round(statSync(join(b, f)).mtimeMs), ct);
 });
 
 // ---- D1: curator owns knowledge/ and rules/; commit --only; parallel activity ignored ----
