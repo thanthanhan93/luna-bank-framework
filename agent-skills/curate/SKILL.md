@@ -62,8 +62,9 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 ````
 8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary` (and `paths` only if the draft has it); print the written diff.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`.
-   `kept`: the drafter's user-ordered edit re-check passed, nothing written.
-   A draft changing the bank protocol is not a rule: tell the user to open a framework PR.
+   `no-op` draft: do not prompt the user, do not record in `decisions.json`.
+   `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.
+   `framework`: draft changes the bank protocol, not a rule; tell the user to open a framework PR.
    Migrated logs (`# Migration log`): the source of a `y` rule is `user <today> "approved migrated lesson <slug>"`.
 9. **Commit**: `bank curate commit --run <id>`.
     It marks the logs `curated:`, halts on `bank check` failures in paths this run touched, and makes one `curate:` commit with the summary and a `run: <id>` line.
