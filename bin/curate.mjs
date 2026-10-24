@@ -95,7 +95,7 @@ export function validateReport(r) {
 export function companionProblems(files) {
   const fs = files.map(f => [].concat(f).filter(r => r && typeof r === 'object')), all = fs.flat(), out = [], scoped = new RegExp(`^${SLUG}/${SLUG}$`);
   for (const f of fs) for (const r of f) {
-    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && o.path !== r.path)) out.push(`invalidated ${r.slug} has no companion report`);
+    if (r.status === 'invalidated' && !f.some(o => o !== r && o.status !== 'invalidated' && typeof o.path === 'string' && o.path !== r.path)) out.push(`invalidated ${r.slug} has no companion report`);
     const m = typeof r.summary === 'string' && r.summary.match(/^retarget:\s*(\S*)/);
     if (!m) continue;
     const t = m[1].replace(/[.,;:)]+$/, '');

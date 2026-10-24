@@ -267,8 +267,9 @@ test('stage: retarget token tolerates trailing punctuation, must be scope/slug',
 
 test('companionProblems: pure checks (arg: one array of reports per writer file)', () => {
   assert.deepEqual(companionProblems([[INV, NEW1]]), []);
-  assert.deepEqual(companionProblems([[INV, { ...NEW1, status: 'already-in-bank', path: null }]]), []);
+  assert.deepEqual(companionProblems([[INV, { ...NEW1, status: 'already-in-bank', path: null }]]), ['invalidated p/old has no companion report']);
   assert.deepEqual(companionProblems([[INV, { ...NEW1, path: INV.path }]]), ['invalidated p/old has no companion report']);
+  assert.deepEqual(companionProblems([[INV, { slug: 'p/x', status: 'dup', path: null, summary: 's', src: ['a.md'] }]]), ['invalidated p/old has no companion report']);
   assert.deepEqual(companionProblems([[INV, { ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]]).length, 2); // invalidated is not a companion
   assert.deepEqual(companionProblems([[INV], [NEW1]]), ['invalidated p/old has no companion report']);
   assert.deepEqual(companionProblems([[INV], [{ ...INV, slug: 'p/x', path: 'knowledge/p/x.md' }]]).length, 2);
