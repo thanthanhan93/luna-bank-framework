@@ -969,16 +969,6 @@ export function syncBank(dry = false) {
     process.exit(0);
   }
 
-  const diffUnstaged = runGit(['diff', '--quiet']);
-  const diffStaged = runGit(['diff', '--cached', '--quiet']);
-  if (diffUnstaged.status !== 0 || diffStaged.status !== 0) {
-    const u = runGit(['diff', '--name-only']);
-    const c = runGit(['diff', '--cached', '--name-only']);
-    const files = [...new Set([...u.stdout.split(/\r?\n/), ...c.stdout.split(/\r?\n/)].map(s => s.trim()).filter(Boolean))];
-    console.error(`bank sync: dirty tracked files ${files.join(', ')}, skipped`);
-    process.exit(1);
-  }
-
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
   if (fetchRes.status !== 0) {
     const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
@@ -1014,7 +1004,7 @@ export function syncBank(dry = false) {
   }
 
   if (pulled > 0) {
-    const rebaseRes = runGit(['rebase', `origin/${branch}`]);
+    const rebaseRes = runGit(['rebase', '--autostash', `origin/${branch}`]);
     if (rebaseRes.status !== 0) {
       const conflictRes = runGit(['diff', '--name-only', '--diff-filter=U']);
       const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -1022,6 +1012,13 @@ export function syncBank(dry = false) {
       const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
       const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
       console.error(`bank sync: ${detail}`);
+      process.exit(1);
+    }
+    const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (unmerged.length) { // rebase ok, autostash apply conflicted: git keeps the entry, exits 0
+      const short = `${rebaseRes.stdout}\n${rebaseRes.stderr}`.match(/Created autostash: ([0-9a-f]+)/)?.[1];
+      const sha = short ? runGit(['rev-parse', '--verify', `${short}^{commit}`]).stdout.trim() : '';
+      console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}, changes kept in stash ${sha || '(unknown, see git stash list)'} (resolve by hand)`);
       process.exit(1);
     }
   }
