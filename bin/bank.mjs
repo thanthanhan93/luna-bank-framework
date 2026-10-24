@@ -1042,6 +1042,8 @@ export function syncBank(dry = false) {
       const files = conflictRes.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       runGit(['rebase', '--abort']);
       const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
+      const blocking = files.length ? [] : (rebaseRes.stderr || '').split(/\r?\n/).filter(l => l.startsWith('\t')).map(s => s.trim()).filter(Boolean); // untracked paths git would overwrite
+      if (blocking.length) { console.error(`bank sync: untracked files block rebase: ${blocking.join(', ')} (move or remove them)`); process.exit(1); }
       const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
       console.error(`bank sync: ${detail}`);
       process.exit(1);

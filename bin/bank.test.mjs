@@ -1363,6 +1363,30 @@ test('bank sync: conflict', () => {
   }
 });
 
+test('bank sync: untracked file blocks rebase', () => {
+  const env = mkSyncRepos();
+  try {
+    put(env.peer, 'knowledge/n.md', '# Remote n\n');
+    g(env.peer, 'add', '.');
+    g(env.peer, 'commit', '-q', '-m', 'remote n');
+    g(env.peer, 'push', '-q', 'origin', 'main');
+
+    put(env.bank, 'rules/global/local.md', '# Local\n');
+    g(env.bank, 'add', '.');
+    g(env.bank, 'commit', '-q', '-m', 'local commit');
+    put(env.bank, 'knowledge/n.md', '# Local n\n'); // untracked, collides with remote's file
+
+    const r = run(env.bank, env.bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /untracked files block rebase: knowledge\/n\.md/);
+    assert.equal(readFileSync(join(env.bank, 'knowledge/n.md'), 'utf8'), '# Local n\n');
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
+    assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
+  } finally {
+    env.cleanup();
+  }
+});
+
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: snapshot ').split(/\r?\n/).filter(Boolean);
 const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
