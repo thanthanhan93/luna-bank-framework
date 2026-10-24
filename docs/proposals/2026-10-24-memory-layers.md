@@ -144,6 +144,11 @@ The agent applies the rule for the rest of the current session itself.
 - Protocol: always full.
 - Backlog and `recent` lines: shed first.
 - Then rules in order until the budget; each rule that does not fit becomes one line `not loaded (budget): rules/<p>/<slug>.md - Read it when relevant`.
+- Added 2026-10-24 after the pad run, user-approved ("đồng ý"):
+  - Per rule, in filename order: body if it fits, else its own line `not loaded (budget): <absolute path> - Read it when relevant` if that fits, else it joins one collapsed line per dir `N rules not loaded (budget): <dir>/ - Read the ones relevant`.
+  - Room for the collapsed lines of not-yet-decided rules is reserved during the pass, so output stays under budget.
+  - The pass continues past a miss: a later shorter rule may still load its body, which uses the budget fully; loaded rules need not be a contiguous prefix.
+  - `cap()` at `OUT_MAX` 10000 stays as the last-resort hard truncation.
 - `context` still exits 0.
 
 Why: CC hook stdout over 10,000 chars shows only a 2,000-char preview (knowledge note `claude-code-hooks-plugin-facts`), silently dropping protocol, rules and backlog.
