@@ -114,9 +114,9 @@ export function appendTodo(content, line) {
 export function outcomeLines({ units, noise }, reports, todos, drops, rules) {
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
-    const o = [...by(reports, r => [].concat(r.src || []).includes(u.log)).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
+    const o = [...by(reports, r => [].concat(r.src || []).some(x => x === u.log || (u.stub && x === u.stub))).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
       ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `todo:${t.target}`),
-      ...by(rules, r => r.src === u.log).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
+      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
       ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }

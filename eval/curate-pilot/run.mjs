@@ -43,7 +43,7 @@ function units(sb) { // unit = log + its stub (matched by session:), or an orpha
 }
 const unitText = (sb, u) => {
   const d = join(sb, 'work', PROJECT, 'log'), num = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
-  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${num(readFileSync(join(d, u.log), 'utf8'))}\n` + (u.stub ? `--- stub ${u.stub} ---\n${readFileSync(join(d, u.stub), 'utf8')}\n` : '');
+  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${num(readFileSync(join(d, u.log), 'utf8'))}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${num(readFileSync(join(d, u.stub), 'utf8'))}\n` : '');
 };
 
 function plan(arm) {

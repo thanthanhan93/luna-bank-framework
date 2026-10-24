@@ -132,6 +132,13 @@ test('outcomeLines: stub-attributed todo and drop land in the unit outcome line'
   assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
 });
 
+test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
+  const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [{ src: ['s1.md'], status: 'new', slug: 'p/note-one' }], [], [], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  assert.equal(out[0], '- l1.md -> knowledge:p/note-one, rules:r.md(added)');
+  assert.equal(out[1], '- l2.md -> none');
+});
+
 function validateSetup() {
   const b = prepBank(); const r = run(b, 'curate', 'prep', '--units', '--project', 'p', '--batch', '2');
   assert.equal(r.status, 0, r.stderr);
