@@ -1350,7 +1350,7 @@ test('bank sync: conflict', () => {
     g(env.bank, 'commit', '-q', '-m', 'local conflict');
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 1);
+    assert.equal(r.status, 0);
     assert.match(r.stderr, /bank sync: conflict in /);
     assert.match(r.stderr, /rules\/global\/init\.md/);
     assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted \(resolve by hand\)/);
@@ -1374,12 +1374,12 @@ test('bank sync: untracked file blocks rebase', () => {
     put(env.bank, 'rules/global/local.md', '# Local\n');
     g(env.bank, 'add', '.');
     g(env.bank, 'commit', '-q', '-m', 'local commit');
-    put(env.bank, 'knowledge/n.md', '# Local n\n'); // untracked, collides with remote's file
+    put(env.bank, 'knowledge/n.md', '# Local n ghp_' + 'a'.repeat(36) + '\n'); // untracked, held back as a secret, collides with remote's file
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 1);
+    assert.equal(r.status, 0);
     assert.match(r.stderr, /untracked files block rebase: knowledge\/n\.md/);
-    assert.equal(readFileSync(join(env.bank, 'knowledge/n.md'), 'utf8'), '# Local n\n');
+    assert.match(readFileSync(join(env.bank, 'knowledge/n.md'), 'utf8'), /^# Local n ghp_/);
     assert.ok(!existsSync(join(env.bank, '.git/rebase-merge')));
     assert.ok(!existsSync(join(env.bank, '.git/rebase-apply')));
   } finally {
@@ -1405,7 +1405,7 @@ test('bank sync: rebase conflict on a dirty tree restores local edits', () => {
     put(env.bank, 'knowledge/k.md', 'k base\nlocal edit\n'); // tracked + unstaged: autostash must stash it
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 1);
+    assert.equal(r.status, 0);
     assert.match(r.stderr, /bank sync: conflict in rules\/global\/init\.md, aborted/);
     assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nlocal edit\n');
     assert.equal(g(env.bank, 'stash', 'list').trim(), '');
@@ -1418,11 +1418,12 @@ test('bank sync: rebase conflict on a dirty tree restores local edits', () => {
   }
 });
 
+const basename = p => p.split('/').pop();
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: snapshot ').split(/\r?\n/).filter(Boolean);
+const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: ').split(/\r?\n/).filter(Boolean);
 const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
 
-test('bank sync: work files snapshot', () => {
+test('bank sync: whole-bank snapshot', () => {
   const env = mkSyncRepos();
   try {
     put(env.bank, 'work/myproj/mod.md', 'mod base\n');
@@ -1450,13 +1451,9 @@ test('bank sync: work files snapshot', () => {
     assert.equal(r.status, 0, r.stderr);
     const snaps = snapshots(env.bank);
     assert.equal(snaps.length, 1);
-    assert.equal(g(env.bank, 'show', '-s', '--format=%s', snaps[0]).trim(), `bank: snapshot ${localDate()}`);
-    assert.deepEqual(filesOf(env.bank, snaps[0]), ['work/myproj/del.md', 'work/myproj/log/x.md', 'work/myproj/mod.md']);
-    const hist = g(env.bank, 'log', '-p', '--format=%s');
-    assert.ok(!hist.includes('rules unstaged edit'));
-    assert.ok(!hist.includes('knowledge staged edit'));
-    assert.equal(readFileSync(join(env.bank, 'rules/global/r.md'), 'utf8'), 'r base\nrules unstaged edit\n');
-    assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nknowledge staged edit\n');
+    assert.equal(g(env.bank, 'show', '-s', '--format=%s', snaps[0]).trim(), `bank: ${basename(env.bank)} ${localDate()}`);
+    assert.deepEqual(filesOf(env.bank, snaps[0]), ['knowledge/k.md', 'rules/global/r.md', 'work/myproj/del.md', 'work/myproj/log/x.md', 'work/myproj/mod.md']);
+    assert.equal(g(env.bank, 'status', '--porcelain').trim(), '');
     assert.deepEqual(snapshots(env.remote, 'main'), snaps);
   } finally {
     env.cleanup();
@@ -1481,6 +1478,7 @@ test('bank sync: secret work file held back', () => {
     const snaps = snapshots(env.bank);
     assert.equal(snaps.length, 1);
     assert.deepEqual(filesOf(env.bank, snaps[0]), ['work/myproj/clean.md']);
+    assert.equal(g(env.bank, 'diff', '--cached', '--name-only').trim(), '');
     assert.ok(!g(env.bank, 'log', '-p', '--format=%s').includes(token));
     assert.ok(existsSync(join(env.bank, 'work/myproj/secret.md')));
     assert.match(g(env.bank, 'status', '--porcelain', '-uall'), /\?\? work\/myproj\/secret\.md/);
@@ -1512,9 +1510,7 @@ test('bank sync: dirty bank autostash', () => {
     assert.ok(existsSync(join(env.bank, 'rules/global/remote.md')));
     assert.equal(readFileSync(join(env.bank, 'rules/global/init.md'), 'utf8'), '# Init\nunstaged local edit\n');
     assert.equal(readFileSync(join(env.bank, 'knowledge/k.md'), 'utf8'), 'k base\nstaged local edit\n');
-    const hist = g(env.bank, 'log', '-p', '--format=%s');
-    assert.ok(!hist.includes('unstaged local edit'));
-    assert.ok(!hist.includes('staged local edit'));
+    assert.equal(g(env.bank, 'status', '--porcelain').trim(), '');
     assert.equal(g(env.bank, 'stash', 'list').trim(), '');
     g(env.peer, 'fetch', '-q', 'origin', 'main');
     assert.equal(g(env.peer, 'rev-parse', 'origin/main').trim(), g(env.bank, 'rev-parse', 'HEAD').trim());
@@ -1532,10 +1528,10 @@ test('bank sync: autostash conflict', () => {
     g(env.peer, 'push', '-q', 'origin', 'main');
     const remoteHead = g(env.peer, 'rev-parse', 'HEAD').trim();
 
-    put(env.bank, 'rules/global/init.md', '# Init local edit\n');
+    put(env.bank, 'rules/global/init.md', '# Init local edit ghp_' + 'a'.repeat(36) + '\n'); // secret: held back, stays dirty, autostash conflicts
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 1);
+    assert.equal(r.status, 0);
     assert.match(r.stderr, /init\.md/);
     const sha = r.stderr.match(/\b[0-9a-f]{40}\b/)?.[0];
     assert.ok(sha, r.stderr);
@@ -1563,7 +1559,7 @@ test('bank sync: unresolved conflict blocks snapshot', () => {
     const head = g(env.bank, 'rev-parse', 'HEAD').trim();
 
     const r = run(env.bank, env.bank, 'sync');
-    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /bank sync: unresolved conflict in .*work\/myproj\/n\.md.*skipped \(resolve by hand\)/);
     assert.equal(g(env.bank, 'rev-parse', 'HEAD').trim(), head);
     assert.ok(!g(env.bank, 'log', '-p', '--all', '--format=%s').includes('<<<<<<<'));
@@ -1583,7 +1579,7 @@ test('bank sync: no remote', () => {
   }
 });
 
-test('bank sync: no remote still snapshots work/', () => {
+test('bank sync: no remote still snapshots', () => {
   const repo = mkrepo('noremote-work');
   try {
     g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t');
@@ -1591,11 +1587,137 @@ test('bank sync: no remote still snapshots work/', () => {
     const r = run(repo, repo, 'sync');
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), 'bank sync: no remote, push skipped');
-    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: snapshot /);
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: noremote-work \d{4}-\d\d-\d\d$/);
     assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'work/').trim(), 'work/note.md');
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
+
+test('bank sync: commits a dirty knowledge/ file', () => {
+  const repo = bareSync('kn');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: --msg file is the commit message', () => {
+  const repo = bareSync('msg');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const mf = join(tmp(), 'm.txt'); writeFileSync(mf, 'curate: custom msg\n\nbody line\n');
+    const r = run(repo, repo, 'sync', '--msg', mf);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(g(repo, 'log', '-1', '--format=%B').trim(), 'curate: custom msg\n\nbody line');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: unreadable or missing --msg file exits 1, no commit', () => {
+  const repo = bareSync('msgbad');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const n = g(repo, 'rev-list', '--count', 'HEAD').trim();
+    for (const args of [['--msg', join(tmp(), 'nope.txt')], ['--msg']]) {
+      const r = run(repo, repo, 'sync', ...args);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /bank sync: cannot read --msg file/);
+    }
+    assert.equal(g(repo, 'rev-list', '--count', 'HEAD').trim(), n);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: clean tree makes no commit', () => {
+  const repo = bareSync('clean');
+  try {
+    const head = g(repo, 'rev-parse', 'HEAD').trim();
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(g(repo, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: secret file anywhere stays unstaged and named; non-ASCII path ok', () => {
+  const repo = bareSync('sec');
+  try {
+    const token = 'ghp_' + 'a'.repeat(36);
+    put(repo, 'knowledge/s.md', `token ${token}\n`);
+    put(repo, 'knowledge/caf\u00e9 \u00fc.md', '# ok\n');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /bank sync: held back knowledge\/s\.md \(possible secret github token\)/);
+    assert.equal(g(repo, 'diff', '--cached', '--name-only').trim(), '');
+    assert.match(g(repo, 'status', '--porcelain', '-uall'), /\?\? knowledge\/s\.md/);
+    assert.ok(!g(repo, 'log', '-p', '--format=%s').includes(token));
+    assert.ok(g(repo, 'ls-tree', '-r', '--name-only', '-z', 'HEAD').includes('caf'));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: only a secret file dirty makes no commit', () => {
+  const repo = bareSync('seconly');
+  try {
+    const head = g(repo, 'rev-parse', 'HEAD').trim();
+    put(repo, 'knowledge/s.md', `token ghp_${'a'.repeat(36)}\n`);
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(g(repo, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: unreachable remote exits 0 with one stderr line, local commit kept', () => {
+  const repo = bareSync('offline');
+  try {
+    g(repo, 'remote', 'add', 'origin', join(tmp(), 'does-not-exist.git'));
+    put(repo, 'knowledge/k.md', '# K\n');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    assert.match(r.stderr, /^bank sync: /);
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: offline /);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: staged-then-deleted file (AD) commits fine', () => {
+  const repo = bareSync('ad');
+  try {
+    put(repo, 'knowledge/gone.md', '# G\n');
+    put(repo, 'knowledge/keep.md', '# K\n');
+    g(repo, 'add', 'knowledge/gone.md');
+    rmSync(join(repo, 'knowledge/gone.md'));
+    assert.match(g(repo, 'status', '--porcelain'), /^AD knowledge\/gone\.md/m);
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/keep.md');
+    assert.equal(g(repo, 'status', '--porcelain').trim(), '');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: index.lock exits 0 with a stderr line', () => {
+  const repo = bareSync('lock');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    writeFileSync(join(repo, '.git/index.lock'), '');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /^bank sync: /m);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: merge in progress exits 0 and skips', () => {
+  const repo = bareSync('merging');
+  try {
+    writeFileSync(join(repo, '.git/MERGE_HEAD'), g(repo, 'rev-parse', 'HEAD'));
+    put(repo, 'knowledge/k.md', '# K\n');
+    const head = g(repo, 'rev-parse', 'HEAD').trim();
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /merge in progress, skipped/);
+    assert.equal(g(repo, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
 test('bank sync: --dry flag', () => {
@@ -2232,4 +2354,45 @@ test('B9 prep: no-log rescan rewrites the stub; missing transcript keeps stub; r
   assert.match(t, /denied:\n- Bash: curl -H "Authorization: \[redacted\]/);
   assert.match(t, /backlog add fix \[redacted\]/);
   assert.doesNotMatch(t, /abcdefghijklmnop/);
+});
+
+test('bank sync --bg: returns fast, detached child commits', () => {
+  const repo = bareSync('bg');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0}ms`);
+    const end = Date.now() + 10000;
+    let ok = false;
+    while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
+    assert.ok(ok, 'background commit not made');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => {
+  const repo = bareSync('bgmsg');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const d = join(tmp(), 'sp ace é'); mkdirSync(d, { recursive: true });
+    const mf = join(d, 'm.txt'); writeFileSync(mf, 'bg: custom\n');
+    assert.equal(run(repo, repo, 'sync', '--bg', '--msg', mf).status, 0);
+    const end = Date.now() + 10000;
+    let m = '';
+    while (Date.now() < end && m !== 'bg: custom') { const r = spawnSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' }); m = r.status === 0 ? r.stdout.trim() : ''; if (m !== 'bg: custom') spawnSync('sleep', ['0.1']); }
+    assert.equal(m, 'bg: custom');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync --bg: missing bank and --msg without path never fail the hook', () => {
+  const r = run(join(tmp(), 'nope'), tmp(), 'sync', '--bg');
+  assert.equal(r.status, 0);
+  assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
+});
+
+test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
+  const h = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionEnd[0].hooks.map(x => x.command);
+  assert.equal(h.length, 2);
+  assert.ok(h[0].endsWith('bank.mjs" log-stub'));
+  assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
 });

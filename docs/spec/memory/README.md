@@ -23,9 +23,9 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep [--units] | curate validate|stage|commit --run <id> | curate restore | recent [--days N] | sync
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep [--units] | curate validate|verify|commit --run <id> | recent [--days N] | sync [--dry] [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; role prompts next to it (extractor, labels, writer, drafter)
-bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep --units | validate | stage | commit | restore
+bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep --units | validate | verify | commit
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
@@ -109,7 +109,7 @@ Handoff: <path>        # optional
 
 ≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
 Todos added to an existing item end with `(src: <log file name>)`; the source log stays in place (curate never deletes it).
-A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`, or in bulk by `curate restore` (dry by default).
+A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
 Status is derived, not a field:
 - **open:** `<id>.md` exists without `<id>.claim`.
@@ -134,13 +134,14 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never commit |
+| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never run git in the bank (the SessionEnd hook and /curate snapshot it via `bank sync`) |
 | User | answer y/n on every RULES change; order session edits to any bank file |
 | [Curator](curator.md) extractor (subagent) | writes only `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json`; nothing in the bank |
 | Curator knowledge writer (subagent) | writes one `knowledge/<project\|global>/<slug>.md` per slug (new, update, or `invalid_at`), then reports; never deletes; sessions invalidate only on explicit user order |
-| Curator script (`bin/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id> <hash12>` on processed logs and `curated: <run-id>` on stubs, and of the one `curate:` commit per project run (body names each committed path's source, `run: <id>` line; the commit can also include other projects' session-written `.md` notes/rules); never deletes logs or stubs; no snapshot or `logs: drop no-log` commit |
+| Curator script (`bin/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id> <hash12>` on processed logs and `curated: <run-id>` on stubs, and of the `curate:` commit message body per project run (summary, `<log> -> <outcomes>`, rule decisions, `run: <id>`), handed to `bank sync --msg`; the commit can also carry notes other sessions wrote; never deletes logs or stubs; no `logs: drop no-log` commit |
 | Curator rule drafter (subagent) | drafts RULES changes and re-checks user-ordered `rules/` edits named in logs (outcome `kept` or an `EDIT` draft); writes nothing |
 | Curator orchestrator (main session) | sequences the run; writes approved `rules/` changes on `y`; never edits `knowledge/`, backlog or logs |
+| `bank.mjs sync` (SessionEnd hook after `log-stub`, detached via `--bg`; end of /curate; the user) | the only git writer: `git add -A` over the whole bank (a file with a possible secret is held back and named), one commit with `--msg` content or `bank: <project> <date>`, fetch, rebase `--autostash`, push; exits 0 on any runtime failure (one stderr line), the next sync retries; opencode has no session end and does not sync |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
 | `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, classifier outage, denials, tool errors, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
@@ -158,7 +159,7 @@ Context is about 5-6k tokens:
 
 Formats and per-type rules live in the reference files under [`protocol/`](../../../protocol/) (`log.md`, `backlog.md`, `handoff.md`, `knowledge.md`), loaded on demand via `${BANK_REF}`.
 
-The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep --units` lists a stub without signals as noise, not as a unit; nothing deletes it and no commit is made.
+The curator never reads the CLI transcript; for a session without a log it reads only the stub's signals, and `curate prep --units` lists a stub without signals as noise, not as a unit; nothing deletes it.
 
 ## Project docs
 
