@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { setFm, setClosedFrontmatter } from './bank.mjs';
-import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines } from './curate.mjs';
+import { validateBatch, pairUnits, parseStatus, unitText, unitHash, companionProblems, outcomeLines, validateReport } from './curate.mjs';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'curate-t-')));
@@ -120,6 +120,12 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
     assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, target);
   }
   assert.equal(validateBatch({ 'l1.md': [cand({ target: 'fooxjs/x' })] }, U, 'foo.js', () => false, okId).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+});
+
+test('validateReport: path with . or .. segment rejected', () => {
+  const rep = path => ({ slug: 'a', status: 'new', path, summary: 's', src: ['l1.md'] });
+  for (const p of ['knowledge/../x.md', 'knowledge/./x.md']) assert.deepEqual(validateReport(rep(p)), [`path '${p}' must be knowledge/<scope>/<slug>.md`]);
+  for (const p of ['knowledge/My_Repo/a.md', 'knowledge/foo.js/a.md']) assert.deepEqual(validateReport(rep(p)), []);
 });
 
 test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {

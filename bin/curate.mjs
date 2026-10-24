@@ -79,7 +79,7 @@ export function validateReport(r) {
   if (!r || typeof r !== 'object') return ['not an object'];
   if (typeof r.slug !== 'string' || !r.slug.trim()) e.push('slug missing');
   if (!STATUSES.includes(r.status)) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
-  const pathOk = typeof r.path === 'string' && /^knowledge\/[^/]+\/[^/]+\.md$/.test(r.path);
+  const pathOk = typeof r.path === 'string' && /^knowledge\/[^/]+\/[^/]+\.md$/.test(r.path) && !r.path.split('/').some(s => s === '.' || s === '..');
   if (WRITES.includes(r.status) ? !pathOk : r.path != null && !pathOk) e.push(`path '${r.path}' must be knowledge/<scope>/<slug>.md`);
   if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
   if (!Array.isArray(r.src) || !r.src.length || r.src.some(x => typeof x !== 'string' || !x)) e.push('src must be a non-empty array of log file names');
