@@ -243,6 +243,16 @@ test('stage: success writes summary and staged.json hashes, index untouched, bac
   assert.equal(stage(b, id2).status, 0);
 });
 
+test('commit: non-.md files under knowledge/ are not owned (secret scan covers .md only): not committed, left untracked', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(stage(b, id).status, 0);
+  put(b, 'knowledge/p/creds.json', `{"k":"${'AKIA' + 'X'.repeat(16)}"}\n`, 0); put(b, 'knowledge/p/.a.md.swp', 'junk\n', 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('knowledge/p/note-one.md'));
+  for (const f of ['knowledge/p/creds.json', 'knowledge/p/.a.md.swp']) { assert.ok(!inHead(b).includes(f), f); assert.ok(g(b, 'status', '--porcelain', '-uall').includes(`?? ${f}`), f); }
+});
+
 test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths still commit', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});

@@ -243,7 +243,7 @@ export function curateCmd(sub, args, ctx) {
       if (!changed.includes(x) && !touchedBase.includes(x)) { console.error(`bank: curate commit: approved rule not written: ${x}; write the file or record outcome as kept`); return 1; }
     }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
-    const owned = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path); // curator owns knowledge/ and rules/ of every project
+    const owned = parseStatus(git('status', '--porcelain', '-z', '-uall', '--no-renames', '--', 'knowledge', 'rules')).map(x => x.path).filter(x => x.endsWith('.md')); // curator owns .md under knowledge/ and rules/ of every project; the secret scan covers .md only, other files stay untouched
     const todoFiles = readJson(join(R.dir, 'todos.json')).map(t => `work/${p}/backlog/${t.target}.md`);
     let paths = [...new Set([...owned, ...files, ...todoFiles, ...staged])].sort();
     const runPaths = [...new Set([...staged, ...files, ...todoFiles, ...approved])];
