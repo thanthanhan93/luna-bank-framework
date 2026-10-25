@@ -80,12 +80,13 @@ export function check() {
   return bad.length ? 1 : 0;
 }
 
-// Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project.
+// Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project; commits resolve in the code repo or the bank repo.
 function staleRefs(projects) {
   const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
   const seen = new Map(), ok = new Map();
   const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
-  const commit = h => { if (!ok.has(h)) ok.set(h, !!root && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: root, stdio: 'ignore' }).status === 0); return ok.get(h); };
+  const has = (cwd, h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore' }).status === 0;
+  const commit = h => { if (!ok.has(h)) ok.set(h, has(root, h) || has(BANK, h)); return ok.get(h); };
   const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
   const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
   const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
