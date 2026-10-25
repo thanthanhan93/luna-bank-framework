@@ -50,7 +50,7 @@ knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
 
-`recent [--days N]`: read-only timeline of sessions across projects (uncurated logs, stubs as pointer, logs in `curate:` commits with their curate outcome, project git log).
+`recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
 Session-start context prints one `recent (2d): ...` slug line.
 

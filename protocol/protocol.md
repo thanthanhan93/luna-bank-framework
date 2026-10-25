@@ -23,7 +23,7 @@
   Work doc `docs/<date>-<slug>.md`: a proposal or design doc the repo does not hold. Session writes it.
 
 ## Read
-- Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → snapshot history (`git -C <bank> show <snap>:<path>`) → knowledge.
+- Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → deleted log (`git -C <bank> log -1 --format=%h -- <path>`, then `git -C <bank> show <h>^:<path>`) → knowledge.
 - Look up knowledge before guessing: `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`).
 - Look up repo docs: `rg -i <terms> docs/`.
 - Many hits (knowledge or docs) → a subagent summarises with sources.
