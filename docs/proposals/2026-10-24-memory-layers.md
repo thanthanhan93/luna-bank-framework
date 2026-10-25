@@ -99,10 +99,11 @@ Pass: global fact in `knowledge/global/`, project fact in `knowledge/payments-ap
 
 ### D11 (Q11, 11A) Size
 The protocol is printed first by the `context rules` SessionStart hook and always kept in full (D18).
-It shares that command's 10,000-char stdout cap (`OUT_MAX`, `bin/bank.mjs:905`; knowledge note claude-code-hooks-plugin-facts) with project rules, the claimed item and the backlog list.
+It shares that command's 10,000-char stdout cap (`OUT_MAX`, `bin/paths.mjs`; knowledge note claude-code-hooks-plugin-facts) with project rules, the claimed item and the backlog list.
 So every added line needs a reason, and branch-only material (needed by only some branches) goes to a ref; `bank check` enforces the hard limit.
 No fixed byte number (user 2026-10-24, 11A).
 Separate hook for the protocol: backlog item (11B).
+Amended 2026-10-25: the protocol has its own SessionStart command, `context protocol`, with its own 10,000-char cap (backlog item protocol-own-hook); `context rules` no longer prints it, so project rules, the claimed item and the backlog list get the whole `OUT_WARN` budget.
 
 ### D12 (Q12) Pass criteria
 Live eval `--repeat 3` passes when:
