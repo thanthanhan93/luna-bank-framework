@@ -20,6 +20,15 @@ test('check: clean bank passes, item warns only', () => {
   assert.doesNotMatch(run(bank, tmp(), 'check').stdout, /done-item\.md/);
 });
 
+test('check: size info line per scope, exit 0, no opencode warn', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  for (const re of [/^size global: .*chars.*\/120 lines/m, /^size p: .*chars.*\/120 lines/m]) assert.match(r.stdout, re);
+  assert.doesNotMatch(r.stdout, /warn: opencode context/);
+});
+
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
   const ok = 'Done:\n- x\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- f\n\nOpen:\n- none\n';
   assert.deepEqual(lintLog(ok, 'r'), []);

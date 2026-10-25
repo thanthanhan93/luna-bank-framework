@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_WARN, OC_MAX } from './context.mjs';
+import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_MAX } from './context.mjs';
 import { bdir } from './backlog.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
@@ -18,7 +18,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 export function checkData() {
-  const bad = [], warn = [];
+  const bad = [], warn = [], info = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   const projects = new Set();
@@ -63,15 +63,15 @@ export function checkData() {
     }
     const oc = g.length + i.length;
     if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    else if (oc >= OC_WARN) warn.push(`warn: opencode context (${tag}): rules --global + index ${oc} chars, warn at ${OC_WARN}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode rules --global + index ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...staleRefs([...projects]));
-  return { bad, warn };
+  return { bad, warn, info };
 }
 export function check() {
-  const { bad, warn } = checkData();
-  for (const l of [...bad, ...warn]) console.log(l);
+  const { bad, warn, info } = checkData();
+  for (const l of [...info, ...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
 }
 

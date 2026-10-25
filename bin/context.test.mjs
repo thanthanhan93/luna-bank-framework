@@ -161,7 +161,7 @@ test('no mirror dir without paths lessons; CRLF exclude not duplicated', () => {
   assert.equal(readFileSync(ex, 'utf8'), '.claude/rules/bank/\r\n');
 });
 
-test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; opencode total warn', () => {
+test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
@@ -169,9 +169,9 @@ test('budget: --global rules above 10k not truncated; CC and opencode rules shed
   put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
   const g = run(bank, repo, 'context', 'rules', '--global').stdout;
   assert.ok(g.length > 10000 && g.length < 20000); assert.doesNotMatch(g, /truncated/);
-  assert.doesNotMatch(chk(), /context rules|opencode context/);
+  assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
-  assert.match(chk(), /warn: opencode context \(p6\): .* warn at 16000/);
+  assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
   put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
   const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 20000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
   const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout;

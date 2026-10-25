@@ -8,7 +8,7 @@ import { recentLine } from './recent.mjs';
 import { FM_RE } from './frontmatter.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
-export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_WARN = 16000, OC_MAX = 20000, CURATE_AT = 5;
+export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
 const MIRROR = '.claude/rules/bank/';
 
 const hasPaths = fm => fm && fm.paths && fm.paths.length;
