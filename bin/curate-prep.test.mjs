@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank, verify } from './testkit.mjs';
+import { extractSignals, stubNoise } from './logs.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
@@ -108,4 +109,15 @@ test('stubNoise: old-format stub without user turns is a unit, not noise', () =>
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+});
+
+test('signals: old-format and new-format stubs both read as signals, not noise', () => {
+  const head = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sess-f6\ntranscript: /tmp/x.jsonl\n';
+  const oldS = head + 'signals:\n- repeated 3x: `git status`\n- classifier outage: 0\n- denials: 0\n- tool errors: 1\n  - No such tool available: ExitPlanMode\n- interrupts: 0\n- longest tool wait: 5s\n';
+  const newS = head + 'signals:\n- tool errors: 1\n  - No such tool available: ExitPlanMode\n';
+  for (const c of [oldS, newS]) {
+    const s = extractSignals(c);
+    assert.notEqual(s, ''); assert.match(s, /tool errors: 1/); assert.match(s, /No such tool available: ExitPlanMode/);
+    assert.equal(stubNoise(c), false);
+  }
 });
