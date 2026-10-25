@@ -1,17 +1,17 @@
 # Luna Bank Framework Map
 
 Paths prefixed `bank:` are in the memory bank repo, not in this repo.
-Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` (symlink made by `bank setup`), then `~/bank` (`BANK` at the top of `bin/bank.mjs`).
+Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` (symlink made by `bank setup`), then `~/bank` (`BANK` const in `bin/paths.mjs`).
 
 ## Start here by task
 
 | Task | Read first | Verify |
 |---|---|---|
 | set up a new machine | `README.md`, `bin/setup.mjs` | `node bin/bank.mjs setup --dry` |
-| fix a CLI bug | `bin/bank.mjs` | `node --test bin/` |
+| fix a CLI bug | `bin/bank.mjs` (dispatch), then the module in Entry points | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
 | change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
-| recall what was done recently | `bin/bank.mjs` (`recent`) | `node bin/bank.mjs recent` |
+| recall what was done recently | `bin/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
@@ -19,7 +19,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 
 ## Mental model and main flows
 
-Single-file Node CLI (`bin/bank.mjs`, no npm deps) driven by Claude Code hook events and an opencode plugin.
+Node CLI (`bin/bank.mjs` dispatch plus flat modules in `bin/`, no npm deps) driven by Claude Code hook events and an opencode plugin.
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
@@ -60,7 +60,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
-- `bin/`: CLI, `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate-*.test.mjs`, shared helpers in `bin/testkit.mjs`) and their tests; touch for any behavior change.
+- `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate-*.test.mjs`, shared helpers in `bin/testkit.mjs`) and their tests; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
@@ -69,11 +69,26 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 ## Entry points and external dependencies
 
 Entry points:
-- `bin/bank.mjs`: command dispatch at the bottom of the file; functions per command:
+- `bin/bank.mjs`: usage plus dispatch only (about 130 lines); `printUsage()`; imports the modules below; lazy dynamic imports of `setup.mjs`, `serve.mjs`, `search.mjs`, `curate.mjs` (hook startup cost); no module imports it (no cycle).
+- Modules (flat in `bin/`; leaf first, imports go downward):
+  - `bin/paths.mjs` (leaf): `BANK` const (no parameterisation), `git()`, `gitBank()`, `project()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
+  - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
+  - `bin/logs.mjs`: log files and signals: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
+  - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `branch()`, `bdir()`, `slug()`, `byTaken()`, `itemLine()`.
+  - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`, `plainRules()`, `protocol()`, `checkProtocolRefs()`.
+  - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
+  - `bin/stub.mjs`: session-end stubs: `logStub()`, `SECRETS`.
+  - `bin/guards.mjs`: hook guards: `contextGuard()`, `gitGuard()`.
+  - `bin/check.mjs`: bank validation: `check()`, `checkData()`, `lintLog()`.
+  - `bin/sync.mjs`: bank commit and push: `syncBank()`.
+  - `bin/curate.mjs`: curate script layer: `curateCmd()` (`sub, args`; no ctx bag), pure helpers `pairUnits()`, `validateBatch()`, `validateReport()`, `companionProblems()`, `appendTodo()`, `outcomeLines()`, `summaryLines()`.
+  - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
+  - `bin/setup.mjs`, `bin/serve.mjs`: `setup` and `ui`; import leaf modules directly.
+- Commands dispatched by `bin/bank.mjs`:
   - `check`: `check()` validates budgets (`RULES_MAX` on rules only, over-budget warns (D16) and `context rules` sheds to `not loaded` lines (D18), `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX`/`OC_WARN` for opencode `rules --global` + `index` total), frontmatter, sources, secrets; logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `rulesOutput()`, `indexOutput()`, `pathsOutput()`, `mirror()`.
   - `backlog`: `backlogCmd()`, `items()` (`list|add|claim|done|release|drop|clean`).
-  - `curate`: `bin/curate.mjs` (dynamic import; `curateCmd()` gets bank helpers via ctx and must not import `bin/bank.mjs`): `curate prep [--project p|--all] [--batch N] [--skip-session <id>]` writes run dir `bank:.cache/curate/<yyyymmdd-hhmmss>-<p>/` (`units.json` incl. `started` (ms), `files`: content hash of every unit log, stub and noise stub; `batch-<k>.prompt.md`), no git writes; `curate validate --run <id>` checks `batch-<k>.json` per batch (a candidate's `log` is its unit's log or its stub, `line` checked against that file's line count, any other `log` fails; last line `failed: 2,5`), clears `facts/` first, and writes `facts/`, `lessons.json`, `todos.json`, `drops.json`; a `<p>/<slug>` target for another project is kept only when `knowledge/<p>/` or `work/<p>/` exists, else the candidate becomes drop `unknown-project:<p>`; `curate verify --run <id>` applies todos to backlog, exits 1 (nothing recorded) on unit problems, false receipts (note mtime not after `started`), an `invalidated` writer report without a companion report, or a `retarget: <scope>/<slug>` summary without a report for `knowledge/<scope>/<slug>.md`, writes `summary.txt`; `curate commit --run <id>` exits 1 if a unit file changed after verify, a `declined` decision's path changed during the run (`declined rule changed: <path>; undo the edit`), or an `approved` decision's primary path was not written (created, edited or deleted; the `rules/` allow-list is gone), stamps `curated: <run-id> <hash12>` on processed unit logs (`<run-id>` on stubs), prints `checkData()` errors as warnings (never halts), adds `session-written <path>` and `run: <id>` to `body.txt`, then `bank sync --msg body.txt` (commits and pushes the whole bank); `committed.txt` records the sha and a rerun refuses.
+  - `curate`: `bin/curate.mjs` (dynamic import; `curateCmd(sub, args)` imports leaf modules directly, never `bin/bank.mjs`): `curate prep [--project p|--all] [--batch N] [--skip-session <id>]` writes run dir `bank:.cache/curate/<yyyymmdd-hhmmss>-<p>/` (`units.json` incl. `started` (ms), `files`: content hash of every unit log, stub and noise stub; `batch-<k>.prompt.md`), no git writes; `curate validate --run <id>` checks `batch-<k>.json` per batch (a candidate's `log` is its unit's log or its stub, `line` checked against that file's line count, any other `log` fails; last line `failed: 2,5`), clears `facts/` first, and writes `facts/`, `lessons.json`, `todos.json`, `drops.json`; a `<p>/<slug>` target for another project is kept only when `knowledge/<p>/` or `work/<p>/` exists, else the candidate becomes drop `unknown-project:<p>`; `curate verify --run <id>` applies todos to backlog, exits 1 (nothing recorded) on unit problems, false receipts (note mtime not after `started`), an `invalidated` writer report without a companion report, or a `retarget: <scope>/<slug>` summary without a report for `knowledge/<scope>/<slug>.md`, writes `summary.txt`; `curate commit --run <id>` exits 1 if a unit file changed after verify, a `declined` decision's path changed during the run (`declined rule changed: <path>; undo the edit`), or an `approved` decision's primary path was not written (created, edited or deleted; the `rules/` allow-list is gone), stamps `curated: <run-id> <hash12>` on processed unit logs (`<run-id>` on stubs), prints `checkData()` errors as warnings (never halts), adds `session-written <path>` and `run: <id>` to `body.txt`, then `bank sync --msg body.txt` (commits and pushes the whole bank); `committed.txt` records the sha and a rerun refuses.
   - `recent`: `recent()` (`recent [--days N]`), read-only timeline of sessions across projects.
   - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>strength<TAB>summary` + `  > snippet` (strength `cos=0.612` best-chunk cosine when via includes sem, `bm25=4.31` when via is fts; RRF score only in `--json`; snippet from body without frontmatter; `# no matches` when empty; no usable terms: usage on stderr, exit 0); a `# mode: ...` line first when degraded (`fts-only (embeddings unavailable: ...)` or `fts-only (OLLAMA_HOST not loopback)`, or partial index); notes with `invalid_at` are not indexed (parser shared with `context index`); non-loopback `OLLAMA_HOST` is refused. `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs, and symlinked `.md` files count only if their target is inside the bank (behaviour change in this branch; applies to `check`, `ui`, `search`).
   - `sync`: `syncBank()` (`sync [--msg <file>] [--bg]`): `git add -A` on the whole bank, possible-secret files held back and named, commits `--msg` content or `bank: <project> <YYYY-MM-DD>` when staged, then fetch, rebase `--autostash`, push; `--bg` spawns detached (SessionEnd only).
@@ -87,7 +102,7 @@ Entry points:
 - `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`.
 
 External CLIs shelled out to:
-- `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup, `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
+- `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup (`git()`, `gitBank()` in `bin/paths.mjs`), `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
 - `gh`: `backlog clean` lists merged PRs to release claims; `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
 - `opencode`: `opencodeRecords()` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
@@ -113,11 +128,11 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 ## Invariants and gotchas
 
-- `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import without `await`; `bin/serve.mjs` imports `bin/bank.mjs` back, so a top-level await deadlocks. `bin/bank.mjs` skips its CLI when imported (`isMain`).
+- `bin/setup.mjs` and `bin/serve.mjs` are loaded from `bin/bank.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; none imports `bin/bank.mjs`.
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
-- Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX`. New text in rules or INDEX can hit these caps; `check()` warns before it does.
+- Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` (`bin/paths.mjs`) truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX`. New text in rules or INDEX can hit these caps; `check()` warns before it does.
 
 ## Docs map
 

@@ -1,9 +1,14 @@
 // Curate script layer: prep, validate, verify, commit. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
-// Loaded from bank.mjs by dynamic import; must NOT import bank.mjs (top-level-await cycle). Everything bank-specific arrives via ctx.
+// Loaded from bank.mjs by dynamic import (lazy: hook startup cost). May import leaf modules, never bank.mjs.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash, isCuratedText } from './frontmatter.mjs';
+import { unitHash, isCuratedText, parse, setFm } from './frontmatter.mjs';
+import { BANK, gitBank, dirs, mds, load2, project } from './paths.mjs';
+import { backlogCmd, okId } from './backlog.mjs';
+import { checkData } from './check.mjs';
+import { isStub, logState, stubNoise } from './logs.mjs';
+import { syncBank } from './sync.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], STATUSES = ['new', 'updated', 'invalidated', 'dup', 'already-in-bank'], WRITES = ['new', 'updated', 'invalidated'];
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
@@ -12,7 +17,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
 const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-export { unitHash }; // shared with bank.mjs via frontmatter.mjs
+export { unitHash }; // re-exported from frontmatter.mjs for tests
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -128,9 +133,9 @@ export function outcomeLines({ units, noise }, reports, todos, drops, rules) {
 
 const parseArgs = a => { const o = { _: [] }; for (let i = 0; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; } else o._.push(a[i]); } return o; };
 
-export function curateCmd(sub, args, ctx) {
-  const { BANK } = ctx, o = parseArgs(args);
-  const git = (...a) => { try { return ctx.git(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
+export function curateCmd(sub, args) {
+  const o = parseArgs(args);
+  const git = (...a) => { try { return gitBank(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
   try {
     if (sub === 'prep') return prep();
@@ -144,7 +149,7 @@ export function curateCmd(sub, args, ctx) {
     if (o.units !== undefined) { console.error('bank: curate prep: --units was removed; plain `curate prep` runs the units pipeline'); return 2; }
     const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
     if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep: --batch needs an integer >= 1'); return 2; }
-    const projs = all ? ctx.dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : ctx.project()];
+    const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
     if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep needs a project (git repo or --project <name>) or --all'); return 2; }
     const skip = o['skip-session'];
     if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
@@ -154,14 +159,14 @@ export function curateCmd(sub, args, ctx) {
     for (const p of projs) {
       const dir = join(BANK, 'work', p, 'log'), now = Date.now();
       let skipped = 0;
-      const E = ctx.mds(dir).map(f => { const t = ctx.load2(join(dir, f)), pp = ctx.parse(t); return { f, text: t, session: sessionOf(t), fm: pp.fm, S: ctx.logState(join(dir, f), f, pp, now) }; })
-        .filter(e => !isCuratedText(e.text)).filter(e => !skip || !(e.session.startsWith(skip) || (ctx.isStub(e.f) && e.f.match(/-stub-([^.]+)\.md$/)?.[1] === skip.slice(0, 8))) || (skipped++, false));
+      const E = mds(dir).map(f => { const t = load2(join(dir, f)), pp = parse(t); return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) }; })
+        .filter(e => !isCuratedText(e.text)).filter(e => !skip || !(e.session.startsWith(skip) || (isStub(e.f) && e.f.match(/-stub-([^.]+)\.md$/)?.[1] === skip.slice(0, 8))) || (skipped++, false));
       if (skipped) console.log(`skip session ${skip}: ${skipped} files`);
       if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
-      const logs = E.filter(e => !ctx.isStub(e.f)), stubs = E.filter(e => ctx.isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
+      const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
       for (const u of units) { const l = byF[u.log], s = u.stub && byF[u.stub]; if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u); }
-      for (const f of orphans) { const e = byF[f]; if (!e.S || e.S.fresh || e.S.liveTr) continue; if (ctx.stubNoise(e.text)) noise.push(f); else keep.push({ log: f, stub: null, orphan: true }); }
+      for (const f of orphans) { const e = byF[f]; if (!e.S || e.S.fresh || e.S.liveTr) continue; if (stubNoise(e.text)) noise.push(f); else keep.push({ log: f, stub: null, orphan: true }); }
       if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
       const started = Date.now(), run = `${stamp}-${p}`, rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
       mkdirSync(rdir, { recursive: true });
@@ -176,11 +181,11 @@ export function curateCmd(sub, args, ctx) {
     const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
-      const nl = f => ctx.load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
+      const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
       const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: nl(u.log), stub: u.stub || null, ...(u.stub ? { stubLines: nl(u.stub) } : {}) }));
       const f = join(R.dir, `batch-${k}.json`), e = [];
       let obj; try { obj = readJson(f); } catch (x) { e.push(existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`); }
-      if (!e.length) { const v = validateBatch(obj, info, R.project, has, ctx.okId); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
+      if (!e.length) { const v = validateBatch(obj, info, R.project, has, okId); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
       if (e.length) { failed.push(k); errs.push(...e.map(m => `batch-${k}: ${m}`)); }
     }
     if (failed.length) { for (const m of errs) console.log(m); console.log(`failed: ${failed.join(',')}`); return 1; }
@@ -209,7 +214,7 @@ export function curateCmd(sub, args, ctx) {
       const file = join(BANK, 'work', p, 'backlog', `${t.target}.md`), line = `- [ ] ${one(t.claim)} (src: ${t.log})`;
       if (!existsSync(file)) {
         const out = console.log; console.log = () => {};
-        let rc; try { rc = ctx.backlogCmd(p, ['add', one(t.claim).slice(0, 100), '--id', t.target, '--source', t.log]); } finally { console.log = out; }
+        let rc; try { rc = backlogCmd(p, ['add', one(t.claim).slice(0, 100), '--id', t.target, '--source', t.log]); } finally { console.log = out; }
         if (rc) throw new Error(`backlog add ${t.target} failed (exit ${rc})`);
       }
       const cur = readFileSync(file, 'utf8'), nxt = appendTodo(cur, line);
@@ -244,11 +249,11 @@ export function curateCmd(sub, args, ctx) {
     for (const x of approved) if (!x.startsWith('rules/') || x.includes('..')) { console.error(`bank: curate commit: approved rule path not allowed: ${x}`); return 1; }
     const files = [...new Set([...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)), ...R.noise])].map(f => `work/${p}/log/${f}`);
     for (const rel of files) { // logs get `curated: <run> <hash>`: a later edit makes them uncurated again; stubs keep the plain run id; setFm is idempotent, a rerun restamps the same text
-      const f = join(BANK, rel); let u = ctx.setFm(readFileSync(f, 'utf8'), { curated: R.run });
-      if (!ctx.isStub(rel.split('/').pop())) u = ctx.setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); // hash the setFm-normalised text, so the stamp verifies
+      const f = join(BANK, rel); let u = setFm(readFileSync(f, 'utf8'), { curated: R.run });
+      if (!isStub(rel.split('/').pop())) u = setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` }); // hash the setFm-normalised text, so the stamp verifies
       writeFileSync(f, u);
     }
-    const { bad, warn } = ctx.checkData(); // errors are shown, never halt
+    const { bad, warn } = checkData(); // errors are shown, never halt
     for (const m of [...bad, ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json');
@@ -256,7 +261,7 @@ export function curateCmd(sub, args, ctx) {
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
     const body = [head, '', ...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
     const msg = join(R.dir, 'body.txt'); writeFileSync(msg, body);
-    if (ctx.sync(msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
+    if (syncBank(msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
     // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit: find it by its run: line, anchored so run id `a` never matches `a-2`
     const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
     if (!sha) { console.error(`bank: curate commit: no commit with run: ${R.run} (see bank sync line above); rerun curate commit`); return 1; }

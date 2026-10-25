@@ -2,11 +2,13 @@
 // Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
 // Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Never commits: the page shows the uncommitted count. Localhost only. Page: bin/serve.html (re-read per request).
 import { createServer } from 'node:http';
-import { readFileSync, statSync, readdirSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { items, parse, BANK as BANK0 } from './bank.mjs';
-import { execFileSync, execFile } from 'node:child_process';
+import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
+import { items } from './backlog.mjs';
+import { parse } from './frontmatter.mjs';
+import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
@@ -14,14 +16,13 @@ const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash
 const KINDS = ['rules', 'knowledge', 'work'];
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
-const git = (...a) => { try { return execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
-const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } }; // same rule as mdsDeep in bank.mjs (not exported there)
-const walk = (d, rel = '', root = d) => { try { return readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name), `${rel}${e.name}/`, root) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []); } catch { return []; } }; // symlinked dirs not followed (loops); symlinked .md only if target inside root
+const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
+const walk = d => mdsDeep(d, { soft: true }); // unreadable dir -> [] for that subtree
 const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
 
 function state() {
   const tracked = new Set(git('ls-files').split('\n')), files = [];
-  for (const k of KINDS) for (const f of walk(join(BANK, k)).sort()) {
+  for (const k of KINDS) for (const f of walk(join(BANK, k))) {
     const p = join(k, f); let t, st;
     try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
     const { fm, body } = parse(t), str = v => [].concat(v ?? '').join(' ');
@@ -32,7 +33,7 @@ function state() {
     const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
     f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
   }
-  // backlog state from bank.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
+  // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   for (const p of new Set(files.map(f => f.p.match(/^work\/([^/]+)\/backlog\//)?.[1]).filter(Boolean)))
     for (const x of items(p)) { const f = files.find(f => f.p === `work/${p}/backlog/${x.id}.md`); if (f && (x.owner || x.blocked)) f.state = x.owner ? 'taken' : 'blocked'; }
   for (const f of files) delete f.t;

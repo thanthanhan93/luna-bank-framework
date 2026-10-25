@@ -22,5 +22,5 @@
 | Nudge | The session-start line that reports uncurated logs. |
 | INDEX | One summary line per `knowledge/` note of global + current project, computed at load by `bank.mjs context index`. At most 120 lines of at most 80 chars. Never committed. |
 | Invalidate | What "delete" means for a `knowledge/` note only: frontmatter `invalid_at`, the file stays; INDEX and search skip it. `rm` only when the user says to remove the file itself. A rule is deleted with `rm`, on explicit user order (logged) or by /curate. |
-| Budget | A line cap, a constant in `bank.mjs`: rules 100, INDEX 120, each backlog item ≤~20 lines, context list ≤30 lines. Enforced by `bank.mjs check`. |
+| Budget | A line cap, a constant in `bin/context.mjs`: rules 100, INDEX 120, each backlog item ≤~20 lines, context list ≤30 lines. Enforced by `bank.mjs check`. |
 | Adapter | The per-CLI wiring that runs `bank.mjs context` at session start. |
