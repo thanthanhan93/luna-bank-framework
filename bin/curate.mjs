@@ -32,8 +32,8 @@ export function pairUnits(logs, stubs) {
 // Unit text as the extractor reads it (same shape as eval/curate-pilot/run.mjs unitText).
 export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${numbered(stubText)}\n` : '');
 
-// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists. Returns {errors: ['<log>: <problem>'], cands}.
-export function validateBatch(obj, unitsInfo, proj, has, okId) {
+// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists; isDone(id): a todo id closed under backlog/done/. Returns {errors: ['<log>: <problem>'], cands}.
+export function validateBatch(obj, unitsInfo, proj, has, okId, isDone = () => false) {
   const errors = [], cands = [], scoped = new RegExp(`^(${esc(proj)}|${SLUG})/${SLUG}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
@@ -60,7 +60,7 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
         else if (c.match !== 'existing' && c.match !== 'new') bad(`match '${c.match}' must be existing|new`);
         else if (c.match === 'existing') {
           const rel = c.label === 'fact' ? `knowledge/${t}.md` : c.label === 'lesson' ? `rules/${t}.md` : `work/${proj}/backlog/${t}.md`;
-          if (!has(rel)) bad(`match=existing but ${rel} is missing`);
+          if (!has(rel) && !(c.label === 'todo' && isDone(t))) bad(`match=existing but ${rel} is missing`);
         }
       }
       cands.push({ ...c, log: clog });
@@ -72,9 +72,10 @@ export function validateBatch(obj, unitsInfo, proj, has, okId) {
 // `git status --porcelain -z` text -> [{line, path}] (line: the `XY path` entry; rename: new path, the extra source field is consumed).
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
-export function summaryLines(reports, todos) {
+// `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
+export function summaryLines(reports, todos, closed = new Set()) {
   return [...reports.map(r => `${r.status} ${r.slug}: ${one(r.summary || '')} (src: ${[].concat(r.src || []).join(', ')})`),
-    ...todos.map(t => `todo ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
+    ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
 }
 
 // Writer report schema (frozen; docs/map.md): {slug, status, path, summary, src}. Returns problems ([] = ok).
@@ -116,11 +117,11 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-export function outcomeLines({ units, noise }, reports, todos, drops, rules) {
+export function outcomeLines({ units, noise }, reports, todos, drops, rules, closed = new Set()) {
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [...by(reports, r => [].concat(r.src || []).some(x => x === u.log || (u.stub && x === u.stub))).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${r.slug}`),
-      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `todo:${t.target}`),
+      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'}:${t.target}`),
       ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
       ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
@@ -137,6 +138,10 @@ export function curateCmd(sub, args) {
   const o = parseArgs(args);
   const git = (...a) => { try { return gitBank(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
+  // id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
+  const doneChecker = p => { const d = join(BANK, 'work', p, 'backlog', 'done'), names = existsSync(d) ? readdirSync(d) : []; return id => { const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`); return names.some(n => re.test(n)); }; };
+  // todo targets with no open backlog file that are closed under backlog/done/
+  const closedTargets = (p, todos) => { const isDone = doneChecker(p); return new Set(todos.map(t => t.target).filter(id => !has(`work/${p}/backlog/${id}.md`) && isDone(id))); };
   try {
     if (sub === 'prep') return prep();
     const run = typeof o.run === 'string' ? o.run : '';
@@ -178,14 +183,14 @@ export function curateCmd(sub, args) {
     return 0;
   }
   function validate(R) {
-    const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
+    const isDone = doneChecker(R.project), fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
       const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
       const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({ log: u.log, lines: nl(u.log), stub: u.stub || null, ...(u.stub ? { stubLines: nl(u.stub) } : {}) }));
       const f = join(R.dir, `batch-${k}.json`), e = [];
       let obj; try { obj = readJson(f); } catch (x) { e.push(existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`); }
-      if (!e.length) { const v = validateBatch(obj, info, R.project, has, okId); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
+      if (!e.length) { const v = validateBatch(obj, info, R.project, has, okId, isDone); e.push(...v.errors); for (const x of v.cands) x.label === 'fact' ? (c.fact.get(x.target) || c.fact.set(x.target, []).get(x.target)).push(x) : c[x.label].push(x); }
       if (e.length) { failed.push(k); errs.push(...e.map(m => `batch-${k}: ${m}`)); }
     }
     if (failed.length) { for (const m of errs) console.log(m); console.log(`failed: ${failed.join(',')}`); return 1; }
@@ -210,8 +215,10 @@ export function curateCmd(sub, args) {
     if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep'); return 1; }
     if (!existsSync(join(R.dir, 'todos.json'))) { console.error('bank: curate verify: run curate validate first'); return 1; }
     const todos = readJson(join(R.dir, 'todos.json'));
+    const closed = closedTargets(p, todos);
     for (const t of todos) {
       const file = join(BANK, 'work', p, 'backlog', `${t.target}.md`), line = `- [ ] ${one(t.claim)} (src: ${t.log})`;
+      if (closed.has(t.target)) continue;
       if (!existsSync(file)) {
         const out = console.log; console.log = () => {};
         let rc; try { rc = backlogCmd(p, ['add', one(t.claim).slice(0, 100), '--id', t.target, '--source', t.log]); } finally { console.log = out; }
@@ -225,15 +232,16 @@ export function curateCmd(sub, args) {
     bad.push(...companionProblems(rfiles, has));
     bad.push(...unitProblems(R));
     const mt = rel => { try { return statSync(join(BANK, rel)).mtimeMs; } catch { return null; } }; // null: missing
+    const written = new Set(reports.filter(r => WRITES.includes(r.status) && typeof r.path === 'string').map(r => r.path));
     for (const r of reports) {
       const m = typeof r.path === 'string' ? mt(r.path) : null;
       if (WRITES.includes(r.status) && (m === null || m < R.started)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} not written during run`);
-      else if (!WRITES.includes(r.status) && m !== null && m >= R.started) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed during run`);
+      else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed during run`);
     }
     if (bad.length) { for (const m of bad) console.log(m); console.log('verify failed'); return 1; }
     const covered = new Set(reports.flatMap(r => [].concat(r.src || [])));
     for (const l of new Set(((d) => existsSync(d) ? readdirSync(d).flatMap(f => readJson(join(d, f)).candidates.map(c => c.log)) : [])(join(R.dir, 'facts')))) if (!covered.has(l) && !covered.has(R.units.find(u => u.stub === l)?.log)) console.error(`warn: fact candidates of ${l} appear in no writer report src`);
-    const sum = summaryLines(reports, todos);
+    const sum = summaryLines(reports, todos, closed);
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
     console.log(`verified ${reports.length} reports`);
@@ -258,8 +266,9 @@ export function curateCmd(sub, args) {
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todos = rd('todos.json'), drops = rd('drops.json');
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
+    const closed = closedTargets(p, todos);
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
-    const body = [head, '', ...summaryLines(reports, todos), ...outcomeLines(R, reports, todos, drops, dec), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
+    const body = [head, '', ...summaryLines(reports, todos, closed), ...outcomeLines(R, reports, todos, drops, dec, closed), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
     const msg = join(R.dir, 'body.txt'); writeFileSync(msg, body);
     if (syncBank(msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
     // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit: find it by its run: line, anchored so run id `a` never matches `a-2`
