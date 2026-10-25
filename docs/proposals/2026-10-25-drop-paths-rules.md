@@ -1,6 +1,6 @@
 # Drop `paths:` rules
 
-Status: accepted; spec edits pending.
+Status: accepted.
 Date: 2026-10-25.
 
 ## Problem
@@ -20,13 +20,15 @@ Code as on origin/main:
 User, 2026-10-25: "bỏ path và xóa hoàn toàn các code liên quan ... tương lai ko add paths nữa" (drop paths, delete all related code, never add paths again).
 
 - Delete path-scoped rules entirely: the mirror, the git-exclude write, `context paths <file>`, the opencode read hook, and the `--no-mirror` flag.
-- Every rule loads at session start. A rule's own text states when it applies.
+- Every rule loads at session start.
+  A rule's own text states when it applies.
 - `bank check` errors on a rule with frontmatter `paths:`.
 - Remove the `paths:` line from `rules/da-etl-catalogue-discovery/domain-readme-brevity.md`.
 - No new `paths:` rules.
 
 ## Consequences
 
-- Stale `<repo>/.claude/rules/bank/` mirror files and `.git/info/exclude` lines in repos where the mirror ran are not cleaned by code. The user deletes them by hand.
+- Stale `<repo>/.claude/rules/bank/` mirror files and `.git/info/exclude` lines in repos where the mirror ran are not cleaned by code.
+  The user deletes them by hand.
 - `curate` never writes `paths:`.
 - A rule that used to load on demand now loads every session, so its text must be short and state its own applicability.
