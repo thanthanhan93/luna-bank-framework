@@ -159,3 +159,14 @@ test('verify: success writes summary, index untouched, backlog idempotent', () =
   writeFileSync(join(b, 'unrelated.txt'), 'dirty\n');
   assert.equal(verify(b, id2).status, 0);
 });
+
+test('verify: todo whose target exists only in backlog/done/ is skipped (not reopened) and reported', () => {
+  const { b, id, d } = flow();
+  put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
+  rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^todo for closed item item-x: do the thing$/m);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
+  assert.match(r.stdout, /^verified 1 reports$/m);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateBatch, validateReport } from './curate.mjs';
 import { runT as run, stub, runDir, runId, prepBank, rep } from './testkit.mjs';
@@ -128,4 +128,32 @@ test('validate: re-validate clears stale fact files (#11)', () => {
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.ok(existsSync(join(d, 'facts/p--second.json')));
   assert.ok(!existsSync(join(d, 'facts/p--first.json')));
+});
+
+test('validateBatch: todo match=existing passes when isDone(id), fails when neither open nor done', () => {
+  const todo = { label: 'todo', target: 'it', match: 'existing' };
+  const v = (isDone, has = () => false) => validateBatch({ 'l1.md': [cand(todo)] }, U, 'p', has, okId, isDone).errors;
+  assert.deepEqual(v(id => id === 'it'), []);
+  assert.deepEqual(v(() => true, () => false), []);
+  assert.deepEqual(v(() => false), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
+  assert.deepEqual(v(id => id === 'other'), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
+  assert.deepEqual(v(() => false, rel => rel === 'work/p/backlog/it.md'), []);
+  // isDone does not rescue fact/lesson
+  assert.match(validateBatch({ 'l1.md': [cand({ match: 'existing' })] }, U, 'p', () => false, okId, () => true).errors[0], /knowledge\/p\/slug\.md is missing/);
+});
+
+test('validate: todo match=existing for an item closed under backlog/done/ passes; exact id only', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  mkdirSync(join(b, 'work/p/backlog/done'), { recursive: true });
+  writeFileSync(join(b, 'work/p/backlog/done/item-x-2026-10-01.md'), 'closed\n');
+  writeFileSync(join(b, 'work/p/backlog/done/item-y-z-2026-10-01.md'), 'closed\n');
+  const todo = (log, target) => c(log, { label: 'todo', target, match: 'existing' });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [todo(A, 'item-x')], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
+  let r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /1 todos/);
+  assert.equal(JSON.parse(readFileSync(join(d, 'todos.json'), 'utf8'))[0].target, 'item-x');
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [todo(A, 'item-y')], [B]: [c(B)] })); // only item-y-z is done
+  r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 1); assert.match(r.stdout, /match=existing but work\/p\/backlog\/item-y\.md is missing/);
 });
