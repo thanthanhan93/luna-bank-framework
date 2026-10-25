@@ -60,16 +60,12 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns 
 
 **Change:**
 ```diff
-<diff against current rule, display only; NEW shows body only>
+<diff against current rule; NEW shows body only>
 ```
 
 > **y** write · **n** skip · **e** edit text
 ````
-(`e`: the user's text replaces `body`; `diff` is recomputed for display.)
-8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` in the format of protocol Rules `File:`: frontmatter incl. `summary` from the draft's `summary` key; never write `paths:`.
-   For NEW, EDIT and PROMOTE, the file body is the draft's `body` verbatim; for EDIT and PROMOTE the existing file's frontmatter is kept.
-   Never apply `diff`; it is display only.
-   Print the real diff of the written file (`git -C <bank> diff -- <path>`, or diff against the old text), not the draft's `diff`.
+8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` in the format of protocol Rules `File:` (frontmatter incl. `summary` from the draft's `summary` key); never write `paths:`; print the written diff.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
    `no-op` draft: do not prompt the user, do not record in `decisions.json`.
    `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.
