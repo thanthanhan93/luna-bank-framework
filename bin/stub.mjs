@@ -6,7 +6,7 @@ import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter } from './logs.mjs';
 
-const REPEAT_AT = 3, INTERRUPT_AT = 3, WAIT_AT = 120, ERROR_AT = 3; // log-stub signal thresholds (counts; wait in seconds)
+const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
 
 // ponytail: known token shapes + `key: <long value>`; misses free-form secrets. Upgrade: gitleaks in a pre-push hook.
@@ -21,7 +21,7 @@ export const SECRETS = [
 ];
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -37,7 +37,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).
 const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 
-// Reads the session records once: what it wrote (logs, bank files), user text, denials, mechanical friction. Pure: no bank writes; cwd-independent.
+// Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(h, proj, dir) {
   const sid = String(h.session_id || '');
   const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
@@ -60,7 +60,7 @@ function scanSession(h, proj, dir) {
   // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
   const subDir = h.transcript_path ? join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents') : '';
   const subs = subDir && existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
-  const runs = {}, ts = {}, tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, deny = 0, intr = 0, wait = 0, outage = 0, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
+  const tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   for (const o of records.concat(subs)) {
@@ -69,7 +69,7 @@ function scanSession(h, proj, dir) {
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (!o._sub && o.type === 'user' && x.type === 'text') {
         user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
-        if (isIntr) { intr++; afterIntr = 2; }
+        if (isIntr) afterIntr = 2;
         else if (!o.isMeta) {
           const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/), ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
           const cmdTxt = cm ? `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim() : '';
@@ -86,7 +86,7 @@ function scanSession(h, proj, dir) {
       }
       if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
       if (x.type === 'tool_use') {
-        const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i; if (x.name === 'Bash') ts[x.id] = t; // Bash only: a long subagent call is not friction
+        const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
@@ -94,26 +94,25 @@ function scanSession(h, proj, dir) {
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
-          if (!o._sub) runs[i.command] = (runs[i.command] || 0) + 1; inputs.push(i.command);
+          inputs.push(i.command);
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
       if (!o._sub && x.type === 'tool_result') {
-        if (x.tool_use_id in ts) wait = Math.max(wait, Math.round((t - ts[x.tool_use_id]) / 1000) || 0);
         if (x.is_error) {
           const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
-          if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) outage++;
+          if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) { /* skip: outage */ }
           else if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
-            deny++; const i = tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
+            const i = tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
             if (what && denied.length < 10) denied.push(`- ${tools[x.tool_use_id]}: ${snip(what, 100)}`);
           }
-          else if (raw === 'aborted') { intr++; afterIntr = 2; }
+          else if (raw === 'aborted') afterIntr = 2;
           else if (tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) { /* skip */ }
           else {
             errCount++;
             const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
-            const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 100);
+            const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 160);
             if (line && !errLines.includes(line) && errLines.length < 3) errLines.push(line);
           }
         }
@@ -136,7 +135,7 @@ function scanSession(h, proj, dir) {
   // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
   const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
-  return { oc, records, runs, wrote, user, intr, deny, wait, outage, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
+  return { oc, wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
 }
 
 // Writes/updates/removes the stub for one session.
@@ -144,7 +143,7 @@ function stubRun(h, proj) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
   const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
-  const S = scanSession(h, proj, dir), { oc, wrote, runs, intr, wait, outage, deny, errCount, errLines } = S;
+  const S = scanSession(h, proj, dir), { oc, wrote, errCount, errLines } = S;
   // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
   if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !S.user) return;
   const isSessionEnd = h.hook_event_name === 'SessionEnd';
@@ -156,10 +155,8 @@ function stubRun(h, proj) {
   if (isSessionEnd && !wrote && stub) {
     try { closeLogFile(join(dir, stub), iso); } catch {}
   }
-  // Signals (SessionEnd, or every opencode turn end: it has no session end): mechanical friction the agent rarely logs itself; ADR 0033.
-  const reps = Object.entries(runs).filter(([, n]) => n >= REPEAT_AT).sort((a, b) => b[1] - a[1]);
-  const sig = (isSessionEnd || oc) && (reps.length || intr >= INTERRUPT_AT || wait >= WAIT_AT || outage + deny + errCount >= ERROR_AT)
-    ? `\nsignals:\n${reps.slice(0, 5).map(([c, n]) => `- repeated ${n}x: \`${one(c).slice(0, 100)}\`\n`).join('')}- classifier outage: ${outage}\n- denials: ${deny}\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}- interrupts: ${intr}\n- longest tool wait: ${wait}s\n` : '';
+  // Signals (SessionEnd, or every opencode turn end: it has no session end): tool error text the agent rarely logs itself; ADR 0033, 0035.
+  const sig = (isSessionEnd || oc) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;

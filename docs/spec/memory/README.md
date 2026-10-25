@@ -142,7 +142,7 @@ Context is about 5-6k tokens:
 | Curator orchestrator (main session) | sequences the run; writes approved `rules/` changes on `y`; never edits `knowledge/`, backlog or logs |
 | `bank.mjs sync` (SessionEnd hook after `log-stub`, detached via `--bg`; end of /curate; the user) | the only git writer: `git add -A` over the whole bank (a file with a possible secret is held back and named), one commit with `--msg` content or `bank: <project> <date>`, fetch, rebase `--autostash`, push; exits 0 on any runtime failure (one stderr line), the next sync retries; opencode has no session end and does not sync |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
-| `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` signals (repeated commands, classifier outage, denials, tool errors, interrupts, long waits) pass a threshold, as a `signals:` section next to the log; no LLM |
+| `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` sees at least one tool error, as a `signals:` section next to the log; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
 | Type | Path | Create | Read | Change | Delete |

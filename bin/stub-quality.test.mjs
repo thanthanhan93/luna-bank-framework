@@ -130,12 +130,13 @@ test('K1 stub: opencode export gives user text and bank writes in the same shape
   assert.match(t, /user turns: 1\ntool uses: 1\nuser:\n- L1: oc first\nbank writes:\n- knowledge\/k1oc\/a\.md\n/);
 });
 
-test('K2 stub: existing signal lines unchanged next to the new sections', () => {
+test('K2 stub: signals section is the tool error count plus error text, after the other sections', () => {
   const bank = tmp(), repo = mkrepo('k2'), dir = join(bank, 'work/k2/log'), tr = join(tmp(), 't.jsonl');
-  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3].map(i => uMsg('[Request interrupted by user]'))));
+  const errRes = JSON.stringify({ timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 'x1', is_error: true, content: 'ExitPlanMode disabled' }] } });
+  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3].map(i => uMsg('[Request interrupted by user]'))) + errRes + '\n');
   stubIn(bank, repo, { session_id: 'k2k2k2k2-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /user:\n- L1: go\n\nsignals:\n- classifier outage: 0\n- denials: 0\n- tool errors: 0\n- interrupts: 3\n- longest tool wait: 0s\n/);
+  assert.match(t, /\n\nsignals:\n- tool errors: 1\n  - ExitPlanMode disabled\n\nCurator:/); assert.doesNotMatch(t, /interrupts:|classifier outage|denials:|longest tool wait/);
 });
 
 test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {
