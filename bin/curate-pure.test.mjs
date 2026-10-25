@@ -41,13 +41,13 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
   assert.match(rc, /old {2}\[curated\]/); assert.match(rc, /curated: run r1/); assert.match(rc, /new {2}\[uncurated\]/);
   // stubRun: rewrite with changed signals drops the marker (new content to curate; unchanged case in its own test)
   const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
-  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }] } });
-  writeFileSync(tr, line + [1, 2, 3].map(use).join('\n') + '\n'); // 3 repeated commands = a signal, so the existing stub is rewritten
+  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
+  writeFileSync(tr, line + [1].map(use).join('\n') + '\n'); // one tool error = a signal, so the existing stub is rewritten
   const hook = { session_id: 'abcd1234-ffff', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
   const st = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, input: JSON.stringify(hook), encoding: 'utf8' });
   st();
   const f = join(b, 'work/cur/log/2026-10-20-0902-stub-abcd1234.md');
-  assert.match(readFileSync(f, 'utf8'), /^---\n[\s\S]*---\n# Log stub[\s\S]*repeated 3x/); assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/);
+  assert.match(readFileSync(f, 'utf8'), /^---\n[\s\S]*---\n# Log stub[\s\S]*tool errors: 1/); assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/);
 });
 
 test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
@@ -72,16 +72,16 @@ test('unitHash: closing the session after the curated: stamp keeps the log curat
 test('stubRun: curated marker kept when signals unchanged, dropped when they change', () => {
   const b = mkbank(), repo = join(tmp(), 'cur'); mkdirSync(repo); g(repo, 'init', '-q'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'i');
   const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
-  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }] } });
+  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
   const hook = { session_id: 'abcd1234-ffff', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
   const st = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, input: JSON.stringify(hook), encoding: 'utf8' });
-  writeFileSync(tr, line + [1, 2, 3].map(use).join('\n') + '\n'); st();
+  writeFileSync(tr, line + [1].map(use).join('\n') + '\n'); st();
   const f = join(b, 'work/cur/log/' + readdirSync(join(b, 'work/cur/log'))[0]);
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
   st(); assert.match(readFileSync(f, 'utf8'), /curated: r1/);
-  writeFileSync(tr, line + line + [1, 2, 3].map(use).join('\n') + '\n'); st(); // resumed: same signals, one more user turn
+  writeFileSync(tr, line + line + [1].map(use).join('\n') + '\n'); st(); // resumed: same signals, one more user turn
   assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
-  writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st();
-  const t = readFileSync(f, 'utf8'); assert.match(t, /repeated 6x/); assert.doesNotMatch(t, /curated:/);
+  writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st(); // 6 errors, 3 lines kept: the count line changes
+  const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
 });

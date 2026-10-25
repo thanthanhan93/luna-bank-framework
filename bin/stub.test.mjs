@@ -56,13 +56,12 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   writeFileSync(tr, say + use('Bash', { command: `B=~/bank/work/p10; cat > $B/log/2026-01-01-$(date +%H%M)-v.md <<'EOF'\n# vlog heading\n- done\nEOF` }) + '\n');
   stub({ ...h, session_id: '99999999-ffff', hook_event_name: 'SessionEnd' }); assert.equal(ls().filter(isStubF).length, 0);
   rmSync(join(dir, '2026-01-01-0000-v.md'));
-  // signals over threshold at SessionEnd only: stub kept next to the log, header says signals only
-  const deny = 'Permission for this action was denied by the Claude Code auto mode classifier.';
-  writeFileSync(tr, say + [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), ...[1, 2, 3].flatMap(i => [use('Bash', { command: 'git status' }, `g${i}`), res(`g${i}`, i, deny)])].join('\n') + '\n');
+  // one tool error at SessionEnd only: stub kept next to the log, header says signals only
+  writeFileSync(tr, say + [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), use('Read', { file_path: '/nope' }, 'r1'), res('r1', 1, 'File does not exist.')].join('\n') + '\n');
   stub(h); assert.equal(ls().length, 0);
   stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
   const sigs = readFileSync(join(dir, ls()[0]), 'utf8');
-  for (const re of [/transcript for signals only/, /repeated 3x: `git status`/, /denials: 3/, /longest tool wait: 180s/]) assert.match(sigs, re);
+  assert.match(sigs, /transcript for signals only/); assert.match(sigs, /signals:\n- tool errors: 1\n  - File does not exist\.\n/);
   // bad input: never fails, writes nothing
   assert.equal(stub(h, 'not json').status, 0);
   assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
@@ -165,76 +164,109 @@ test('log-stub: frontmatter log and subagent-written log never make a false no-l
   assert.equal(stubs().length, 1);
   assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session left no log/);
 
-  // (4) the same Bash command repeated only in a subagent transcript is not a main-session "repeated" signal
+  // (4) tool errors only in a subagent transcript are not counted: no signals
   const s4 = mkSess('44445555-6666-7777-8888999900001111');
   writeFileSync(s4.tr, say + use('Read', { file_path: '/x' }) + '\n');
-  s4.putSub('agent-cccc11112222.jsonl', [1, 2, 3, 4, 5].map(n => use('Bash', { command: 'npm test' }, `r${n}`)).join('\n') + '\n');
+  const subErr = n => JSON.stringify({ timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: `r${n}`, is_error: true, content: 'sub boom' }] } });
+  s4.putSub('agent-cccc11112222.jsonl', [1, 2, 3].map(n => use('Bash', { command: 'npm test' }, `r${n}`) + '\n' + subErr(n)).join('\n') + '\n');
   stub({ session_id: '44445555-6666-7777-8888999900001111', transcript_path: s4.tr, cwd: repo, hook_event_name: 'SessionEnd' });
   const f4 = stubs().map(f => readFileSync(join(dir, f), 'utf8')).find(c => c.includes('session: 44445555-6666-7777-8888999900001111'));
   assert.ok(f4);
-  assert.doesNotMatch(f4, /repeated \d+x/);
+  assert.doesNotMatch(f4, /signals:|sub boom|tool errors/);
 });
 
-test('log-stub signals: outage, tool errors, ERROR_AT trigger, dedupe, cap 3, 100-char cut', () => {
+test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap 3, no count signals', () => {
   const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
   const tr = join(tmp(), 'te.jsonl');
   const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   const stub = (h, input = JSON.stringify(h)) => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input, encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
-  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
-  const res = (id, sec, text) => JSON.stringify({ timestamp: `2026-01-01T00:00:0${sec}Z`, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
+  const use = (name, input, id = 'u', sec = 0) => JSON.stringify({ timestamp: `2026-01-01T00:00:${String(sec).padStart(2, '0')}Z`, message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const res = (id, sec, text) => JSON.stringify({ timestamp: `2026-01-01T00:0${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}Z`, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
+  const wlog = use('Write', { file_path: `${dir}/2026-01-01-0000-log.md` });
+  const H = id => ({ session_id: id, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const read = () => readFileSync(join(dir, ls()[0]), 'utf8');
 
-  // (1) Below ERROR_AT (2 tool errors, wrote log) -> no stub kept
-  const h1 = { session_id: '11111111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
-  writeFileSync(tr, say + [
-    use('Write', { file_path: `${dir}/2026-01-01-0000-log.md` }),
-    use('Bash', { command: 'git status' }, 'b1'), res('b1', 1, 'Exit code 128\nfatal: Needed a single revision'),
-    use('Bash', { command: 'git diff' }, 'b2'), res('b2', 2, 'Exit code 128\nfatal: ambiguous argument'),
-  ].join('\n') + '\n');
-  stub(h1);
-  assert.equal(ls().length, 0);
+  // (a) one tool error (wrote log, SessionEnd) -> stub kept with the count line and the error text
+  writeFileSync(tr, say + [wlog, use('Bash', { command: 'git status' }, 'b1'), res('b1', 1, 'Exit code 128\nfatal: Needed a single revision')].join('\n') + '\n');
+  stub(H('11111111-2222'));
+  assert.equal(ls().length, 1);
+  const s1 = read();
+  assert.match(s1, /transcript for signals only/);
+  assert.match(s1, /signals:\n- tool errors: 1\n  - Exit code 128 \| fatal: Needed a single revision\n/);
+  // opencode-style turn end is not tested here; PreCompact (neither SessionEnd nor oc) writes no signals
+  rmSync(join(dir, ls()[0]));
+  stub({ ...H('11111111-3333'), hook_event_name: 'PreCompact' }); assert.equal(ls().length, 0);
 
-  // (2) ERROR_AT triggered by tool errors; exit 1 skipped; exit 128 kept; dedupe; cap 3; 100-char cut
-  const longErr = 'Exit code 128\n' + 'a'.repeat(150);
-  const h2 = { session_id: '22222222-3333', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
+  // (b) repeated commands, 3 interrupts, 180s wait, outages, denials, zero tool errors -> no signals, stub removed; denied: and post-interrupt user: stay
+  const outageMsg = 'tier-3 is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
+  const denyMsg = 'Permission for this action was denied by the Claude Code auto mode classifier.';
+  const userT = (text, sec) => JSON.stringify({ type: 'user', timestamp: `2026-01-01T00:00:${String(sec).padStart(2, '0')}Z`, message: { content: [{ type: 'text', text }] } });
+  const noisy = [
+    ...[1, 2, 3].flatMap(i => [use('Bash', { command: 'git status' }, `g${i}`, 0), res(`g${i}`, 60 * i, 'Exit code 1\nno changes')]),
+    ...[1, 2, 3].flatMap(i => [use('Bash', { command: `o${i}` }, `o${i}`), res(`o${i}`, i, outageMsg)]),
+    ...[1, 2, 3].flatMap(i => [use('Bash', { command: `rm -rf /x${i}` }, `d${i}`), res(`d${i}`, i, denyMsg)]),
+    use('Bash', { command: 'sleep 1' }, 'ab'), res('ab', 1, 'aborted'),
+    userT('[Request interrupted by user]', 5), userT('[Request interrupted by user]', 6), userT('[Request interrupted by user]', 7), userT('redirect me', 8),
+  ];
+  put(bank, 'work/p10e/log/2026-01-01-0000-stub-22222222.md', 'old\n');
+  writeFileSync(tr, say + [wlog, ...noisy].join('\n') + '\n');
+  stub(H('22222222-3333'));
+  assert.equal(ls().length, 0, 'log written, no tool errors: stub removed');
+  writeFileSync(tr, say + noisy.join('\n') + '\n'); // no log: stub stays, without signals
+  stub(H('22222222-3333'));
+  const s2 = read();
+  assert.doesNotMatch(s2, /signals:|tool errors/);
+  assert.match(s2, /denied:\n- Bash: rm -rf \/x1\n- Bash: rm -rf \/x2\n- Bash: rm -rf \/x3\n/);
+  assert.match(s2, /- L\d+ after interrupt: redirect me\n/);
+  for (const re of [/repeated/, /classifier outage/, /denials:/, /interrupts:/, /longest tool wait/]) assert.doesNotMatch(s2, re);
+  rmSync(join(dir, ls()[0]));
+
+  // (c) outage, denial, aborted, Bash exit 1 are not counted; the one real error is, alone
+  writeFileSync(tr, say + [wlog, ...noisy, use('Read', { file_path: '/x' }, 'r1'), res('r1', 9, 'ExitPlanMode disabled')].join('\n') + '\n');
+  stub(H('33333333-4444'));
+  const s3 = read();
+  assert.match(s3, /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
+  for (const re of [/repeated/, /classifier outage/, /denials:/, /interrupts:/, /longest tool wait/]) assert.doesNotMatch(s3, re);
+  rmSync(join(dir, ls()[0]));
+
+  // (d) 160-char cut, dedupe, cap 3 lines while the count shows all; exit 1 skipped; multi-line text keeps first line only
+  const longErr = 'a'.repeat(200);
   writeFileSync(tr, say + [
-    use('Write', { file_path: `${dir}/2026-01-01-0000-log.md` }),
+    wlog,
     use('Bash', { command: 'git grep x' }, 'b0'), res('b0', 1, 'Exit code 1\nno matches'),
     use('Bash', { command: 'git checkout a' }, 'b1'), res('b1', 2, 'Exit code 128\nfatal: Needed a single revision'),
     use('Bash', { command: 'git checkout a' }, 'b2'), res('b2', 3, 'Exit code 128\nfatal: Needed a single revision'),
     use('Read', { file_path: '/nonexistent' }, 'r1'), res('r1', 4, 'File does not exist. Note: your current directory is /path/to/repo'),
-    use('Bash', { command: 'git checkout b' }, 'b3'), res('b3', 5, longErr),
+    use('Read', { file_path: '/long' }, 'r2'), res('r2', 5, longErr + '\nsecond line'),
     use('Bash', { command: 'git branch' }, 'b4'), res('b4', 6, 'Exit code 2\ngrep: error'),
   ].join('\n') + '\n');
-  stub(h2);
-  assert.equal(ls().length, 1);
-  const s2 = readFileSync(join(dir, ls()[0]), 'utf8');
-  assert.match(s2, /signals:/);
-  assert.match(s2, /classifier outage: 0/);
-  assert.match(s2, /denials: 0/);
-  assert.match(s2, /tool errors: 5/);
-  assert.match(s2, /  - Exit code 128 \| fatal: Needed a single revision/);
-  assert.match(s2, /  - File does not exist\. Note: your current directory is \/path\/to\/repo/);
-  assert.match(s2, new RegExp('  - Exit code 128 \\| a{84}'));
-  assert.doesNotMatch(s2, /Exit code 2/);
-  assert.equal((s2.match(/Needed a single revision/g) || []).length, 1);
-
-  // (3) Classifier outage counted and triggers ERROR_AT
+  stub(H('44444444-5555'));
+  const s4 = read();
+  assert.match(s4, /- tool errors: 5\n/);
+  assert.match(s4, /\n  - Exit code 128 \| fatal: Needed a single revision\n/);
+  assert.match(s4, /\n  - File does not exist\. Note: your current directory is \/path\/to\/repo\n/);
+  assert.match(s4, new RegExp('\n  - a{160}\n'));
+  assert.doesNotMatch(s4, /a{161}|second line|Exit code 2/);
+  assert.equal((s4.match(/Needed a single revision/g) || []).length, 1, 'deduped');
+  assert.equal(s4.split('\n').filter(l => l.startsWith('  - ')).length, 3, 'capped at 3 lines');
   rmSync(join(dir, ls()[0]));
-  const h3 = { session_id: '33333333-4444', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
-  const outageMsg = 'tier-3 is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
-  writeFileSync(tr, say + [
-    use('Write', { file_path: `${dir}/2026-01-01-0000-log.md` }),
-    use('Bash', { command: 'cmd1' }, 'o1'), res('o1', 1, outageMsg),
-    use('Bash', { command: 'cmd2' }, 'o2'), res('o2', 2, outageMsg),
-    use('Bash', { command: 'cmd3' }, 'o3'), res('o3', 3, outageMsg),
-  ].join('\n') + '\n');
-  stub(h3);
-  assert.equal(ls().length, 1);
-  const s3 = readFileSync(join(dir, ls()[0]), 'utf8');
-  assert.match(s3, /signals:/);
-  assert.match(s3, /classifier outage: 3/);
-  assert.match(s3, /tool errors: 0/);
+
+  // (e) subagent tool errors are not counted; edge: empty / non-string / non-ASCII / secret error content
+  const sidE = '55555555-6666';
+  const subDir = join(tmp(), 'tsub'); mkdirSync(join(subDir, 'tsub', 'subagents'), { recursive: true });
+  const trE = join(subDir, 'tsub.jsonl');
+  writeFileSync(join(subDir, 'tsub', 'subagents', 'agent-x.jsonl'), [use('Bash', { command: 'x' }, 's1'), res('s1', 1, 'sub boom')].join('\n') + '\n');
+  writeFileSync(trE, say + wlog + '\n');
+  stub({ ...H(sidE), transcript_path: trE });
+  assert.equal(ls().length, 0, 'subagent error ignored');
+  writeFileSync(trE, say + [wlog, use('Read', { file_path: '/a' }, 'e1'), res('e1', 1, ''), use('Read', { file_path: '/b' }, 'e2'), res('e2', 2, 'không tìm thấy tệp'),
+    use('Read', { file_path: '/c' }, 'e3'), res('e3', 3, 'token=ghp_' + 'a'.repeat(36))].join('\n') + '\n');
+  stub({ ...H(sidE), transcript_path: trE });
+  const s5 = read();
+  assert.match(s5, /- tool errors: 3\n/); assert.match(s5, /\n  - không tìm thấy tệp\n/);
+  assert.doesNotMatch(s5, /ghp_a/);
+  assert.equal(s5.split('\n').filter(l => l.startsWith('  - ')).length, 2, 'empty error text counts but has no line');
 });
 
 test('log-stub opencode export: no truncation, write/patch detection, signals, fallback, user text check', () => {
@@ -268,7 +300,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   assert.equal(ls().some(f => f.includes('22222222')), false);
 
-  // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s from created (incl. approval) to completed -> signals
+  // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s: no signals (denied: kept); one real tool error: signals at turn end
   const sidC = 'ses_aaaaaaaa33333333';
   const sh = (id, error, time) => ({ type: 'tool', id, name: 'shell', time, state: { status: 'error', input: { command: 'make x' }, error: { type: error } } });
   setFix({ messages: [
@@ -280,11 +312,14 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   const s3 = ls().find(f => f.includes('33333333'));
   assert.ok(s3);
   const s3Body = readFileSync(join(dir, s3), 'utf8');
-  assert.match(s3Body, /signals:/);
-  assert.match(s3Body, /denials: 3/);
-  assert.match(s3Body, /interrupts: 3/);
-  assert.match(s3Body, /repeated 6x: `make x`/);
-  assert.match(s3Body, /longest tool wait: 200s/);
+  assert.doesNotMatch(s3Body, /signals:|repeated|denials:|interrupts:|longest tool wait/);
+  assert.match(s3Body, /denied:\n- Bash: make x\n/);
+  setFix({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'try commands' },
+    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 'e1', name: 'shell', time: { created: 2000, completed: 2100 }, state: { status: 'error', input: { command: 'make y' }, error: 'ExitPlanMode disabled' } }] }
+  ] });
+  stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('33333333'))), 'utf8'), /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
 
   // (d) opencode missing from PATH / export fails -> pointer stub as today
   const sidD = 'ses_aaaaaaaa44444444';
