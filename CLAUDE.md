@@ -16,7 +16,8 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - Reader is an agent: short, dense, no filler.
 - `context` always exits 0.
 - Never work on `main` (parallel sessions; git-guard blocks only branch switches there): one worktree per plan, merge via PR, then `git worktree remove`.
-- `agent-skills/` and `agents/critic.md` are symlinked into `~/.claude/` from the main checkout: merging to `main` makes them live.
+- `agent-skills/` (skills and the curate agents in `agent-skills/curate/agents/`) is symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes it live.
+- `agents/critic.md` reaches Claude Code only through the plugin cache (`luna-bank:critic`, not live on merge) and opencode through a symlink.
 
 ## Commands
 - Tests: `node --test --test-reporter=dot bin/ adapters/ tools/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)

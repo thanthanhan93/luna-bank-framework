@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Aggregate judge outputs into /tmp/curate-pilot/report.md. Usage: node report.mjs [--arms P0,P1,..] [--only substr,..] [--gt path]
+// Aggregate judge outputs into /tmp/curate-pilot/report.md. Usage: node report.mjs [--arms P1,..] [--only substr,..] [--gt path]
 // --only: restrict every table to logs whose name contains one of the substrings (same semantics as run.mjs). A second table always covers the logs judged in ALL selected arms (common logs), so arms compare on identical logs.
 import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ const gt = JSON.parse(readFileSync(GT_PATH, 'utf8'));
 const i = process.argv.indexOf('--arms');
 const oi = process.argv.indexOf('--only'), only = oi > 0 ? process.argv[oi + 1].split(',') : null;
 const inOnly = l => !only || only.some(o => l.includes(o));
-const arms = i > 0 ? process.argv[i + 1].split(',') : ['P0', 'P1', 'P2', 'P3', 'P2b', 'P3s', 'P5'].filter(a => existsSync(join(RUNS, a)));
+const arms = i > 0 ? process.argv[i + 1].split(',') : ['P1', 'P2', 'P3', 'P2b', 'P3s', 'P5'].filter(a => existsSync(join(RUNS, a)));
 const rd = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(d, f), 'utf8'))) : [];
 const status = Object.fromEntries(Object.entries(gt).flatMap(([l, ps]) => ps.map(p => [`${l}#${p.id}`, p.audit_status])));
 const judgedOf = (arm, set) => rd(join(RUNS, arm, 'judge')).filter(j => inOnly(j.log) && (!set || set.has(j.log)));

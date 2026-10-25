@@ -13,6 +13,7 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 ```
 
 - Invalidate (explicit user order, or /curate): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
+- Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
 ## Overview note
 - `knowledge/<project>/overview.md`, one per project.
