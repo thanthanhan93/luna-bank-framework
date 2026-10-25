@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
+bin/bank.mjs                              # context protocol | context rules | context index | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; role prompts next to it (extractor, labels, writer, drafter)
 bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep | validate | verify | commit
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
@@ -60,7 +60,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 
 | Layer | Folder | Purpose | Belongs-test | Load |
 |---|---|---|---|---|
-| RULES | `rules/` | how to behave | an evidence-backed lesson that applies to later sessions (a user order to add a rule counts as evidence; a fact is KNOWLEDGE; an unbacked lesson stays in the log's `Lessons:`) | session start (global + current project, no `paths:`) |
+| RULES | `rules/` | how to behave | an evidence-backed lesson that applies to later sessions (a user order to add a rule counts as evidence; a fact is KNOWLEDGE; an unbacked lesson stays in the log's `Lessons:`) | session start (global + current project) |
 | WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item in full + list at session start; logs read by `recent` and the curator |
 | KNOWLEDGE | `knowledge/` | durable facts, decisions | still true next month, not readable from the repo or git | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
@@ -81,7 +81,7 @@ Every `knowledge/` note has frontmatter:
 
 A lesson (a note under `rules/`) uses the same fields, with:
 - `source` must be external evidence: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts.
-- `paths: [globs]` optional. The lesson loads only when the agent touches a matching file; it is not counted in the budget.
+- No `paths:` frontmatter. `bank.mjs check` errors on a rule that has it. Every lesson loads at session start, so its text states when it applies.
 
 A session log (`work/<project>/log/*.md`, stubs included) may carry frontmatter `closed: <ISO timestamp>`, set by `bank.mjs log-stub` at `SessionEnd` or `bank.mjs log-close <file>` (`/log final`).
 `curate prep` takes a log whose mtime is within 5 seconds of `closed` without the 45-minute and 1-hour waits ([curator](curator.md)).
@@ -122,7 +122,7 @@ Status is derived, not a field:
 ## Session start
 
 Context is about 5-6k tokens:
-1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 body lines in total (frontmatter not counted), script-enforced.
+1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Budget 100 body lines in total (frontmatter not counted), script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
 3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
@@ -183,14 +183,14 @@ Every project has `knowledge/<project>/overview.md`: `summary` says what the pro
 3. When the curator judges a lesson project-independent, it asks y/n to promote it; on `y` it writes it into `rules/global/`. There is no minimum project count.
 4. Recurrence: a new failure matching an existing lesson pushes that lesson toward a mechanical check.
 
-RULES over budget, in this order: (1) turn the lesson into a mechanical check (lint, test, hook) and remove it; (2) conditional load via `paths:`; (3) merge lessons; (4) demote to `knowledge/`. Every step needs approval; never auto-delete.
+RULES over budget, in this order: (1) turn the lesson into a mechanical check (lint, test, hook) and remove it; (2) merge lessons; (3) demote to `knowledge/`. Every step needs approval; never auto-delete.
 
 ## Components
 
 | File | Holds |
 |---|---|
 | [`../../overview/memory.html`](../../overview/memory.html) | layered visual overview (anyone, user, contributor): memory vs session, lifecycle, mechanisms |
-| [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, index, and paths |
+| [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, and index |
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
 | [`eval.md`](eval.md) | the 21-question eval and budget tuning |

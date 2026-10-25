@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, PROTOCOL, plainRules, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_WARN, OC_MAX } from './context.mjs';
+import { checkProtocolRefs, protocol, protocolOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_MAX } from './context.mjs';
 import { bdir } from './backlog.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
@@ -18,7 +18,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 export function checkData() {
-  const bad = [], warn = [];
+  const bad = [], warn = [], info = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   const projects = new Set();
@@ -29,6 +29,7 @@ export function checkData() {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
+    if (k === 'rules' && fm && 'paths' in fm) bad.push(`${rel}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
     if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
     else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
       need(rel, fm, ['source', 'created']);
@@ -48,30 +49,34 @@ export function checkData() {
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
+  const pr = protocolOutput(); // scope-independent: checked once; CC hook runs `protocol`, opencode prints it too
+  info.push(`size protocol: ${pr.length} chars`);
+  const bound = (label, o) => {
+    if (o.length >= OUT_MAX) bad.push(`${label}: ${o.length} chars, limit ${OUT_MAX}`);
+    else if (o.length >= OUT_WARN) warn.push(`warn: ${label}: ${o.length} chars, warn at ${OUT_WARN}`);
+  };
+  bound('context protocol', pr);
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...plainRules('global'), ...(p ? plainRules(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
+    const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
     if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs plain `rules`; opencode runs `rules --global` + `index`
-    for (const [name, o] of [['rules', r], ['index', i]]) {
-      if (o.length >= OUT_MAX) bad.push(`context ${name} (${tag}): ${o.length} chars, limit ${OUT_MAX}`);
-      else if (o.length >= OUT_WARN) warn.push(`warn: context ${name} (${tag}): ${o.length} chars, warn at ${OUT_WARN}`);
-    }
+    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs `protocol` + plain `rules`; opencode runs `protocol` + `rules --global` + `index`
+    for (const [name, o] of [['rules', r], ['index', i]]) bound(`context ${name} (${tag})`, o);
     for (const [name, o] of [['rules', r], ['rules --global', g]]) {
       const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
       if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
-    const oc = g.length + i.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    else if (oc >= OC_WARN) warn.push(`warn: opencode context (${tag}): rules --global + index ${oc} chars, warn at ${OC_WARN}`);
+    const oc = pr.length + g.length + i.length;
+    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): protocol + rules --global + index ${oc} chars, limit ${OC_MAX}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode protocol + rules --global + index ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...staleRefs([...projects]));
-  return { bad, warn };
+  return { bad, warn, info };
 }
 export function check() {
-  const { bad, warn } = checkData();
-  for (const l of [...bad, ...warn]) console.log(l);
+  const { bad, warn, info } = checkData();
+  for (const l of [...info, ...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
 }
 

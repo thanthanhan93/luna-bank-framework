@@ -177,11 +177,6 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
     <text x="630" y="340" text-anchor="middle" fill="var(--pill-work-text)" font-size="14" font-weight="700">work/&lt;project&gt;/</text>
     <text x="630" y="362" text-anchor="middle" fill="var(--pill-work-text)" font-size="12">log/ backlog/ handoff/</text>
     <text x="630" y="382" text-anchor="middle" fill="var(--pill-work-text)" font-size="12">đọc + ghi</text></g>
-  <g id="dir-mirror"><title>repo .claude/rules/bank mirror of paths-scoped rules</title>
-    <rect x="810" y="310" width="270" height="90" rx="8" fill="var(--bg-subtle)" stroke="var(--border)" stroke-dasharray="5 4"/>
-    <text x="945" y="340" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">&lt;repo&gt;/.claude/rules/bank/</text>
-    <text x="945" y="362" text-anchor="middle" fill="var(--text-muted)" font-size="12">mirror paths: rules (0444)</text>
-    <text x="945" y="382" text-anchor="middle" fill="var(--text-muted)" font-size="12">ghi bởi context rules</text></g>
 
   <!-- command to dir arrows -->
   <path d="M60,221 C60,270 100,280 110,308" fill="none" stroke="var(--text-muted)" stroke-dasharray="4 3" marker-end="url(#arr)"/>
@@ -198,14 +193,13 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
 <div class="cards">
   <div class="card" id="c-rules">
     <h3>context rules</h3>
-    <span class="sig">bank.mjs context rules [--global] [--no-mirror]</span>
+    <span class="sig">bank.mjs context rules [--global]</span>
     <p>Nạp protocol + rules dạng plain + backlog item đang claim + danh sách backlog + số log chưa curate.</p>
     <dl>
       <dt>Hook</dt><dd>SessionStart</dd>
       <dt>Đọc</dt><dd><code>rules/</code>, <code>work/&lt;p&gt;/backlog/</code>, <code>work/&lt;p&gt;/log/</code></dd>
-      <dt>Ghi</dt><dd>mirror <code>paths:</code> rules vào <code>.claude/rules/bank/</code> + <code>.git/info/exclude</code></dd>
       <dt>Cap</dt><dd>10,000 chars (<code>OUT_MAX</code>, CC hook); opencode <code>--global</code>: 20,000 (<code>OC_MAX</code>)</dd>
-      <dt>Code</dt><dd><code>bank.mjs:410</code>, mirror <code>:435</code></dd>
+      <dt>Code</dt><dd><code>bank.mjs:410</code></dd>
     </dl>
   </div>
   <div class="card" id="c-index">
@@ -252,14 +246,6 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
       <dt>Hook</dt><dd>PreToolUse, matcher <code>Bash</code></dd>
       <dt>Giới hạn</dt><dd>xét theo cwd của hook, không theo dõi <code>cd x &amp;&amp;</code></dd>
       <dt>Code</dt><dd><code>bank.mjs:617</code></dd>
-    </dl>
-  </div>
-  <div class="card" id="c-paths">
-    <h3>context paths</h3>
-    <span class="sig">bank.mjs context paths &lt;file&gt;</span>
-    <p>In các rule có frontmatter <code>paths:</code> khớp glob với <code>&lt;file&gt;</code> (dùng <code>matchesGlob</code>, lý do cần Node ≥22.5). Không gắn hook mặc định; dùng cho adapter (opencode) hoặc gọi tay.</p>
-    <dl>
-      <dt>Code</dt><dd><code>bank.mjs:465</code></dd>
     </dl>
   </div>
 </div>
@@ -378,7 +364,6 @@ Có 2 nhóm: <strong>hook commands</strong> chạy tự động qua Claude Code 
     └── backlog/&lt;id&gt;.md + &lt;id&gt;.claim
         └── done/&lt;id&gt;-&lt;date&gt;.md
 
-&lt;repo&gt;/.claude/rules/bank/    mirror paths: rules (0444, git-excluded)
 $BANK_TRASH/&lt;ts&gt;/...          trash của ui (mặc định ~/.cache/bank-ui-trash)</code></pre>
 <p><strong>Project name</strong> = basename của thư mục cha của <code>git rev-parse --git-common-dir</code>, nên mọi worktree của cùng repo dùng chung project.</p>
 

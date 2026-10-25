@@ -12,7 +12,6 @@ const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-
 put('rules/global/g.md', 'GLOBAL RULE\n');
 put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
 put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
-put('rules/p4/dd.md', lesson('["..foo/**"]', 'DOTDOT LESSON'));
 put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
 process.env.MEMORY_BANK = bank;
@@ -22,14 +21,10 @@ const repo = join(t(), 'p4'); mkdirSync(repo); execFileSync('git', ['init', '-q'
 async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
-  const hook = (n, f) => { hooks[n] = f; };
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook }, event: { subscribe: async function* () {} } });
+  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [];
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => toolHooks.push(n) }, event: { subscribe: async function* () {} } });
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
-  const read = async (sid, file) => {
-    const e = { tool: 'read', status: 'completed', sessionID: sid, input: { path: join(repo, file) }, result: { content: [{ type: 'text', text: 'FILE' }] } };
-    await hooks['execute.after'](e); return e.result.content.slice(1).map(x => x.text).join('');
-  };
-  return { hooks, system, read, opt };
+  return { hooks, toolHooks, system, opt };
 }
 
 test('v2 default export: id + setup only', async () => {
@@ -49,17 +44,37 @@ test('system prompt: global rules over 10k are not truncated', async () => {
   assert.ok(out.length > 10000); assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /truncated to output cap/);
 });
 
-test('paths lessons: match, once per session, again after compaction', async () => {
+const count = (s, sub) => s.split(sub).length - 1;
+
+test('system prompt: protocol heading once, before the rules part; again once after compaction; cached between', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load(), H = '# Memory bank protocol';
+  const out = await p.system('sp1');
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Memory bank\n'));
+  assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
+  await p.hooks.compaction({ sessionID: 'sp1' });
+  const again = await p.system('sp1');
+  assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
+});
+
+test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
+  const prev = process.env.MEMORY_BANK;
+  process.env.MEMORY_BANK = join(t(), 'missing');
+  try {
+    const out = await (await load()).system('sp2');
+    assert.doesNotMatch(out, /# Memory bank protocol/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
+  } finally { process.env.MEMORY_BANK = prev; }
+});
+
+test('no read hook: plugin registers no tool hooks, so reading a file triggers no context call', async () => {
   const p = await load();
-  assert.match(await p.read('s2', 'src/a.ts'), /SRC LESSON/);
-  assert.equal(await p.read('s2', 'src/b.ts'), '');
-  assert.match(await p.read('s2', 'main.go'), /GO LESSON/); // root-level file matches **/*.go
-  assert.equal(await p.read('s2', 'README.md'), '');
-  assert.match(await p.read('s2', '..foo/x.ts'), /DOTDOT LESSON/); // a dir named ..foo is inside the repo
-  assert.equal(await p.read('s2', '../outside.go'), ''); // outside the repo: no lesson even though **/*.go would match
-  assert.match(await p.read('s3', 'src/a.ts'), /SRC LESSON/); // other session
-  await p.hooks.compaction({ sessionID: 's2' });
-  assert.match(await p.read('s2', 'src/a.ts'), /SRC LESSON/);
+  assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
+  assert.equal(p.toolHooks.length, 0);
+});
+
+test('system prompt: rule with legacy paths: frontmatter loads as a plain rule', async () => {
+  const out = await (await load()).system('s2');
+  assert.match(out, /SRC LESSON/); assert.match(out, /GO LESSON/);
 });
 
 test('session lookup failure: falls back to ctx.location, does not cache', async () => {

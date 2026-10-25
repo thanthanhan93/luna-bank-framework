@@ -14,9 +14,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context rules` | protocol, global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`protocol/protocol.md`); first of three SessionStart commands (protocol, rules, index), own 10k cap | SessionStart hook | `context` hook |
+| `context rules` | global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
-| `paths:` lessons | file-scoped rules load when the file is read | mirror + native load | `context paths` on `read` |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
@@ -68,7 +68,7 @@ It does these steps:
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships the critic agent as `luna-bank:critic`.
 7. Only when `~/.config/opencode` exists: links the plugin, critic agent and the `handoff`/`log` commands.
 
-An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context rules`, so the agent is told to write logs.
+An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 
 Optional overrides (no shell profile needed otherwise):
 

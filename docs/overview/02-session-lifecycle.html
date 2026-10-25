@@ -5292,14 +5292,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="worktree" data-edge-label="mirror() path rules vào .claude/rules/bank/ &amp; exclude" data-edge-key="2" data-edge-id="m3">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="worktree" data-composition-edge-id="m3" data-composition-points="307.25,250;634.75,250" d="M 307.25 250 L 634.75 250" class="a-dashed" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
-        <g data-detail="context">
-          <rect x="290.1" y="230" width="361.79999999999995" height="18" rx="3" class="c-mask"/>
-          <text x="471" y="240" class="t-edge-dashed" font-size="11" text-anchor="middle">mirror() path rules vào .claude/rules/bank/ &amp; exclude</text>
-        </g>
-        </g>
-
         <g data-edge-from="bank_cli" data-edge-to="harness" data-edge-label="Trả stdout context (rules, index, claim, recent)" data-edge-key="3" data-edge-id="m4">
           <path data-composition-edge-from="bank_cli" data-composition-edge-to="harness" data-composition-edge-id="m4" data-composition-points="293.25,290;136.5,290" d="M 293.25 290 L 136.5 290" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
@@ -5707,17 +5699,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </ul>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div class="card-dot cyan"></div>
-          <h3>Điểm căng thẳng: Đồng bộ Rule qua Mirror &amp; Swap Atomic</h3>
-        </div>
-        <ul>
-          <li>bin/bank.mjs:506-530: mirror() sao chép path-scoped rules từ Bank vào .claude/rules/bank/ (chmod 0444) và cập nhật .git/info/exclude ở mỗi SessionStart</li>
-          <li>bin/bank.mjs:520-525: Cơ chế swap tmp -&gt; dest với retry tối đa 1 lần; nếu thư mục đích bị lock do process khác truy cập đồng thời, mirror swap có thể thất bại</li>
-          <li>Hệ quả: Các rule có paths trong worktree có nguy cơ không được cập nhật kịp thời nếu phiên làm việc song song gây xung đột I/O</li>
-        </ul>
-      </div>
     </div>
     <nav class="node-outline no-print" id="node-outline" hidden aria-labelledby="node-outline-title">
       <div class="node-outline-head">

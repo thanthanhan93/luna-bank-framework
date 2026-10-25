@@ -39,7 +39,7 @@
           "path": "bin/bank.mjs",
           "line": 408,
           "end_line": 531,
-          "label": "context & mirror"
+          "label": "context"
         },
         {
           "path": "bin/bank.mjs",
@@ -117,14 +117,6 @@
       "y": 210,
       "label": "Đọc rules, INDEX, backlog, recent từ Bank",
       "variant": "default"
-    },
-    {
-      "id": "m3",
-      "from": "bank_cli",
-      "to": "worktree",
-      "y": 250,
-      "label": "mirror() path rules vào .claude/rules/bank/ & exclude",
-      "variant": "dashed"
     },
     {
       "id": "m4",
@@ -347,15 +339,6 @@
         "bin/bank.mjs:13,761-766: CTX_WARN = 150000; context-guard chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear",
         "bin/bank.mjs:769-772: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens; cắt thô buffer ngược có thể làm đứt gãy dòng JSON đầu buffer",
         "Hành vi: Agent nhận được thông báo nhắc nhở ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM"
-      ]
-    },
-    {
-      "dot": "cyan",
-      "title": "Điểm căng thẳng: Đồng bộ Rule qua Mirror & Swap Atomic",
-      "items": [
-        "bin/bank.mjs:506-530: mirror() sao chép path-scoped rules từ Bank vào .claude/rules/bank/ (chmod 0444) và cập nhật .git/info/exclude ở mỗi SessionStart",
-        "bin/bank.mjs:520-525: Cơ chế swap tmp -> dest với retry tối đa 1 lần; nếu thư mục đích bị lock do process khác truy cập đồng thời, mirror swap có thể thất bại",
-        "Hệ quả: Các rule có paths trong worktree có nguy cơ không được cập nhật kịp thời nếu phiên làm việc song song gây xung đột I/O"
       ]
     }
   ]

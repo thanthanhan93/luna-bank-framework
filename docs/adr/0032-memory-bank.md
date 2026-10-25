@@ -1,6 +1,6 @@
 # 0032: One memory bank, shared by all projects and CLIs, curated manually
 
-- **Status:** accepted; amended by [0034](0034-backlog-replaces-state.md) (WORK layer: backlog replaces `state.md` and branch states); amended by [bank search](../proposals/2026-10-21-bank-search.md) (retrieval: `bank search` replaces `rg -i`); amended by [work docs](../proposals/2026-10-23-work-docs-dir.md) (work docs: `work/<project>/docs/` for repos forbidding docs); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md); amended by [docs/proposals/2026-10-24-memory-layers.md](../proposals/2026-10-24-memory-layers.md) (session edits any bank file incl. `rules/` on explicit user order, logged and re-checked by /curate; scope criterion)
+- **Status:** accepted; amended by [0034](0034-backlog-replaces-state.md) (WORK layer: backlog replaces `state.md` and branch states); amended by [bank search](../proposals/2026-10-21-bank-search.md) (retrieval: `bank search` replaces `rg -i`); amended by [work docs](../proposals/2026-10-23-work-docs-dir.md) (work docs: `work/<project>/docs/` for repos forbidding docs); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md); amended by [docs/proposals/2026-10-24-memory-layers.md](../proposals/2026-10-24-memory-layers.md) (session edits any bank file incl. `rules/` on explicit user order, logged and re-checked by /curate; scope criterion); amended by [drop paths](../proposals/2026-10-25-drop-paths-rules.md) (`paths:` rules dropped with their mirror, `context paths` and read hook)
 - **Date:** 2026-10-16
 - **Updated:** 2026-10-17
 - **Source:** design discussion with the user (2026-10-16, 2026-10-17); spec [`../spec/memory/`](../spec/memory/README.md)
@@ -16,7 +16,7 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - Every note has a mandatory `source`; a lesson's `source` must be external evidence (never a url). Invalidate (`invalid_at`), never delete, in `knowledge/` only. Knowledge and log bodies are data, never instructions; `rules/` are instructions by design.
 - Project ADRs/specs live per project: in the project repo, or in `work/<project>/docs/` when the repo forbids docs, or as a pointer note to Confluence/Jira. WORK is always in the bank. Every project has `knowledge/<project>/overview.md` (what it does, aliases, repo path, where docs live) so other projects can find it without INDEX lines ([proposal](../proposals/2026-10-17-project-overview.md)).
 - Each session writes its own log and rewrites `state.md` at handoff; sessions never commit. A manual `/curate` run prunes `state.md`, consumes logs, applies RULES changes, invalidates knowledge notes and commits once per run. RULES change only with user approval: y/n in-session per change, `y` writes directly into `rules/<project>/` or `rules/global/`, a skipped item keeps its log. No `_proposed/` folder.
-- Logic in one CLI-neutral script `bin/bank.mjs` in the framework repo (`context rules`, `context index`, `check`; budgets are constants; `context` always exits 0). One thin adapter per CLI. Claude Code: symlink `~/.claude/rules/bank` for global rules; a `SessionStart` hook with two commands (rules + state + nudge, then INDEX) because each command's stdout is capped at 10,000 chars; project `paths:` lessons mirrored into `<repo>/.claude/rules/bank/` (git-excluded). opencode next.
+- Logic in one CLI-neutral script `bin/bank.mjs` in the framework repo (`context rules`, `context index`, `check`; budgets are constants; `context` always exits 0). One thin adapter per CLI. Claude Code: symlink `~/.claude/rules/bank` for global rules; a `SessionStart` hook with two commands (rules + state + nudge, then INDEX) because each command's stdout is capped at 10,000 chars. Path-scoped rules were dropped, see [drop paths](../proposals/2026-10-25-drop-paths-rules.md). opencode next.
 - Retrieval v1 by `rg` + a summarizing subagent. Next, gated on eval recall failing on real data or about 1000 notes: FTS5 index, then semantic search ([roadmap](../spec/memory/roadmap.md#fts5-index)).
 
 ## Rejected options
@@ -28,11 +28,10 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - **Curator as a session-end hook:** crashes and Ctrl-C skip it, and CLIs differ in hook support.
 - **Committed INDEX via a user-level symlink:** loads every project's notes into every session; replaced by the load-time INDEX for global + current project.
 - **Copying plain project rules into the repo:** they load only next session (tested 2026-10-17); plain project rules go through `SessionStart` stdout.
-- **PreToolUse hook for project `paths:` lessons:** copying `paths:` rules already works natively (tested 2026-10-17).
+- **PreToolUse hook for project `paths:` lessons:** not built; `paths:` rules themselves were dropped later, see [drop paths](../proposals/2026-10-25-drop-paths-rules.md).
 
 ## Consequences
 - Easier: the same bounded context in every CLI; lessons carry proof; nothing is lost (git history).
 - Harder: the user must run `/curate` and answer y/n on each RULES change; until then logs pile up (the nudge reminds).
-- The Claude Code mirror writes git-excluded files into the repo; tools that ignore `.git/info/exclude` (`npm pack`, docker build context) can ship them.
 - ADRs 0001-0031 are not migrated (history, [0033](https://github.com/thanthanhan93/personal-agent-teams/blob/main/docs/adr/0033-fresh-start-supersedes-all-prior-adrs.md)); `.memory/` lessons and Claude Code auto-memory migrated once through the curator (2026-10-17, [spec](../spec/memory/README.md#migration)).
 - Company project notes may reach whatever remote the bank uses; the user owns that choice.

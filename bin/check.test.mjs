@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { lintLog } from './check.mjs';
 import { checkProtocolRefs } from './context.mjs';
+import { OUT_MAX } from './paths.mjs';
 import { tmp, mkput, run, mkrepo, note } from './testkit.mjs';
 
 
@@ -18,6 +20,27 @@ test('check: clean bank passes, item warns only', () => {
   assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/backlog\/item\.md over 20 lines/);
   put(bank, 'work/p/backlog/done-item.md', '# Item\nTodo:\n' + '- [x] done\n'.repeat(20) + '- [ ] open\n');
   assert.doesNotMatch(run(bank, tmp(), 'check').stdout, /done-item\.md/);
+});
+
+test('check: size info line per scope, exit 0, no opencode warn', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m]) assert.match(r.stdout, re);
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
+  assert.doesNotMatch(r.stdout, /warn: opencode context/);
+});
+
+test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
+  const fw = tmp(), bank = tmp(), binDir = new URL('.', import.meta.url).pathname;
+  cpSync(binDir, join(fw, 'bin'), { recursive: true });
+  mkdirSync(join(fw, 'protocol'), { recursive: true });
+  writeFileSync(join(fw, 'protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
+  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^context protocol: ${OUT_MAX + 11} chars, limit ${OUT_MAX}$`, 'm'));
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1);
 });
 
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
@@ -80,6 +103,29 @@ test('check: rules over 100 lines warns, exit 0', () => {
   put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+});
+
+test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
+  const bad = (rel) => new RegExp(`${rel.replace(/[./]/g, m => '\\' + m)}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
+  const bank = tmp();
+  put(bank, 'rules/p/inline.md', '---\ncreated: 2026-01-01\nsource: x\npaths: ["**/README.md"]\n---\nL\n');
+  put(bank, 'rules/global/block.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n  - a/**\n---\nL\n');
+  put(bank, 'rules/p/empty.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n---\nL\n');
+  put(bank, 'rules/p/ok.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, bad('rules/p/inline.md'));
+  assert.match(r.stdout, bad('rules/global/block.md'));
+  assert.match(r.stdout, bad('rules/p/empty.md'));
+  assert.doesNotMatch(r.stdout, /rules\/p\/ok\.md: frontmatter/);
+});
+
+test('check: rule without frontmatter or without paths key has no paths: line', () => {
+  const bank = tmp();
+  put(bank, 'rules/p/plain.md', 'plain rule, no frontmatter\n');
+  put(bank, 'rules/p/fm.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /frontmatter 'paths:'/);
 });
 
 test('check: flags secrets without echoing them', () => {

@@ -6,6 +6,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol"
+          },
+          {
+            "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules"
           },
           {

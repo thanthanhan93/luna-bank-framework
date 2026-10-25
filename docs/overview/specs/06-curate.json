@@ -590,7 +590,7 @@
       "title": "3. Kiểm định, Dọn dẹp & Đồng bộ (Step 6-8)",
       "items": [
         "bank check kiểm tra secret (redact trước), cảnh báo ref và trần budget 100 dòng",
-        "4 bước giảm budget theo thứ tự: 1.Check cơ học -> 2.paths: -> 3.Gộp lesson -> 4.Hạ cấp knowledge",
+        "3 bước giảm budget theo thứ tự: 1.Check cơ học -> 2.Gộp lesson -> 3.Hạ cấp knowledge",
         "Chỉ xóa log/stub khi TẤT CẢ candidate của log đó đều đã có kết quả (outcome)",
         "Tạo đúng 1 commit curate: với ledger trong body, sau đó chạy bank sync rebase lên remote"
       ]

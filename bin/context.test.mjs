@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
 
@@ -19,14 +19,28 @@ test('project identity: repo, worktree, non-git', () => {
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /RULE/);
 });
 
-test('protocol: printed first, exactly once, empty bank, with or without --global, non-git', () => {
+test('protocol: `context protocol` prints it once, alone; rules and rules --global carry none', () => {
   const bank = tmp(), repo = mkrepo('pp');
   put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  for (const cwd of [repo, tmp()]) {
+    const r = run(bank, cwd, 'context', 'protocol'), o = r.stdout;
+    assert.equal(r.status, 0); assert.equal(r.stderr, '');
+    assert.ok(o.startsWith('# Memory bank protocol'), o.slice(0, 80)); assert.equal(o.split('# Memory bank protocol').length, 2);
+    assert.ok(o.endsWith('\n') && o.length > 500 && o.length < 10000); assert.doesNotMatch(o, /GLOBAL RULE/);
+  }
   for (const [cwd, ...a] of [[repo], [repo, '--global'], [tmp()]]) {
     const o = run(bank, cwd, 'context', 'rules', ...a).stdout;
-    assert.ok(o.startsWith('# Memory bank protocol'), o.slice(0, 80));
-    assert.equal(o.split('# Memory bank protocol').length, 2);
+    assert.doesNotMatch(o, /# Memory bank protocol/); assert.doesNotMatch(o, /bank: protocol\.md missing/);
   }
+  assert.equal(run(bank, tmp(), 'context', 'rules').stdout.trim(), '', 'empty bank, non-git: rules prints nothing'); // protocol left rules
+});
+
+test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
+  const fw = tmp(), bank = tmp(); cpSync(new URL('.', import.meta.url).pathname, join(fw, 'bin'), { recursive: true }); // framework copy without protocol/
+  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'protocol/protocol.md')}\n`);
+  const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol');
+  assert.equal(n.status, 0); assert.equal(n.stdout, '');
 });
 
 test('skills, agents, and protocol independent of repo docs and ADRs', () => {
@@ -52,29 +66,15 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
 });
 
-test('rules output: backlog, nudge, paths excluded', () => {
+test('rules output: backlog, nudge, paths: rule loads like any rule', () => {
   const bank = tmp(), repo = mkrepo('p1');
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /node "\/[^"]+" search <terms>/);
-  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
+  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.match(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
-});
-
-test('paths mirror: atomic dir, read-only, header, exclude once', () => {
-  const bank = tmp(), repo = mkrepo('p2');
-  put(bank, 'rules/p2/b.md', '---\npaths: [src/**, lib/*.ts]\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
-  run(bank, repo, 'context', 'rules'); run(bank, repo, 'context', 'rules');
-  const f = join(repo, '.claude/rules/bank/b.md'), t = readFileSync(f, 'utf8');
-  assert.match(t, /^---\npaths: \[src\/\*\*, lib\/\*\.ts\]/); assert.match(t, /generated from \$MEMORY_BANK/);
-  assert.equal(statSync(f).mode & 0o222, 0);
-  const ex = readFileSync(join(repo, '.git/info/exclude'), 'utf8');
-  assert.equal(ex.split('\n').filter(l => l === '.claude/rules/bank/').length, 1);
-  assert.deepEqual(execFileSync('ls', ['-A', join(repo, '.claude/rules')], { encoding: 'utf8' }).trim().split('\n'), ['bank']);
-  const plain = tmp(); run(bank, plain, 'context', 'rules'); assert.ok(!existsSync(join(plain, '.claude')));
 });
 
 test('index: skips invalid_at, includes global + project only', () => {
@@ -98,10 +98,10 @@ test('index: collapses over 120 lines', () => {
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
-test('context rules: resolves BANK_REF and ref files exist on disk', () => {
+test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   const bank = tmp(), repo = mkrepo('p-ref');
-  const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.doesNotMatch(o, /\$\{BANK_REF\}/);
+  const o = run(bank, repo, 'context', 'protocol').stdout;
+  assert.doesNotMatch(o, /\$\{BANK_REF\}|\$\{BANK_BIN\}|\$\{MEMORY_BANK/);
   const protoDir = fileURLToPath(new URL('../protocol', import.meta.url));
   assert.match(o, new RegExp(join(protoDir, 'log\\.md')));
   const matches = [...o.matchAll(new RegExp(`${protoDir}/[a-zA-Z0-9._-]+\\.md`, 'g'))];
@@ -136,9 +136,8 @@ test('frontmatter: block lists and quoted items', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /node "\/[^"]+" search <terms>/);
-  assert.doesNotMatch(o, /COND/);
-  assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
+  assert.match(o, /COND/);
+  assert.ok(!existsSync(join(repo, '.claude')));
 });
 
 test('bad file is skipped, rest still printed', () => {
@@ -150,18 +149,7 @@ test('bad file is skipped, rest still printed', () => {
   assert.equal(run(bank, repo, 'context', 'index').status, 0);
 });
 
-test('no mirror dir without paths lessons; CRLF exclude not duplicated', () => {
-  const bank = tmp(), repo = mkrepo('p8');
-  put(bank, 'rules/p8/a.md', 'PLAIN\n');
-  run(bank, repo, 'context', 'rules');
-  assert.ok(!existsSync(join(repo, '.claude/rules')));
-  put(bank, 'rules/p8/b.md', '---\npaths: [a]\nsource: x\n---\nC\n');
-  const ex = join(repo, '.git/info/exclude'); writeFileSync(ex, '.claude/rules/bank/\r\n');
-  run(bank, repo, 'context', 'rules');
-  assert.equal(readFileSync(ex, 'utf8'), '.claude/rules/bank/\r\n');
-});
-
-test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; opencode total warn', () => {
+test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
@@ -169,22 +157,28 @@ test('budget: --global rules above 10k not truncated; CC and opencode rules shed
   put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
   const g = run(bank, repo, 'context', 'rules', '--global').stdout;
   assert.ok(g.length > 10000 && g.length < 20000); assert.doesNotMatch(g, /truncated/);
-  assert.doesNotMatch(chk(), /context rules|opencode context/);
+  assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
-  assert.match(chk(), /warn: opencode context \(p6\): .* warn at 16000/);
+  assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
   put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
   const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 20000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
-  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout;
-  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length < 20000); assert.doesNotMatch(gs, /truncated/);
+  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout;
+  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < 20000); assert.doesNotMatch(gs, /truncated/); // protocol + rules --global + index
+  // opencode budget counts the protocol: a rule that fits only if the protocol were free is shed; one that fits with it stays loaded
+  const room = 20000 - ix.length - pr.length;
+  put(bank, 'rules/global/big.md', 'x'.repeat(room - 100) + '\n');
+  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < 20000);
+  put(bank, 'rules/global/big.md', 'x'.repeat(room + 100) + '\n');
+  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < 20000);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
   put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
   const w = run(bank, repo, 'context', 'rules').stdout; assert.ok(w.length < 9000); assert.ok(w.includes(`not loaded (budget): ${join(bank, 'rules/p6/w.md')}`)); // D18: sheds instead of passing OUT_WARN
 });
 
-test('D18: context rules sheds recent, backlog list, then rules; protocol full; under budget nothing shed', () => {
-  const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim(); // no rules yet: protocol only
-  assert.ok(proto.length > 500);
+test('D18: context rules sheds recent, backlog list, then rules; full OUT_WARN budget (no protocol); under budget nothing shed', () => {
+  const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), base0 = run(bank, repo, 'context', 'rules').stdout.trim(); // no rules yet
+  assert.equal(base0, ''); // protocol is not in rules
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
@@ -198,7 +192,7 @@ test('D18: context rules sheds recent, backlog list, then rules; protocol full; 
   put(bank, 'rules/pb/d.md', 'RULE-D\n' + 'w'.repeat(each) + '\n');
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0); assert.ok(o.length < 9000);
-  assert.ok(o.startsWith(proto)); // protocol always full
+  assert.doesNotMatch(o, /# Memory bank protocol/);
   assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/')}`));
   assert.doesNotMatch(o, /Backlog \(work\/pb/); // list shed before any rule
   assert.doesNotMatch(o, /^recent \(/m); // recent shed first
@@ -207,27 +201,27 @@ test('D18: context rules sheds recent, backlog list, then rules; protocol full; 
   assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/d.md')} - Read it when relevant`)); assert.doesNotMatch(o, /RULE-D/); // later rule replaced
 });
 
-test('D18: 70 plain project rules load first bodies in order, rest placeholder/collapsed, under OUT_WARN', () => {
+test('D18: 140 plain project rules load first bodies in order, rest placeholder/collapsed, under OUT_WARN', () => {
   const bank = tmp(), repo = mkrepo('pd');
-  for (let i = 0; i < 70; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
+  for (let i = 0; i < 140; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0); assert.ok(o.length < 9000);
   assert.match(o, /LESSON-0 /); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r000.md')}`)); // first rule keeps its body
-  const loaded = (o.match(/LESSON-\d+ /g) || []).length; assert.ok(loaded > 1 && loaded < 70);
+  const loaded = (o.match(/LESSON-\d+ /g) || []).length; assert.ok(loaded > 1 && loaded < 140);
   assert.ok(o.indexOf(`LESSON-${loaded - 1} `) > 0 && !o.includes(`LESSON-${loaded} `)); // loaded rules are a prefix in order
   assert.ok(o.includes(`rules not loaded (budget): ${join(bank, 'rules/pd')}/`) || o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r0')}`)); // shed rules referenced
   const shed = (o.match(/^not loaded \(budget\)/gm) || []).length + Number(o.match(/^(\d+) rules not loaded \(budget\)/m)?.[1] || 0);
-  assert.equal(loaded + shed, 70); // every rule loaded or referenced
+  assert.equal(loaded + shed, 140); // every rule loaded or referenced
 });
 
-test('D18: 160 one-line rules collapse to one line; claimed item, nudge and protocol survive; check warns', () => {
-  const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'rules').stdout.trim();
+test('D18: 360 one-line rules collapse to one line; claimed item and nudge survive; check warns', () => {
+  const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'protocol').stdout.trim();
   put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
   for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
-  for (let i = 0; i < 161; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
+  for (let i = 0; i < 361; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0); assert.ok(o.length < 9000); assert.doesNotMatch(o, /\[truncated/);
-  assert.ok(o.startsWith(proto)); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
+  assert.doesNotMatch(o, /# Memory bank protocol/); assert.ok(proto.length > 500); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
   assert.match(o, /\d+ rules not loaded \(budget\): .*\/rules\/pc\/ - Read the ones relevant/);
   const c = run(bank, repo, 'check');
   assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\); \/curate trims/);
@@ -237,30 +231,24 @@ test('cap: under 10000 chars, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
   put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /node "\/[^"]+" search <terms>/);
+  assert.match(o, /not loaded \(budget\): .*cap\.md/); // 9959+ chars rule sheds to a placeholder
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
-test('opencode: --global adds global rules, --no-mirror, context paths matches globs', () => {
+test('opencode: --global adds global rules; old --no-mirror flag ignored; context paths removed', () => {
   const bank = tmp(), repo = mkrepo('p2');
   put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
   put(bank, 'rules/p2/b.md', '---\npaths: [src/**/*.ts]\nsource: x\ncreated: 2026-01-01\n---\nTS LESSON\n');
-  put(bank, 'rules/global/c.md', '---\npaths:\n  - "**/*.go"\nsource: x\ncreated: 2026-01-01\n---\nGO LESSON\n');
-  assert.match(run(bank, repo, 'context', 'rules', '--global', '--no-mirror').stdout, /GLOBAL RULE/);
-  assert.ok(!existsSync(join(repo, '.claude')));
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /GLOBAL RULE/);
-  assert.match(run(bank, repo, 'context', 'paths', join(repo, 'src/a/x.ts')).stdout, /TS LESSON/);
-  assert.match(run(bank, join(repo), 'context', 'paths', 'cmd/main.go').stdout, /GO LESSON/);
-  assert.equal(run(bank, repo, 'context', 'paths', join(repo, 'README.md')).stdout, '');
-  assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
-  // context always exits 0 even on invalid args
-  const cpNoArg = run(bank, repo, 'context', 'paths');
-  assert.equal(cpNoArg.status, 0);
-  assert.match(cpNoArg.stderr, /usage: bank context paths <file>/);
-  const cBadSub = run(bank, repo, 'context', 'nope');
-  assert.equal(cBadSub.status, 0);
-  assert.match(cBadSub.stderr, /usage: bank context <rules/);
-  const cNoSub = run(bank, repo, 'context');
-  assert.equal(cNoSub.status, 0);
-  assert.match(cNoSub.stderr, /usage: bank context <rules/);
+  const g1 = run(bank, repo, 'context', 'rules', '--global'), g2 = run(bank, repo, 'context', 'rules', '--global', '--no-mirror');
+  assert.match(g1.stdout, /GLOBAL RULE/); assert.match(g1.stdout, /TS LESSON/);
+  assert.equal(g2.status, 0); assert.equal(g2.stdout, g1.stdout); assert.equal(g2.stderr, '');
+  const r1 = run(bank, repo, 'context', 'rules'), r2 = run(bank, repo, 'context', 'rules', '--no-mirror');
+  assert.equal(r2.status, 0); assert.equal(r2.stdout, r1.stdout);
+  assert.ok(!existsSync(join(repo, '.claude/rules/bank')));
+  assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
+  // context always exits 0; removed `paths` sub prints usage, no stdout
+  for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
+    const r = run(bank, repo, 'context', ...args);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| protocol>/);
+  }
 });
