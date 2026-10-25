@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, unlinkSync } from 'node:fs';
+import { unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
@@ -32,22 +32,20 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);
 });
 
-test('recent: snapshot-committed log shows sha and curate outcome; read-only', () => {
+test('recent: deleted log in a logs: snapshot commit is not listed (no branch scan); read-only', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  const rel = 'work/cur/log/2026-10-21-0900-snap-me.md';
+  const rel = 'work/cur/log/2026-10-21-0900-snap-gone.md';
   put(bank, rel, `---\nclosed: ${ago(0.3)}\n---\nx\n`); put(bank, 'work/cur/log/2026-10-21-0901-stub-ffff0000.md', 's\n');
   gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
-  const sha = g(bank, 'rev-parse', '--short', 'HEAD').trim();
   unlinkSync(join(bank, rel)); unlinkSync(join(bank, 'work/cur/log/2026-10-21-0901-stub-ffff0000.md'));
-  gb(bank, 'commit', '-q', '-am', 'curate: x', '-m', '2026-10-21-0900-snap-me.md -> knowledge:foo\nother line');
+  gb(bank, 'commit', '-q', '-am', 'curate: x', '-m', '2026-10-21-0900-snap-gone.md -> knowledge:foo');
   const log0 = g(bank, 'log', '--oneline');
   const r = run(bank, repo, 'recent');
-  assert.match(r.stdout, new RegExp(`snap-me {2}\\[snapshot ${sha}\\] {2}git -C .* show ${sha}:${rel}`));
-  assert.match(r.stdout, /curated: knowledge:foo/);
-  assert.match(r.stdout, /stubs \(pointer\): 1, newest git -C .*stub-ffff0000/);
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /snap-gone/); assert.doesNotMatch(r.stdout, /\[snapshot /); assert.doesNotMatch(r.stdout, /stubs \(pointer\)/);
   assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
   const c = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(c, /^recent \(2d\): cur: snap-me; \+1 stubs \(bank recent\)$/m);
+  assert.doesNotMatch(c, /snap-gone/); assert.doesNotMatch(c, /^recent \(/m);
 });
 
 test('recent: context line format, stubs only counted, omitted when empty, bad --days', () => {
@@ -64,27 +62,6 @@ test('recent: context line format, stubs only counted, omitted when empty, bad -
   for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
   assert.equal(run(bank, repo, 'recent', '--days').status, 2);
-});
-
-test('recent: log in snapshot and on disk shows once (disk entry)', () => {
-  const bank = mkbank(), repo = mkrepo('cur'), rel = 'work/cur/log/2026-10-21-0900-dup-me.md';
-  put(bank, rel, 'x\n'); gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
-  const o = run(bank, repo, 'recent').stdout;
-  assert.equal(o.split('\n').filter(l => l.includes('dup-me ')).length, 1); assert.match(o, /dup-me {2}\[uncurated\]/);
-});
-
-test('recent: snapshot closed: outside window is absent from line and deep; line and recent agree', () => {
-  const bank = mkbank(), repo = mkrepo('cur');
-  put(bank, 'work/cur/log/2026-10-20-0900-old-snap.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
-  put(bank, 'work/cur/log/2026-10-21-0900-new-snap.md', `---\nclosed: ${ago(0.3)}\n---\nx\n`);
-  put(bank, 'work/cur/log/2026-10-21-0901-stub-eeee0000.md', 's\n');
-  gb(bank, 'add', '-A'); gb(bank, 'commit', '-q', '-m', 'logs: snapshot');
-  for (const f of readdirSync(join(bank, 'work/cur/log'))) unlinkSync(join(bank, 'work/cur/log', f));
-  gb(bank, 'commit', '-q', '-am', 'curate: x');
-  const c = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0], r = run(bank, repo, 'recent').stdout;
-  assert.doesNotMatch(c, /old-snap/); assert.doesNotMatch(r, /old-snap/);
-  assert.match(c, /new-snap/); assert.match(r, /new-snap/);
-  assert.equal((c.match(/new-snap/g) || []).length, 1); assert.equal(r.split('\n').filter(l => l.includes('new-snap ')).length, 1);
 });
 
 test('recent: line caps with +N more across projects', () => {
