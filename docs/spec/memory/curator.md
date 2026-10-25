@@ -31,7 +31,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 | Role | Input | Decides | Writes |
 |---|---|---|---|
 | Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
-| Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`; agent `curate-writer` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
+| Knowledge writer (haiku, one per slug) | `facts/<scope>--<slug>.json`; agent `curate-writer` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
 | Rule drafter (sonnet, one) | `lessons.json`; agent `curate-drafter` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
 | Script (`bank curate`) | run dir files, note mtimes | false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files and their side paths (PROMOTE source, merged rules, DEMOTE note), `decisions.json` |
