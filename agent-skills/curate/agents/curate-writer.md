@@ -33,7 +33,8 @@ First step: Read `<repo>/protocol/protocol.md` and `<repo>/protocol/knowledge.md
    - `dup`: a note already states every claim; write nothing.
    - `invalidated`: a candidate is a `CORRECTS knowledge/<p>/<note>.md: <wrong> -> <right>` line or the fact changed; invalidate the named note per `knowledge.md`. Never delete a note. Same run, also record the right fact as a companion: `new` (create `knowledge/<scope>/<new-slug>.md`), `updated`, or `dup`/`already-in-bank` when an existing note already states it (path = that note).
    - `already-in-bank`: the target note has `invalid_at`, or the source log's `Done:` line ends `(bank: <path>)` naming it. Write nothing.
-   - If the better home is another existing slug, do not write there; put `retarget: <scope>/<slug>` at the start of `summary` and write nothing.
+   - If the better home is another existing slug, do not write there and write no note file; report `status` `dup`, `path` `null`, own `slug`, `summary` `retarget: <scope>/<slug> <why>`.
+     Never `new` or `updated` for a retarget: they need a real note path and the report is rejected.
 4. Note frontmatter and body per `knowledge.md`. `source` is mandatory and comes from the log, never invented. `summary` is one line. Body: short, dense, one fact per line.
 5. Write the report JSON to `report`, exactly these keys:
 ```json

@@ -42,11 +42,15 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
    Existing rule with `paths:` frontmatter, or user-ordered EDIT of one: draft `EDIT` dropping the `paths:` line and moving its condition into the rule text (e.g. `When editing a README: ...`).
 7. A lesson that changes `protocol/protocol.md`: output `framework` with a one-line summary, no diff.
 8. Lesson claim `CORRECTS rules/<scope>/<slug>.md: A -> B (<source>)`: `EDIT` of that rule replacing A with B, citing the CORRECTS source as evidence.
+9. Before writing `out`: no two objects except `no-op` and `framework` share a `path`.
+   Two do: merge them into one draft (one `diff` against the current rule, `src` of both), then check again.
 
 ## Output
 - Never edit, create or delete files, except writing `out` once with the Write tool.
 - Write one JSON array and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`.
-- One object per lesson (several lessons may share a draft; list all in `src`):
+- One object per target `path`: the user answers y/n once per draft, so lessons that land on the same rule merge into one draft.
+  The merged `src` lists every log; `what_happened`, `quote` and `diff` cover all its lessons.
+  `no-op` and `framework` objects may repeat (no rule to collide on).
 ```json
 {"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, NEW shows body only>","body":"<full text of the rule for NEW>","summary":"<one line, for NEW, EDIT and DEMOTE>","reason":"<for no-op, kept, framework>"}
 ```
