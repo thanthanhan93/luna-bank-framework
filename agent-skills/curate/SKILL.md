@@ -50,6 +50,7 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns 
 7. **Approve rules**: read the drafts from `<run dir>/drafts.json` and show them in one batched prompt, each as below, items separated by `---`, rendered as Markdown (not wrapped in one code block).
    Ask `y` write, `n` skip, `e` edit per draft; `e`: take the user's text, re-render, ask y/n again.
    No drafts: skip the prompt.
+   A NEW, EDIT or PROMOTE draft with no `body`: do not prompt it, never fall back to applying `diff`; tell the user `skipped <path>: no body` and do not record it in `decisions.json` (the next run re-drafts it).
    Scope of a rule (project or global): see `protocol/protocol.md` Scope; do not restate it.
 ````markdown
 ### [<i>/<n>] <NEW|EDIT|PROMOTE|DEMOTE> `rules/<scope>/<slug>.md`
@@ -66,8 +67,9 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns 
 > **y** write · **n** skip · **e** edit text
 ````
 (`e`: the user's text replaces `body`; `diff` is recomputed for display.)
-8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` in the format of protocol Rules `File:`: frontmatter incl. `summary` from the draft's `summary` key; never write `paths:`.
-   For NEW, EDIT and PROMOTE, the file body is the draft's `body` verbatim; for EDIT and PROMOTE the existing file's frontmatter is kept.
+8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md`: the file body is the draft's `body` verbatim (rule text below the frontmatter only, all kinds); the orchestrator builds the frontmatter, the draft never carries it.
+   Frontmatter: NEW = new, per protocol Rules `File:`; EDIT = the existing file's; PROMOTE = the source (project) file's; merge draft = that of the draft's `path` (survivor).
+   Every kind: a draft `summary` replaces the `summary:` line; the `paths:` line is dropped, never written.
    Never apply `diff`; it is display only.
    Print the real diff of the written file (`git -C <bank> diff -- <path>`, or diff against the old text), not the draft's `diff`.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).

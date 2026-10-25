@@ -38,8 +38,8 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
    No problem: outcome `kept`, no change. A problem: draft an `EDIT` fixing it (the user answers y/n).
    Safety net for edits no log names: `git -C <bank> diff <base> -- rules/`, `<base>` = `git -C <bank> log --grep='^curate:' -1 --format=%H`; no such commit: skip the diff.
 6. Budget: over budget, `bank check` warns and /curate trims; you handle it.
-   Draft the fix: merge related rules, trim wording, promote to global, or demote to `knowledge/`; each with the diff.
-   Existing rule with `paths:` frontmatter, or user-ordered EDIT of one: draft `EDIT` dropping the `paths:` line and moving its condition into the rule text (e.g. `When editing a README: ...`).
+   Draft the fix: merge related rules, trim wording, promote to global, or demote to `knowledge/`; each with `body` and `diff`.
+   Existing rule with `paths:` frontmatter, or user-ordered EDIT of one: draft `EDIT` whose `body` moves the `paths:` condition into the rule text (e.g. `When editing a README: ...`); the orchestrator drops the `paths:` line.
 7. A lesson that changes `protocol/protocol.md`: output `framework` with a one-line summary, no diff.
 8. Lesson claim `CORRECTS rules/<scope>/<slug>.md: A -> B (<source>)`: `EDIT` of that rule replacing A with B, citing the CORRECTS source as evidence.
 9. Before writing `out`: no two objects except `no-op` and `framework` share a `path`.
@@ -52,7 +52,7 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
   The merged `src` lists every log; `what_happened`, `quote`, `body` and `diff` cover all its lessons.
   `no-op` and `framework` objects may repeat (no rule to collide on).
 ```json
-{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, display only; NEW shows body only>","body":"<full rule text after the change, below frontmatter, for NEW, EDIT and PROMOTE>","summary":"<one line, for NEW, EDIT and DEMOTE>","reason":"<for no-op, kept, framework>"}
+{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, display only; NEW shows body only>","body":"<full rule text after the change, below frontmatter only (no frontmatter lines), for NEW, EDIT and PROMOTE>","summary":"<one line, for NEW, EDIT and DEMOTE; on EDIT it replaces the existing summary: line>","reason":"<for no-op, kept, framework>"}
 ```
 - `total` = rule lines after the change, global plus the project's rules, counted as `bank check` counts them (`bin/check.mjs`, rules budget warn); `<max>` = `RULES_MAX` in `bin/context.mjs`.
 - `summary` = the rule's `summary:` frontmatter line (format: protocol Rules `File:`); for DEMOTE it is the demoted note's `summary:` line (at most 80 chars, protocol `knowledge.md`).
