@@ -64,13 +64,9 @@ The copies exist because curate subagents never see the protocol.
    The drafter output gains a `summary` key; `SKILL.md` step 8 writes it and points to the protocol for the format.
    `paths:` is dropped on main (`docs/proposals/2026-10-25-drop-paths-rules.md`): the drafter and `SKILL.md` step 8 never write it (`drafter.md:25`, `SKILL.md:64`), so the drafter output has no `paths` key and this proposal adds none.
    The 3 bank rules without `summary` get one in the same rollout.
-8. `bank check` prints one extra info line `rules: <project> <n>/<RULES_MAX> lines` for the cwd project (`project()`), not only on overflow; `n` is global plus that project's rules (the count at `bin/check.mjs:61`, which the overflow warn at `:62` already uses).
-   `--project <p>` is a new flag: `check()` takes no arguments today (`bin/bank.mjs:34`).
-   It is a separate line, not merged into the existing `size <scope>:` line (`bin/check.mjs:71`): that line prints once per scope for every project and carries char sizes, while the drafter needs one line for its project.
-   `checkData` already returns an `info` array (`bin/check.mjs:21,75`) and `check()` prints it before `bad` and `warn` (`:79`), so the line is one more `info.push`; no new array.
-   `bin/curate.mjs:256` destructures `{ bad, warn }` and `:257` prints only those, so the info line never shows as `warn:` and curate needs no change.
-   `curate-drafter.md` and `SKILL.md` take the budget from that line; `/100` (`drafter.md:20,32`, `SKILL.md:52`, `curator.md:52,54,86`) and "per `rules/<scope>`" (`drafter.md:23`, `curator.md:54`) are removed from the role files and `docs/spec/memory/curator.md`.
-   The "`paths:` exempt from budget" text is already gone (drop-paths-rules).
+8. The rules budget number lives only in code (`RULES_MAX`, `bin/context.mjs:10`); `bank check` needs no new output, since it already warns on overflow (`bin/check.mjs:62` `warn: rules/<tag>: <n>/<RULES_MAX> lines; /curate trims`) and `curate commit` shows that warn.
+   `curate-drafter.md` and `SKILL.md` say "over budget: `bank check` warns and /curate trims" instead of a number; `/100` (`drafter.md:20,32`, `SKILL.md:52`, `curator.md:52,54,86`) and "per `rules/<scope>`" (`drafter.md:23`, `curator.md:54`) are removed from the role files and `docs/spec/memory/curator.md`.
+   Rejected: an always-printed `rules: <project> <n>/<RULES_MAX>` line (user 2026-10-25: "bank check cho user dùng, ko ràng buộc max thì ko ghi"); the drafter learns of overflow only after commit, acceptable at 2754 chars of rules today.
 9. The `curated: <run-id> <hash12>` format is owned by code (`bin/curate.mjs` commit, `isCuratedText`); `SKILL.md` says the commit marks logs curated without restating the format.
 10. `SKILL.md` drops the dead `# Migration log` line (ADR 0035's free heading `Migration log:` in session logs is unrelated and stays).
 11. Protocol overview bullet shrinks to a pointer to `knowledge.md` Overview note; its "None: write one from the repo" becomes a `Session:` line.
@@ -109,14 +105,14 @@ Risk carried by 1I: an agent may skip the protocol Read; the gate measures it pe
 ## Plan
 
 Two branches merged into one integration branch, tested there, merged to main after user approval.
-- PR B (protocol and check, first): decisions 6 (protocol part), 7, 8 (check output), 11; the 3 rules gain `summary`.
+- PR B (protocol and check, first): decisions 6 (protocol part), 7, 11; the 3 rules gain `summary`.
   Acceptance: net `protocol/protocol.md` size does not grow (5213 bytes raw, `size protocol: 5995 chars` resolved in `bank check` output today; offset the additions from decisions 6 and 7 with the decision 11 shrink), and `node bin/bank.mjs check` shows no `bad` and no new `not loaded (budget)` lines.
   Evidence: opencode protocol + `rules --global` + index is 19335 of `OC_MAX` 20000 for `luna-bank-framework`, the largest scope (`bin/check.mjs:69-70`, bad = exit 1; 665 chars of room, and `rulesOutput` shrinks its own budget by the protocol size, `bin/context.mjs:60`).
   Claude Code no longer shares one budget: the protocol prints from its own SessionStart command (`hooks/hooks.json:9`), and `bank check` bounds protocol, rules and index each against `OUT_WARN` 9000 and `OUT_MAX` (`bin/check.mjs:54-58,64`); protocol is 5995 and `context rules` 2754 for `luna-bank-framework`.
   So only the opencode sum constrains protocol growth.
-- PR A (curate, after B): decisions 2-5, 6 (curate part), 8 (role files), 9, 10, 12, 13; `SKILL.md` spawns the agents by name with run data only.
+- PR A (curate, after B): decisions 2-5, 6 (curate part), 8, 9, 10, 12, 13; `SKILL.md` spawns the agents by name with run data only.
 - Test (PR A): every `<file>.md#<Name>` citation in `agent-skills/curate/agents/*.md` resolves to a heading or bullet lead term (decision 12 grammar); `setup.mjs` links the three agent files from `agent-skills/curate/agents/`.
-- Tests (PR B): `bank check` fails on a rule with frontmatter but no `summary`; the `rules:` line has the format `rules: <project> <n>/<RULES_MAX> lines` and exactly one is printed; existing `bin/check.test.mjs` fixtures with rule frontmatter lacking `summary` are updated.
+- Tests (PR B): `bank check` fails on a rule with frontmatter but no `summary`; existing `bin/check.test.mjs` fixtures with rule frontmatter lacking `summary` are updated.
 - Rollout:
   (a) add `summary:` to the 3 bank rules lacking it (`discussion-mode`, `pushback`, `subagent-task-size`) before merging PR B, else `bank check` and `bank setup` exit 1 (`bin/setup.mjs:69`);
   (b) after merging PR A to main, run `bank setup` and restart sessions, since `SKILL.md` spawns agents by name and has no single-context fallback (`agent-skills/curate/SKILL.md:17`);
