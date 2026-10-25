@@ -1,6 +1,6 @@
 # Stub signals: tool error text only
 
-Status: decided; spec edits pending.
+Status: accepted; implemented (code, labels.md, spec).
 Amends [ADR 0033](../adr/0033-curate-trace-and-signals.md) decision 4 and [ADR 0035](../adr/0035-session-error-signals.md) classes 1 to 4.
 
 ## Evidence

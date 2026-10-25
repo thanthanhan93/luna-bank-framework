@@ -1,6 +1,6 @@
 # 0035: Stub signals carry tool error text; session log uses a fixed template
 
-- **Status:** accepted 2026-10-19; amended by [proposal 2026-10-22-log-curate-quality](../proposals/2026-10-22-log-curate-quality.md) (stub carries prompt and denied text, user turns, tool uses); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md)
+- **Status:** accepted 2026-10-19; amended by [proposal 2026-10-22-log-curate-quality](../proposals/2026-10-22-log-curate-quality.md) (stub carries prompt and denied text, user turns, tool uses); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md); classes 1 to 4 in signals amended by [proposal 2026-10-25-stub-signals-errors-only](../proposals/2026-10-25-stub-signals-errors-only.md) (only tool errors, ERROR_AT 1, 160 chars)
 - **Date:** 2026-10-19
 - **Source:** discussion with the user (2026-10-19), critics sonnet + opus; amends [0033](0033-curate-trace-and-signals.md) decision 4 and revisits its rejected "Friction line in the log template"
 
