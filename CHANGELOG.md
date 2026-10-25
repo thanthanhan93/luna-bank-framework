@@ -1,5 +1,5 @@
 # Changelog
-<!-- covered through: ba1e978 -->
+<!-- covered through: 0ec5a22 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
 
@@ -13,6 +13,157 @@ User-visible changes to the framework, newest first. Format: [Keep a Changelog](
 - opencode: `adapters/opencode/probe.js` (446e7c2)
 - upgrade: call plain `curate prep` instead of `curate prep --units`
 
+## 2026-10-24 · orchestrate todo split
+### Changed
+- orchestrate: step 1 splits one backlog item's todos into parallel tasks by file dependency; decides before splitting, verifies per call, reviews against `origin/main`, has a merge-conflict step (9bcca15, fde18f2)
+- orchestrate: `/code-review` reviews code diffs, `critic` only docs, skills and specs; S/M/L defaults table in SKILL.md (fcbd057, 0986a60)
+
+## 2026-10-24 · single git writer
+### Changed
+- sync: `bank sync` is the only git writer: `git add -A` on the whole bank, `--msg <file>` sets the commit message, never fails the caller (ae5be3e)
+- sync: SessionEnd runs a detached `sync --bg` (4d548fa)
+- curate: `curate commit` stamps logs, runs `check`, writes `body.txt` and calls `bank sync --msg`; fails when sync made no run commit (1bbf46d, e225607)
+- curate: `curate stage` is now `curate verify` (ca1a40e)
+### Removed
+- curate: `curate restore` (6a87e58)
+
+## 2026-10-24 · direct commits
+### Removed
+- repo: `/session-audit` skill; `tools/session-audit.mjs` stays (3d239de)
+
+## 2026-10-24 · curate contract input
+### Added
+- curate: `curate prep --skip-session <id>` keeps the running session's own log and stub out of the run (df77c92)
+### Changed
+- curate: processed logs get `curated: <run-id> <hash12>` (hash of the body only, so SessionEnd frontmatter edits keep a log curated); a log edited after curation is uncurated again; stubs get `curated: <run-id>` (6d84a0a, 9068758)
+- curate: `validate` accepts `<project>/<slug>` for an existing project, else drops `unknown-project:<p>` (c397a16)
+- curate: a declined rule changed in the run halts; an approved rule's primary path must be written (6530f37)
+- curate: `CORRECTS rules/...` routes to a lesson and the drafter writes an EDIT (58c1edd)
+- curate: an invalidated note's writer must record the right fact in the same report; stage fails without companion or retarget report (1994a57, e1943f6, a73f17e)
+- curate: stub-only claims are validated against the numbered stub lines (b11b540)
+### Fixed
+- curate: writer report path with a `.` or `..` segment is rejected (ca08bfc)
+
+## 2026-10-24 · bank sync dirty
+### Changed
+- sync: rebases with `--autostash` on a dirty bank; the stash message says it was not pushed and how to restore (befb013, fc9733e)
+- sync: commits `work/` as a `bank: snapshot` commit, holds back files with possible secrets and names them; works without a remote (push skipped) (92a9321, d91a7a8)
+- sync: refuses the snapshot while conflicts are unresolved; names untracked files that block the rebase and a merge in progress (e641e07, c891c3e)
+
+## 2026-10-24 · orchestrate briefs
+### Changed
+- orchestrate: implement briefs carry pointers plus a consumer/finding/edge-case block; reports list carry-over; main triages findings (ed5d66e, 0bf797e)
+
+## 2026-10-24 · curate stage commit
+### Changed
+- curate: commit takes only `.md` under `knowledge/` and `rules/` (every dirty one plus run paths), holds back possible secrets, warns on non-`.md` dirty files and on `check` errors outside the run paths (26559d5, 0c2b004, 5d53f1a, 9371aa7)
+- curate: commit failure unstages every run path and keeps unit file mtimes; paths with non-ASCII, quotes or glob characters commit (e87a535, d324c96, 4f5079c)
+
+## 2026-10-24 · orchestrate task size
+### Changed
+- orchestrate: step 3 splits tasks per the subagent-task-size rule (f98698a)
+
+## 2026-10-24 · curate roles flip
+### Changed
+- curate: skill runs extractor, writer and drafter roles, each in its own subagent; prep keeps logs (0303673)
+- curate: a respawned extractor gets its validate errors; extractor todo target is the bare backlog id (709c7d8, 17edc0b)
+
+## 2026-10-24 · curate script
+### Added
+- curate: `curate validate|stage|commit --run <id>` check extractor output, stage and commit the run; commit halts when an approved rule was not written (f706ef0, 899e382, c0e7b8d)
+
+## 2026-10-24 · curate role split
+### Added
+- eval: curate pilot harness (50598c5)
+### Changed
+- curate: extractor and labels prompts live in the skill; the extractor writes batch JSON (3dcc5f9)
+
+## 2026-10-24 · memory layers
+### Added
+- eval: `rule-edit-1` and `layer-1` questions (212ed75)
+### Changed
+- context: over budget, output sheds `recent`, then the backlog list, then rules by order; protocol and the claimed item always print first (212ed75)
+- protocol: written by layer and scope; rules and knowledge change on explicit user order (212ed75)
+- backlog: `done` removes the handoff named by the item's `Handoff:` line (own project dir), else the claim-branch one (212ed75)
+
+## 2026-10-24 · protocol sections
+### Added
+- eval: `write-1`, `guard-1`, `change-1`, `know-1` questions and a ref-read metric (1f5024b, 029d816)
+### Changed
+- protocol: split into `protocol/` with Bank, Read, Write, Change & delete sections and per-type refs (`BANK_REF`, no env override); edits only on explicit order (b0c086a, 9fa33ea)
+- check: flags refs no trigger names (7c04c30)
+
+## 2026-10-23 · protocol corrections
+### Changed
+- protocol: correction trigger, durable-fact test, never edit a contradicted note (2eef561)
+
+## 2026-10-23 · direct commits
+### Added
+- repo: `/orchestrate` and `/changelog` skills versioned in `agent-skills/`, symlinked globally (9587293)
+- spec: `work/<project>/docs/<date>-<slug>.md` holds proposals when the repo forbids docs (09d6d58)
+
+## 2026-10-23 · orchestrate model tiers
+### Changed
+- orchestrate: scope gate only on user opt-in; provider-agnostic model tiers S/M/L (606ba79)
+
+## 2026-10-23 · co-author guard off
+### Changed
+- git-guard: the Co-Authored-By rule is off unless an env var enables it (0f32b38)
+
+## 2026-10-23 · stub assistant text
+### Changed
+- log-stub: stub carries a bounded final-assistant excerpt and mid-session user turns (891451c, 3744760)
+
+## 2026-10-22 · episodic memory
+### Added
+- bank: `bank recent [--days N]` read-only timeline of sessions across projects (uncurated logs, stubs, curated outcomes, project git log); default 2 days (5fe991e, 07002bd, aeecb69)
+- context: session start prints one `recent (2d): ...` slug line (5fe991e)
+- protocol: asked what was done earlier, run `recent` first (5fe991e)
+
+## 2026-10-22 · fork transcript guard
+### Fixed
+- session-audit: detects dead fork copies of a transcript and picks the copy that continues (abb95f7)
+
+## 2026-10-22 · bank search
+### Added
+- search: `bank search <terms> [--k N] [--json]` hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=`, snippet; FTS-only (`# mode: fts-only`) when ollama is down; `--fts-only`, `--sem-only` (35f9838, 8251ec4, cb63f1c)
+- search: `bank search --index` builds the full cache; Vietnamese queries handled; OLLAMA_HOST loopback only (e388da6, 820c69d, 5def9f2)
+- protocol: `bank search` replaces `rg -i` for knowledge lookup (73578d8)
+- eval: held-out search query set (6a0aa44)
+
+## 2026-10-22 · stub quality
+### Changed
+- log-stub: stubs list user turns, denied calls and bank writes; late-written logs are rechecked; subagent-written logs count as written (f826b45, a18fccf)
+- log-stub: session-control slash commands are not turns; subagent Bash calls do not count toward the repeated-command signal (2d46bd4, 03acb1b)
+- curate: prep matches relative source tails, rescans old-format stubs, closed stubs are never fresh (997c577)
+- protocol, log, curate: lesson tags, inline bank markers, `CORRECTS` facts, stub triage (95d3ed1)
+
+## 2026-10-21 · context budget
+### Changed
+- context: Claude Code hook output capped at 10k chars, warns at 9k; opencode total 16k warn, 20k fail (87cee63)
+
+## 2026-10-21 · stale refs source only
+### Changed
+- check: stale-ref path check applies to `source:` paths only (b289b98)
+
+## 2026-10-21 · stale refs check
+### Added
+- check: warns on stale refs in knowledge notes (line refs, missing source paths, unknown commits) (3c2febe)
+### Changed
+- spec: knowledge `source:` names files, never lines (3c2febe)
+
+## 2026-10-21 · backlog release
+### Changed
+- backlog: `release` frees a claim and keeps the item; `drop` deletes item, claim and handoff; `clean` releases (71ad703)
+
+## 2026-10-21 · git-guard co-author
+### Added
+- git-guard: denies `git commit` with a `Co-Authored-By: Claude` trailer (07192e9)
+
+## 2026-10-21 · agent map
+### Added
+- docs: `docs/map.md` agent project map with a coverage test; `/map` skill refreshes it (8bfde76)
+
 ## 2026-10-21 · bank setup
 ### Added
 - setup: `bank setup [--dry]` does the new-machine install (bank skeleton, `~/.config/luna-bank` links, `~/.local/bin/bank`, skills, rules, plugin, opencode) (pending)
@@ -20,6 +171,145 @@ User-visible changes to the framework, newest first. Format: [Keep a Changelog](
 - config: bank resolves `$MEMORY_BANK` > `~/.config/luna-bank/bank` > `~/bank`; hooks default to `~/.config/luna-bank/framework`; no shell export needed (pending)
 - context: protocol prints the resolved absolute bank path (pending)
 - upgrade: run `bank setup` once; old `$HOME/workspace/luna-bank-framework` hook default is gone
+
+## 2026-10-20 · session close curate
+### Added
+- log-stub: `closed:` marker written at SessionEnd and by final `/log` lets curate skip its wait (0bc23c8)
+### Changed
+- log-stub: closes only Write/Edit logs of this session (17b3207)
+
+## 2026-10-20 · protocol cleanup
+### Changed
+- protocol: drops log lookup; after the log, update the Todo of the claimed backlog item; `rules/` edited only via `/curate` (3ff6f25)
+
+## 2026-10-19 · rules budget
+### Added
+- repo: `/redesign` skill (0bdafa5)
+
+## 2026-10-19 · discussion format
+### Changed
+- check: rules budget counts body lines, not frontmatter (1ec6018)
+
+## 2026-10-19 · curate rule prompt
+### Changed
+- curate: rule prompt shows context and a diff block, has an `e` edit handler and an `approved (edited)` outcome (602599c)
+
+## 2026-10-19 · session error signals
+### Added
+- log-stub: `signals:` for classifier outage, denials and tool errors; fixed 5-heading log template (ADR 0035, eff1534)
+
+## 2026-10-19 · stub anchor
+### Fixed
+- log-stub: stub detection anchored to the stub file-name pattern; log names defined only in `protocol.md` (6364a2a)
+
+## 2026-10-19 · critic inventory
+### Changed
+- agents: critic lists an inventory of replaced outputs and tags premises (f865213)
+
+## 2026-10-19 · curate prep stub drop
+### Changed
+- curate: prep drops no-signal stubs (d770941)
+
+## 2026-10-19 · bank sync
+### Added
+- sync: `bank sync` rebases and pushes the bank against its remote; names conflict files (d21c7a2, 4276f01)
+### Changed
+- orchestrate: invokes the `pr` skill explicitly and waits for task events (500264d)
+
+## 2026-10-19 · curate stub only
+### Changed
+- curate: reads only the stub, never the transcript it points to (71eb180)
+
+## 2026-10-19 · session audit
+### Added
+- repo: `session-audit` script and skill audit Claude Code session token use (51df89b)
+
+## 2026-10-19 · reflect fixes
+### Changed
+- orchestrate: critics run only on user ask; merge `origin/main` before push (fec5316)
+
+## 2026-10-18 · curate prep
+### Added
+- curate: `curate prep [--all]` snapshots logs and prints only the files to read; drops stubs whose transcript is gone (415a6c5, 648533e, 3be6963)
+
+## 2026-10-18 · critic rules
+### Changed
+- agents: critic does not defer to project decisions; unproven risks are `UNVERIFIED`; output 20 lines; cds into the brief's worktree (07472cf, 31b77ce)
+
+## 2026-10-18 · log skill
+### Added
+- repo: `/log` writes or updates the session log on demand; `/handoff` reuses it; opencode reaches it via command symlinks (e262631, b257d6b)
+
+## 2026-10-18 · nudge all projects
+### Changed
+- curate: nudge counts uncurated logs across all projects (e5dd1e8)
+- curate: reads only the current project's logs (235ba22)
+
+## 2026-10-18 · index project first
+### Changed
+- context: INDEX lists project notes first (1bfc963)
+
+## 2026-10-18 · backlog source
+### Added
+- backlog: `backlog add --source <log>`; curate records the source log path on items (c35b746)
+
+## 2026-10-18 · guard compact
+### Fixed
+- context-guard: resets after compact (5a9cad2)
+
+## 2026-10-18 · backlog clean dry
+### Changed
+- backlog: `clean` dry run says "would" and ends with an `--apply` hint (f698835)
+
+## 2026-10-18 · backlog tags
+### Fixed
+- backlog: list never clips status tags; explains a missing title (c9ee631)
+
+## 2026-10-18 · guard handoff message
+### Changed
+- context-guard: asks the user to run `/handoff` (the skill is user-only) (7d0262a)
+
+## 2026-10-18 · missing bank guard
+### Fixed
+- bank: `check` and `backlog` fail with a clear message when the bank dir is missing (fb0bf9e)
+
+## 2026-10-18 · opencode async bank
+### Fixed
+- opencode: bank calls are async, no event-loop blocking (ab0d868)
+
+## 2026-10-18 · secret shapes
+### Changed
+- check: secret lint covers gcp, stripe, npm, URL credentials (`redis://:pw@host`) and bearer tokens (8a33f6d, acedbb6)
+
+## 2026-10-18 · backlog clean
+### Added
+- backlog: `backlog clean [--apply] [--project p]` releases claims of merged PRs and orphans (a814a0e)
+### Changed
+- curate: backlog step is add-only and keeps `[x]` lines (a814a0e)
+
+## 2026-10-18 · git-guard hook
+### Added
+- git-guard: PreToolUse hook denies `git push` on a branch whose PR is merged and branch switches in the main checkout (d14e2e8)
+
+## 2026-10-18 · task lifecycle
+### Changed
+- curate: asks "done?" for claims whose PR merged, even with no logs; `backlog done` removes the handoff doc (022c65b, 0c085ac)
+
+## 2026-10-18 · pr skill
+### Added
+- repo: `/pr` skill: PR body template with "Asked vs delivered" and "Not asked but done" (4c994c9)
+
+## 2026-10-18 · claim refuses main
+### Changed
+- backlog: `claim` refuses in the main checkout and says to open a worktree first (1b34869, e8daa5e)
+
+## 2026-10-18 · ui scope headers
+### Changed
+- bank: `ui` groups by kind and scope, pins Open work (taken, blocked) (2eb1372)
+
+## 2026-10-18 · curate skip 45m
+### Changed
+- curate: skips logs modified less than 45 min ago (was 5) (c62aa6a)
 
 ## 2026-10-18 · protocol in framework
 ### Changed
@@ -34,6 +324,16 @@ User-visible changes to the framework, newest first. Format: [Keep a Changelog](
 ### Changed
 - context: prints claimed backlog item in full, then remaining items as a list sorted taken first, prio, id (replaces `state.md` and branch states) (46e978c)
 - spec: backlog of plain files in `work/<project>/backlog/` replaces state files; `/curate` prunes backlog; `/handoff` updates claimed item
+
+## 2026-10-18 · log capture fixes
+### Fixed
+- log-stub: a Bash-written log path counts when anchored to the bank dir, including `~`, `$HOME` and `$VAR` forms (20a40f5, 3b2aa9a)
+- plugin: hooks run `bank.mjs` from `$BANK_FRAMEWORK`, so a `git pull` takes effect without a plugin update (3b2aa9a)
+- repo: `/handoff` writes the session log (3b2aa9a)
+
+## 2026-10-18 · opencode stub export
+### Changed
+- opencode: log-stub reads the session export, drops the stub once a log is written, signals at every turn end (5d4f261)
 
 ## 2026-10-17 · handoff skill
 ### Added
