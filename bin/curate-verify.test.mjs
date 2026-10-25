@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { companionProblems } from './curate.mjs';
-import { put, g, runT as run, stub, runId, KN, rep, verify, flow } from './testkit.mjs';
+import { companionProblems, summaryLines } from './curate.mjs';
+import { put, g, runT as run, stub, runId, KN, rep, verify, flow, commitC } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -177,7 +177,18 @@ test('verify: todo whose target exists only in backlog/done/ is skipped (not reo
   rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^todo for closed item item-x: do the thing$/m);
+  const A = '2026-01-01-0100-a.md', line = `todo-closed item-x: do the thing (src: ${A})`;
+  assert.doesNotMatch(r.stdout, /^todo item-x:/m); assert.match(r.stdout, new RegExp(`^${line.replace(/[().]/g, '\\$&')}$`, 'm'));
+  assert.ok(readFileSync(join(d, 'summary.txt'), 'utf8').split('\n').includes(line));
   assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
   assert.match(r.stdout, /^verified 1 reports$/m);
+  const c = commitC(b, id); assert.equal(c.status, 0, c.stdout + c.stderr); // commit body matches summary.txt
+  const body = g(b, 'log', '-1', '--format=%b').split('\n');
+  assert.ok(body.includes(line)); assert.ok(!body.some(l => /^todo item-x:/.test(l))); assert.ok(body.some(l => l.includes(`${A} -> knowledge:p/note-one, todo-closed:item-x`)));
+});
+
+test('summaryLines: closed set prints todo-closed, others todo; default set is empty', () => {
+  const todos = [{ target: 'a', claim: 'c1', log: 'l1.md' }, { target: 'b', claim: 'c2', log: 'l2.md' }];
+  assert.deepEqual(summaryLines([], todos, new Set(['b'])), ['todo a: c1 (src: l1.md)', 'todo-closed b: c2 (src: l2.md)']);
+  assert.deepEqual(summaryLines([], todos), ['todo a: c1 (src: l1.md)', 'todo b: c2 (src: l2.md)']);
 });

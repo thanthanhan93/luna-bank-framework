@@ -134,7 +134,6 @@ test('validateBatch: todo match=existing passes when isDone(id), fails when neit
   const todo = { label: 'todo', target: 'it', match: 'existing' };
   const v = (isDone, has = () => false) => validateBatch({ 'l1.md': [cand(todo)] }, U, 'p', has, okId, isDone).errors;
   assert.deepEqual(v(id => id === 'it'), []);
-  assert.deepEqual(v(() => true, () => false), []);
   assert.deepEqual(v(() => false), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
   assert.deepEqual(v(id => id === 'other'), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
   assert.deepEqual(v(() => false, rel => rel === 'work/p/backlog/it.md'), []);
