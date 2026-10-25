@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, unlinkSync, chmodSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
 
@@ -128,77 +128,20 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   if (sameDay && utc() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same UTC date for both calls, else the target name differs
 });
 
-test('backlog clean: merged -> done, worktree -> keep, orphan -> drop; dry run vs apply, fake gh failure', () => {
-  const bank = tmp(), repo = mkrepo('blclean');
-  const ghDir = tmp();
-  const ghScript = join(ghDir, 'gh');
-  writeFileSync(ghScript, `#!/bin/sh\nif [ "$GH_FAIL" = "1" ]; then echo "gh fail" >&2; exit 1; fi\ncat << 'EOF'\n[{"headRefName":"br-merged","number":42,"mergedAt":"2099-01-01T00:00:00Z"},{"headRefName":"br-orphan","number":10,"mergedAt":"2020-01-01T00:00:00Z"}]\nEOF\n`);
-  chmodSync(ghScript, 0o755);
-
-  const runWithGh = (cwd, envExtra, ...a) => spawnSync('node', [SCRIPT, ...a], {
-    env: { ...process.env, MEMORY_BANK: bank, PATH: `${ghDir}:${process.env.PATH}`, ...envExtra },
-    cwd,
-    encoding: 'utf8',
-  });
-
-  // 3 claims: merged, has worktree, orphan no worktree
-  put(bank, 'work/blclean/backlog/m-item.md', '# Merged Item\n');
-  put(bank, 'work/blclean/backlog/m-item.claim', 'br-merged\n');
-  put(bank, 'work/blclean/handoff/br-merged.md', 'handoff\n');
-
-  put(bank, 'work/blclean/backlog/wt-item.md', '# WT Item\n');
-  put(bank, 'work/blclean/backlog/wt-item.claim', 'br-wt\n');
-  const wt = join(tmp(), 'wt-br');
-  g(repo, 'worktree', 'add', '-q', wt, '-b', 'br-wt');
-
-  put(bank, 'work/blclean/backlog/drop-item.md', '# Drop Item\n');
-  put(bank, 'work/blclean/backlog/drop-item.claim', 'br-orphan\n');
-
-  // Dry run: changes nothing, prints one line per action
-  const dry = runWithGh(repo, {}, 'backlog', 'clean');
-  assert.equal(dry.status, 0);
-  assert.match(dry.stdout, /would done m-item \(PR #42\)/);
-  assert.match(dry.stdout, /would release drop-item \(no worktree: br-orphan\)/);
-  assert.match(dry.stdout, /dry run; rerun with --apply/);
-  assert.doesNotMatch(dry.stdout, /wt-item/);
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
-  assert.ok(existsSync(join(bank, 'work/blclean/handoff/br-merged.md')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/wt-item.claim')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.md')));
-
-  // gh failing -> exit 1, no change
-  const fail = runWithGh(repo, { GH_FAIL: '1' }, 'backlog', 'clean', '--apply');
-  assert.equal(fail.status, 1);
-  assert.match(fail.stderr, /gh failed/);
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
-
-  // --apply: performs them
-  const app = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
-  assert.equal(app.status, 0);
-  assert.match(app.stdout, /done m-item -> done\/m-item-/);
-  assert.match(app.stdout, /released drop-item \(br-orphan\)/);
-  assert.doesNotMatch(app.stdout, /dry run; rerun with --apply/);
-  const today = new Date().toISOString().slice(0, 10);
-  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.claim')));
-  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/m-item.md')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/done', `m-item-${today}.md`)));
-  assert.ok(!existsSync(join(bank, 'work/blclean/handoff/br-merged.md')));
-  assert.ok(!existsSync(join(bank, 'work/blclean/backlog/drop-item.claim')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/drop-item.md')));
-  assert.ok(existsSync(join(bank, 'work/blclean/backlog/wt-item.claim')));
-
-  // Second run: nothing to do
-  const again = runWithGh(repo, {}, 'backlog', 'clean', '--apply');
-  assert.equal(again.status, 0);
-  assert.match(again.stdout, /clean: all claims active/);
-
-  // Non-matching project exits 0 without changes
-  const skipped = runWithGh(repo, {}, 'backlog', 'clean', '--project', 'other');
-  assert.equal(skipped.status, 0);
-  assert.match(skipped.stdout, /clean: skipped/);
+test('backlog clean: removed verb exits 2 with usage; item and claim files untouched', () => {
+  const bank = tmp(), repo = mkrepo('blgone');
+  put(bank, 'work/blgone/backlog/keep-item.md', '# Keep Item\n');
+  put(bank, 'work/blgone/backlog/keep-item.claim', 'br-keep\n');
+  const before = readdirSync(join(bank, 'work/blgone/backlog')).sort();
+  for (const args of [['clean'], ['clean', '--apply']]) {
+    const r = run(bank, repo, 'backlog', ...args);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /usage: bank backlog <list\|add\|claim\|done\|release\|drop>/);
+    assert.equal(r.stdout, '');
+  }
+  assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);
+  assert.equal(readFileSync(join(bank, 'work/blgone/backlog/keep-item.claim'), 'utf8'), 'br-keep\n');
+  assert.equal(readFileSync(join(bank, 'work/blgone/backlog/keep-item.md'), 'utf8'), '# Keep Item\n');
 });
 
 test('backlog: concurrent claimants, context output, sort, tags, cap, detached HEAD, unavailable', () => {

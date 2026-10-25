@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, statSync, linkSync, unlinkSync } from 'node:fs';
+import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { BANK, git, branch, project, isDir, load2, load, clip } from './paths.mjs';
+import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
 
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 
@@ -48,43 +47,6 @@ export function backlogCmd(proj, [verb, ...args]) {
     const all = items(proj);
     all.sort(byTaken);
     for (const x of all) console.log(itemLine(x));
-    return 0;
-  }
-  if (verb === 'clean') {
-    const curP = project();
-    if (!curP || curP !== proj) { console.log(`clean: skipped; run from ${proj} repo`); return 0; }
-    const apply = args.includes('--apply');
-    const cfiles = existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.claim')).sort() : [];
-    const claims = cfiles.map(f => ({ id: f.slice(0, -6), cfile: join(d, f), branch: load2(join(d, f)).trim() })).filter(x => x.branch && !x.branch.startsWith('dir:'));
-    if (!claims.length) { console.log('clean: no claims'); return 0; }
-    // ponytail: gh --limit 200 ceiling (PRs merged earlier are not seen); upgrade: per-branch gh pr list --head
-    let prs, wtOut;
-    try {
-      const out = execFileSync('gh', ['pr', 'list', '--state', 'merged', '--json', 'headRefName,number,mergedAt', '--limit', '200'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
-      prs = JSON.parse(out);
-      if (!Array.isArray(prs)) throw new Error('non-JSON output');
-    } catch (e) { console.error(`bank: backlog clean: gh failed: ${e.message}`); return 1; }
-    try { wtOut = execFileSync('git', ['worktree', 'list', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }).trim(); } catch { wtOut = ''; }
-    if (!wtOut) { console.error('bank: backlog clean: git worktree list empty'); return 1; }
-    const wtBranches = new Set(wtOut.split('\n').filter(l => l.startsWith('branch refs/heads/')).map(l => l.slice(18)));
-    const actions = [];
-    for (const { id, cfile, branch } of claims) {
-      let mtime = 0; try { mtime = statSync(cfile).mtimeMs; } catch {}
-      const pr = prs.find(x => x.headRefName === branch && Date.parse(x.mergedAt) > mtime);
-      if (pr) actions.push({ type: 'done', id, branch, pr: pr.number });
-      else if (!wtBranches.has(branch)) actions.push({ type: 'release', id, branch });
-    }
-    if (!actions.length) { console.log('clean: all claims active'); return 0; }
-    for (const act of actions) {
-      if (act.type === 'done') {
-        if (apply) backlogCmd(proj, ['done', act.id, '--force']);
-        else console.log(`would done ${act.id} (PR #${act.pr})`);
-      } else if (act.type === 'release') {
-        if (apply) backlogCmd(proj, ['release', act.id, '--force']);
-        else console.log(`would release ${act.id} (no worktree: ${act.branch})`);
-      }
-    }
-    if (!apply) console.log('dry run; rerun with --apply');
     return 0;
   }
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
