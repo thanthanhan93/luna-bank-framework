@@ -84,7 +84,7 @@ A lesson changing `protocol/protocol.md` gets no prompt: outcome `framework:<sum
 
 ````markdown
 ### [2/4] EDIT `rules/global/pushback.md`
-`+1 lines · always · 81`
+`+1 lines · always · <n>/<max>`
 
 **What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
 *Source: log 10-19, Failures section*

@@ -33,7 +33,7 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `log.md`.
 | `drop` | any | Nothing to carry forward; non-empty `reason` mandatory | nowhere | n/a |
 
 `Done:` and `Failures:` are context and evidence. A `Done:` line holding numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context. A durable point inside `Done:` or `Failures:` becomes `fact` or `lesson`.
-A `Done:` line ending `(bank: <path>)` means that session wrote the path; an Open item already in the backlog ends `(backlog <id>)`.
+An Open item already in the backlog ends `(backlog <id>)`.
 
 ### Drop reasons
 - `already-in-bank`: the point's `Done:` line ends `(bank: <path>)`, or the log says the session wrote that note; name the path. Includes: user explicitly ordered a note change and the `Done:` line ends `(bank: <path>)`.
