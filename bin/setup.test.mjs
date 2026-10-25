@@ -27,6 +27,16 @@ test('fresh run creates all, rerun all ok', () => {
   assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
 });
 
+test('curate agents linked into claude and opencode, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/curate/agents');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
+    const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
+  }
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*curate-/m);
+});
+
 test('conflict leaves foreign file, exit 1', () => {
   const home = tmp(); mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/bank'), 'mine');
