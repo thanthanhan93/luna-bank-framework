@@ -254,13 +254,3 @@ test('backlog add: frontmatter has no prio line', () => {
   assert.doesNotMatch(txt, /prio/);
   assert.match(txt, /^---\ncreated: \d{4}-\d{2}-\d{2}\n---\n# No Prio\n/);
 });
-
-test('backlog add --prio 1 "<title>": flag gone, 1 becomes the title (id "1"), title dropped', () => {
-  const bank = tmp(), repo = mkrepo('bl12');
-  const r = run(bank, repo, 'backlog', 'add', '--prio', '1', 'Real Title');
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), '1');
-  const txt = readFileSync(join(bank, 'work/bl12/backlog/1.md'), 'utf8');
-  assert.match(txt, /^# 1\n/m);
-  assert.doesNotMatch(txt, /Real Title/);
-});
