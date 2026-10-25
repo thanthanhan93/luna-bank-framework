@@ -1,6 +1,6 @@
 # Orchestrate: clearer implement briefs (quick)
 
-Status: accepted 2026-10-24 ("tôi cần cách quick cho chủ đề này"; "main tự quyết định block/non-block. spec driven để sau").
+Status: accepted 2026-10-24 ("tôi cần cách quick cho chủ đề này"; "main tự quyết định block/non-block. spec driven để sau"); amended by `2026-10-25-orchestrate-one-item.md`.
 Source: review of sessions 804da65f (PR 106) and 5e2c957c (PR 105).
 
 ## Problem
