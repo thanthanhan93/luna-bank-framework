@@ -1,6 +1,6 @@
 # Drop dead code
 
-- **Status:** spec edits pending
+- **Status:** accepted 2026-10-25
 - **Date:** 2026-10-25
 - **Source:** user decisions 2026-10-25; code scan of `bin/recent.mjs`, `bin/backlog.mjs`, `bin/bank.mjs`; git history of `logs: snapshot` and `backlog clean`
 
