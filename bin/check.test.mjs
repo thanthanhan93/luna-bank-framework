@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { lintLog } from './check.mjs';
 import { checkProtocolRefs } from './context.mjs';
+import { OUT_MAX } from './paths.mjs';
 import { tmp, mkput, run, mkrepo, note } from './testkit.mjs';
 
 
@@ -25,8 +27,20 @@ test('check: size info line per scope, exit 0, no opencode warn', () => {
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: .*chars.*\/120 lines/m, /^size p: .*chars.*\/120 lines/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m]) assert.match(r.stdout, re);
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
+});
+
+test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
+  const fw = tmp(), bank = tmp(), binDir = new URL('.', import.meta.url).pathname;
+  cpSync(binDir, join(fw, 'bin'), { recursive: true });
+  mkdirSync(join(fw, 'protocol'), { recursive: true });
+  writeFileSync(join(fw, 'protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
+  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^context protocol: ${OUT_MAX + 11} chars, limit ${OUT_MAX}$`, 'm'));
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1);
 });
 
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {

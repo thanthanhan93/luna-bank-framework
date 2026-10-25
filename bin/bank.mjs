@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
-import { rulesOutput, indexOutput, OC_MAX } from './context.mjs';
+import { rulesOutput, indexOutput, protocolOutput, OC_MAX } from './context.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
 import { check } from './check.mjs';
 import { syncBank } from './sync.mjs';
@@ -19,7 +19,7 @@ import { recent } from './recent.mjs';
 
 
 const rawArgs = process.argv.slice(2);
-const USAGE = 'usage: bank.mjs context rules [--global] | context index | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] | context index | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
 function printUsage() {
   console.log(USAGE);
 }
@@ -74,16 +74,18 @@ if (cmd === 'log-close') {
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context') {
-  if (!['rules', 'index'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index>');
+  if (!['rules', 'index', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | index | protocol>');
     process.exit(0);
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); process.exit(0); }
+  if (sub === 'protocol' && !existsSync(BANK)) process.exit(0); // rules prints NO_BANK once; protocol is useless without a bank
   try {
     const p = project();
     if (sub === 'rules') {
       process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
-    } else process.stdout.write(cap(indexOutput(p)));
+    } else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
+    else process.stdout.write(cap(indexOutput(p)));
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   process.exit(0);
 }

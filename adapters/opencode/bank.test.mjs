@@ -45,6 +45,28 @@ test('system prompt: global rules over 10k are not truncated', async () => {
   assert.ok(out.length > 10000); assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /truncated to output cap/);
 });
 
+const count = (s, sub) => s.split(sub).length - 1;
+
+test('system prompt: protocol heading once, before the rules part; again once after compaction; cached between', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load(), H = '# Memory bank protocol';
+  const out = await p.system('sp1');
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Memory bank\n'));
+  assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
+  await p.hooks.compaction({ sessionID: 'sp1' });
+  const again = await p.system('sp1');
+  assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
+});
+
+test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
+  const prev = process.env.MEMORY_BANK;
+  process.env.MEMORY_BANK = join(t(), 'missing');
+  try {
+    const out = await (await load()).system('sp2');
+    assert.doesNotMatch(out, /# Memory bank protocol/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
+  } finally { process.env.MEMORY_BANK = prev; }
+});
+
 test('no read hook: plugin registers no tool hooks, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);

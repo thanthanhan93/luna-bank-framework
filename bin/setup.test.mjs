@@ -48,7 +48,7 @@ test('bank resolved via config link; MEMORY_BANK overrides', () => {
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
   spawnSync('ln', ['-s', real, join(home, '.config/luna-bank/bank')]);
   const o = run(mk(home), 'context', 'rules', '--global').stdout;
-  assert.match(o, /VIA CFG/); assert.ok(o.includes(real));
+  assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real)); // bank path now comes from the protocol command
   const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
   assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
 });

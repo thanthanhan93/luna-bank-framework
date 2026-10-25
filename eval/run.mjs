@@ -60,7 +60,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
   const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
-  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('rules'), hook('index')] }] } }, null, 2));
+  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
 }
@@ -71,10 +71,11 @@ const dryRun = (q, e) => { // static checks, no claude
   const err = [];
   const chk = sh(e.bank, 'node', [BANK_MJS, 'check'], env);
   if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
+  const protocolOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'protocol'], env).stdout;
   const rulesOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'rules'], env).stdout;
   const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
-  const rules = rulesOut + globals; // what the session sees: hook output + symlinked global rules
+  const rules = protocolOut + rulesOut + globals; // what the session sees: SessionStart hook output (protocol, rules, index) + symlinked global rules
   const d = q.dry || {};
   if (q.workState) {
     const item = Object.entries(q.fixture || {}).find(([k]) => k.includes('/backlog/') && k.endsWith('.md'));

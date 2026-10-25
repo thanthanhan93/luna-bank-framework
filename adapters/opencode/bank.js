@@ -1,5 +1,5 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
-// Same script as Claude Code: rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
+// Same script as Claude Code: protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
 import { spawn, execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,8 +30,8 @@ async function setup(ctx) {
     let t = sys.get(e.sessionID);
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
-      const [rules, index] = await Promise.all([bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'index')]);
-      t = [rules && `# Memory bank\n${rules}`, index && `# Memory bank INDEX (knowledge notes in $MEMORY_BANK/knowledge/)\n${index}`].filter(Boolean).join('\n\n');
+      const [protocol, rules, index] = await Promise.all([bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'index')]);
+      t = [protocol, rules && `# Memory bank\n${rules}`, index && `# Memory bank INDEX (knowledge notes in $MEMORY_BANK/knowledge/)\n${index}`].filter(Boolean).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });

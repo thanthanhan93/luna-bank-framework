@@ -14,7 +14,7 @@ function rulesOf(scope) {
 }
 export const plainRules = rulesOf; // every rule loads; name kept for check.mjs
 
-// Protocol prints first; global rules only with 'global'.
+// Protocol prints from its own command (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(new URL('./bank.mjs', import.meta.url));
 export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
@@ -29,9 +29,9 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   return bad;
 };
 export const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
+export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 export function rulesOutput(proj, global = false) {
   const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
-  add(protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`);
   let backlog = '';
   if (proj) {
     if (existsSync(bdir(proj))) {
@@ -57,8 +57,8 @@ export function rulesOutput(proj, global = false) {
   if (backlog) add(backlog, 'list');
   try { add(recentLine(), 'recent'); } catch {}
   const join_ = () => out.filter(x => x.t).map(x => x.t).join('\n\n') + '\n';
-  // D18 budget: CC hook OUT_WARN; opencode OC_MAX minus the index output, so rules --global + index stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) : OUT_WARN;
+  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index and protocol outputs (each capped at OUT_MAX), so protocol + rules --global + index stays under OC_MAX (check fails there)
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) : OUT_WARN;
   if (join_().length < budget) return join_();
   for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
   const rules = out.filter(x => x.k === 'rule');

@@ -367,7 +367,7 @@ test('curate prompt only at threshold', () => {
   // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /node "\/[^"]+" search <terms>/);
+  assert.match(run(bank, repo, 'context', 'protocol').stdout, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
