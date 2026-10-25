@@ -1,22 +1,18 @@
-import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, appendFileSync, realpathSync } from 'node:fs';
-import { join, basename, dirname, resolve, relative, matchesGlob, sep, isAbsolute } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, git, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
+import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
-import { FM_RE } from './frontmatter.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
 export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
-const MIRROR = '.claude/rules/bank/';
-
-const hasPaths = fm => fm && fm.paths && fm.paths.length;
 
 function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
-export const plainRules = scope => rulesOf(scope).filter(([, p]) => !hasPaths(p.fm));
+export const plainRules = rulesOf; // every rule loads; name kept for check.mjs
 
 // Protocol prints first; global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
@@ -77,43 +73,6 @@ export function rulesOutput(proj, global = false) {
   for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
   apply();
   return join_();
-}
-
-export function mirror(proj) {
-  const top = git('rev-parse', '--show-toplevel');
-  if (!proj || !top) return;
-  const files = rulesOf(proj).filter(([, p]) => hasPaths(p.fm));
-  const base = join(top, '.claude', 'rules'), dest = join(base, 'bank'), tmp = join(base, `.bank.tmp-${process.pid}`), old = `${dest}.old-${process.pid}`;
-  if (!files.length && !existsSync(dest)) return; // don't create .claude/rules for nothing
-  rmSync(tmp, { recursive: true, force: true });
-  mkdirSync(tmp, { recursive: true });
-  for (const [path, p] of files) {
-    const m = p.raw.match(FM_RE)[0];
-    const f = join(tmp, basename(path));
-    writeFileSync(f, `${m}<!-- generated from $MEMORY_BANK (${path}); edit there -->\n${p.body}`);
-    chmodSync(f, 0o444);
-  }
-  for (let t = 0; t < 2; t++) { // swap: dest -> old, tmp -> dest, rm old; retry once
-    try {
-      if (existsSync(dest)) renameSync(dest, old);
-      if (files.length) renameSync(tmp, dest);
-      break;
-    } catch (e) { if (t) console.error(`bank: mirror swap failed: ${e.message}`); }
-  }
-  rmSync(old, { recursive: true, force: true }); rmSync(tmp, { recursive: true, force: true });
-  const ex = resolve(process.cwd(), git('rev-parse', '--git-path', 'info/exclude'));
-  const cur = existsSync(ex) ? readFileSync(ex, 'utf8') : '';
-  if (!cur.split(/\r?\n/).includes(MIRROR)) { mkdirSync(dirname(ex), { recursive: true }); appendFileSync(ex, (cur && !cur.endsWith('\n') ? '\n' : '') + MIRROR + '\n'); }
-}
-
-// Lessons matching 'file' relative to repo top. File outside repo matches nothing.
-// ponytail: globs use node:path matchesGlob (stable since 22.20, experimental before), not Claude Code's matcher; upgrade: own matcher if they diverge.
-export function pathsOutput(proj, file) {
-  const top = git('rev-parse', '--show-toplevel'); if (!top || !file) return '';
-  let abs = resolve(file); try { abs = realpathSync(abs); } catch {} // git prints the real path (/private/tmp on macOS)
-  const rel = relative(top, abs); if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return '';
-  const hit = ['global', proj].filter(Boolean).flatMap(rulesOf).filter(([, p]) => hasPaths(p.fm) && [].concat(p.fm.paths).some(g => matchesGlob(rel, g)));
-  return hit.map(([path, p]) => `<!-- ${path} -->\n${p.body.trim()}`).join('\n\n') + (hit.length ? '\n' : '');
 }
 
 export function indexOutput(proj) {

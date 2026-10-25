@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
 
@@ -52,7 +51,7 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
 });
 
-test('rules output: backlog, nudge, paths excluded', () => {
+test('rules output: backlog, nudge, paths: rule loads like any rule', () => {
   const bank = tmp(), repo = mkrepo('p1');
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
@@ -60,21 +59,8 @@ test('rules output: backlog, nudge, paths excluded', () => {
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /node "\/[^"]+" search <terms>/);
-  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /CONDITIONAL/);
+  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.match(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
-});
-
-test('paths mirror: atomic dir, read-only, header, exclude once', () => {
-  const bank = tmp(), repo = mkrepo('p2');
-  put(bank, 'rules/p2/b.md', '---\npaths: [src/**, lib/*.ts]\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
-  run(bank, repo, 'context', 'rules'); run(bank, repo, 'context', 'rules');
-  const f = join(repo, '.claude/rules/bank/b.md'), t = readFileSync(f, 'utf8');
-  assert.match(t, /^---\npaths: \[src\/\*\*, lib\/\*\.ts\]/); assert.match(t, /generated from \$MEMORY_BANK/);
-  assert.equal(statSync(f).mode & 0o222, 0);
-  const ex = readFileSync(join(repo, '.git/info/exclude'), 'utf8');
-  assert.equal(ex.split('\n').filter(l => l === '.claude/rules/bank/').length, 1);
-  assert.deepEqual(execFileSync('ls', ['-A', join(repo, '.claude/rules')], { encoding: 'utf8' }).trim().split('\n'), ['bank']);
-  const plain = tmp(); run(bank, plain, 'context', 'rules'); assert.ok(!existsSync(join(plain, '.claude')));
 });
 
 test('index: skips invalid_at, includes global + project only', () => {
@@ -137,8 +123,8 @@ test('frontmatter: block lists and quoted items', () => {
   put(bank, 'rules/p6/b.md', '---\npaths:\n  - "src/**"\n  - \'lib/*.ts\'\nsource: ci\ncreated: 2026-01-01\n---\nCOND\n');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /node "\/[^"]+" search <terms>/);
-  assert.doesNotMatch(o, /COND/);
-  assert.ok(existsSync(join(repo, '.claude/rules/bank/b.md')));
+  assert.match(o, /COND/);
+  assert.ok(!existsSync(join(repo, '.claude')));
 });
 
 test('bad file is skipped, rest still printed', () => {
@@ -148,17 +134,6 @@ test('bad file is skipped, rest still printed', () => {
   const r = run(bank, repo, 'context', 'rules');
   assert.equal(r.status, 0); assert.match(r.stdout, /GOOD/); assert.match(r.stderr, /bank: skipped .*x\.md/);
   assert.equal(run(bank, repo, 'context', 'index').status, 0);
-});
-
-test('no mirror dir without paths lessons; CRLF exclude not duplicated', () => {
-  const bank = tmp(), repo = mkrepo('p8');
-  put(bank, 'rules/p8/a.md', 'PLAIN\n');
-  run(bank, repo, 'context', 'rules');
-  assert.ok(!existsSync(join(repo, '.claude/rules')));
-  put(bank, 'rules/p8/b.md', '---\npaths: [a]\nsource: x\n---\nC\n');
-  const ex = join(repo, '.git/info/exclude'); writeFileSync(ex, '.claude/rules/bank/\r\n');
-  run(bank, repo, 'context', 'rules');
-  assert.equal(readFileSync(ex, 'utf8'), '.claude/rules/bank/\r\n');
 });
 
 test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
@@ -241,26 +216,20 @@ test('cap: under 10000 chars, no split surrogate', () => {
   assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
-test('opencode: --global adds global rules, --no-mirror, context paths matches globs', () => {
+test('opencode: --global adds global rules; old --no-mirror flag ignored; context paths removed', () => {
   const bank = tmp(), repo = mkrepo('p2');
   put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
   put(bank, 'rules/p2/b.md', '---\npaths: [src/**/*.ts]\nsource: x\ncreated: 2026-01-01\n---\nTS LESSON\n');
-  put(bank, 'rules/global/c.md', '---\npaths:\n  - "**/*.go"\nsource: x\ncreated: 2026-01-01\n---\nGO LESSON\n');
-  assert.match(run(bank, repo, 'context', 'rules', '--global', '--no-mirror').stdout, /GLOBAL RULE/);
-  assert.ok(!existsSync(join(repo, '.claude')));
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /GLOBAL RULE/);
-  assert.match(run(bank, repo, 'context', 'paths', join(repo, 'src/a/x.ts')).stdout, /TS LESSON/);
-  assert.match(run(bank, join(repo), 'context', 'paths', 'cmd/main.go').stdout, /GO LESSON/);
-  assert.equal(run(bank, repo, 'context', 'paths', join(repo, 'README.md')).stdout, '');
-  assert.equal(run(bank, repo, 'context', 'paths', '/etc/hosts').stdout, '');
-  // context always exits 0 even on invalid args
-  const cpNoArg = run(bank, repo, 'context', 'paths');
-  assert.equal(cpNoArg.status, 0);
-  assert.match(cpNoArg.stderr, /usage: bank context paths <file>/);
-  const cBadSub = run(bank, repo, 'context', 'nope');
-  assert.equal(cBadSub.status, 0);
-  assert.match(cBadSub.stderr, /usage: bank context <rules/);
-  const cNoSub = run(bank, repo, 'context');
-  assert.equal(cNoSub.status, 0);
-  assert.match(cNoSub.stderr, /usage: bank context <rules/);
+  const g1 = run(bank, repo, 'context', 'rules', '--global'), g2 = run(bank, repo, 'context', 'rules', '--global', '--no-mirror');
+  assert.match(g1.stdout, /GLOBAL RULE/); assert.match(g1.stdout, /TS LESSON/);
+  assert.equal(g2.status, 0); assert.equal(g2.stdout, g1.stdout); assert.equal(g2.stderr, '');
+  const r1 = run(bank, repo, 'context', 'rules'), r2 = run(bank, repo, 'context', 'rules', '--no-mirror');
+  assert.equal(r2.status, 0); assert.equal(r2.stdout, r1.stdout);
+  assert.ok(!existsSync(join(repo, '.claude/rules/bank')));
+  assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
+  // context always exits 0; removed `paths` sub prints usage, no stdout
+  for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
+    const r = run(bank, repo, 'context', ...args);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index>/);
+  }
 });
