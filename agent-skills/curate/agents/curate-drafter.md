@@ -43,16 +43,16 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 7. A lesson that changes `protocol/protocol.md`: output `framework` with a one-line summary, no diff.
 8. Lesson claim `CORRECTS rules/<scope>/<slug>.md: A -> B (<source>)`: `EDIT` of that rule replacing A with B, citing the CORRECTS source as evidence.
 9. Before writing `out`: no two objects except `no-op` and `framework` share a `path`.
-   Two do: merge them into one draft (one `diff` against the current rule, `src` of both), then check again.
+   Two do: merge them into one draft (one `body` holding the full merged rule text, one `diff` for display, `src` of both), then check again.
 
 ## Output
 - Never edit, create or delete files, except writing `out` once with the Write tool.
 - Write one JSON array and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`.
 - One object per target `path`: the user answers y/n once per draft, so lessons that land on the same rule merge into one draft.
-  The merged `src` lists every log; `what_happened`, `quote` and `diff` cover all its lessons.
+  The merged `src` lists every log; `what_happened`, `quote`, `body` and `diff` cover all its lessons.
   `no-op` and `framework` objects may repeat (no rule to collide on).
 ```json
-{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, NEW shows body only>","body":"<full text of the rule for NEW>","summary":"<one line, for NEW, EDIT and DEMOTE>","reason":"<for no-op, kept, framework>"}
+{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, display only; NEW shows body only>","body":"<full rule text after the change, below frontmatter, for NEW, EDIT and PROMOTE>","summary":"<one line, for NEW, EDIT and DEMOTE>","reason":"<for no-op, kept, framework>"}
 ```
 - `total` = rule lines after the change, global plus the project's rules, counted as `bank check` counts them (`bin/check.mjs`, rules budget warn); `<max>` = `RULES_MAX` in `bin/context.mjs`.
 - `summary` = the rule's `summary:` frontmatter line (format: protocol Rules `File:`); for DEMOTE it is the demoted note's `summary:` line (at most 80 chars, protocol `knowledge.md`).
