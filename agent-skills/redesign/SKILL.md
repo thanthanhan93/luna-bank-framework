@@ -18,4 +18,4 @@ description: Redesign by opening the option space before constraints. Use when r
    Tune safety guards toward false negatives.
    Done when every claim used in the decision is re-checked.
 
-Evidence: `knowledge/global/redesign-option-space-evidence.md` in the bank.
+Evidence: `knowledge/luna-bank-framework/redesign-option-space-evidence.md` in the bank.

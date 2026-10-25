@@ -43,7 +43,7 @@ Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symli
 
 ## opencode
 
-Parity (opencode 2.0.26; facts: bank `knowledge/luna-bank-framework/opencode-v2.md`):
+Parity (opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`):
 
 | Claude Code | opencode | Status |
 |---|---|---|
