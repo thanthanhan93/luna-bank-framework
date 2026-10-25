@@ -9,10 +9,9 @@ import { recentLine } from './recent.mjs';
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
 export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
 
-function rulesOf(scope) {
+export function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
-export const plainRules = rulesOf; // every rule loads; name kept for check.mjs
 
 // Protocol prints from its own command (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
@@ -52,8 +51,8 @@ export function rulesOutput(proj, global = false) {
     if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
-  if (global) for (const [rel, p] of plainRules('global')) add(p.body.trim(), 'rule', rel);
-  if (proj) for (const [rel, p] of plainRules(proj)) add(p.body.trim(), 'rule', rel);
+  if (global) for (const [rel, p] of rulesOf('global')) add(p.body.trim(), 'rule', rel);
+  if (proj) for (const [rel, p] of rulesOf(proj)) add(p.body.trim(), 'rule', rel);
   if (backlog) add(backlog, 'list');
   try { add(recentLine(), 'recent'); } catch {}
   const join_ = () => out.filter(x => x.t).map(x => x.t).join('\n\n') + '\n';

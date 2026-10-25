@@ -12,7 +12,6 @@ const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-
 put('rules/global/g.md', 'GLOBAL RULE\n');
 put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
 put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
-put('rules/p4/dd.md', lesson('["..foo/**"]', 'DOTDOT LESSON'));
 put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
 process.env.MEMORY_BANK = bank;

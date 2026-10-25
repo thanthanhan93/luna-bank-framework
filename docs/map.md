@@ -75,7 +75,7 @@ Entry points:
   - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `branch()`, `bdir()`, `slug()`, `byTaken()`, `itemLine()`.
-  - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `plainRules()`, `protocol()`, `protocolOutput()`, `checkProtocolRefs()`; budget constants `RULES_MAX`, `INDEX_MAX`, `ITEM_WARN`, `BACKLOG_MAX`, `OUT_WARN`, `OC_MAX` (`OUT_MAX` is in `bin/paths.mjs`).
+  - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `rulesOf()`, `protocol()`, `protocolOutput()`, `checkProtocolRefs()`; budget constants `RULES_MAX`, `INDEX_MAX`, `ITEM_WARN`, `BACKLOG_MAX`, `OUT_WARN`, `OC_MAX` (`OUT_MAX` is in `bin/paths.mjs`).
   - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
   - `bin/stub.mjs`: session-end stubs: `logStub()`, `SECRETS`.
   - `bin/guards.mjs`: hook guards: `contextGuard()`, `gitGuard()`.
