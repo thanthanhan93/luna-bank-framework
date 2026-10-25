@@ -48,6 +48,7 @@ Problem 3 (`backlog clean`):
 
 - Remove the `logs: snapshot` git-log scan, the `snap` map, the `onDisk` dedupe, and `[snapshot sha]` entries.
 - The 212 old deleted logs stay reachable via `git -C ~/bank show`, not via `recent`.
+- The recall chain drops the deleted-log step (`protocol/protocol.md:26`); manual recovery lives in `docs/spec/memory/README.md` (git history).
 - User decision: "1. đồng ý" (2026-10-25).
 
 ### 2. Drop backlog `prio` entirely
