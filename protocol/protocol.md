@@ -12,7 +12,7 @@
   File: the lesson as plain text, or frontmatter `source:` (user quote, file:line or commit, never a URL), `created:`, `summary:` (one line); `paths:` is not allowed (`bin/check.mjs`).
 - **Knowledge** `knowledge/<scope>/<slug>.md`: durable facts; session-start INDEX: global + project summaries.
   Belongs: still true next month, not readable from the repo or git: measurements, eval results, observed tool behaviour, user quotes.
-  Session: read, write new (Read `${BANK_REF}/knowledge.md` first), change on explicit user order. /curate merges and invalidates. None: write one from the repo.
+  Session: read, write new (Read `${BANK_REF}/knowledge.md` first), change on explicit user order. /curate merges and invalidates. No overview note for the project: write one from the repo (`knowledge.md` Overview note).
   Overview note `knowledge/<project>/overview.md`: see `knowledge.md` "Overview note".
 - **Work** `work/<project>/`: task or session state, disposable.
   Log `log/<YYYY-MM-DD>-<HHMM>-<slug>.md`: one per session: what happened, what was learned.

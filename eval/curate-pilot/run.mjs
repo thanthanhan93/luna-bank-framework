@@ -110,7 +110,7 @@ async function runCall(arm, c, sb) {
   const { sys, prompt } = extractorFiles(sb, c);
   const args = ['-p', '--model', c.model, '--system-prompt-file', sys, '--output-format', 'json', '--allowedTools', ...EXTRACT_TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', sb, '--add-dir', REPO];
   const r = parseResult(await exec(args, prompt, { cwd: sb, env: env(sb), timeout: 15 * 60000 }));
-  const rec = { arm, call: c.id, model: c.model, kind: c.kind, logs: c.units?.map(u => u.log) ?? null, ...r, parsed: null };
+  const rec = { arm, call: c.id, model: c.model, kind: c.kind, logs: c.units.map(u => u.log), ...r, parsed: null };
   const o = outPath(sb, c); rec.source = null;
   if (existsSync(o)) { try { rec.parsed = JSON.parse(readFileSync(o, 'utf8')); rec.source = 'file'; } catch {} }
   if (!rec.parsed) { rec.parsed = firstJson(r.text); if (rec.parsed) rec.source = 'text'; }
@@ -137,7 +137,7 @@ async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ le
 async function runArm(arm) {
   const a = ARMS[arm], calls = plan(arm);
   if (opt.dry) {
-    console.log(`[${arm}] ${a.kind} model=${a.model}${` N=${a.n}`} sandbox=${sandbox(arm)} calls=${calls.length}`);
+    console.log(`[${arm}] ${a.kind} model=${a.model} N=${a.n} sandbox=${sandbox(arm)} calls=${calls.length}`);
     for (const c of calls) console.log(`  ${c.id}: ${c.units.map(u => u.log.replace(/\.md$/, '') + (u.stub ? '+stub' : '')).join(', ')}`);
     const logs = Object.keys(gt).filter(l => !opt.only || opt.only.some(o => l.includes(o)));
     console.log(`  judge: ${logs.length} calls (${opt.judgeModel}, no tools), output ${RUNS}/${arm}/`);

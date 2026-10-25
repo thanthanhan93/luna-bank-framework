@@ -64,7 +64,7 @@ Unknown agent type: run `bank setup` (it links the agent files) and restart the 
 
 > **y** write · **n** skip · **e** edit text
 ````
-8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary`; never write `paths:`; print the written diff.
+8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` in the format of protocol Rules `File:` (frontmatter incl. `summary` from the draft's `summary` key); never write `paths:`; print the written diff.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
    `no-op` draft: do not prompt the user, do not record in `decisions.json`.
    `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.
