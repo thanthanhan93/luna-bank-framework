@@ -24,10 +24,10 @@ export function items(proj) {
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
-    return { id, prio: Number(fm.prio) || 2, title, todos, owner, blocked, parked, trigger, body: p?.body || '' };
+    return { id, title, todos, owner, blocked, parked, trigger, body: p?.body || '' };
   });
 }
-export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.prio - y.prio || x.id.localeCompare(y.id); // taken first, prio, id (ADR 0034)
+export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)
 export const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
   const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
@@ -40,7 +40,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (['--id', '--prio', '--source'].includes(args[i])) i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--source'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -91,12 +91,11 @@ export function backlogCmd(proj, [verb, ...args]) {
   if (verb === 'add') {
     const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
     if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
-    const prio = [1, 2, 3].includes(Number(flag('--prio'))) ? Number(flag('--prio')) : 2;
     const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\nprio: ${prio}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
