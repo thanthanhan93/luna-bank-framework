@@ -229,10 +229,11 @@ export function curateCmd(sub, args) {
     bad.push(...companionProblems(rfiles, has));
     bad.push(...unitProblems(R));
     const mt = rel => { try { return statSync(join(BANK, rel)).mtimeMs; } catch { return null; } }; // null: missing
+    const written = new Set(reports.filter(r => WRITES.includes(r.status) && typeof r.path === 'string').map(r => r.path));
     for (const r of reports) {
       const m = typeof r.path === 'string' ? mt(r.path) : null;
       if (WRITES.includes(r.status) && (m === null || m < R.started)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} not written during run`);
-      else if (!WRITES.includes(r.status) && m !== null && m >= R.started) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed during run`);
+      else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(r.path)) bad.push(`false receipt: ${r.status} ${r.slug} but ${r.path} changed during run`);
     }
     if (bad.length) { for (const m of bad) console.log(m); console.log('verify failed'); return 1; }
     const covered = new Set(reports.flatMap(r => [].concat(r.src || [])));

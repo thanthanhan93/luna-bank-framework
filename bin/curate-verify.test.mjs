@@ -38,6 +38,17 @@ test('verify: dup/already-in-bank naming a note touched after started fails; unt
   rmSync(join(b, 'knowledge/p/note-one.md')); assert.equal(verify(b, id).status, 0);
 });
 
+test('verify: dup naming a note written by another report of the same run passes', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {}); rep(d, 'w2', { slug: 'p/other-slug', status: 'dup' });
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  rep(d, 'w1', { status: 'updated' }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  rep(d, 'w1', { slug: 'p/unrelated', path: 'knowledge/p/unrelated.md' }); touch(b, 'knowledge/p/unrelated.md', started(d) + 5000); // writer for another path does not cover it
+  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup p\/other-slug but knowledge\/p\/note-one\.md changed during run/);
+  rmSync(join(d, 'writer', 'w1.json')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup .* changed during run/); // no writer report at all
+});
+
 test('verify: invalidated with missing file fails; with file touched passes', () => {
   const { b, id, d } = flow();
   repArr(d, 'w1', [INV, NEW1]); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
