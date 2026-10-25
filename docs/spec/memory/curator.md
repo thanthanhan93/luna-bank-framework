@@ -59,12 +59,13 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 
 1. `bank curate prep [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
-2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after the previous one returns), each writing `batch-<k>.json`.
+2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after every agent of the previous wave has returned), each writing `batch-<k>.json`.
 3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails; a `todo` with `match: existing` also passes when `work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md` exists); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
    Success writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
-4. Knowledge writers (one per fact file, in waves of at most 10, next wave after the previous one returns) and the drafter run in parallel.
+4. Knowledge writers (one per fact file, in waves of at most 10, next wave after every agent of the previous wave has returned) and the drafter run in parallel.
+   Respawns (step 3) and retarget writers count toward the cap of 10 running subagents; run ids go one after another.
 5. `bank curate verify --run <id>` is the only writer of backlog Todo lines.
-   It applies todos to backlog; a todo whose target has no open `backlog/<id>.md` but is closed under `backlog/done/` is not re-added (prints `todo for closed item <id>: <claim>`). It rejects false receipts by note mtime against `started` (a report `new|updated|invalidated` whose note mtime is before `started` or missing; a report `dup|already-in-bank` whose note mtime is at or after `started`, unless another report of the same run with `new|updated|invalidated` has the same path), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
+   It applies todos to backlog; a todo whose target has no open `backlog/<id>.md` but is closed under `backlog/done/` is not re-added, regardless of `match` (also `match: new` with an id equal to a closed item); it becomes a summary line `todo-closed <id>: <claim> (src: <log>)` in `summary.txt`, stdout and the commit body (`todo-closed:<id>` in the per-unit outcome line). It rejects false receipts by note mtime against `started` (a report `new|updated|invalidated` whose note mtime is before `started` or missing; a report `dup|already-in-bank` whose note mtime is at or after `started`, unless another report of the same run with `new|updated|invalidated` has the same path), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
    Accepted gap: a session editing the same note during the run hides a false `dup`.
    It never touches git.
 6. The orchestrator prints `summary.txt`, then asks the batched rule prompt ([below](#approval)), writes approved rules and records `decisions.json`.
