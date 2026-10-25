@@ -36,7 +36,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
   - The orchestrator shows `summary.txt`, collects rule drafts and y/n into `decisions.json`, and writes approved `bank:rules/`; `bin/curate.mjs commit --run <id>` stamps `curated: <run-id> <hash12>` on processed logs (`<run-id>` only on stubs), prints bank check as warnings (never halts), writes `body.txt`, calls `bank sync --msg body.txt`, and writes `committed.txt` (sha of the commit whose body has `run: <id>`). Nothing deletes logs or stubs.
   - Run dir `bank:.cache/curate/<run>/` (self-gitignored): `units.json` (incl. `started` ms), `batch-<k>.prompt.md`, `batch-<k>.json`, `facts/`, `lessons.json`, `todos.json`, `drops.json`, `writer/*.json`, `summary.txt`, `decisions.json`, `body.txt`, `committed.txt`.
 - Backlog: `backlogCmd()` add writes `bank:work/<p>/backlog/<id>.md`; claim writes `<id>.claim` (owner = `claimKey()`, the branch or `dir:<repo>`); done moves the item to `backlog/done/<id>-<date>.md` (`docs/adr/0034-backlog-replaces-state.md`).
-- `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin; ends with `check()`.
+- `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, the curate agents into `~/.claude/agents/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin, critic, curate agents and commands; ends with `check()`.
 - `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
 - opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context protocol`, `context rules --global` and `context index`, once per session.
 
@@ -57,7 +57,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 - `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
 - `agent-skills/`: skills (list: `ls agent-skills/`); touch to change an agent workflow.
-- `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer.
+- `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer. The curate agents live in `agent-skills/curate/agents/` (the plugin does not ship them; `bank setup` links them).
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
 - `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate-*.test.mjs`, shared helpers in `bin/testkit.mjs`) and their tests; touch for any behavior change.

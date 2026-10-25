@@ -30,16 +30,17 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 | Role | Input | Decides | Writes |
 |---|---|---|---|
-| Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`, `extractor.md`, `labels.md` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
-| Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`, `writer.md` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
-| Rule drafter (sonnet, one) | `lessons.json`, `drafter.md` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
+| Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
+| Knowledge writer (sonnet, one per slug) | `facts/<scope>--<slug>.json`; agent `curate-writer` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
+| Rule drafter (sonnet, one) | `lessons.json`; agent `curate-drafter` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
 | Script (`bank curate`) | run dir files, note mtimes | false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files and their side paths (PROMOTE source, merged rules, DEMOTE note), `decisions.json` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/` or logs.
-Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
+The agents are `agent-skills/curate/agents/curate-{extractor,writer,drafter}.md`; the task prompt carries run data lines only (`bank=`, `repo=`, `project=`, `out=`/`report=`, `units=`/`facts=`/`lessons=`) and each agent reads the protocol itself.
+Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
 
-### Label rules (details in `labels.md`)
+### Label rules (details in `agent-skills/curate/agents/curate-extractor.md`)
 - `drop` with `in-repo` needs a confirmed path: the extractor read or grepped the named file and the exact claim is there.
   Measured numbers, eval results, observed tool behaviour, decisions with reasons and user quotes are never `in-repo`.
 - A `Done:` line with numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context.
@@ -49,16 +50,16 @@ Label wording lives in `agent-skills/curate/labels.md`; it maps the log headings
 
 ### Rule drafting
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
-- Re-check (D8): a user-ordered `rules/` edit named in a log is re-checked by the drafter, outcome `kept` unless it breaks the 100-line budget, duplicates or conflicts with another rule, or has the wrong scope (then the user is asked y/n).
+- Re-check (D8): a user-ordered `rules/` edit named in a log is re-checked by the drafter, outcome `kept` unless it is over budget (`bank check` warns, /curate trims), duplicates or conflicts with another rule, or has the wrong scope (then the user is asked y/n).
   Safety net: `git -C <bank> diff <base> -- rules/` with `<base>` = `git -C <bank> log --grep='^curate:' -1 --format=%H`; skipped when there is no curate commit (D15).
-- Budget (D16): `rules/<scope>` over 100 lines is a warning the drafter handles by merge, trim, promote or demote, each as a draft the user approves.
+- Budget (D16): a rules file set over budget is a `bank check` warning the drafter handles by merge, trim, promote or demote, each as a draft the user approves; the number lives in code only (`RULES_MAX` in `bin/context.mjs`).
 - Dedupe: the drafter reads the last 20 `curate:` commit bodies; a lesson already approved or declined there with no new evidence is a no-op `dup-of:<rule>`.
 
 ## Steps
 
 1. `bank curate prep [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
-2. Extractors run in parallel, one per batch, each writing `batch-<k>.json`.
+2. Extractors (`curate-extractor`, spawned by name) run in parallel, one per batch, each writing `batch-<k>.json`.
 3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
    Success writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
 4. Knowledge writers (one per fact file) and the drafter run in parallel.
@@ -83,7 +84,7 @@ A lesson changing `protocol/protocol.md` gets no prompt: outcome `framework:<sum
 
 ````markdown
 ### [2/4] EDIT `rules/global/pushback.md`
-`+1 lines · always · 81/100`
+`+1 lines · always · 81`
 
 **What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
 *Source: log 10-19, Failures section*

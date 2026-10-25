@@ -3,13 +3,13 @@
 Reusable design for a pilot that picks model, batch size or context split for an LLM pipeline step.
 Worked example: the curate role-split pilot.
 - Proposal and decision rules: `docs/proposals/2026-10-24-curate-role-split.md` (decisions 12-13).
-- Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `judge.md`; prompts `labels.md` and `extractor.md` now live in `agent-skills/curate/`). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
+- Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `judge.md`; the extractor runs from `agent-skills/curate/agents/curate-extractor.md` via `--system-prompt-file`; P0 is retired, `SKILL.md` now spawns agents by name). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
 
 ## 1. When to pilot
 - Pilot when the answer depends on model behaviour and cost: model choice, batch size N, split vs single context.
 - Do not pilot a question that reading the spec or code answers.
 - Write the decision rules before the first run, in the proposal.
-- Example rules: P1 (haiku) within acceptable parity of P2 (sonnet) adopts haiku; P2 within parity of P3 (N=1) adopts N=3; no arm clearly better than P0 halts the split.
+- Example rules: P1 (haiku) within acceptable parity of P2 (sonnet) adopts haiku; P2 within parity of P3 (N=1) adopts N=3; no arm clearly better than P0 halts the split (P0 retired since).
 - Also write the acceptance target (here: missed points down at least 50% vs the audit baseline).
 
 ## 2. Ground truth
@@ -19,7 +19,7 @@ Worked example: the curate role-split pilot.
 - Mark each expected label `stated` or `inferred` (`label_basis` in the GT file). Here 9 stated, 57 inferred, 10 without a label, over 76 points (66 MISSED+PARTIAL targets, 10 COVERED).
 - Inferred labels make label accuracy (`wrong_label`) a secondary metric only. The primary metric is point coverage.
 - Keep the COVERED points (10 here) as a regression check: things the old system got right must not be lost.
-- Keep the exact label definitions the arms use in the repo (`agent-skills/curate/labels.md`) so runs are reproducible.
+- Keep the exact label definitions the arms use in the repo (`agent-skills/curate/agents/curate-extractor.md`) so runs are reproducible.
 
 ## 3. Isolation
 - Sandbox = `git clone` of the real data repo, `git remote remove origin`, checkout a snapshot that predates the processing (`setup.sh`, base `7a9947d`).
@@ -27,12 +27,12 @@ Worked example: the curate role-split pilot.
 - Every model call gets `MEMORY_BANK=<sandbox>` and an empty `CLAUDE_CONFIG_DIR` (no hooks, skills, settings). Set both in the harness `env()`, never by hand.
 - Lesson: a helper command run once by hand without `MEMORY_BANK` hit the real bank. Put env in the harness.
 - Check the real repo before and after: `git status --short | wc -l`, `git rev-parse HEAD`, `find <repo> -newer <marker>`.
-- Limit: an arm with unscoped `Bash(git:*)` or `Bash(rm:*)` can still escape; `Edit`/`Write` path scoping does not cover Bash (`WRITE_TOOLS` in `run.mjs`, used by P0). Prefer dropping that arm, or sandbox `HOME`.
+- Limit: an arm with unscoped `Bash(git:*)` or `Bash(rm:*)` can still escape; `Edit`/`Write` path scoping does not cover Bash (the pilot arms run only the extractor with `EXTRACT_TOOLS` in `run.mjs`; the P0 write-tools risk is gone with P0). Keep arms on scoped tools, or sandbox `HOME`.
 - Read-only arms get read tools only (`READ_TOOLS`); the judge gets `--tools ''`.
 
 ## 4. Arms
 - One variable per arm: model or N, not both. Example: P1 haiku N=3, P2 sonnet N=3, P3 sonnet N=1.
-- A baseline arm is optional. Under a cost cap the audit itself is the baseline (P0, the current skill in one context, was dropped to fit the budget).
+- A baseline arm is optional. Under a cost cap the audit itself is the baseline (P0, the current skill in one context, was dropped to fit the budget, then retired).
 - Give each arm its own sandbox and output dir (`runs/<arm>/`) so reruns do not overwrite. P2b (fixed labels) sits beside P2.
 - Finished calls are skipped unless `--force`; a rerun with changed inputs gets a new arm name.
 
@@ -48,7 +48,7 @@ Worked example: the curate role-split pilot.
 ## 6. Error analysis before scaling
 - After the cheapest arm, classify misses by cause before adding arms.
 - Here 18 of 27 misses came from one drop rule (`in-repo`): a definition problem, not a model problem.
-- Fix the definition (`agent-skills/curate/labels.md`, `extractor.md`) and rerun one arm (P2b) instead of adding arms.
+- Fix the definition (`agent-skills/curate/agents/curate-extractor.md`) and rerun one arm (P2b) instead of adding arms.
 - A model comparison on a broken definition measures the definition.
 
 ## 7. Cost control

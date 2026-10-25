@@ -30,7 +30,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
-| `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank | skill | same skill dir |
+| `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync` | CLI | CLI |
 | **Maintain the bank** | | | |
@@ -41,7 +41,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
 | `/orchestrate`, `/pr`, `/redesign`, `/changelog` | coordinator loop, PR body template, redesign, changelog update | skill | same skill dir |
-| `critic` agent | shared reviewer subagent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
+| `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
 | eval | 29 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
@@ -63,10 +63,10 @@ It does these steps:
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
-4. Links every dir of `agent-skills/` into `~/.claude/skills/` (opencode reads them too).
+4. Links every dir of `agent-skills/` into `~/.claude/skills/` (opencode reads them too) and the curate agents `agent-skills/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
-6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships the critic agent as `luna-bank:critic`.
-7. Only when `~/.config/opencode` exists: links the plugin, critic agent and the `handoff`/`log` commands.
+6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships only the critic agent as `luna-bank:critic`; the curate agents come from step 4.
+7. Only when `~/.config/opencode` exists: links the plugin, critic agent, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 
@@ -90,7 +90,7 @@ claude plugin install luna-bank@luna-bank
 ```
 
 On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
-opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, `agents/critic.md` to `~/.config/opencode/agents/critic.md`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, `agents/critic.md` to `~/.config/opencode/agents/critic.md`, `agent-skills/curate/agents/*.md` to `~/.config/opencode/agents/`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
 ## 3. Verify
