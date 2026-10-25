@@ -14,30 +14,35 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context rules` | protocol, global + project rules, claimed item in full, backlog list, curate nudge | SessionStart hook | `context` hook |
+| `context rules` | protocol, global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `paths:` lessons | file-scoped rules load when the file is read | mirror + native load | `context paths` on `read` |
-| backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch | yes | yes |
+| backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done\|clean` | yes | yes |
+| `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |
-| `log-stub` | session ended without a log → pointer stub | SessionEnd, PreCompact | turn end, compaction |
+| `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
+| `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
-| stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate | yes | yes |
+| stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank | skill | same skill dir |
-| `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects | CLI | CLI |
+| `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
+| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync` | CLI | CLI |
 | **Maintain the bank** | | | |
-| `check` | lint: budgets, frontmatter, lesson sources, secrets | CLI | CLI |
+| `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
 | `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
+| `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
+| `/orchestrate`, `/pr`, `/redesign`, `/changelog` | coordinator loop, PR body template, redesign, changelog update | skill | same skill dir |
 | `critic` agent | shared reviewer subagent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
-| eval | 23 questions, bank vs `--no-bank`, `--repeat N` | - | - |
+| eval | 29 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
