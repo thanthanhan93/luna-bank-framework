@@ -48,8 +48,8 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 - Write one JSON array and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`.
 - One object per lesson (several lessons may share a draft; list all in `src`):
 ```json
-{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, NEW shows body only>","body":"<full text of the rule for NEW>","summary":"<one line, for NEW and EDIT>","reason":"<for no-op, kept, framework>"}
+{"kind":"NEW|EDIT|PROMOTE|DEMOTE|kept|framework|no-op","path":"rules/<scope>/<slug>.md","what_happened":"<1-2 lines>","src":["<log file>"],"quote":"user YYYY-MM-DD \"...\"","delta":"+3","total":"<n>/<max>","diff":"<unified diff, NEW shows body only>","body":"<full text of the rule for NEW>","summary":"<one line, for NEW, EDIT and DEMOTE>","reason":"<for no-op, kept, framework>"}
 ```
 - `total` = rule lines after the change, global plus the project's rules, counted as `bank check` counts them (`bin/check.mjs`, rules budget warn); `<max>` = `RULES_MAX` in `bin/context.mjs`.
-- `summary` = the rule's `summary:` frontmatter line (format: protocol Rules `File:`).
+- `summary` = the rule's `summary:` frontmatter line (format: protocol Rules `File:`); for DEMOTE it is the demoted note's `summary:` line (at most 80 chars, protocol `knowledge.md`).
 - Rule body: short, dense, one imperative per line, no filler.
