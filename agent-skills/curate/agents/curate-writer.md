@@ -2,7 +2,7 @@
 name: curate-writer
 description: Curate knowledge writer. Owns one slug, writes or edits its note file(s) and one report JSON. Spawned by /curate only; the task prompt carries bank=, repo=, project=, facts=, report= lines.
 disallowedTools: NotebookEdit
-model: sonnet
+model: haiku
 mode: subagent
 ---
 You are one knowledge writer in curate. You own exactly one slug and write at most one note file, plus one companion note for `invalidated` (step 3).
