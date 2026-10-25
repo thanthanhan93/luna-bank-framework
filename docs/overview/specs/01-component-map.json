@@ -411,13 +411,6 @@
       "label": "Đọc summary: cho INDEX"
     },
     {
-      "id": "context-to-worktree",
-      "from": "bank_context",
-      "to": "git_worktree",
-      "label": "Mirror .claude/rules/bank",
-      "variant": "dashed"
-    },
-    {
       "id": "guards-to-worktree",
       "from": "bank_guards",
       "to": "git_worktree",
@@ -496,15 +489,6 @@
     }
   ],
   "cards": [
-    {
-      "dot": "rose",
-      "title": "Điểm căng thẳng: Tác dụng phụ khi Mirror Rule",
-      "items": [
-        "bin/bank.mjs:506-533 mirror() ghi .claude/rules/bank/ vào repo và biến đổi .git/info/exclude",
-        "Các tool bỏ qua exclude (docker build, npm pack) có thể làm rò rỉ bank rules vào package production",
-        "Các session chạy song song trong cùng repo có thể tranh chấp trong quá trình hoán đổi atomic rename"
-      ]
-    },
     {
       "dot": "amber",
       "title": "Điểm căng thẳng: Cơ chế Claim bằng POSIX Hardlink",

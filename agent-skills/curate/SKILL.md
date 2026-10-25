@@ -49,7 +49,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
    Scope of a rule (project or global): see `protocol/protocol.md` Scope; do not restate it.
 ````markdown
 ### [<i>/<n>] <NEW|EDIT|PROMOTE|DEMOTE> `rules/<scope>/<slug>.md`
-`+<delta> lines · always|paths · <total>/100`
+`+<delta> lines · <total>/100`
 
 **What happened:** <1-2 lines in user's language>
 *Source: <log file>, user "<quote>"*
@@ -61,7 +61,7 @@ Role prompts live next to this file: `extractor.md`, `labels.md`, `writer.md`, `
 
 > **y** write · **n** skip · **e** edit text
 ````
-8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary` (and `paths` only if the draft has it); print the written diff.
+8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md` with frontmatter `source`, `created`, `summary`; never write `paths:`; print the written diff.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
    `no-op` draft: do not prompt the user, do not record in `decisions.json`.
    `kept`: the drafter's user-ordered edit re-check passed; record outcome `kept`, write nothing.

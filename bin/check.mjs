@@ -29,6 +29,7 @@ export function checkData() {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
+    if (k === 'rules' && fm && 'paths' in fm) bad.push(`${rel}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
     if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
     else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
       need(rel, fm, ['source', 'created']);

@@ -91,6 +91,29 @@ test('check: rules over 100 lines warns, exit 0', () => {
   assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
 });
 
+test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
+  const bad = (rel) => new RegExp(`${rel.replace(/[./]/g, m => '\\' + m)}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
+  const bank = tmp();
+  put(bank, 'rules/p/inline.md', '---\ncreated: 2026-01-01\nsource: x\npaths: ["**/README.md"]\n---\nL\n');
+  put(bank, 'rules/global/block.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n  - a/**\n---\nL\n');
+  put(bank, 'rules/p/empty.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n---\nL\n');
+  put(bank, 'rules/p/ok.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, bad('rules/p/inline.md'));
+  assert.match(r.stdout, bad('rules/global/block.md'));
+  assert.match(r.stdout, bad('rules/p/empty.md'));
+  assert.doesNotMatch(r.stdout, /rules\/p\/ok\.md: frontmatter/);
+});
+
+test('check: rule without frontmatter or without paths key has no paths: line', () => {
+  const bank = tmp();
+  put(bank, 'rules/p/plain.md', 'plain rule, no frontmatter\n');
+  put(bank, 'rules/p/fm.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /frontmatter 'paths:'/);
+});
+
 test('check: flags secrets without echoing them', () => {
   const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
   put(bank, 'knowledge/p/a.md', note('ok') + `aws ${key}\n`);

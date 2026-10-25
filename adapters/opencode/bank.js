@@ -1,6 +1,5 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
-// Same script as Claude Code: rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt;
-// `paths:` lessons are appended to the result of a matching `read`, once per session (again after compaction).
+// Same script as Claude Code: rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
 import { spawn, execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,16 +8,13 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
-// `context paths` prints each lesson after a `<!-- rules/... -->` header line.
-// ponytail: a lesson body containing such an exact header line would split wrongly; upgrade: a `--json` output.
-const HEADER = /^<!-- (rules\/\S+\.md) -->$/m;
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
-  // Per session: cwd, system text (computed once, like SessionStart), injected lesson paths.
+  // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), seen = new Map(), guards = new Map(), lastTokens = new Map();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -34,7 +30,7 @@ async function setup(ctx) {
     let t = sys.get(e.sessionID);
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
-      const [rules, index] = await Promise.all([bank(cwd, undefined, 'context', 'rules', '--global', '--no-mirror'), bank(cwd, undefined, 'context', 'index')]);
+      const [rules, index] = await Promise.all([bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'index')]);
       t = [rules && `# Memory bank\n${rules}`, index && `# Memory bank INDEX (knowledge notes in $MEMORY_BANK/knowledge/)\n${index}`].filter(Boolean).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
@@ -42,7 +38,6 @@ async function setup(ctx) {
     const g = guards.get(e.sessionID);
     if (g) e.system.push({ type: 'text', text: g });
   });
-  // Compaction may drop earlier read results, so lessons are injected again afterwards.
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {
@@ -57,7 +52,7 @@ async function setup(ctx) {
     } catch (e) { console.error('bank: log-stub:', e.message); }
   };
   await ctx.session.hook('compaction', async e => {
-    seen.delete(e.sessionID); guards.delete(e.sessionID); lastTokens.delete(e.sessionID); sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
+    guards.delete(e.sessionID); lastTokens.delete(e.sessionID); sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
     await stub(e.sessionID, 'opencode compaction');
   });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
@@ -76,13 +71,6 @@ async function setup(ctx) {
     }
     await stub(sid, 'opencode ' + e.type);
   } })().catch(err => console.error('bank: events:', err.message));
-  await ctx.tool.hook('execute.after', async e => {
-    if (e.tool !== 'read' || e.status !== 'completed' || !e.input?.path || !Array.isArray(e.result?.content)) return;
-    const s = seen.get(e.sessionID) || new Set(); seen.set(e.sessionID, s);
-    const parts = (await bank(await dir(e.sessionID), undefined, 'context', 'paths', e.input.path)).split(/\n(?=<!-- rules\/\S+\.md -->$)/m);
-    const fresh = parts.map(p => p.trim()).filter(p => { const m = p.match(HEADER); return m && !s.has(m[1]) && s.add(m[1]); });
-    if (fresh.length) e.result.content.push({ type: 'text', text: `<memory-bank-lessons for="${e.input.path}">\n${fresh.join('\n\n')}\n</memory-bank-lessons>` });
-  });
 }
 
 export default { id: 'memory-bank', setup };

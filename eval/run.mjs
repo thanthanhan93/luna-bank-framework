@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -87,7 +87,6 @@ const dryRun = (q, e) => { // static checks, no claude
   for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);
   for (const s of d.index || []) if (!idx.includes(s)) err.push(`index missing "${s}"`);
   for (const s of d.noIndex || []) if (idx.includes(s)) err.push(`index leak "${s}"`);
-  if (d.mirror && !existsSync(join(e.repo, '.claude/rules/bank', d.mirror))) err.push(`paths mirror missing ${d.mirror}`);
   return { pass: !err.length, why: err.join('; ') || 'ok' };
 };
 

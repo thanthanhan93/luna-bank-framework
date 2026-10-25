@@ -5306,10 +5306,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <path data-graph-role="automatic-crossover-underlay" d="M 440 114 L 480 114 Q 488 114 488 122 L 488 399 Q 488 407 496 407 L 652 407 Q 660 407 660 415 L 660 480" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
           <path data-edge-from="bank_context" data-edge-to="bank_know_data" data-edge-label="Đọc summary: cho INDEX" data-edge-key="12" data-edge-id="context-to-know" data-composition-points="440,114;488,114;488,407;660,407;660,480" data-composition-crossover="halo" data-composition-independent="true" d="M 440 114 L 480 114 Q 488 114 488 122 L 488 399 Q 488 407 496 407 L 652 407 Q 660 407 660 415 L 660 480" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
-        <g data-graph-role="automatic-crossover" style="--step:13">
-          <path data-graph-role="automatic-crossover-underlay" d="M 376 148 L 376 164 Q 376 172 384 172 L 828 172 Q 836 172 836 180 L 836 209 Q 836 217 844 217 L 860 217" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="bank_context" data-edge-to="git_worktree" data-edge-label="Mirror .claude/rules/bank" data-edge-key="13" data-edge-id="context-to-worktree" data-composition-points="376,148;376,172;836,172;836,217;860,217" data-composition-crossover="halo" data-composition-independent="true" d="M 376 148 L 376 164 Q 376 172 384 172 L 828 172 Q 836 172 836 180 L 836 209 Q 836 217 844 217 L 860 217" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        </g>
         <g data-graph-role="automatic-crossover" style="--step:14">
           <path data-graph-role="automatic-crossover-underlay" d="M 440 231 L 860 231" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
           <path data-edge-from="bank_guards" data-edge-to="git_worktree" data-edge-label="Kiểm tra branch &amp; commit/PR" data-edge-key="14" data-edge-id="guards-to-worktree" data-composition-points="440,231;860,231" data-composition-crossover="halo" data-composition-independent="true" d="M 440 231 L 860 231" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
@@ -5638,10 +5634,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="538.4000000000001" y="454.75" width="115.6" height="14" rx="3" class="c-mask"/>
           <text x="596.2" y="464.75" class="t-edge-default" font-size="8" text-anchor="middle">Đọc summary: cho INDEX</text>
         </g>
-        <g data-detail="context" data-edge-from="bank_context" data-edge-to="git_worktree" data-edge-label="Mirror .claude/rules/bank" data-edge-key="13" data-edge-id="context-to-worktree">
-          <rect x="541" y="152" width="130" height="14" rx="3" class="c-mask"/>
-          <text x="606" y="162" class="t-edge-dashed" font-size="8" text-anchor="middle">Mirror .claude/rules/bank</text>
-        </g>
         <g data-detail="context" data-edge-from="bank_guards" data-edge-to="git_worktree" data-edge-label="Kiểm tra branch &amp; commit/PR" data-edge-key="14" data-edge-id="guards-to-worktree">
           <rect x="580.2" y="211" width="139.6" height="14" rx="3" class="c-mask"/>
           <text x="650" y="221" class="t-edge-security" font-size="8" text-anchor="middle">Kiểm tra branch &amp; commit/PR</text>
@@ -5903,18 +5895,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
     <!-- Info Cards -->
     <div class="cards">
-      <div class="card">
-        <div class="card-header">
-          <div class="card-dot rose"></div>
-          <h3>Điểm căng thẳng: Tác dụng phụ khi Mirror Rule</h3>
-        </div>
-        <ul>
-          <li>bin/bank.mjs:506-533 mirror() ghi .claude/rules/bank/ vào repo và biến đổi .git/info/exclude</li>
-          <li>Các tool bỏ qua exclude (docker build, npm pack) có thể làm rò rỉ bank rules vào package production</li>
-          <li>Các session chạy song song trong cùng repo có thể tranh chấp trong quá trình hoán đổi atomic rename</li>
-        </ul>
-      </div>
-
       <div class="card">
         <div class="card-header">
           <div class="card-dot amber"></div>

@@ -54,51 +54,6 @@
       "tag": "adapters/opencode:33-44"
     },
     {
-      "id": "cc_mirror",
-      "type": "cloud",
-      "label": "Mirror Rule CC",
-      "sublabel": "ghi .claude/rules/bank/, exclude git",
-      "pos": [
-        40,
-        200
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/bank.mjs:506-532"
-    },
-    {
-      "id": "core_paths",
-      "type": "backend",
-      "label": "Bộ lọc Paths",
-      "sublabel": "pathsOutput theo glob file",
-      "pos": [
-        420,
-        200
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/bank.mjs:535-541"
-    },
-    {
-      "id": "oc_tool_hook",
-      "type": "cloud",
-      "label": "Hook Tool Opencode",
-      "sublabel": "execute.after trên 'read'",
-      "pos": [
-        800,
-        200
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode:79-85"
-    },
-    {
       "id": "cc_git_guard",
       "type": "security",
       "label": "Git Guard CC",
@@ -294,7 +249,6 @@
       "label": "Bank Core Engine Dùng chung (bin/bank.mjs & bin/setup.mjs)",
       "wraps": [
         "core_context",
-        "core_paths",
         "core_guards",
         "core_tokens",
         "core_capture",
@@ -306,7 +260,6 @@
       "label": "Harness Opencode (adapters/opencode/ & commands)",
       "wraps": [
         "oc_context",
-        "oc_tool_hook",
         "oc_missing_guard",
         "oc_token_guard",
         "oc_log_stub",
@@ -328,20 +281,6 @@
       "to": "core_context",
       "label": "execFile bất đồng bộ",
       "variant": "emphasis"
-    },
-    {
-      "id": "c_cc_mirror",
-      "from": "core_context",
-      "to": "cc_mirror",
-      "label": "mirror() ghi file local",
-      "variant": "dashed"
-    },
-    {
-      "id": "c_oc_tool",
-      "from": "oc_tool_hook",
-      "to": "core_paths",
-      "label": "gọi context paths <file>",
-      "variant": "default"
     },
     {
       "id": "c_cc_git",
@@ -406,17 +345,8 @@
       "title": "Điểm căng thẳng: Thiếu Git Guard trong Opencode",
       "items": [
         "hooks/hooks.json:62-72 & bin/bank.mjs:781-825: Claude Code chặn git push vào PR đã merge, checkout chuyển nhánh ở main checkout và commit co-author",
-        "Opencode 2.0.26 không có hook PreToolUse cho Bash (adapters/opencode/bank.js chỉ có execute.after trên read; docs/spec/memory/adapters.md:48-58 bỏ trống git-guard)",
+        "Opencode 2.0.26 không có hook PreToolUse cho Bash (docs/spec/memory/adapters.md:48-58 bỏ trống git-guard)",
         "Bất đối xứng bảo mật: Claude Code chặn ngay tại CLI trước khi shell chạy; Opencode hoàn toàn dựa vào prompt tuân thủ của model"
-      ]
-    },
-    {
-      "dot": "amber",
-      "title": "Điểm căng thẳng: Phân kỳ giữa Mirror File và Hook Tool",
-      "items": [
-        "bin/bank.mjs:506-532: Claude Code mirror paths: rules vào .claude/rules/bank/ khi context rules chạy, sửa .git/info/exclude để Claude Code đọc native khi Read",
-        "adapters/opencode/bank.js:79-85: Opencode truyền --no-mirror khi context rules, dùng execute.after trên tool read để gọi context paths <file> chèn động",
-        "Opencode giữ worktree sạch; Claude Code ghi đĩa và biến đổi cấu hình git cục bộ"
       ]
     },
     {
