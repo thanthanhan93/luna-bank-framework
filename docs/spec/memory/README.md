@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done|clean | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
+bin/bank.mjs                              # context rules | context index | context paths | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; role prompts next to it (extractor, labels, writer, drafter)
 bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep | validate | verify | commit
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
@@ -50,7 +50,7 @@ knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 ```
 
-`recent [--days N]`: read-only timeline of sessions across projects (uncurated logs, stubs as pointer, logs in `curate:` commits with their curate outcome, project git log).
+`recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
 Session-start context prints one `recent (2d): ...` slug line.
 
@@ -94,7 +94,6 @@ Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slu
 ```markdown
 ---
 created: YYYY-MM-DD
-prio: 1|2|3            # optional, default 2; replaces Todo order across items
 source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
@@ -116,7 +115,7 @@ Status is derived, not a field:
 - **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
 - **parked:** every Todo line is a `when <trigger>` line.
 - **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
-- **release:** claim removed; the item stays in the backlog. `clean` uses it for stale claims.
+- **release:** claim removed; the item stays in the backlog.
 - **drop:** item file, claim and `handoff/<branch>.md` of the claiming branch deleted; same guard as done.
 - **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md`, claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
 
@@ -125,7 +124,7 @@ Status is derived, not a field:
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*` without `paths:`. Budget 100 body lines in total (frontmatter not counted), script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, `prio`, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
+3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).
@@ -152,7 +151,7 @@ Context is about 5-6k tokens:
 | Overview | `knowledge/<project>/overview.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
 | Log | `work/<project>/log/<date>-<hhmm>-<slug>.md` | session | /curate / `recent` | session (own, in place); /curate marks `curated: <run-id> <hash12>` (archived later) | never (kept after /curate) |
 | Stub | `work/<project>/log/<date>-<hhmm>-stub-<id>.md` | log-stub hook | /curate / `recent` | log-stub hook; /curate marks `curated: <run-id>` (archived later) | never (kept after /curate) |
-| Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) / `backlog clean` (not in /curate) |
+| Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) |
 | Handoff | `work/<project>/handoff/<branch>.md` | session (`/handoff`) | session | session (`/handoff` overwrite) | session (`backlog done`) |
 | Rules | `rules/<project\|global>/<slug>.md` | explicit user order (logged) / /curate | session / /curate | explicit user order (logged) / /curate | explicit user order (logged) / /curate (`rm`) |
 | Work doc | `work/<project>/docs/<date>-<slug>.md` | session | session | session | session |

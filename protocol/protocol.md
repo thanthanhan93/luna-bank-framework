@@ -23,7 +23,7 @@
   Work doc `docs/<date>-<slug>.md`: a proposal or design doc the repo does not hold. Session writes it.
 
 ## Read
-- Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → snapshot history (`git -C <bank> show <snap>:<path>`) → knowledge.
+- Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → knowledge.
 - Look up knowledge before guessing: `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`).
 - Look up repo docs: `rg -i <terms> docs/`.
 - Many hits (knowledge or docs) → a subagent summarises with sources.
@@ -44,5 +44,5 @@
 - User says a note or rule is wrong or outdated, ordering no change: add `CORRECTS <path>: <wrong> -> <right> (user <date> "<quote>")` to the log's `Facts:`; leave the file (/curate fixes it).
 - Unsure whether the user ordered a change: ask.
 - You find a stale or wrong note or rule: tell the user; add that `CORRECTS` line, source = your evidence (file:line or cmd+output).
-- Close a backlog item when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Also `backlog release <id>` (frees the claim), `drop <id>` (deletes the item), `list`, `clean`.
+- Close a backlog item when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Also `backlog release <id>` (frees the claim), `drop <id>` (deletes the item), `list`.
 - A session never runs git in the bank; the SessionEnd hook and /curate snapshot it; `bank sync` pushes.

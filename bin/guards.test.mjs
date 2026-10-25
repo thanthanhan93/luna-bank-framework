@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, g } from './testkit.mjs';
+// Same sanitize rule as guards.mjs:9 (session id -> marker name).
+const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
 test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
   const d = tmp(), f = join(d, 't.jsonl');
@@ -18,7 +20,7 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   const sid = `loop${process.pid}`;
   assert.equal(JSON.parse(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid })).hookSpecificOutput.hookEventName, 'Stop');
   assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
-  rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`));
+  rmSync(markerOf(sid));
   assert.match(guard([a(160000), a(0)]), /160k/, 'zero-usage synthetic message skipped');
   assert.match(JSON.parse(cg(JSON.stringify({ tokens: 160000 })).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(cg(JSON.stringify({ tokens: 1000 })).stdout, '');
@@ -33,7 +35,8 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
   assert.equal(guard([a(160000), cb(10000)]), '');
   assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/);
-  const sid = `loop-compact-${process.pid}`;
+  const sid = `loop-compact-${process.pid}`, mark = markerOf(sid);
+  rmSync(mark, { force: true });
   const stopH = { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid };
   assert.match(JSON.parse(guard([a(160000)], stopH)).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(guard([a(160000)], stopH), '', 'second Stop is silent');
@@ -41,7 +44,8 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
   assert.equal(pc.status, 0);
   assert.equal(pc.stdout, '');
   assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /Context 155k tokens/);
-  rmSync(join(tmpdir(), `bank-ctx-guard-${sid}`), { force: true });
+  rmSync(mark, { force: true });
+  assert.equal(existsSync(mark), false, 'cleanup hits the sanitized marker path');
 });
 
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {

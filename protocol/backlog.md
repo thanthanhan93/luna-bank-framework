@@ -5,7 +5,6 @@ File `work/<project>/backlog/<id>.md`, about 20 lines at most; a long plan goes 
 ```
 ---
 created: YYYY-MM-DD
-prio: 1|2|3                     # optional, default 2
 ---
 # <title>
 Intent: <why + where it stands, one line>

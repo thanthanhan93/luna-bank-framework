@@ -105,7 +105,7 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
     tUse('Write', { file_path: join(bank, 'knowledge/k1/n.md'), content: 'x' }, 'w1'),
     tUse('Bash', { command: `cat >> ${bank}/rules/k1/r.md <<'EOF'` }, 'b1'),
     tUse('Bash', { command: `B=${bank}; echo hi > $B/work/k1/handoff/h.md` }, 'b2'),
-    tUse('Bash', { command: 'bank.mjs backlog add "Fix the thing" --prio 1; node x/bin/bank.mjs backlog done fix-it' }, 'b3'),
+    tUse('Bash', { command: 'bank.mjs backlog add "Fix the thing"; node x/bin/bank.mjs backlog done fix-it' }, 'b3'),
     tUse('Bash', { command: 'cat > /tmp/not-bank.md' }, 'b4'),
   ));
   stubIn(bank, repo, { session_id: 'k1k1k1k1-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
