@@ -100,11 +100,13 @@ A lesson changing `protocol/protocol.md` gets no prompt: outcome `framework:<sum
 ````
 
 - `y`: the orchestrator writes the file from the draft's `body` (rule text only) to `rules/<project>/` (or `rules/global/`) and prints the real diff of the written file; it never applies `diff`.
-  It builds the frontmatter: NEW per protocol Rules `File:`; EDIT the existing file's; PROMOTE the source file's; a merge the survivor's.
-  A draft `summary` replaces the `summary:` line; `paths:` is always dropped.
-  A NEW, EDIT or PROMOTE draft with no `body` is skipped (`skipped <path>: no body`), not prompted and not recorded in `decisions.json`.
+  It builds the frontmatter: NEW `source:` the draft's `quote`, `created:` the run date, `summary:` the draft `summary`; EDIT the existing file's (built as NEW if it has none); PROMOTE the draft `from` file's; a merge the survivor's.
+  A draft `summary` replaces the `summary:` line; `paths:` is always dropped (the drafter moves that condition into `body`).
+  PROMOTE and merge drafts carry `from` (source files); the orchestrator deletes them after writing.
+  DEMOTE needs no `body`: the note body is the source rule's body, its frontmatter the rule's `source:` and `created:` plus the draft `summary`; the source rule file is then deleted.
+  A NEW, EDIT or PROMOTE draft with no `body`: the drafter is respawned once for it; still none: skipped (`skipped <path>: no body`), not prompted, recorded `declined` (the commit marks all logs curated, so nothing re-drafts it).
 - `n`: nothing is written; recorded `declined` in the commit body so a later run sees it.
-- `e`: the user's text replaces the draft's `body`; re-render **Change:** and ask `y / n`; on `y` the decision is `approved`.
+- `e`: the user's text replaces the draft's `body` (a leading `---` frontmatter block is removed; its `summary:` line replaces the draft `summary`); re-render **Change:** and ask `y / n`; on `y` the decision is `approved`.
 
 RULES changes that need approval: new lesson, promote to global, merge or edit, demote or remove.
 WORK and KNOWLEDGE changes need none.

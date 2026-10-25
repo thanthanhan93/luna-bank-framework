@@ -50,7 +50,8 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns 
 7. **Approve rules**: read the drafts from `<run dir>/drafts.json` and show them in one batched prompt, each as below, items separated by `---`, rendered as Markdown (not wrapped in one code block).
    Ask `y` write, `n` skip, `e` edit per draft; `e`: take the user's text, re-render, ask y/n again.
    No drafts: skip the prompt.
-   A NEW, EDIT or PROMOTE draft with no `body`: do not prompt it, never fall back to applying `diff`; tell the user `skipped <path>: no body` and do not record it in `decisions.json` (the next run re-drafts it).
+   A NEW, EDIT or PROMOTE draft with no `body`: respawn `curate-drafter` once for that draft (same task-prompt lines).
+   Still no `body`: do not prompt it, never fall back to applying `diff`; tell the user `skipped <path>: no body` and record outcome `declined` in `decisions.json` (`bank curate commit` marks all logs curated, so nothing re-drafts it).
    Scope of a rule (project or global): see `protocol/protocol.md` Scope; do not restate it.
 ````markdown
 ### [<i>/<n>] <NEW|EDIT|PROMOTE|DEMOTE> `rules/<scope>/<slug>.md`
@@ -66,10 +67,12 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns 
 
 > **y** write · **n** skip · **e** edit text
 ````
-(`e`: the user's text replaces `body`; `diff` is recomputed for display.)
-8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md`: the file body is the draft's `body` verbatim (rule text below the frontmatter only, all kinds); the orchestrator builds the frontmatter, the draft never carries it.
-   Frontmatter: NEW = new, per protocol Rules `File:`; EDIT = the existing file's; PROMOTE = the source (project) file's; merge draft = that of the draft's `path` (survivor).
-   Every kind: a draft `summary` replaces the `summary:` line; the `paths:` line is dropped, never written.
+(`e`: the user's text replaces `body`; `diff` is recomputed for display. A leading `---` frontmatter block in the user's text is removed; a `summary:` line in it replaces the draft `summary`.)
+8. **Write rules**: write each `y` draft to `rules/<scope>/<slug>.md`: for NEW, EDIT and PROMOTE the file body is the draft's `body` verbatim (rule text below the frontmatter only); the orchestrator builds the frontmatter, the draft never carries it.
+   Frontmatter: NEW = `source:` the draft's `quote`, `created:` the run date, `summary:` the draft `summary`, rest per protocol Rules `File:`; EDIT = the existing file's, or built as NEW if it has none; PROMOTE = the draft `from` file's; merge draft = that of the draft's `path` (survivor).
+   NEW, EDIT and PROMOTE: a draft `summary` replaces the `summary:` line; the `paths:` line is dropped, never written.
+   PROMOTE and merge drafts: after writing, delete every file in `from` (the PROMOTE source, the absorbed rules).
+   DEMOTE: write `knowledge/<scope>/<slug>.md`: body = the source rule's body; frontmatter = the rule's `source:` and `created:` plus the draft `summary` (knowledge `summary`, at most 80 chars); then delete the source rule file.
    Never apply `diff`; it is display only.
    Print the real diff of the written file (`git -C <bank> diff -- <path>`, or diff against the old text), not the draft's `diff`.
    Write `<run dir>/decisions.json`: `{"rules":[{"path":"rules/<scope>/<slug>.md","outcome":"approved|declined|kept","src":"<log file>"}]}`; `path` is the draft's primary path (new rule, PROMOTE target, merge survivor, DEMOTE source).
