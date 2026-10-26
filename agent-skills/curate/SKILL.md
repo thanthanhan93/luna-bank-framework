@@ -47,6 +47,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 6. **Todos, write knowledge, and draft rules** in parallel:
    - **Todos**: `bank curate todos --run <id>`.
      Checks todo id sets (`dedup-todo.json`), then writes open backlog items and logs closed ones; on failure, respawn todo dedup once.
+     Keep its output lines (applied/closed items) for the step 8 report.
      Then rerun `bank curate verify --run <id> --dedup`, then `bank curate todos --run <id>`.
      Still failing: stop, report errors.
    - **Write knowledge**: spawn one `curate-writer` per group in `dedup-fact.json` (one per `target`), in waves under the cap.
@@ -57,9 +58,20 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
 7. **Verify**: `bank curate verify --run <id>`.
    Checks writer reports against note mtimes, draft staged files, and prints `summary.txt`.
+   Keep its `updated|created <slug>: <what> (src: <log>)` lines for the step 8 report.
    On failure: respawn failing writer or drafter once, rerun verify.
    Still failing: stop, report errors.
-8. **Approve rules**:
+8. **Report changes, ask lessons, approve rules**:
+   a. **Report**: show the user one block, in the user's language, of every bank change of this run:
+      - per knowledge note (from `summary.txt` lines): path, created/updated, one-line what changed, src log;
+      - per backlog item (from `bank curate todos` output): id and opened/closed;
+      - drops: count from `drops.json` (count only).
+      An empty section says "none". Show the block even when there are no rule drafts.
+   b. **Ask**: "Any lessons from this session to record as rules?" Wait for the answer.
+      A user-stated lesson is not drafted here: `curate-drafter` takes claims from `dedup-in-lesson.json` and evidence from log lines only (`agents/curate-drafter.md`), so a live user quote does not fit its input.
+      Tell the user to add it by direct rule order in a session (user-ordered rule, source = user quote).
+      No lessons: continue.
+   Then the rule-draft flow:
    Run `bank curate apply --run <id> --show`.
    Prints per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, raw `git diff --no-index`.
    Render each draft from the `--show` output and `<run dir>/drafts.json` in the template below; read nothing else for this.
