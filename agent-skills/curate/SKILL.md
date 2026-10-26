@@ -58,12 +58,30 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
    On failure: respawn failing writer or drafter once, then rerun verify.
    Still failing: stop, report errors.
 8. **Approve rules**:
-   Run `bank curate apply --run <id> --show` to display staged drafts and diffs.
-   Prompt the user y/n/e per draft.
-   If user requests edits (e), edit the staged file under `<run dir>/rules/...` and run `--show` again.
+   Run `bank curate apply --run <id> --show`.
+   The script prints per draft: number, `NEW|EDIT|move`, target, `quote:`, raw `git diff --no-index`.
+   Render each draft from the `--show` output and `<run dir>/drafts.json` in the template below; read nothing else for this.
+   Show all drafts in one batched prompt, items separated by `---`, rendered as Markdown (not wrapped in one code block).
+   Ask `y` write, `n` skip, `e` edit per draft.
+   `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render, ask y/n again.
    Apply approved drafts: `bank curate apply --run <id> --yes <1,3,...>`.
    It copies approved staged files into `rules/`, sets frontmatter (`source`, `created`, `summary`), deletes any `from` path, and writes `apply.json`.
    No drafts or all skipped: proceed to step 9.
+   Template per draft:
+   ````markdown
+   ### [<i>/<n>] <NEW|EDIT|move> `rules/<scope>/<slug>.md`
+   `+<delta> lines`
+
+   **What happened:** <1-2 lines in the user's language, written from summary, quote and diff>
+   *Source: <log file>, user "<quote>"*
+
+   ```diff
+   <diff from --show; NEW shows body only>
+   ```
+
+   > **y** write · **n** skip · **e** edit text
+   ````
+   `+<delta> lines` is the added/removed line count from the diff.
 9. **Commit**: `bank curate commit --run <id>`.
    It marks the logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, and calls `bank sync --msg` itself: one `curate:` commit of the whole bank with the summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user; fix nothing.

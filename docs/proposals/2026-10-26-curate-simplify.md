@@ -110,6 +110,8 @@ Judgment: rule body, or skip.
 - `--show`: per draft, number, kind, quote, and `git diff --no-index <bank copy> <staged copy>`.
 - y = write, n = drop, e = the user says what to change; the orchestrator edits the staged file and reruns `--show`.
 - `--yes 1,3`: copies approved files into `rules/`, adds frontmatter (`source`, `created`, `summary`), deletes `from`, records outcomes for `commit`.
+- The orchestrator re-renders `--show` output in the old approval template: heading, `+<delta> lines`, What happened, Source, diff, y/n/e line.
+- The script stays mechanical.
 - Replaces the orchestrator's hand-written rule files and `decisions.json`.
 
 ### `bank curate todos`
