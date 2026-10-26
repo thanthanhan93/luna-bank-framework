@@ -129,3 +129,62 @@ test('commit D3: approved path outside rules/ or with .. halts, nothing committe
     assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
   }
 });
+
+test('commit: outcomes from apply.json', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+
+  const t1 = 'rules/p/written.md';
+  const t2 = 'rules/p/moved.md';
+  const t3 = 'rules/p/declined.md';
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: t1, quote: 'quote 1', src: '2026-01-01-0100-a.md' },
+    { target: t2, quote: 'quote 2', src: '2026-01-01-0200-b.md' },
+    { target: t3, quote: 'quote 3', src: '2026-01-01-0300-stub-cccc3333.md' },
+  ]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify([
+    { target: t1, outcome: 'written' },
+    { target: t2, outcome: 'moved' },
+    { target: t3, outcome: 'declined' },
+  ]));
+  put(b, t1, RULE, 0);
+  put(b, t2, RULE, 0);
+
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const body = g(b, 'log', '-1', '--format=%b');
+  assert.match(body, /^rules rules\/p\/written\.md: approved \(src: 2026-01-01-0100-a\.md\)$/m);
+  assert.match(body, /^rules rules\/p\/moved\.md: approved \(src: 2026-01-01-0200-b\.md\)$/m);
+  assert.match(body, /^rules rules\/p\/declined\.md: declined \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /2 rules/);
+});
+
+test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'rules/p/r1.md', quote: 'q1' },
+  ]));
+
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /^bank: curate commit: missing apply\.json; run curate apply first$/m);
+});
+
+test('commit: no apply.json needed when all skipped', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'rules/p/r1.md', skip: 'no-evidence' },
+    { target: 'rules/p/r2.md', skip: 'user-ordered' },
+  ]));
+
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+

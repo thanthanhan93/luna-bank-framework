@@ -405,7 +405,28 @@ export function curateCmd(sub, args) {
   }
 
   function commit(R) {
-    const p = R.project, dec = decisions(R) || [], approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
+    const p = R.project;
+    const draftsFile = join(R.dir, 'drafts.json'), applyFile = join(R.dir, 'apply.json'), decFile = join(R.dir, 'decisions.json');
+    if (existsSync(draftsFile)) {
+      const drafts = readJson(draftsFile);
+      if (Array.isArray(drafts) && drafts.some(d => !d?.skip) && !existsSync(applyFile)) {
+        console.error('bank: curate commit: missing apply.json; run curate apply first');
+        return 1;
+      }
+    }
+    let dec = [];
+    if (existsSync(applyFile)) {
+      const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+      const srcMap = new Map((Array.isArray(drafts) ? drafts : []).map(d => [d?.target, d?.src || '?']));
+      dec = (readJson(applyFile) || []).map(e => ({
+        path: e.target,
+        outcome: (e.outcome === 'written' || e.outcome === 'moved') ? 'approved' : 'declined',
+        src: srcMap.get(e.target) || '?',
+      }));
+    } else if (existsSync(decFile)) {
+      dec = decisions(R) || [];
+    }
+    const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
     if (existsSync(join(R.dir, 'committed.txt'))) { console.error(`bank: curate commit: run ${R.run} already committed (${readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim()})`); return 1; }
     if (!existsSync(join(R.dir, 'summary.txt'))) { console.error('bank: curate commit: run curate verify first'); return 1; }
     for (const d of dec) if (!['approved', 'declined', 'kept'].includes(d.outcome)) { console.error(`bank: curate commit: bad decision outcome '${d.outcome}' for ${d.path}`); return 1; }
@@ -420,7 +441,8 @@ export function curateCmd(sub, args) {
     const { bad, warn } = checkData(); // errors are shown, never halt
     for (const m of [...bad, ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
-    const todos = rd('todos.json'), drops = rd('drops.json');
+    const todosDoneFile = join(R.dir, 'todos-done.json');
+    const todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : rd('todos.json'), drops = rd('drops.json');
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
     const closed = closedTargets(p, todos);
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
