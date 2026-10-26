@@ -67,20 +67,29 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    a. **Report**: show the user one block, in the user's language, of every bank change of this run, in this layout (headings UPPERCASE, `___` between sections, tree lines `├─`/`└─`):
       ````text
       📚 KNOWLEDGE
-      ├─ [+] <scope>/<slug>: <one-line what> (src: <log>)
-      ├─ [~] <scope>/<slug>: <one-line what> (src: <log>)
-      └─ [-] <scope>/<slug>: invalidated (src: <log>)
+      **<scope>/**
+      ├─ [+] <slug>
+      │    <what, one line, ≤8 words>
+      │    src: <log>
+      ├─ [~] <slug>
+      │    <what, one line, ≤8 words>
+      │    src: <log>
+      └─ [-] <slug>
+           invalidated
+           src: <log>
       ___
       📌 BACKLOG
-      ├─ [+] <id>: opened
-      └─ [-] <id>: closed
+      ├─ [+] <id>
+      └─ [-] <id>
       ___
       ⚠️ OFF-TOPIC (claims no note recorded)
       └─ <claim id>: <claim, short> (src: <log>:<line>)
       ___
       🗑️ DROPS: <n>
       ````
+      KNOWLEDGE groups notes under a bold `**<scope>/**` heading, one group per scope (e.g. `**global/**`); each note is 3 lines: `[mark] slug`, the `what` line indented 4 spaces under the tree connector, then `src:`.
       Marks: `[+]` created or opened, `[~]` edited, `[-]` note invalidated or backlog item closed, `[x]` draft rule skipped (LESSONS).
+      `what` is the summary compressed to ≤8 words in the user's language; `src` names the source log(s) shortened to the title part (drop the date prefix and `.md`, comma-separate several: `src: 1900-curate-split-modules, 1758-mixup-rescue`).
       Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines come from `summary.txt` lines starting `off-topic ` (copy id, claim and src verbatim into the report block); drops = count of `drops.json`.
       A skipped claim's id and text live only in `summary.txt` and the commit body, not in `knowledge/`; the user may record it by hand from the source log.
       An empty section says "none". Show the block even when there are no rule drafts.
