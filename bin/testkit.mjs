@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -45,19 +45,25 @@ export function prepBank() {
 
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
-export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
+// writer report, new schema {target, status, summary}; override fields via o
+export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'adds note one', ...o }])); };
+// dedup-fact.json: groups [{target, claims}]
+export const dedupFact = (d, groups) => writeFileSync(join(d, 'dedup-fact.json'), JSON.stringify(groups));
 
-export function flow(pre = () => {}) { // prep + valid batch (fact new, todo new, drop) -> validated run; pre(b) runs before prep (baseline state)
+export function flow(pre = () => {}) { // prep + valid batch (fact, todo with backlog tag, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', target: 'item-x', claim: 'do the thing' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'in-repo: x' })], [C]: [c(C, { label: 'todo', target: 'item-x', claim: 'do the thing' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
+  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   return { b, id, d, A, B, C };
 }
 
 export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
+// todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
+export const todos = (b, id, d, grp = { target: 'new', title: 'Item X' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);

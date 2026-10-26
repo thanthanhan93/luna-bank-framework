@@ -1,17 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateBatch, validateReport } from './curate.mjs';
-import { runT as run, stub, runDir, runId, prepBank, rep } from './testkit.mjs';
-
-const okId = id => /^[a-z0-9][a-z0-9-]*$/.test(id);
+import { runT as run, runDir, runId, prepBank } from './testkit.mjs';
 
 const U = [{ log: 'l1.md', lines: 10 }];
 
-const cand = (o = {}) => ({ line: 3, claim: 'c', label: 'fact', target: 'p/slug', match: 'new', reason: 'r', ...o });
+const cand = (o = {}) => ({ line: 3, claim: 'c', label: 'fact', scope: 'p', reason: 'r', ...o });
 
-const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has, okId).errors;
+const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has).errors;
 
 test('validateBatch: each error class', () => {
   assert.deepEqual(val({ 'l1.md': [cand()] }), []);
@@ -21,50 +19,65 @@ test('validateBatch: each error class', () => {
   assert.match(val({ 'l1.md': [cand({ label: 'nope' })] })[0], /label 'nope'/);
   for (const line of [0, 11, 1.5, '3', null]) assert.match(val({ 'l1.md': [cand({ line })] })[0], /line .* not an integer in 1\.\.10/);
   assert.match(val({ 'l1.md': [cand({ claim: ' ' })] })[0], /empty claim/);
-  assert.match(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: '' })] })[0], /drop without reason/);
-  assert.match(val({ 'l1.md': [cand({ label: 'drop', target: 'p/x', match: null })] })[0], /null target and match/);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', target: null, match: null, reason: undefined })] }), ['l1.md: #1: drop without reason']);
-  for (const t of ['p/Bad', 'slug', 'p/a/b', null]) assert.match(val({ 'l1.md': [cand({ target: t })] })[0], /fact target/);
-  assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/Bad' })] })[0], /lesson target/);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'lesson', target: 'global/ok-rule' })] }), []);
-  assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'p/x' })] })[0], /todo target/);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', target: 'item-1' })] }), []);
-  assert.match(val({ 'l1.md': [cand({ match: 'existing' })] }, () => false)[0], /knowledge\/p\/slug\.md is missing/);
-  assert.match(val({ 'l1.md': [cand({ label: 'lesson', target: 'p/r', match: 'existing' })] }, () => false)[0], /rules\/p\/r\.md is missing/);
-  assert.match(val({ 'l1.md': [cand({ label: 'todo', target: 'it', match: 'existing' })] }, () => false)[0], /work\/p\/backlog\/it\.md is missing/);
+  assert.match(val({ 'l1.md': [cand({ label: 'drop', scope: undefined, reason: '' })] })[0], /drop without reason/);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', scope: undefined, reason: undefined })] }), ['l1.md: #1: drop without reason']);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', scope: undefined, reason: 'not-durable' })] }), []);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', reason: 'in-repo' })] }), []);
+  for (const s of ['Bad', 'p/x', null, undefined, '']) assert.match(val({ 'l1.md': [cand({ scope: s })] })[0], /fact scope .* must be <project>\|global/);
+  assert.match(val({ 'l1.md': [cand({ label: 'lesson', scope: 'Bad' })] })[0], /lesson scope/);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'lesson', scope: 'global' })] }), []);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p' })] }), []);
 });
 
-test('validateBatch: other-project targets (D4): accepted when project dir exists, else unknown-project drop', () => {
-  const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has, okId);
-  let r = run1(cand({ target: 'other/x' }), rel => rel === 'knowledge/other');
-  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, 'other/x');
-  r = run1(cand({ label: 'lesson', target: 'other/y' }), rel => rel === 'work/other');
-  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'lesson'); assert.equal(r.cands[0].target, 'other/y');
-  r = run1(cand({ target: 'ghost/x' }), () => false);
+test('validate: match key rejected', () => {
+  assert.deepEqual(val({ 'l1.md': [cand({ match: 'new' })] }), ["l1.md: #1: 'match' is not allowed"]);
+  assert.deepEqual(val({ 'l1.md': [cand({ target: 'p/x' })] }), ["l1.md: #1: 'target' is not allowed"]);
+  assert.deepEqual(val({ 'l1.md': [cand({ label: 'drop', reason: 'in-repo', target: null, match: null })] }), ["l1.md: #1: 'target' is not allowed", "l1.md: #1: 'match' is not allowed"]);
+});
+
+test('validate: drop reason already-in-bank rejected', () => {
+  for (const reason of ['already-in-bank', 'duplicate-in-batch', 'covered-by-log', 'infra-noise', 'in-repo: x']) assert.match(val({ 'l1.md': [cand({ label: 'drop', reason })] })[0], /drop reason .* not in in-repo\|not-durable/);
+});
+
+test('validate: ids <log>:<line>:<k>, k counts per line', () => {
+  const r = validateBatch({ 'l1.md': [cand({ line: 3 }), cand({ line: 5, label: 'lesson' }), cand({ line: 3, label: 'todo' }), cand({ line: 3, label: 'drop', reason: 'in-repo' }), cand({ line: 5 })] }, U, 'p', () => true);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.cands.map(x => x.id), ['l1.md:3:1', 'l1.md:5:1', 'l1.md:3:2', 'l1.md:3:3', 'l1.md:5:2']);
+  const UP = [{ log: 'l1.md', lines: 5, stub: 's1.md', stubLines: 12 }];
+  const s = validateBatch({ 'l1.md': [cand({ line: 2 }), cand({ log: 's1.md', line: 2 }), cand({ log: 's1.md', line: 2 })] }, UP, 'p', () => true);
+  assert.deepEqual(s.cands.map(x => x.id), ['l1.md:2:1', 's1.md:2:1', 's1.md:2:2']);
+});
+
+test('validate: scope of a missing project becomes drop unknown-project:<p>, run goes on', () => {
+  const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has);
+  let r = run1(cand({ scope: 'other' }), rel => rel === 'knowledge/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, 'other');
+  r = run1(cand({ label: 'lesson', scope: 'other' }), rel => rel === 'work/other');
+  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'lesson');
+  r = run1(cand({ scope: 'ghost' }), () => false);
   assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1);
-  assert.deepEqual([r.cands[0].label, r.cands[0].reason, r.cands[0].target, r.cands[0].match, r.cands[0].log], ['drop', 'unknown-project:ghost', null, null, 'l1.md']);
-  assert.match(run1(cand({ target: 'other/x', match: 'existing' }), rel => rel === 'knowledge/other').errors[0], /knowledge\/other\/x\.md is missing/);
-  assert.deepEqual(run1(cand({ target: 'other/x', match: 'existing' }), () => true).errors, []);
-  assert.match(run1(cand({ target: 'Other/x' }), () => true).errors[0], /fact target/);
+  assert.deepEqual([r.cands[0].label, r.cands[0].reason, r.cands[0].log, r.cands[0].id], ['drop', 'unknown-project:ghost', 'l1.md', 'l1.md:3:1']);
+  assert.equal(run1(cand({ label: 'todo', scope: 'ghost' }), () => false).cands[0].reason, 'unknown-project:ghost');
+  assert.equal(run1(cand({ scope: 'global' }), () => false).cands[0].label, 'fact');
 });
 
 test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted', () => {
-  for (const [proj, target] of [['My_Repo', 'My_Repo/some-slug'], ['foo.js', 'foo.js/x']]) {
-    const r = validateBatch({ 'l1.md': [cand({ target })] }, U, proj, () => false, okId);
-    assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].target, target);
+  for (const proj of ['My_Repo', 'foo.js']) {
+    const r = validateBatch({ 'l1.md': [cand({ scope: proj })] }, U, proj, () => false);
+    assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, proj);
   }
-  assert.equal(validateBatch({ 'l1.md': [cand({ target: 'fooxjs/x' })] }, U, 'foo.js', () => false, okId).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+  assert.equal(validateBatch({ 'l1.md': [cand({ scope: 'fooxjs' })] }, U, 'foo.js', () => false).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
 });
 
 test('validateReport: path with . or .. segment rejected', () => {
-  const rep = path => ({ slug: 'a', status: 'new', path, summary: 's', src: ['l1.md'] });
-  for (const p of ['knowledge/../x.md', 'knowledge/./x.md']) assert.deepEqual(validateReport(rep(p)), [`path '${p}' must be knowledge/<scope>/<slug>.md`]);
-  for (const p of ['knowledge/My_Repo/a.md', 'knowledge/foo.js/a.md']) assert.deepEqual(validateReport(rep(p)), []);
+  const rep = target => ({ target, status: 'new', summary: 's' });
+  for (const p of ['../x', './x', 'a/..']) assert.deepEqual(validateReport(rep(p)), [`target '${p}' must be <scope>/<slug>`]);
+  for (const p of ['My_Repo/a', 'foo.js/a']) assert.deepEqual(validateReport(rep(p)), []);
 });
 
 test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {
   const UP = [{ log: 'l1.md', lines: 5, stub: 's1.md', stubLines: 12 }];
-  const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true, okId);
+  const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true);
   let r = v(cand({ log: 's1.md', line: 9 }));
   assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 's1.md');
   assert.match(v(cand({ log: 's1.md', line: 13 })).errors[0], /line 13 not an integer in 1\.\.12/);
@@ -72,17 +85,33 @@ test('validateBatch: stub-attributed candidates (log = unit stub) checked agains
   r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 'l1.md');
   assert.equal(v(cand({ line: 2 })).cands[0].log, 'l1.md');
   assert.match(v(cand({ log: 'other.md', line: 2 })).errors[0], /log 'other\.md' is not this unit's log or stub/);
-  assert.match(validateBatch({ 'l1.md': [cand({ log: 's1.md', line: 2 })] }, U, 'p', () => true, okId).errors[0], /log 's1\.md' is not this unit's log or stub/);
+  assert.match(validateBatch({ 'l1.md': [cand({ log: 's1.md', line: 2 })] }, U, 'p', () => true).errors[0], /log 's1\.md' is not this unit's log or stub/);
 });
 
 function validateSetup() {
   const b = prepBank(); const r = run(b, 'curate', 'prep', '--project', 'p', '--batch', '2');
   assert.equal(r.status, 0, r.stderr);
-  const id = runId(r.stdout), d = runDir(b, 'p'), lines = f => readFileSync(join(b, 'work/p/log', f), 'utf8').split('\n').length;
+  const id = runId(r.stdout), d = runDir(b, 'p');
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
-  const c = (log, o) => ({ log, line: 2, claim: 'claim', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
-  return { b, id, d, A, B, C, c, lines };
+  const c = (log, o) => ({ log, line: 2, claim: 'claim', label: 'fact', scope: 'p', reason: 'why', ...o });
+  return { b, id, d, A, B, C, c };
 }
+const rj = (d, f) => JSON.parse(readFileSync(join(d, f), 'utf8'));
+
+test('validate: no facts/, lessons.json, todos.json written', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' }), c(A, { label: 'drop', scope: undefined, reason: 'in-repo' })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'todo', claim: 't1' })] }));
+  const r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.ok(!existsSync(join(d, 'facts')), 'facts/ directory should not exist');
+  assert.ok(!existsSync(join(d, 'lessons.json')), 'lessons.json should not exist');
+  assert.ok(!existsSync(join(d, 'todos.json')), 'todos.json should not exist');
+  assert.ok(existsSync(join(d, 'dedup-in-fact.json')));
+  assert.ok(existsSync(join(d, 'dedup-in-lesson.json')));
+  assert.ok(existsSync(join(d, 'dedup-in-todo.json')));
+  assert.ok(existsSync(join(d, 'drops.json')));
+});
 
 test('validate: candidate with log = the unit stub is accepted and keeps the stub log', () => {
   const { b, id, d, A, B, C, c } = validateSetup(), S = '2026-01-01-0101-stub-aaaa1111.md';
@@ -90,7 +119,7 @@ test('validate: candidate with log = the unit stub is accepted and keeps the stu
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   const r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 0, r.stdout);
-  assert.deepEqual(JSON.parse(readFileSync(join(d, 'facts/p--note-one.json'), 'utf8')).candidates.map(x => x.log), [A, S, B, C]);
+  assert.deepEqual(rj(d, 'dedup-in-fact.json').map(x => x.id.split(':')[0]), [A, S, B, C]);
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 99 })], [B]: [c(B, { log: S })] }));
   const r2 = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r2.status, 1); assert.match(r2.stdout, /line 99 not an integer in 1\.\./); assert.match(r2.stdout, new RegExp(`${B}: #1: log '${S}' is not this unit's log or stub`));
@@ -100,13 +129,15 @@ test('validate: failures per batch with failed line, success writes grouped file
   const { b, id, d, A, B, C, c } = validateSetup();
   let r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 1); assert.match(r.stdout, /batch-1: missing batch-1\.json/); assert.match(r.stdout, /^failed: 1,2$/m);
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', target: 'item-x' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'in-repo: x' })] }));
-  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'lesson', target: 'global/rule-a' }), c(C, { target: 'p/note-one' }), c(C, { target: 'global/note-two' })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo' })], [B]: [c(B, { label: 'drop', scope: undefined, reason: 'in-repo' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'lesson', scope: 'global' }), c(C, { scope: 'p' }), c(C, { scope: 'global' })] }));
   r = run(b, 'curate', 'validate', '--run', id);
-  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 3 facts in 2 targets, 1 lessons, 1 todos, 1 drops/);
-  assert.equal(JSON.parse(readFileSync(join(d, 'facts/p--note-one.json'), 'utf8')).candidates.length, 2);
-  assert.ok(existsSync(join(d, 'facts/global--note-two.json')));
-  for (const f of ['lessons', 'todos', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 3 facts in 2 scopes, 1 lessons, 1 todos, 1 drops/);
+  assert.ok(!existsSync(join(d, 'facts')));
+  assert.ok(!existsSync(join(d, 'lessons.json')));
+  assert.ok(!existsSync(join(d, 'todos.json')));
+  for (const f of ['dedup-in-fact', 'dedup-in-lesson', 'dedup-in-todo', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
+  for (const x of [...rj(d, 'dedup-in-lesson.json'), ...rj(d, 'drops.json'), ...rj(d, 'dedup-in-todo.json')]) assert.ok(!('match' in x));
   writeFileSync(join(d, 'batch-2.json'), '{bad');
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
   r = run(b, 'curate', 'validate', '--run', id);
@@ -117,42 +148,34 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.equal(run(b, 'curate', 'validate', '--run', 'nope').status, 2);
 });
 
-test('validate: re-validate clears stale fact files (#11)', () => {
+test('validate: re-validate leaves no stale fact files (#11)', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/first' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
-  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/first' })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { scope: 'global' })], [B]: [c(B, { label: 'drop', scope: undefined, reason: 'not-durable' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { scope: 'global' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.ok(existsSync(join(d, 'facts/p--first.json')));
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { target: 'p/second' })], [B]: [c(B, { label: 'drop', target: null, match: null, reason: 'r' })] }));
-  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { target: 'p/second' })] }));
-  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.ok(existsSync(join(d, 'facts/p--second.json')));
-  assert.ok(!existsSync(join(d, 'facts/p--first.json')));
-});
-
-test('validateBatch: todo match=existing passes when isDone(id), fails when neither open nor done', () => {
-  const todo = { label: 'todo', target: 'it', match: 'existing' };
-  const v = (isDone, has = () => false) => validateBatch({ 'l1.md': [cand(todo)] }, U, 'p', has, okId, isDone).errors;
-  assert.deepEqual(v(id => id === 'it'), []);
-  assert.deepEqual(v(() => false), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
-  assert.deepEqual(v(id => id === 'other'), ['l1.md: #1: match=existing but work/p/backlog/it.md is missing']);
-  assert.deepEqual(v(() => false, rel => rel === 'work/p/backlog/it.md'), []);
-  // isDone does not rescue fact/lesson
-  assert.match(validateBatch({ 'l1.md': [cand({ match: 'existing' })] }, U, 'p', () => false, okId, () => true).errors[0], /knowledge\/p\/slug\.md is missing/);
-});
-
-test('validate: todo match=existing for an item closed under backlog/done/ passes; exact id only', () => {
-  const { b, id, d, A, B, C, c } = validateSetup();
-  mkdirSync(join(b, 'work/p/backlog/done'), { recursive: true });
-  writeFileSync(join(b, 'work/p/backlog/done/item-x-2026-10-01.md'), 'closed\n');
-  writeFileSync(join(b, 'work/p/backlog/done/item-y-z-2026-10-01.md'), 'closed\n');
-  const todo = (log, target) => c(log, { label: 'todo', target, match: 'existing' });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [todo(A, 'item-x')], [B]: [c(B)] }));
+  assert.ok(!existsSync(join(d, 'facts')));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'drop', scope: undefined, reason: 'not-durable' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
-  let r = run(b, 'curate', 'validate', '--run', id);
-  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /1 todos/);
-  assert.equal(JSON.parse(readFileSync(join(d, 'todos.json'), 'utf8'))[0].target, 'item-x');
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [todo(A, 'item-y')], [B]: [c(B)] })); // only item-y-z is done
-  r = run(b, 'curate', 'validate', '--run', id);
-  assert.equal(r.status, 1); assert.match(r.stdout, /match=existing but work\/p\/backlog\/item-y\.md is missing/);
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(!existsSync(join(d, 'facts')));
+});
+
+test('validate: writes dedup-in-<kind>, drops excluded', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' }), c(A, { label: 'drop', scope: undefined, reason: 'in-repo', claim: 'd1' })], [B]: [c(B, { scope: 'ghost', claim: 'gone' })] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'todo', claim: 't1' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.deepEqual(rj(d, 'dedup-in-fact.json'), [{ id: `${A}:2:1`, scope: 'p', claim: 'f1' }]);
+  assert.deepEqual(rj(d, 'dedup-in-lesson.json'), [{ id: `${A}:2:2`, scope: 'global', claim: 'l1' }]);
+  assert.deepEqual(rj(d, 'dedup-in-todo.json'), [{ id: `${C}:2:1`, scope: 'p', claim: 't1', tag: null }]);
+  assert.deepEqual(rj(d, 'drops.json').map(x => [x.id, x.reason]), [[`${A}:2:3`, 'in-repo'], [`${B}:2:1`, 'unknown-project:ghost']]);
+});
+
+test('validate: todo tag from (backlog id) ending', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { label: 'todo', claim: 'do the thing (backlog item-x)' }), c(A, { label: 'todo', claim: 'mentions (backlog item-y) midway' })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.deepEqual(rj(d, 'dedup-in-todo.json').map(x => [x.id, x.tag]), [[`${A}:2:1`, 'item-x'], [`${A}:2:2`, null]]);
+  assert.deepEqual(rj(d, 'dedup-in-todo.json')[0].claim, 'do the thing (backlog item-x)');
 });

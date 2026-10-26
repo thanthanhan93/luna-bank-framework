@@ -30,81 +30,61 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 | Role | Input | Decides | Writes |
 |---|---|---|---|
-| Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), target slug | `batch-<k>.json` only |
-| Knowledge writer (haiku, one per slug) | `facts/<scope>--<slug>.json`; agent `curate-writer` | `new`, `updated`, `dup`, `invalidated`, `already-in-bank`; may report `retarget: <scope>/<slug>` | one `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` (`invalidated`: plus a companion note and its report in the same array) |
-| Rule drafter (sonnet, one) | `lessons.json`; agent `curate-drafter` | NEW, EDIT, PROMOTE, DEMOTE, `kept`, `framework` or no-op | nothing; outputs drafts |
-| Script (`bank curate`) | run dir files, note mtimes | false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, log and stub frontmatter, `body.txt`, the `bank sync` call |
-| Orchestrator (`SKILL.md`) | subagent results | sequence, the batched y/n prompt | approved `rules/` files and their side paths (PROMOTE source, merged rules, DEMOTE note), `decisions.json` |
+| Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), scope, claim | `batch-<k>.json` only |
+| Deduplicator (sonnet, three in parallel) | `dedup-in-<kind>.json`; agent `curate-dedup` | groups claims across batches and assigns target | `dedup-<kind>.json` (`fact`, `lesson`, `todo`) |
+| Knowledge writer (haiku) | `dedup-fact.json`; agent `curate-writer` | note content, `new`, `updated`, `dup` | `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` |
+| Rule drafter (sonnet) | `dedup-lesson.json`; agent `curate-drafter` | staged rule body, skip (`no-evidence`, `user-ordered`) | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
+| Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, `rules/` (via `apply --yes`), log and stub frontmatter, `body.txt`, the `bank sync` call |
+| Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
-The orchestrator never edits `knowledge/`, `work/*/backlog/` or logs.
-The agents are `agent-skills/curate/agents/curate-{extractor,writer,drafter}.md`; the task prompt carries run data lines only (`bank=`, `repo=`, `project=`, `out=`/`report=`, `units=`/`facts=`/`lessons=`) and each agent reads the protocol itself.
+The orchestrator never edits `knowledge/`, `work/*/backlog/`, logs, or `rules/`.
+The agents are `agent-skills/curate/agents/curate-{extractor,dedup,writer,drafter}.md`; the task prompt carries run data lines only and each agent reads the protocol itself.
 Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
 
 ### Label rules (details in `agent-skills/curate/agents/curate-extractor.md`)
 - `drop` with `in-repo` needs a confirmed path: the extractor read or grepped the named file and the exact claim is there.
   Measured numbers, eval results, observed tool behaviour, decisions with reasons and user quotes are never `in-repo`.
 - A `Done:` line with numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context.
-- `duplicate-in-batch` applies only within one log; a point repeated across logs gets a candidate in each log with the same target.
 - `not-durable` must state why the point expires.
-- Writer skip rule: a target note with `invalid_at`, or a source `Done:` line ending `(bank: <path>)` naming it, gives `already-in-bank` (a session may edit or invalidate a note on explicit user order, `protocol/protocol.md`).
+- Lifecycle steps of an item are dropped with reason `not-durable`.
 
 ### Rule drafting
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
-- Re-check (D8): a user-ordered `rules/` edit named in a log is re-checked by the drafter, outcome `kept` unless it is over budget (`bank check` warns, /curate trims), duplicates or conflicts with another rule, or has the wrong scope (then the user is asked y/n).
-  Safety net: `git -C <bank> diff <base> -- rules/` with `<base>` = `git -C <bank> log --grep='^curate:' -1 --format=%H`; skipped when there is no curate commit (D15).
-- Budget (D16): a rules file set over budget is a `bank check` warning the drafter handles by merge, trim, promote or demote, each as a draft the user approves; the number lives in code only (`RULES_MAX` in `bin/context.mjs`).
-- Dedupe: the drafter reads the last 20 `curate:` commit bodies; a lesson already approved or declined there with no new evidence is a no-op `dup-of:<rule>`.
+- Evidence check: each rule draft cites a user quote, commit, or file:line.
+  User-ordered edits (`(bank: rules/...)` log line) are treated as evidence without re-check (skip `user-ordered`).
+- Budget: rule budget is reported downstream by `bank check`, not enforced during drafting.
 
 ## Steps
 
 1. `bank curate prep [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
 2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after every agent of the previous wave has returned), each writing `batch-<k>.json`.
-3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails; a `todo` with `match: existing` also passes when `work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md` exists); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
-   Success writes `facts/<scope>--<slug>.json`, `lessons.json`, `todos.json`, `drops.json`.
-4. Knowledge writers (one per fact file, in waves of at most 10, next wave after every agent of the previous wave has returned) and the drafter run in parallel.
-   Respawns (step 3) and retarget writers count toward the cap of 10 running subagents; run ids go one after another.
-5. `bank curate verify --run <id>` is the only writer of backlog Todo lines.
-   It applies todos to backlog; a todo whose target has no open `backlog/<id>.md` but is closed under `backlog/done/` is not re-added, regardless of `match` (also `match: new` with an id equal to a closed item); it becomes a summary line `todo-closed <id>: <claim> (src: <log>)` in `summary.txt`, stdout and the commit body (`todo-closed:<id>` in the per-unit outcome line). It rejects false receipts by note mtime against `started` (a report `new|updated|invalidated` whose note mtime is before `started` or missing; a report `dup|already-in-bank` whose note mtime is at or after `started`, unless another report of the same run with `new|updated|invalidated` has the same path), and writes `summary.txt`: one line `<status> <slug>: <summary> (src: <log>)` per change.
-   Accepted gap: a session editing the same note during the run hides a false `dup`.
+3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
+   Success assigns claim ids `<log>:<line>:<k>` and writes `dedup-in-fact.json`, `dedup-in-lesson.json`, `dedup-in-todo.json`, `drops.json`.
+4. Three deduplicators (`curate-dedup`, spawned by name) run in parallel for kinds `fact`, `lesson`, `todo`, writing `dedup-<kind>.json`.
+5. `bank curate verify --run <id> --dedup` verifies claim id sets match between input and output for fact and lesson dedup.
+6. In parallel:
+   - `bank curate todos --run <id>` checks todo id sets, appends todo items to open backlog items, logs closed items to `todos-done.json`.
+   - Knowledge writers (`curate-writer`) write note files and report JSON.
+   - Rule drafter (`curate-drafter`) drafts staged rules under `<run>/rules/<scope>/<slug>.md` and writes `drafts.json`.
+7. `bank curate verify --run <id>` checks writer reports against note mtimes against `started`, checks staged draft rule files, and writes `summary.txt`.
+   It rejects false receipts by note mtime against `started` (a report `new|updated` whose note mtime is before `started` or missing; a report `dup` whose note mtime is at or after `started`).
    It never touches git.
-6. The orchestrator prints `summary.txt`, then asks the batched rule prompt ([below](#approval)), writes approved rules and records `decisions.json`.
-7. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe.
+8. The orchestrator shows staged drafts via `bank curate apply --run <id> --show`, prompts the user y/n/e per draft, and applies approved ones via `bank curate apply --run <id> --yes <numbers>`.
+   `apply` copies approved rules to `rules/`, sets frontmatter (`source`, `created`, `summary`), and deletes any `from` path.
+9. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe.
    `body.txt`: first line `curate: <project>: <counts>`, the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, and `run: <id>`.
    The script generates the body from the run JSON, never an LLM.
    The commit is `git add -A` of the whole bank; a `bank sync` failure makes `commit` return 1.
-8. `bank sync` already ran in step 7 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
+10. `bank sync` already ran in step 9 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
 
 Completion: one `curate:` commit exists, processed logs carry `curated:`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.
 
 ## Approval
 
-All RULES prompts come at the end of the run, once per change, separated by `---`, rendered as Markdown (never wrapped in one plain code block).
-A lesson changing `protocol/protocol.md` gets no prompt: outcome `framework:<summary>`, the user opens a framework PR.
-
-````markdown
-### [2/4] EDIT `rules/global/pushback.md`
-`+1 lines · always · <n>/<max>`
-
-**What happened:** ngày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.
-*Source: log 10-19, Failures section*
-
-**Change:**
-```diff
-- User says I'm wrong on a fact: re-check the source before conceding.
-+ User says I'm wrong on a fact: re-check the source (rerun, file:line) before conceding or holding; cite it.
-```
-
-> **y** write · **n** skip · **e** edit text
-````
-
-- `y`: the orchestrator writes the change to `rules/<project>/` (or `rules/global/`) and prints the written diff.
-- `n`: nothing is written; recorded `declined` in the commit body so a later run sees it.
-- `e`: the user supplies text; re-render **Change:** and ask `y / n`; on `y` the decision is `approved`.
-
-RULES changes that need approval: new lesson, promote to global, merge or edit, demote or remove.
-WORK and KNOWLEDGE changes need none.
+Rule drafts are reviewed using `bank curate apply --run <id> --show` and applied with `bank curate apply --run <id> --yes <numbers>`.
+A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framework PR.
 
 ## Reference
 
