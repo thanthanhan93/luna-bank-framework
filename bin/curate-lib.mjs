@@ -1,7 +1,8 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
+import { BANK } from './paths.mjs';
 
 export const LABELS = ['fact', 'lesson', 'todo', 'drop'];
 export const DROP_REASONS = ['in-repo', 'not-durable'];
@@ -133,3 +134,104 @@ export function outcomeLines({ units, noise }, reports, todos, drops, rules, clo
   for (const n of noise) outs.push(`- ${n} -> noise`);
   return outs;
 }
+
+// id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
+export const doneChecker = p => {
+  const d = join(BANK, 'work', p, 'backlog', 'done');
+  const names = existsSync(d) ? readdirSync(d) : [];
+  return id => {
+    const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
+    return names.some(n => re.test(n));
+  };
+};
+
+// todo targets with no open backlog file that are closed under backlog/done/
+export const closedTargets = (p, todos) => {
+  const isDone = doneChecker(p);
+  return new Set(
+    todos.map(t => t.target).filter(id => !existsSync(join(BANK, `work/${p}/backlog/${id}.md`)) && isDone(id))
+  );
+};
+
+export function readReportFiles(R) {
+  const d = join(R.dir, 'writer');
+  if (!existsSync(d)) return [];
+  return readdirSync(d)
+    .filter(f => f.endsWith('.json'))
+    .sort()
+    .map(f => [].concat(readJson(join(d, f))));
+}
+
+// dedup-fact.json -> Map target -> claim ids (a repeated target merges)
+export function factGroups(R) {
+  const f = join(R.dir, 'dedup-fact.json'), m = new Map();
+  if (existsSync(f)) {
+    for (const g of readJson(f)) {
+      if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
+        m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
+      }
+    }
+  }
+  return m;
+}
+
+// dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
+export function lessonGroups(R) {
+  const f = join(R.dir, 'dedup-lesson.json'), m = new Map();
+  if (existsSync(f)) {
+    for (const g of readJson(f)) {
+      if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
+        m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
+      }
+    }
+  }
+  return m;
+}
+
+// writer reports with `claims` attached from dedup-fact.json (the script derives src from them)
+export function readReports(R) {
+  const gs = factGroups(R);
+  return readReportFiles(R).flat().map(r => (
+    r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r
+  ));
+}
+
+// Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
+export function unitProblems(R) {
+  const out = [];
+  for (const [f, h] of Object.entries(R.files || {})) {
+    const rel = `work/${R.project}/log/${f}`;
+    const p = join(BANK, rel);
+    if (!existsSync(p)) {
+      out.push(`unit file missing: ${rel}`);
+    } else if (unitHash(readFileSync(p, 'utf8')) !== h) {
+      out.push(`unit file edited during run: ${rel}`);
+    }
+  }
+  return out;
+}
+
+// Id-set check shared by verify --dedup and todos:
+// out is an array of {target, claims:[id]}, every id of `want` exactly once, none invented.
+// each(g, e) runs per well-formed group. Returns messages.
+export function groupErrors(want, out, each = () => {}) {
+  if (!Array.isArray(out)) return ['not an array'];
+  const bad = [], e = m => bad.push(m), seen = new Set();
+  for (const g of out) {
+    if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) {
+      e(`bad group ${JSON.stringify(g)}`);
+      continue;
+    }
+    for (const id of g.claims) {
+      if (seen.has(id)) e(`duplicate id ${id}`);
+      else if (!want.has(id)) e(`invented id ${id}`);
+      seen.add(id);
+    }
+    each(g, e);
+  }
+  for (const id of want) {
+    if (!seen.has(id)) e(`lost id ${id}`);
+  }
+  return bad;
+}
+

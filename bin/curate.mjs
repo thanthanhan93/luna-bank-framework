@@ -1,7 +1,7 @@
 // Curate script layer: prep, validate, verify, commit. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import (lazy: hook startup cost). May import leaf modules, never bank.mjs.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unitHash, isCuratedText, parse, setFm } from './frontmatter.mjs';
@@ -11,10 +11,12 @@ import { checkData } from './check.mjs';
 import { isStub, logState, stubNoise } from './logs.mjs';
 import { syncBank } from './sync.mjs';
 import {
-  LABELS, DROP_REASONS, STATUSES, WRITES, DRAFT_SKIPS, RUN_RE,
-  one, esc, readJson, writeJson, sessionOf,
-  pairUnits, unitText, validateBatch, logOf, reportSlug, reportPath, reportSrc,
+  WRITES, DRAFT_SKIPS, RUN_RE,
+  one, readJson, writeJson, sessionOf,
+  pairUnits, unitText, validateBatch, logOf, reportSlug, reportPath,
   summaryLines, validateReport, appendTodo, outcomeLines,
+  doneChecker, closedTargets, factGroups, lessonGroups,
+  readReports, unitProblems, groupErrors,
 } from './curate-lib.mjs';
 
 export {
@@ -32,10 +34,6 @@ export function curateCmd(sub, args) {
   const o = parseArgs(args);
   const git = (...a) => { try { return gitBank(...a); } catch (e) { throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`); } };
   const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
-  // id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
-  const doneChecker = p => { const d = join(BANK, 'work', p, 'backlog', 'done'), names = existsSync(d) ? readdirSync(d) : []; return id => { const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`); return names.some(n => re.test(n)); }; };
-  // todo targets with no open backlog file that are closed under backlog/done/
-  const closedTargets = (p, todos) => { const isDone = doneChecker(p); return new Set(todos.map(t => t.target).filter(id => !has(`work/${p}/backlog/${id}.md`) && isDone(id))); };
   try {
     if (sub === 'prep') return prep();
     const run = typeof o.run === 'string' ? o.run : '';
@@ -101,19 +99,6 @@ export function curateCmd(sub, args) {
     return 0;
   }
 
-  function readReportFiles(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().map(f => [].concat(readJson(join(d, f)))) : []; }
-  // dedup-fact.json -> Map target -> claim ids (a repeated target merges)
-  function factGroups(R) { const f = join(R.dir, 'dedup-fact.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
-  // dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
-  function lessonGroups(R) { const f = join(R.dir, 'dedup-lesson.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
-  // writer reports with `claims` attached from dedup-fact.json (the script derives src from them)
-  function readReports(R) { const gs = factGroups(R); return readReportFiles(R).flat().map(r => r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r); }
-  // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
-  function unitProblems(R) {
-    const out = [];
-    for (const [f, h] of Object.entries(R.files || {})) { const rel = `work/${R.project}/log/${f}`; if (!has(rel)) out.push(`unit file missing: ${rel}`); else if (unitHash(readFileSync(join(BANK, rel), 'utf8')) !== h) out.push(`unit file edited during run: ${rel}`); }
-    return out;
-  }
   function verify(R) {
     const p = R.project;
     if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep'); return 1; }
@@ -164,19 +149,6 @@ export function curateCmd(sub, args) {
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
     console.log(`verified ${reports.length} reports`);
     return 0;
-  }
-
-  // Id-set check shared by verify --dedup and todos: out is an array of {target, claims:[id]}, every id of `want` exactly once, none invented. each(g, e) runs per well-formed group. Returns messages.
-  function groupErrors(want, out, each = () => {}) {
-    if (!Array.isArray(out)) return ['not an array'];
-    const bad = [], e = m => bad.push(m), seen = new Set();
-    for (const g of out) {
-      if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) { e(`bad group ${JSON.stringify(g)}`); continue; }
-      for (const id of g.claims) { if (seen.has(id)) e(`duplicate id ${id}`); else if (!want.has(id)) e(`invented id ${id}`); seen.add(id); }
-      each(g, e);
-    }
-    for (const id of want) if (!seen.has(id)) e(`lost id ${id}`);
-    return bad;
   }
 
   // verify --dedup: per kind (fact, lesson) dedup-<kind>.json vs dedup-in-<kind>.json: id set equal, each id once, target/scope_changed scope is `global` or an existing project.
