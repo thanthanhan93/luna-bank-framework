@@ -13,6 +13,7 @@ Touch only the files the brief lists. A needed edit elsewhere is a blocker, not 
 
 ## Reading
 - A file up to 400 lines: `Read` it once whole. Over 400 lines: locate the symbol first, then `Read` with `offset`/`limit` around the hit.
+- Locate with `LSP` (`documentSymbol`, `goToDefinition`, `findReferences`) or Bash `grep -n`. Use them when the brief's `file:line` does not already name the spot.
 - Never re-read a range you already read; note the line numbers you need instead.
 
 ## Test
