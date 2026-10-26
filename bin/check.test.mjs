@@ -20,6 +20,17 @@ test('check: clean bank passes, long backlog item is fine', () => {
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /backlog\/item\.md/);
 });
 
+test('check: scopes to the cwd repo project, global still checked', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'knowledge/q/broken.md', 'no frontmatter');
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /q\/broken\.md/);
+  assert.doesNotMatch(r.stdout, /size q:/);
+  assert.match(r.stdout, /size global:/); assert.match(r.stdout, /size p:/);
+});
+
 test('check: size info line per scope, exit 0, no opencode warn', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));

@@ -23,6 +23,8 @@ export function checkData() {
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
+  const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
+  if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
   const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
   for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
