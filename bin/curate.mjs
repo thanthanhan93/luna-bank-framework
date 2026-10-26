@@ -335,8 +335,8 @@ export function curateCmd(sub, args) {
   }
 
   function apply(R) {
+    const draftsFile = join(R.dir, 'drafts.json');
     if (o.show) {
-      const draftsFile = join(R.dir, 'drafts.json');
       if (!existsSync(draftsFile)) return 0;
       const drafts = readJson(draftsFile);
       let i = 0;
@@ -357,6 +357,48 @@ export function curateCmd(sub, args) {
         }
         if (diffOut) process.stdout.write(diffOut);
       }
+      return 0;
+    }
+    if (o.yes !== undefined) {
+      if (!existsSync(draftsFile)) return 0;
+      const drafts = readJson(draftsFile);
+      const nonSkip = drafts.filter(d => !d.skip);
+      for (const d of nonSkip) {
+        if (!d.target || !d.target.startsWith('rules/') || d.target.split('/').some(s => s === '..')) {
+          console.error(`bank: curate apply: target path outside rules/ or containing '..': ${d.target}`);
+          return 1;
+        }
+      }
+      const chosen = new Set(
+        String(o.yes).split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n >= 1)
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      const applyLog = [];
+      for (let i = 0; i < nonSkip.length; i++) {
+        const d = nonSkip[i];
+        const num = i + 1;
+        if (chosen.has(num)) {
+          const stagedFile = join(R.dir, d.target);
+          const raw = readFileSync(stagedFile, 'utf8');
+          const content = setFm(raw, {
+            source: d.quote || '',
+            created: today,
+            summary: d.summary || '',
+          });
+          const dest = join(BANK, d.target);
+          mkdirSync(join(dest, '..'), { recursive: true });
+          writeFileSync(dest, content);
+          let outcome = 'written';
+          if (d.from && existsSync(join(BANK, d.from))) {
+            rmSync(join(BANK, d.from));
+            outcome = 'moved';
+          }
+          applyLog.push({ target: d.target, outcome });
+        } else {
+          applyLog.push({ target: d.target, outcome: 'declined' });
+        }
+      }
+      writeJson(join(R.dir, 'apply.json'), applyLog);
       return 0;
     }
     return 0;

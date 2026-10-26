@@ -72,3 +72,104 @@ test('apply --show: skip entries not listed', () => {
   assert.doesNotMatch(r.stdout, /rule-skip/);
   assert.doesNotMatch(r.stdout, /3\./);
 });
+
+test('apply --yes: frontmatter added', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [
+    { target, summary: 'my rule summary', quote: 'quote from session' },
+  ]);
+  wStaged(d, target, '# My Rule\n\nrule body\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+
+  const bankFile = join(b, target);
+  assert.ok(existsSync(bankFile));
+  const content = readFileSync(bankFile, 'utf8');
+  assert.match(content, /^---\n/);
+  assert.match(content, /\nsource: quote from session\n/);
+  assert.match(content, /\nsummary: my rule summary\n/);
+  assert.match(content, new RegExp(`\ncreated: ${new Date().toISOString().slice(0, 10)}\n`));
+  assert.match(content, /---\n# My Rule\n\nrule body\n$/);
+
+  const applyLog = readFileSync(join(d, 'apply.json'), 'utf8');
+  assert.deepEqual(JSON.parse(applyLog), [{ target, outcome: 'written' }]);
+});
+
+test('apply --yes: from deleted', () => {
+  const { b, id, d } = flow();
+  const fromTarget = 'rules/p/old-rule.md';
+  const toTarget = 'rules/p/moved-rule.md';
+  put(b, fromTarget, 'old content\n');
+  assert.ok(existsSync(join(b, fromTarget)));
+
+  wDrafts(d, [
+    { target: toTarget, from: fromTarget, summary: 'moved rule', quote: 'quote move' },
+  ]);
+  wStaged(d, toTarget, '# Moved Rule\n\nnew content\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+
+  assert.ok(!existsSync(join(b, fromTarget)));
+  assert.ok(existsSync(join(b, toTarget)));
+  const content = readFileSync(join(b, toTarget), 'utf8');
+  assert.match(content, /\nsource: quote move\n/);
+
+  const applyLog = readFileSync(join(d, 'apply.json'), 'utf8');
+  assert.deepEqual(JSON.parse(applyLog), [{ target: toTarget, outcome: 'moved' }]);
+});
+
+test('apply --yes: unselected not written', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/rule-1.md';
+  const t2 = 'rules/p/rule-2.md';
+  const t3 = 'rules/p/rule-3.md';
+  wDrafts(d, [
+    { target: t1, summary: 'rule 1', quote: 'quote 1' },
+    { target: t2, summary: 'rule 2', quote: 'quote 2' },
+    { target: t3, summary: 'rule 3', quote: 'quote 3' },
+  ]);
+  wStaged(d, t1, 'c1\n');
+  wStaged(d, t2, 'c2\n');
+  wStaged(d, t3, 'c3\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,3');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+
+  assert.ok(existsSync(join(b, t1)));
+  assert.ok(!existsSync(join(b, t2)));
+  assert.ok(existsSync(join(b, t3)));
+
+  const applyLog = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
+  assert.deepEqual(applyLog, [
+    { target: t1, outcome: 'written' },
+    { target: t2, outcome: 'declined' },
+    { target: t3, outcome: 'written' },
+  ]);
+});
+
+test('apply --yes: path outside rules/ rejected', () => {
+  const { b, id, d } = flow();
+  const badTarget1 = 'knowledge/p/bad.md';
+  wDrafts(d, [
+    { target: badTarget1, summary: 'bad target', quote: 'quote bad' },
+  ]);
+  wStaged(d, badTarget1, 'content\n');
+
+  const r1 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r1.status, 1);
+  assert.ok(!existsSync(join(b, badTarget1)));
+  assert.ok(!existsSync(join(d, 'apply.json')));
+
+  const badTarget2 = 'rules/../escaped.md';
+  wDrafts(d, [
+    { target: badTarget2, summary: 'dotdot target', quote: 'quote dotdot' },
+  ]);
+  wStaged(d, badTarget2, 'content\n');
+
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r2.status, 1);
+  assert.ok(!existsSync(join(d, 'apply.json')));
+});
