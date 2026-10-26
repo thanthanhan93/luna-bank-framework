@@ -1,6 +1,6 @@
 # Curate simplify: fewer judgments per agent, a dedup step, script does mechanics only
 
-Status: spec edits pending.
+Status: accepted.
 Date: 2026-10-26.
 Backlog: `curate-simplify-reduce-labels-branches-per-curate-agent-extr`.
 Supersedes: PR #130 (orchestrator builds rule frontmatter) and PR #132 (EDIT/PROMOTE drafts carry full body), both closed.
