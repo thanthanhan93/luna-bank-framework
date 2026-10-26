@@ -173,3 +173,39 @@ test('apply --yes: path outside rules/ rejected', () => {
   assert.equal(r2.status, 1);
   assert.ok(!existsSync(join(d, 'apply.json')));
 });
+
+test('apply --show: src line from dedup-lesson group, none without group', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/with-group.md', t2 = 'rules/p/no-group.md';
+  writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify([{ target: t1, claims: ['2026-10-01-a.md:3:1', '2026-10-02-b.md:4:2'] }]));
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1' },
+    { target: t2, summary: 's2', quote: 'q2' },
+  ]);
+  wStaged(d, t1, 'c1\n');
+  wStaged(d, t2, 'c2\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /quote: q1\nsrc: 2026-10-01-a\.md\n/);
+  assert.equal((r.stdout.match(/^src: /gm) || []).length, 1);
+});
+
+test('apply --yes: EDIT keeps existing created, NEW gets today', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/old.md', t2 = 'rules/p/fresh.md';
+  put(b, t1, '---\ncreated: 2026-10-01\n---\nold\n');
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1' },
+    { target: t2, summary: 's2', quote: 'q2' },
+  ]);
+  wStaged(d, t1, 'edited\n');
+  wStaged(d, t2, 'new\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,2');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const a = readFileSync(join(b, t1), 'utf8'), n = readFileSync(join(b, t2), 'utf8');
+  assert.match(a, /^created: 2026-10-01$/m);
+  assert.match(a, /^source: q1$/m);
+  assert.match(n, new RegExp(`^created: ${new Date().toISOString().slice(0, 10)}$`, 'm'));
+});

@@ -336,6 +336,7 @@ export function curateCmd(sub, args) {
     if (o.show) {
       if (!existsSync(draftsFile)) return 0;
       const drafts = readJson(draftsFile);
+      const lg = lessonGroups(R);
       let i = 0;
       for (const d of drafts) {
         if (d.skip) continue;
@@ -346,6 +347,8 @@ export function curateCmd(sub, args) {
         const oldPath = has(d.target) ? bankFile : '/dev/null';
         console.log(`${i}. ${kind} ${d.target}`);
         if (d.quote) console.log(`quote: ${d.quote}`);
+        const claim = lg.get(d.target)?.[0];
+        if (claim) console.log(`src: ${claim.split(':')[0]}`);
         let diffOut = '';
         try {
           diffOut = execFileSync('git', ['diff', '--no-index', oldPath, stagedFile], { encoding: 'utf8' });
@@ -377,12 +380,13 @@ export function curateCmd(sub, args) {
         if (chosen.has(num)) {
           const stagedFile = join(R.dir, d.target);
           const raw = readFileSync(stagedFile, 'utf8');
+          const dest = join(BANK, d.target);
+          const oldCreated = existsSync(dest) ? readFileSync(dest, 'utf8').match(/^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m)?.[1] : null; // an EDIT keeps the rule's creation date
           const content = setFm(raw, {
             source: d.quote || '',
-            created: today,
+            created: oldCreated || today,
             summary: d.summary || '',
           });
-          const dest = join(BANK, d.target);
           mkdirSync(join(dest, '..'), { recursive: true });
           writeFileSync(dest, content);
           let outcome = 'written';
