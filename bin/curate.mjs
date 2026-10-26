@@ -10,118 +10,19 @@ import { backlogCmd, slug, okId } from './backlog.mjs';
 import { checkData } from './check.mjs';
 import { isStub, logState, stubNoise } from './logs.mjs';
 import { syncBank } from './sync.mjs';
+import {
+  LABELS, DROP_REASONS, STATUSES, WRITES, DRAFT_SKIPS, RUN_RE,
+  one, esc, readJson, writeJson, sessionOf,
+  pairUnits, unitText, validateBatch, logOf, reportSlug, reportPath, reportSrc,
+  summaryLines, validateReport, appendTodo, outcomeLines,
+} from './curate-lib.mjs';
 
-const LABELS = ['fact', 'lesson', 'todo', 'drop'], DROP_REASONS = ['in-repo', 'not-durable'], STATUSES = ['new', 'updated', 'dup'], WRITES = ['new', 'updated'];
-const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
-const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
-const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
-const writeJson = (f, o) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
-const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
+export {
+  pairUnits, unitText, validateBatch,
+  reportSlug, reportPath, reportSrc, summaryLines, validateReport,
+  appendTodo, outcomeLines,
+} from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests
-const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
-
-// ---- pure helpers (exported for tests) ----
-
-// Pair each log with the stub of the same session:; stubs left over are orphans. logs/stubs: [{f, session}].
-export function pairUnits(logs, stubs) {
-  const used = new Set(), units = [];
-  for (const l of logs) { const st = l.session ? stubs.find(s => s.session === l.session) : null; if (st) used.add(st.f); units.push({ log: l.f, stub: st?.f || null }); }
-  return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
-}
-
-// Unit text as the extractor reads it (same shape as eval/curate-pilot/run.mjs unitText).
-export const unitText = (u, logText, stubText) => `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${numbered(stubText)}\n` : '');
-
-// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}]; a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, claim, label, scope, reason}; drop reason in-repo|not-durable; `target`/`match` rejected. Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
-// Returns {errors: ['<log>: <problem>'], cands}.
-export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], cands = [], seen = new Map(), slugRe = new RegExp(`^${SLUG}$`);
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
-  const logs = new Set(unitsInfo.map(u => u.log));
-  for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
-  for (const u of unitsInfo) {
-    const arr = obj[u.log];
-    if (!Array.isArray(arr) || !arr.length) { errors.push(`${u.log}: no key or empty candidate list`); continue; }
-    arr.forEach((c, i) => {
-      const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
-      if (!c || typeof c !== 'object') return bad('not an object');
-      if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
-      const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
-      if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
-      const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
-      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${max}`);
-      if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
-      for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
-      let out = { ...c, log: clog };
-      if (c.label === 'drop') {
-        if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
-        else if (!DROP_REASONS.includes(c.reason)) bad(`drop reason '${c.reason}' not in ${DROP_REASONS.join('|')}`);
-      } else {
-        const s = c.scope;
-        if (typeof s !== 'string' || !(s === proj || s === 'global' || slugRe.test(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
-        // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
-        else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) out = { ...out, label: 'drop', reason: `unknown-project:${s}` };
-      }
-      if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
-      cands.push(out);
-    });
-  }
-  return { errors, cands };
-}
-
-// `git status --porcelain -z` text -> [{line, path}] (line: the `XY path` entry; rename: new path, the extra source field is consumed).
-
-// Writer report `{target, status, summary}` (docs/proposals/2026-10-26-curate-simplify.md Writer); `claims` = ids of the target's group in dedup-fact.json, attached by the script.
-// Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
-const logOf = id => String(id).replace(/:\d+:\d+$/, '');
-export const reportSlug = r => String(r.target).split('/').pop();
-export const reportPath = r => `knowledge/${r.target}.md`;
-export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
-
-// Writer reports + todo candidates -> summary lines (also the commit body head).
-// `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
-export function summaryLines(reports, todos, closed = new Set()) {
-  return [...reports.map(r => `${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`),
-    ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
-}
-
-// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup, summary}. Returns problems ([] = ok).
-export function validateReport(r) {
-  const e = [];
-  if (!r || typeof r !== 'object') return ['not an object'];
-  const tOk = typeof r.target === 'string' && /^[^/]+\/[^/]+$/.test(r.target) && !r.target.split('/').some(s => s === '.' || s === '..');
-  if (!tOk) e.push(`target '${r.target}' must be <scope>/<slug>`);
-  if (!STATUSES.includes(r.status)) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
-  if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
-  return e;
-}
-
-// Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
-export function appendTodo(content, line) {
-  if (content.split('\n').includes(line)) return content;
-  const ls = content.split('\n'), i = ls.findIndex(l => /^Todo:\s*$/.test(l));
-  if (i < 0) return content.replace(/\n*$/, '\n') + `Todo:\n${line}\n`;
-  let j = i + 1; while (j < ls.length && /^(\s*-\s|\s+\S)/.test(ls[j])) j++;
-  ls.splice(j, 0, line);
-  return ls.join('\n');
-}
-
-// Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-export function outcomeLines({ units, noise }, reports, todos, drops, rules, closed = new Set()) {
-  const by = (list, f) => list.filter(f), outs = [];
-  for (const u of units) {
-    const o = [...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub))).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
-      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'}:${t.target}`),
-      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
-      ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`)];
-    outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
-  }
-  for (const n of noise) outs.push(`- ${n} -> noise`);
-  return outs;
-}
 
 // ---- command ----
 
