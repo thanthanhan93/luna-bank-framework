@@ -63,7 +63,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer. Curate and orchestrate agents live in `agent-skills/curate/agents/` and `agent-skills/orchestrate/agents/*.md` (the plugin does not ship them; `bank setup` links them).
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
-- `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs` and their tests; touch for any behavior change.
+- `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
