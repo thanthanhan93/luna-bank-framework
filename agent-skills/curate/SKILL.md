@@ -56,6 +56,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    - **Draft rules**: spawn one `curate-drafter`.
      Task prompt lines: `bank=`, `repo=`, `project=`, `out=<run dir>/drafts.json`, `lessons=<run dir>/dedup-lesson.json`.
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
+   - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
 7. **Verify**: `bank curate verify --run <id>`.
    Checks writer reports against note mtimes, draft staged files, and prints `summary.txt`.
    Keep its `updated|created <slug>: <what> (src: <log>)` lines for the step 8 report.
