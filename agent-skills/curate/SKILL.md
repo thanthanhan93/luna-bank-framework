@@ -80,7 +80,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
       🗑️ DROPS: <n>
       ````
       Marks: `[+]` created or opened, `[~]` edited, `[-]` note invalidated or backlog item closed, `[x]` draft rule skipped (LESSONS).
-      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines from writer reports with `status: skip`, claim text from `dedup-in-fact.json` by id, `<log>:<line>` is the claim id minus trailing `:<n>`; drops = count of `drops.json`.
+      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines take claim ids from the `skip` report's summary (after `off-topic: `), claim text from `dedup-in-fact.json` by id, `<log>:<line>` is the claim id minus trailing `:<n>`; drops = count of `drops.json`.
       A skipped claim is not saved anywhere; the user may record it by hand from the source log.
       An empty section says "none". Show the block even when there are no rule drafts.
    b. **Ask**: "Any lessons from this session to record as rules?" Wait for the answer.
