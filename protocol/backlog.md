@@ -1,6 +1,6 @@
 # Backlog item format
 
-File `work/<project>/backlog/<id>.md`, about 20 lines at most; a long plan goes to a doc linked from `Intent:` or `Handoff:`.
+File `work/<project>/backlog/<id>.md`; it may hold context as needed. A long plan can still go to a doc linked from `Intent:` or `Handoff:`.
 
 ```
 ---

@@ -8,7 +8,7 @@
 | RULES | `rules/`: how to behave; evidence-backed lessons for later sessions. Loaded at session start within a line budget. Changed by explicit user order (logged) or /curate. |
 | WORK | `work/<project>/`: task or session state, disposable: backlog items, claims, handoff docs, session logs, stubs, and work docs (proposals/design docs the repo does not hold). |
 | KNOWLEDGE | `knowledge/global/` and `knowledge/<project>/`: durable facts and decisions, still true next month, not readable from the repo or git. Found by search; summarized by the computed INDEX. |
-| Backlog item | One markdown file in `work/<project>/backlog/<id>.md` (≤~20 lines) holding title, Intent, and Todo. |
+| Backlog item | One markdown file in `work/<project>/backlog/<id>.md` holding title, Intent, and Todo; may hold context as needed. |
 | Claim | An atomic file `<id>.claim` linking an item to the branch currently working on it. |
 | Taken | Status when `<id>.claim` exists; indicates another session or branch is working on the item. |
 | Parked | Status derived when every Todo line in an item is a `when <trigger>` clause. |
@@ -22,5 +22,5 @@
 | Nudge | The session-start line that reports uncurated logs. |
 | INDEX | One summary line per `knowledge/` note of global + current project, computed at load by `bank.mjs context index`. At most 120 lines of at most 80 chars. Never committed. |
 | Invalidate | What "delete" means for a `knowledge/` note only: frontmatter `invalid_at`, the file stays; INDEX and search skip it. `rm` only when the user says to remove the file itself. A rule is deleted with `rm`, on explicit user order (logged) or by /curate. |
-| Budget | A line cap, a constant in `bin/context.mjs`: rules 100, INDEX 120, each backlog item ≤~20 lines, context list ≤30 lines. Enforced by `bank.mjs check`. |
+| Budget | A line cap, a constant in `bin/context.mjs`: rules 100, INDEX 120, context list ≤30 lines. Enforced by `bank.mjs check`. (A backlog item has no cap; the claimed item's Todo is sliced at `ITEM_WARN` lines in session context, "rest in the file".) |
 | Adapter | The per-CLI wiring that runs `bank.mjs context` at session start. |

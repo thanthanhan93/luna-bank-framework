@@ -4,8 +4,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, protocolOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, ITEM_WARN, OUT_WARN, OC_MAX } from './context.mjs';
-import { bdir } from './backlog.mjs';
+import { checkProtocolRefs, protocol, protocolOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
 
@@ -34,11 +33,6 @@ export function checkData() {
     else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
       need(rel, fm, ['source', 'created']);
       if (fm.source && /^(\w+:\/\/|www\.)/i.test(String(fm.source).trim())) bad.push(`${rel}: lesson source must be external evidence, not a url`);
-    }
-  }
-  for (const p of projects) {
-    for (const f of mds(bdir(p))) {
-      if (f !== 'README.md' && lines(load2(join(bdir(p), f)), /^\s*- \[x\]/i) > ITEM_WARN) warn.push(`warn: work/${p}/backlog/${f} over ${ITEM_WARN} lines`);
     }
   }
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done

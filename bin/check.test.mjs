@@ -12,14 +12,12 @@ import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
-test('check: clean bank passes, item warns only', () => {
+test('check: clean bank passes, long backlog item is fine', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
   put(bank, 'work/p/backlog/item.md', 'l\n'.repeat(25));
   const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: work\/p\/backlog\/item\.md over 20 lines/);
-  put(bank, 'work/p/backlog/done-item.md', '# Item\nTodo:\n' + '- [x] done\n'.repeat(20) + '- [ ] open\n');
-  assert.doesNotMatch(run(bank, tmp(), 'check').stdout, /done-item\.md/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /backlog\/item\.md/);
 });
 
 test('check: size info line per scope, exit 0, no opencode warn', () => {

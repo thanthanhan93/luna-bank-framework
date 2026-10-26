@@ -40,7 +40,7 @@ Bank (`$MEMORY_BANK`, default `~/bank`):
 ```
 rules/global/<slug>.md                    # always loaded
 rules/<project>/<slug>.md                 # loaded only in that project
-work/<project>/backlog/<id>.md            # one file per open item, <=~20 lines; format below
+work/<project>/backlog/<id>.md            # one file per open item; format below
 work/<project>/backlog/<id>.claim         # atomic claim file (linkSync), content = branch name
 work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg only
 work/<project>/docs/<date>-<slug>.md      # proposals/design/analysis docs when repo forbids docs; not in INDEX
@@ -106,7 +106,7 @@ Todo:
 Handoff: <path>        # optional
 ```
 
-≤~20 lines; a long plan lives in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+An item may hold context as needed; a long plan can still live in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
 Todos added to an existing item end with `(src: <log file name>)`; the source log stays in place (curate never deletes it).
 A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
