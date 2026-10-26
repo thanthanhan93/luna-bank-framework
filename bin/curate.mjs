@@ -199,6 +199,8 @@ export function curateCmd(sub, args) {
   function readReportFiles(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().map(f => [].concat(readJson(join(d, f)))) : []; }
   // dedup-fact.json -> Map target -> claim ids (a repeated target merges)
   function factGroups(R) { const f = join(R.dir, 'dedup-fact.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
+  // dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
+  function lessonGroups(R) { const f = join(R.dir, 'dedup-lesson.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
   // writer reports with `claims` attached from dedup-fact.json (the script derives src from them)
   function readReports(R) { const gs = factGroups(R); return readReportFiles(R).flat().map(r => r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r); }
   // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
@@ -412,11 +414,12 @@ export function curateCmd(sub, args) {
     let dec = [];
     if (existsSync(applyFile)) {
       const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-      const srcMap = new Map((Array.isArray(drafts) ? drafts : []).map(d => [d?.target, d?.src || '?']));
+      const srcMap = new Map((Array.isArray(drafts) ? drafts : []).filter(d => d?.src).map(d => [d.target, d.src]));
+      const lg = lessonGroups(R);
       dec = (readJson(applyFile) || []).map(e => ({
         path: e.target,
         outcome: (e.outcome === 'written' || e.outcome === 'moved') ? 'approved' : 'declined',
-        src: srcMap.get(e.target) || '?',
+        src: srcMap.get(e.target) || (lg.get(e.target)?.[0] ? lg.get(e.target)[0].split(':')[0] : '?'),
       }));
     }
     const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
