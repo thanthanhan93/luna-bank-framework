@@ -32,7 +32,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 |---|---|---|---|
 | Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), scope, claim | `batch-<k>.json` only |
 | Deduplicator (sonnet, three in parallel) | `dedup-in-<kind>.json`; agent `curate-dedup` | groups claims across batches and assigns target | `dedup-<kind>.json` (`fact`, `lesson`, `todo`) |
-| Knowledge writer (haiku) | `dedup-fact.json`; agent `curate-writer` | note content, `new`, `updated`, `dup` | `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` |
+| Knowledge writer (haiku) | `dedup-fact.json`; agent `curate-writer` | note content, `new`, `updated`, `dup`, `skip` | `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` |
 | Rule drafter (sonnet) | `dedup-lesson.json`; agent `curate-drafter` | staged rule body, skip (`no-evidence`, `user-ordered`) | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
 | Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, summary, commit message body, `curated:` stamps, backlog Todo lines | backlog, `rules/` (via `apply --yes`), log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |

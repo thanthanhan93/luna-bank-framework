@@ -34,12 +34,13 @@ First step: Read `<repo>/protocol/protocol.md` and `<repo>/protocol/knowledge.md
    - `new`: target file absent before write; create `knowledge/<target>.md`.
    - `updated`: file exists and write changed it (claims add or refine a point, or claim is `CORRECTS` line editing note in place); edit only changed lines. Git keeps old text.
    - `dup`: file exists and already states every claim; write nothing.
-   - Claim off the note's topic (dedup misgrouped it): not `updated`, not `dup` as covered. Write the report with `status: "dup"` and `summary` starting `off-topic:` plus the claim ids. Never end without a report.
+   - `skip`: claim off the note's topic (dedup misgrouped it). Not `dup`, not `updated`. `summary` lists the skipped claim ids (<=12 words total; e.g. `off-topic: <id>, <id>`, or first 3 ids then `+N`).
 4. Note frontmatter and body per `knowledge.md`. `source` mandatory from log, never invented. `summary` one line. Body: short, dense, one fact per line.
-5. Write report JSON to `report`, exactly these keys:
+5. Write report JSON to `report`, exactly these keys (or an array of these objects when some claims fit the note with `new|updated` and some do not with `skip`):
 ```json
-{"target":"<scope>/<slug>","status":"new|updated|dup","summary":"<<=12 words>"}
+{"target":"<scope>/<slug>","status":"new|updated|dup|skip","summary":"<<=12 words>"}
 ```
+   Never end without a report.
    Script derives path, slug and `src` from `target` and claims; do not emit `path`, `slug`, `src`, or companions.
 
 ## Limits

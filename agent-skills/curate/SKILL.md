@@ -75,12 +75,13 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
       └─ [-] <id>: closed
       ___
       ⚠️ OFF-TOPIC (claims no note recorded)
-      └─ <claim id>: <claim, short>
+      └─ <claim id>: <claim, short> (src: <log>:<line>)
       ___
       🗑️ DROPS: <n>
       ````
       Marks: `[+]` created or opened, `[~]` edited, `[-]` note invalidated or backlog item closed, `[x]` draft rule skipped (LESSONS).
-      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines from writer reports with `status: dup` and a summary starting `off-topic:`; drops = count of `drops.json`.
+      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines from writer reports with `status: skip`, claim text from `dedup-in-fact.json` by id, `<log>:<line>` is the claim id minus trailing `:<n>`; drops = count of `drops.json`.
+      A skipped claim is not saved anywhere; the user may record it by hand from the source log.
       An empty section says "none". Show the block even when there are no rule drafts.
    b. **Ask**: "Any lessons from this session to record as rules?" Wait for the answer.
       A user-stated lesson is not drafted here: `curate-drafter` takes claims from `dedup-in-lesson.json` and evidence from log lines only (`agents/curate-drafter.md`), so a live user quote does not fit its input.
