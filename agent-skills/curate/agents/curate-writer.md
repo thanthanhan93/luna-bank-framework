@@ -13,7 +13,9 @@ Lines, one value each.
 - `bank=` the memory bank.
 - `repo=` the framework checkout.
 - `project=` the project being curated. Source logs: `<bank>/work/<project>/log/<log>`.
-- `facts=` path of `facts/<scope>--<slug>.json` = `{"target":"<scope>/<slug>","exists":<true|false>,"claims":[{"id":"<id>","claim":"<text>","log":"<log>","line":<n>}]}`. Read it yourself.
+- `facts=` path of `dedup-fact.json` = `[{"target":"<scope>/<slug>","claims":["<id>"],"scope_changed?":"..."}]`.
+  You own the target named in `report=`: take its group from `facts=`.
+  Read claim text for each id from `dedup-in-fact.json` in the same directory (`[{"id":"<id>","scope":"<scope>","claim":"<text>"}]`).
 - `report=` the report file you write (`writer/<scope>--<slug>.json` in the run dir).
 
 ## Protocol
@@ -24,8 +26,9 @@ First step: Read `<repo>/protocol/protocol.md` and `<repo>/protocol/knowledge.md
 - Note format, `source` forms, `summary` limit: `knowledge.md`; follow it exactly.
 
 ## Steps
-1. Read the claims and their source log lines.
-2. Read `<bank>/knowledge/<target>.md` if `exists` is true.
+1. Read the group for your target in `facts=` and each claim's text in `dedup-in-fact.json`.
+   Per claim id `<log>:<line>:<n>`, read the source log line in `<bank>/work/<project>/log/<log>`.
+2. Read `<bank>/knowledge/<target>.md` if the note file exists.
    Check if an existing note already states the claim: do not create a duplicate.
 3. Decide one status:
    - `new`: no note states it; create `knowledge/<target>.md`.
