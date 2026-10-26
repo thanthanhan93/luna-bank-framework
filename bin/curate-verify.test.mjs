@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo } from './curate.mjs';
-import { put, g, runT as run, stub, runId, KN, rep, dedupFact, verify, flow, commitC, todos } from './testkit.mjs';
+import { put, g, runT as run, runId, KN, rep, dedupFact, verify, flow, commitC, todos } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -91,7 +91,7 @@ test('verify: bad report schema, writer report validation', () => {
 });
 
 test('verify: success writes summary, index untouched, rerun ok', () => {
-  const { b, id, d, A, B, C } = flow();
+  const { b, d } = flow();
   put(b, 'unrelated.txt', 'dirty\n', 0);
   const r0 = run(b, 'curate', 'prep', '--project', 'p'); // second run
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
