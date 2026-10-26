@@ -116,6 +116,19 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
 });
 
+test('prep --latest: orphan stubs keep time order, newest N by name kept (older orphan dropped, not paired log)', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5'));  // orphan, oldest
+  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));  // paired with 0100
+  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3'));  // orphan, newest
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+});
+
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\n');
