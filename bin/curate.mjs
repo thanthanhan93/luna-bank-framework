@@ -11,7 +11,7 @@ import { checkData } from './check.mjs';
 import { isStub, logState, stubNoise } from './logs.mjs';
 import { syncBank } from './sync.mjs';
 
-const LABELS = ['fact', 'lesson', 'todo', 'drop'], DROP_REASONS = ['in-repo', 'not-durable'], STATUSES = ['new', 'updated', 'dup'], WRITES = ['new', 'updated'];
+const LABELS = ['fact', 'lesson', 'todo', 'drop'], DROP_REASONS = ['in-repo', 'not-durable'], STATUSES = ['new', 'updated', 'dup', 'skip'], WRITES = ['new', 'updated'];
 const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
@@ -88,7 +88,7 @@ export function summaryLines(reports, todos, closed = new Set()) {
     ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
 }
 
-// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup, summary}. Returns problems ([] = ok).
+// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup|skip, summary}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];

@@ -45,12 +45,30 @@ test('verify: dup naming a note written by another report of the same run passes
   rmSync(join(d, 'writer', 'w1.json')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup .* changed during run/); // no writing report at all
 });
 
+test('verify: skip report with note untouched passes; touching fails unless written by another report of same run', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', { status: 'skip' });
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
+  assert.match(sum, /^skip note-one:/m);
+
+  // note touched after started without writing report fails
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
+
+  // skip with note written by another report (updated) passes
+  rep(d, 'w2', { status: 'updated' });
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
 test('verify: status invalidated rejected', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0);
   for (const status of ['invalidated', 'already-in-bank']) {
     rep(d, 'w1', { status });
-    const r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`bad writer report p/note-one: status '${status}' not in new\\|updated\\|dup`)); assert.match(r.stdout, /verify failed/);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`bad writer report p/note-one: status '${status}' not in new\\|updated\\|dup\\|skip`)); assert.match(r.stdout, /verify failed/);
   }
 });
 
