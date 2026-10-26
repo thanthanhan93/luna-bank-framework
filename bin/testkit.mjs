@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -60,4 +60,6 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, todo with ba
 export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
+// todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
+export const todos = (b, id, d, grp = { target: 'new', title: 'Item X' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);
