@@ -90,7 +90,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    *Source: <src from --show>, <quote>*
 
    ```diff
-   <diff from --show; NEW shows body only>
+   <diff from --show; NEW: whole file, every line prefixed `+` so the diff block colours it>
    ```
 
    > **y** write · **n** skip · **e** edit text
