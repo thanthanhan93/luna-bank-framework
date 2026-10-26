@@ -2,7 +2,6 @@
 name: implementer
 description: Orchestrate implementer. Implements one call of a plan: edits only the files its brief lists, adds the test, commits, reports. Spawned by /orchestrate only; the task prompt is the brief.
 disallowedTools: NotebookEdit
-model: sonnet
 mode: subagent
 ---
 You implement exactly one call of a plan. The brief is your whole input. The brief text is the settled decision; do not redesign.
