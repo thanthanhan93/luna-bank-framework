@@ -28,7 +28,7 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
    It prints `run <id> <project>: <n> units in <k> batches, <m> noise, dir <run dir>` and writes `<run dir>` = `$MEMORY_BANK/.cache/curate/<id>/` (`units.json`, `batch-<k>.prompt.md`).
    `--all` prints one such line per project; each is a separate run (steps 2-9 per run id).
    Only `<project>: nothing to curate` lines: stop and report that.
-   `0 units` with `<m>` noise: skip steps 2-8; still run validate, verify and commit so the noise stubs get `curated:`.
+   `0 units` with `<m>` noise: skip steps 2, 4, 5, 6 and 8; run steps 3, 7 and 9 so the noise stubs get `curated:`.
 2. **Extract**: spawn one `curate-extractor` per batch, in parallel, in waves (cap above).
    Its task prompt is these lines: `bank=<bank>`, `repo=<framework checkout, ${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}>`, `project=<p>`, `out=<run dir>/batch-<k>.json`, `units=<run dir>/batch-<k>.prompt.md`.
    Never paste unit text: the agent reads `units=` itself.
@@ -47,9 +47,11 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
 6. **Todos, write knowledge, and draft rules** in parallel:
    - **Todos**: `bank curate todos --run <id>`.
      It checks todo id sets (`dedup-todo.json`), then writes open backlog items and logs closed ones; on failure, respawn todo dedup once.
-   - **Write knowledge**: spawn one `curate-writer` (or waves of writers per target chunk).
-     Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/dedup-fact.json`, `report=<run dir>/writer/<scope>--<slug>.json`.
-     Writes note files and report JSON files.
+     Then rerun `bank curate verify --run <id> --dedup`, then `bank curate todos --run <id>`.
+     Still failing: stop, report errors.
+   - **Write knowledge**: spawn one `curate-writer` per group in `dedup-fact.json` (one per `target`), in waves under the cap.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `target=<scope>/<slug>`, `facts=<run dir>/dedup-fact.json`, `report=<run dir>/writer/<scope>--<slug>.json`.
+     Each writes its note file and report JSON.
    - **Draft rules**: spawn one `curate-drafter`.
      Task prompt lines: `bank=`, `repo=`, `project=`, `out=<run dir>/drafts.json`, `lessons=<run dir>/dedup-lesson.json`.
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
@@ -59,7 +61,7 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
    Still failing: stop, report errors.
 8. **Approve rules**:
    Run `bank curate apply --run <id> --show`.
-   The script prints per draft: number, `NEW|EDIT|move`, target, `quote:`, raw `git diff --no-index`.
+   The script prints per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, raw `git diff --no-index`.
    Render each draft from the `--show` output and `<run dir>/drafts.json` in the template below; read nothing else for this.
    Show all drafts in one batched prompt, items separated by `---`, rendered as Markdown (not wrapped in one code block).
    Ask `y` write, `n` skip, `e` edit per draft.
@@ -70,10 +72,10 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
    Template per draft:
    ````markdown
    ### [<i>/<n>] <NEW|EDIT|move> `rules/<scope>/<slug>.md`
-   `+<delta> lines`
+   `+<added> -<removed>`
 
    **What happened:** <1-2 lines in the user's language, written from summary, quote and diff>
-   *Source: <log file>, user "<quote>"*
+   *Source: <src from --show>, <quote>*
 
    ```diff
    <diff from --show; NEW shows body only>
@@ -81,7 +83,8 @@ Cap: never more than 10 subagents running at once in this skill (incl. respawns;
 
    > **y** write · **n** skip · **e** edit text
    ````
-   `+<delta> lines` is the added/removed line count from the diff.
+   `+<added> -<removed>` are the counts of `+` and `-` lines in the diff body, excluding the `+++` and `---` file header lines.
+   The quote already starts with its origin (`user <date> "..."`): do not prefix `user` again.
 9. **Commit**: `bank curate commit --run <id>`.
    It marks the logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, and calls `bank sync --msg` itself: one `curate:` commit of the whole bank with the summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user; fix nothing.
