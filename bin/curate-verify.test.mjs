@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { companionProblems, summaryLines } from './curate.mjs';
+import { companionProblems, summaryLines, appendTodo } from './curate.mjs';
 import { put, g, runT as run, stub, runId, KN, rep, verify, flow, commitC } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
@@ -146,7 +146,7 @@ test('verify: bad report schema, writer report validation', () => {
   rep(d, 'w1', { path: 'knowledge/p/a/b.md' }); assert.match(verify(b, id).stdout, /path .* must be knowledge/);
 });
 
-test('verify: success writes summary, index untouched, backlog idempotent', () => {
+test('verify: success writes summary, index untouched, rerun ok', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'unrelated.txt', 'dirty\n', 0);
   const r0 = run(b, 'curate', 'prep', '--project', 'p'); // second run
@@ -162,16 +162,14 @@ test('verify: success writes summary, index untouched, backlog idempotent', () =
   assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
   assert.match(r.stdout, /^verified 1 reports$/m); assert.ok(!existsSync(join(d2, 'staged.json')));
-  const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
-  assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2); assert.match(item, /^Todo:\n- \[ \]/m);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md'))); // verify never writes backlog
   assert.equal(verify(b, id2).status, 0); // idempotent
-  assert.equal(readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8'), item);
   assert.doesNotMatch(g(b, 'diff', '--cached', '--name-only'), /unrelated/);
   writeFileSync(join(b, 'unrelated.txt'), 'dirty\n');
   assert.equal(verify(b, id2).status, 0);
 });
 
-test('verify: todo whose target exists only in backlog/done/ is skipped (not reopened) and reported', () => {
+test('verify: todo whose target exists only in backlog/done/ is reported todo-closed', () => {
   const { b, id, d } = flow();
   put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
   rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
@@ -236,4 +234,81 @@ test('verify --dedup: ok exit 0', () => {
   writeFileSync(join(d, 'dedup-in-lesson.json'), JSON.stringify([{ id: 'l.md:1:1', scope: 'global', claim: 'c' }]));
   wDedup(d, 'lesson', [{ target: 'rules/global/x.md', claims: ['l.md:1:1'], from: 'rules/p/x.md' }]);
   const r = dedupV(b, id); assert.equal(r.status, 0, r.stdout + r.stderr); assert.doesNotMatch(r.stdout, /dedup-/);
+});
+
+// --- todos ---
+const todosC = (b, id) => run(b, 'curate', 'todos', '--run', id);
+const inTodo = d => JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8'));
+const wTodo = (d, a) => writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify(a));
+const item = (b, id) => readFileSync(join(b, `work/p/backlog/${id}.md`), 'utf8');
+
+test('todos: appends to open item', () => {
+  const { b, id, d, A, C } = flow();
+  put(b, 'work/p/backlog/item-x.md', '---\ncreated: 2026-01-01\n---\n# X\nIntent:\nTodo:\n', 0);
+  const ids = inTodo(d).map(x => x.id); assert.equal(ids.length, 2);
+  wTodo(d, [{ target: 'item-x', claims: ids }]);
+  const r = todosC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const it = item(b, 'item-x');
+  assert.ok(it.includes(`- [ ] do the thing (src: ${A})`)); assert.ok(it.includes(`- [ ] do the thing (src: ${C})`)); // tag stripped from claim
+  assert.equal((it.match(/- \[ \]/g) || []).length, 2);
+  const done = JSON.parse(readFileSync(join(d, 'todos-done.json'), 'utf8')); assert.deepEqual(done.map(x => x.outcome), ['todo', 'todo']);
+  assert.equal(todosC(b, id).status, 0); assert.equal(item(b, 'item-x'), it); // rerun after a cancelled run: no duplicate Todo line
+  assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
+});
+
+test('todos: new creates item', () => {
+  const { b, id, d, A } = flow();
+  wTodo(d, [{ target: 'new', title: 'Fresh idea', claims: inTodo(d).map(x => x.id) }]);
+  const r = todosC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const it = item(b, 'fresh-idea');
+  assert.match(it, /^# Fresh idea$/m); assert.match(it, new RegExp(`^source: ${A.replace(/\./g, '\\.')}$`, 'm'));
+  assert.equal((it.match(/^- \[ \] do the thing \(src: /gm) || []).length, 2); assert.doesNotMatch(it, /follow-up/);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
+  assert.equal(todosC(b, id).status, 0); assert.equal(item(b, 'fresh-idea'), it); // rerun reuses the item, no duplicate lines
+});
+
+test('todos: new from a closed-item tag records follow-up', () => {
+  const { b, id, d } = flow(); put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
+  wTodo(d, [{ target: 'new', title: 'Fresh idea', claims: inTodo(d).map(x => x.id) }]);
+  assert.equal(todosC(b, id).status, 0);
+  assert.equal((item(b, 'fresh-idea').match(/ \(follow-up of item-x\) \(src: /g) || []).length, 2);
+});
+
+test('todos: drop never appended', () => {
+  const { b, id, d } = flow(); put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
+  const ids = inTodo(d).map(x => x.id);
+  wTodo(d, [{ target: 'drop', claims: [ids[0]] }, { target: 'item-x', claims: [ids[1]] }]); // closed id target behaves like drop
+  const r = todosC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md'))); assert.ok(!existsSync(join(b, 'work/p/backlog/fresh-idea.md')));
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'todos-done.json'), 'utf8')).map(x => x.outcome), ['todo-closed', 'todo-closed']);
+  assert.match(r.stdout, /^todo-closed item-x: do the thing \(src: /m); assert.doesNotMatch(r.stdout, /^todo item-x/m);
+});
+
+test('todos: id-set failure exit 1, nothing written', () => {
+  const { b, id, d } = flow(), ids = inTodo(d).map(x => x.id);
+  put(b, 'work/p/backlog/item-x.md', '---\ncreated: 2026-01-01\n---\n# X\nIntent:\nTodo:\n', 0);
+  const before = item(b, 'item-x');
+  for (const out of [[{ target: 'item-x', claims: [ids[0]] }, { target: 'new', title: 'Fresh idea', claims: [] }], [{ target: 'item-x', claims: [...ids, ids[0]] }], [{ target: 'item-x', claims: [...ids, 'ghost:1:1'] }]]) {
+    wTodo(d, out);
+    const r = todosC(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-todo: (lost|duplicate|invented) id /m);
+    assert.equal(item(b, 'item-x'), before); assert.ok(!existsSync(join(b, 'work/p/backlog/fresh-idea.md'))); assert.ok(!existsSync(join(d, 'todos-done.json')));
+  }
+  rmSync(join(d, 'dedup-todo.json')); assert.equal(todosC(b, id).status, 1);
+  wTodo(d, [{ target: 'nope', claims: ids }]); assert.match(todosC(b, id).stdout, /unknown backlog item 'nope'/);
+  wTodo(d, [{ target: 'new', claims: ids }]); assert.match(todosC(b, id).stdout, /needs a title/);
+  assert.equal(item(b, 'item-x'), before);
+});
+
+test('verify: does not write backlog', () => {
+  const { b, id, d } = flow();
+  rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
+  put(b, 'work/p/backlog/item-x.md', '# X\nTodo:\n', 0); assert.equal(verify(b, id).status, 0); assert.equal(item(b, 'item-x'), '# X\nTodo:\n');
+  rmSync(join(d, 'todos.json')); assert.equal(verify(b, id).status, 0); // todos.json no longer required
+});
+
+test('appendTodo: existing line is not appended twice', () => {
+  const c = appendTodo('# X\nTodo:\n', '- [ ] a (src: l.md)');
+  assert.equal(appendTodo(c, '- [ ] a (src: l.md)'), c);
 });

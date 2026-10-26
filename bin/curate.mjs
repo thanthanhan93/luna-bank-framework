@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSy
 import { join } from 'node:path';
 import { unitHash, isCuratedText, parse, setFm } from './frontmatter.mjs';
 import { BANK, gitBank, dirs, mds, load2, project } from './paths.mjs';
-import { backlogCmd } from './backlog.mjs';
+import { backlogCmd, slug, okId } from './backlog.mjs';
 import { checkData } from './check.mjs';
 import { isStub, logState, stubNoise } from './logs.mjs';
 import { syncBank } from './sync.mjs';
@@ -148,7 +148,7 @@ export function curateCmd(sub, args) {
     const run = typeof o.run === 'string' ? o.run : '';
     if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`); return 2; }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return { validate, verify: o.dedup ? verifyDedup : verify, commit }[sub](R);
+    return { validate, verify: o.dedup ? verifyDedup : verify, todos, commit }[sub](R);
   } catch (e) { console.error(`bank: curate ${sub}: ${e.message}`); return 1; }
 
   function prep() {
@@ -221,20 +221,8 @@ export function curateCmd(sub, args) {
   function verify(R) {
     const p = R.project;
     if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep'); return 1; }
-    if (!existsSync(join(R.dir, 'todos.json'))) { console.error('bank: curate verify: run curate validate first'); return 1; }
-    const todos = readJson(join(R.dir, 'todos.json'));
+    const tf = join(R.dir, 'todos.json'), todos = existsSync(tf) ? readJson(tf) : []; // summary/commit-body lines only; `curate todos` writes the backlog
     const closed = closedTargets(p, todos);
-    for (const t of todos) {
-      const file = join(BANK, 'work', p, 'backlog', `${t.target}.md`), line = `- [ ] ${one(t.claim)} (src: ${t.log})`;
-      if (closed.has(t.target)) continue;
-      if (!existsSync(file)) {
-        const out = console.log; console.log = () => {};
-        let rc; try { rc = backlogCmd(p, ['add', one(t.claim).slice(0, 100), '--id', t.target, '--source', t.log]); } finally { console.log = out; }
-        if (rc) throw new Error(`backlog add ${t.target} failed (exit ${rc})`);
-      }
-      const cur = readFileSync(file, 'utf8'), nxt = appendTodo(cur, line);
-      if (nxt !== cur) writeFileSync(file, nxt);
-    }
     const rfiles = readReportFiles(R), reports = rfiles.flat(), bad = [];
     for (const r of reports) { if (typeof r?.path === 'string') r.path = relPath(r.path); const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.slug ?? '?'}: ${pr.join('; ')}`); }
     bad.push(...companionProblems(rfiles, has));
@@ -256,28 +244,73 @@ export function curateCmd(sub, args) {
     return 0;
   }
 
+  // Id-set check shared by verify --dedup and todos: out is an array of {target, claims:[id]}, every id of `want` exactly once, none invented. each(g, e) runs per well-formed group. Returns messages.
+  function groupErrors(want, out, each = () => {}) {
+    if (!Array.isArray(out)) return ['not an array'];
+    const bad = [], e = m => bad.push(m), seen = new Set();
+    for (const g of out) {
+      if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) { e(`bad group ${JSON.stringify(g)}`); continue; }
+      for (const id of g.claims) { if (seen.has(id)) e(`duplicate id ${id}`); else if (!want.has(id)) e(`invented id ${id}`); seen.add(id); }
+      each(g, e);
+    }
+    for (const id of want) if (!seen.has(id)) e(`lost id ${id}`);
+    return bad;
+  }
+
   // verify --dedup: per kind (fact, lesson) dedup-<kind>.json vs dedup-in-<kind>.json: id set equal, each id once, target/scope_changed scope is `global` or an existing project.
   function verifyDedup(R) {
     const bad = [], okScope = s => s === 'global' || (/^\w[\w.-]*$/.test(s) && (has(`knowledge/${s}`) || has(`work/${s}`)));
     for (const kind of ['fact', 'lesson']) {
-      const fin = join(R.dir, `dedup-in-${kind}.json`), fout = join(R.dir, `dedup-${kind}.json`), e = m => bad.push(`dedup-${kind}: ${m}`);
+      const fin = join(R.dir, `dedup-in-${kind}.json`), fout = join(R.dir, `dedup-${kind}.json`), pre = m => `dedup-${kind}: ${m}`;
       if (!existsSync(fin)) continue;
-      const ins = readJson(fin), want = new Set(ins.map(x => x.id));
-      if (!existsSync(fout)) { if (want.size) e(`dedup-${kind}.json missing`); continue; }
-      const out = readJson(fout);
-      if (!Array.isArray(out)) { e('not an array'); continue; }
-      const seen = new Set();
-      for (const g of out) {
-        if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) { e(`bad group ${JSON.stringify(g)}`); continue; }
-        for (const id of g.claims) { if (seen.has(id)) e(`duplicate id ${id}`); else if (!want.has(id)) e(`invented id ${id}`); seen.add(id); }
+      const want = new Set(readJson(fin).map(x => x.id));
+      if (!existsSync(fout)) { if (want.size) bad.push(pre(`dedup-${kind}.json missing`)); continue; }
+      bad.push(...groupErrors(want, readJson(fout), (g, e) => {
         const parts = g.target.split('/'), scope = kind === 'lesson' ? (parts[0] === 'rules' ? parts[1] : undefined) : parts[0];
         if (!scope || !okScope(scope)) e(`unknown scope '${scope ?? ''}' in target ${g.target}`);
         if (g.scope_changed !== undefined) { const dest = typeof g.scope_changed === 'string' ? g.scope_changed.split('->')[1]?.trim() : undefined; if (!dest || !okScope(dest)) e(`unknown scope '${dest ?? ''}' in scope_changed ${JSON.stringify(g.scope_changed)}`); }
-      }
-      for (const id of want) if (!seen.has(id)) e(`lost id ${id}`);
+      }).map(pre));
     }
     if (bad.length) { for (const m of bad) console.log(m); return 1; }
     console.log('dedup ok');
+    return 0;
+  }
+
+  // todos: dedup-todo.json (groups of dedup-in-todo.json ids) -> backlog. Open id: append; `new`: backlog add <title> (skipped when the slug item is open), append; closed id or `drop`: outcome todo-closed, nothing written.
+  // Everything is checked before the first write. Rerun appends nothing twice (appendTodo skips an existing line, `new` reuses the open item). Writes todos-done.json.
+  function todos(R) {
+    const p = R.project, fin = join(R.dir, 'dedup-in-todo.json'), fout = join(R.dir, 'dedup-todo.json');
+    if (!existsSync(fin)) { console.error('bank: curate todos: run curate validate first'); return 1; }
+    const ins = new Map(readJson(fin).map(x => [x.id, x])), isDone = doneChecker(p), openFile = id => join(BANK, 'work', p, 'backlog', `${id}.md`);
+    const out = existsSync(fout) ? readJson(fout) : ins.size ? null : [];
+    const plan = [], bad = out === null ? ['dedup-todo.json missing'] : groupErrors(new Set(ins.keys()), out, (g, e) => {
+      const items = g.claims.map(id => ins.get(id)).filter(Boolean), title = typeof g.title === 'string' ? one(g.title) : '';
+      if (g.target === 'drop') return plan.push({ kind: 'closed', g, items });
+      if (g.target === 'new') { if (!title || !slug(title)) e(`target new needs a title: ${JSON.stringify(g)}`); else plan.push({ kind: 'new', g, items, title, id: slug(title) }); return; }
+      if (!okId(g.target)) e(`bad todo target '${g.target}'`);
+      else if (has(`work/${p}/backlog/${g.target}.md`)) plan.push({ kind: 'open', g, items, id: g.target });
+      else if (isDone(g.target)) plan.push({ kind: 'closed', g, items });
+      else e(`unknown backlog item '${g.target}'`);
+    });
+    if (bad.length) { for (const m of bad) console.log(`dedup-todo: ${m}`); return 1; }
+    const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/, logOf = id => id.replace(/:\d+:\d+$/, ''), done = [];
+    for (const { kind, g, items, title, id } of plan) for (const x of items) {
+      const tag = x.tag || x.claim.match(TAG)?.[1] || null, claim = one(x.claim.replace(TAG, '')), log = logOf(x.id);
+      if (kind === 'closed') { done.push({ id: x.id, target: tag || g.target, log, claim, outcome: 'todo-closed' }); continue; }
+      const closedTag = kind === 'new' && tag && !has(`work/${p}/backlog/${tag}.md`) && isDone(tag) ? tag : null;
+      if (kind === 'new' && !existsSync(openFile(id))) {
+        const o = console.log; console.log = () => {};
+        let rc; try { rc = backlogCmd(p, ['add', title, '--id', id, '--source', log]); } finally { console.log = o; }
+        if (rc) throw new Error(`backlog add ${id} failed (exit ${rc})`);
+      }
+      const file = openFile(id), line = `- [ ] ${claim}${closedTag ? ` (follow-up of ${closedTag})` : ''} (src: ${log})`, cur = readFileSync(file, 'utf8'), nxt = appendTodo(cur, line);
+      if (nxt !== cur) writeFileSync(file, nxt);
+      done.push({ id: x.id, target: id, log, claim, outcome: 'todo' });
+    }
+    writeJson(join(R.dir, 'todos-done.json'), done);
+    const lines = done.map(t => `${t.outcome} ${t.target}: ${t.claim} (src: ${t.log})`);
+    console.log(lines.length ? lines.join('\n') : '(no todos)');
+    console.log(`todos: ${done.filter(t => t.outcome === 'todo').length} applied, ${done.filter(t => t.outcome === 'todo-closed').length} closed`);
     return 0;
   }
 
