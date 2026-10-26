@@ -15,6 +15,8 @@ import {
   reportPath,
   reportSlug,
   summaryLines,
+  skipIds,
+  claimText,
 } from './curate-lib.mjs';
 
 export function verify(R, _ctx) {
@@ -52,6 +54,36 @@ export function verify(R, _ctx) {
       for (const id of ids) {
         bad.push(`fact id ${id} in no writer report (target ${t})`);
       }
+    }
+  }
+  for (const r of okReports) {
+    if (r.status !== 'skip') continue;
+    if (typeof r.summary !== 'string' || !r.summary.startsWith('off-topic:')) {
+      bad.push(`skip report ${r.target} summary must start with 'off-topic: '`);
+      continue;
+    }
+    const ids = skipIds(r.summary);
+    if (!ids) {
+      bad.push(`skip report ${r.target} has no claim ids`);
+      continue;
+    }
+    const group = new Set(gs.get(r.target) || []);
+    for (const id of ids) {
+      if (!group.has(id)) bad.push(`skip report ${r.target} names claim ${id} not in target's group`);
+    }
+  }
+  const byTarget = new Map();
+  for (const r of okReports) {
+    const list = byTarget.get(r.target) || [];
+    list.push(r);
+    byTarget.set(r.target, list);
+  }
+  for (const [t, list] of byTarget) {
+    if (list.every(r => r.status === 'skip')) {
+      const group = gs.get(t) || [];
+      const listed = new Set(list.flatMap(r => skipIds(r.summary) || []));
+      const unlisted = group.filter(id => !listed.has(id));
+      if (unlisted.length) bad.push(`skip-only target ${t} unlisted claims: ${unlisted.join(', ')}`);
     }
   }
   bad.push(...unitProblems(R));
@@ -124,7 +156,7 @@ export function verify(R, _ctx) {
     return 1;
   }
 
-  const sum = summaryLines(reports, todos, closed);
+  const sum = summaryLines(reports, todos, closed, claimText(fin));
   writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
   if (sum.length) console.log(sum.join('\n'));
   else console.log('(no knowledge or todo changes)');

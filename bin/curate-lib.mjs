@@ -6,7 +6,7 @@ import { BANK } from './paths.mjs';
 
 export const LABELS = ['fact', 'lesson', 'todo', 'drop'];
 export const DROP_REASONS = ['in-repo', 'not-durable'];
-export const STATUSES = ['new', 'updated', 'dup'];
+export const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
@@ -91,14 +91,31 @@ export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))]
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
 // `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
-export function summaryLines(reports, todos, closed = new Set()) {
+export function summaryLines(reports, todos, closed = new Set(), claims = new Map()) {
+  const lines = [];
+  for (const r of reports) {
+    if (r.status === 'skip') {
+      for (const id of skipIds(r.summary) || []) {
+        lines.push(`off-topic ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
+      }
+    } else {
+      lines.push(`${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`);
+    }
+  }
   return [
-    ...reports.map(r => `${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`),
+    ...lines,
     ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`),
   ];
 }
 
-// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup, summary}. Returns problems ([] = ok).
+export function skipIds(summary) {
+  if (typeof summary !== 'string' || !summary.startsWith('off-topic:')) return null;
+  const rest = summary.slice('off-topic:'.length);
+  const ids = rest.split(',').map(s => s.trim()).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
+// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup|skip, summary}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -189,11 +206,35 @@ export function lessonGroups(R) {
   return m;
 }
 
-// writer reports with `claims` attached from dedup-fact.json (the script derives src from them)
+// dedup-in-fact.json -> Map id -> claim text (missing file: empty map)
+export function claimText(f) {
+  return existsSync(f) ? new Map(readJson(f).map(x => [x.id, x.claim])) : new Map();
+}
+
+// writer reports with `claims` attached from dedup-fact.json (the script derives src from them);
+// a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
 export function readReports(R) {
   const gs = factGroups(R);
-  return readReportFiles(R).flat().map(r => (
+  const rs = readReportFiles(R).flat().map(r => (
     r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r
+  ));
+  const skipped = new Map();
+  for (const r of rs) {
+    if (r && typeof r === 'object' && r.status === 'skip') {
+      const s = skipped.get(r.target) || new Set();
+      for (const id of skipIds(r.summary) || []) s.add(id);
+      skipped.set(r.target, s);
+    }
+  }
+  return rs.map(r => (
+    r && typeof r === 'object'
+      ? {
+        ...r,
+        claims: r.status === 'skip'
+          ? (skipIds(r.summary) || [])
+          : r.claims.filter(id => !skipped.get(r.target)?.has(id)),
+      }
+      : r
   ));
 }
 

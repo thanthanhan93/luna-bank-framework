@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,10 @@ import { request } from 'node:http';
 import { once } from 'node:events';
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
-const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-')));
+// Teardown: every tmp() dir is removed after this file's run; they used to pile up in tmpdir.
+const made = [];
+const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-'))); made.push(d); return d; };
+after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 

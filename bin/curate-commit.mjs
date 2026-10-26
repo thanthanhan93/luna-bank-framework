@@ -15,6 +15,7 @@ import {
   unitProblems,
   summaryLines,
   outcomeLines,
+  claimText,
 } from './curate-lib.mjs';
 
 export function commit(R, ctx) {
@@ -101,10 +102,11 @@ export function commit(R, ctx) {
   const nr = dec.filter(d => d.outcome === 'approved').length;
   const closed = closedTargets(p, todos);
   const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
+  const sum = summaryLines(reports, todos, closed, claimText(join(R.dir, 'dedup-in-fact.json')));
   const body = [
     head,
     '',
-    ...summaryLines(reports, todos, closed),
+    ...sum,
     ...outcomeLines(R, reports, todos, drops, dec, closed),
     ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`),
     `run: ${R.run}`,

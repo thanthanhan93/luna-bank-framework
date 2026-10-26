@@ -16,7 +16,7 @@ import { commit } from './curate-commit.mjs';
 
 export {
   pairUnits, unitText, validateBatch,
-  reportSlug, reportPath, reportSrc, summaryLines, validateReport,
+  reportSlug, reportPath, reportSrc, summaryLines, validateReport, skipIds,
   appendTodo, outcomeLines,
 } from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests

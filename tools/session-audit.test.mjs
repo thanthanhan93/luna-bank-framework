@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { collect, render, forkGuard, collectForks, renderForks } from './session-audit.mjs';
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sa-'));
+// Teardown: fixture dirs are removed after this file's run; they used to pile up in tmpdir.
+const made = [];
+const tdir = pre => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), pre))); made.push(d); return d; };
+after(() => { for (const d of made) try { fs.rmSync(d, { recursive: true, force: true }); } catch {} });
+const root = tdir('sa-');
 const proj = path.join(root, '-x-proj'); fs.mkdirSync(proj, { recursive: true });
 const big = path.join(root, 'big.txt'); fs.writeFileSync(big, 'x\n'.repeat(400));
 const T = m => new Date(Date.UTC(2026, 9, 18, 12, m)).toISOString().replace('Z', '');
@@ -73,7 +77,7 @@ test('growth: base share and sources attributed, no negative', () => {
 
 // fork guard: a dead fork copy shares the first conversation record but stops earlier
 // (the 40c6bbdd / c861dd71 trap, audit 2026-10-22 item 4). Fixtures only; never real transcripts.
-const froot = fs.mkdtempSync(path.join(os.tmpdir(), 'saf-'));
+const froot = tdir('saf-');
 const fp = path.join(froot, '-x-fproj'); fs.mkdirSync(fp, { recursive: true });
 const TF = m => new Date(Date.UTC(2026, 9, 21, 20, m)).toISOString(); // minute 113 rolls over to 21:53Z
 const fmsg = (uuid, m, extra = {}) => ({ timestamp: TF(m), uuid, type: 'user', message: { role: 'user', content: 'hi' }, ...extra });
@@ -102,7 +106,7 @@ test('collect: dead fork copy skipped (shared prefix not counted twice), rendere
 });
 
 // ambiguity: both copies continue to the same moment
-const froot2 = fs.mkdtempSync(path.join(os.tmpdir(), 'saf-'));
+const froot2 = tdir('saf-');
 const fp2 = path.join(froot2, '-x-fp2'); fs.mkdirSync(fp2, { recursive: true });
 const TG = m => new Date(Date.UTC(2026, 9, 21, 21, m)).toISOString();
 const gmsg = (uuid, m) => ({ timestamp: TG(m), uuid, type: 'user', message: { role: 'user', content: 'x' } });
