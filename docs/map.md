@@ -57,7 +57,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 - `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
 - `agent-skills/`: skills (list: `ls agent-skills/`); touch to change an agent workflow.
-- `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer. The curate agents live in `agent-skills/curate/agents/` (the plugin does not ship them; `bank setup` links them).
+- `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer. Curate and orchestrate agents live in `agent-skills/curate/agents/` and `agent-skills/orchestrate/agents/*.md` (the plugin does not ship them; `bank setup` links them).
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
 - `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (curate script layer, tests in `bin/curate-*.test.mjs`, shared helpers in `bin/testkit.mjs`) and their tests; touch for any behavior change.
