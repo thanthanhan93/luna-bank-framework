@@ -46,7 +46,7 @@ Optional group properties:
 - Reference list: touched scopes = `scope` values in `in=` plus `global`. List notes via `grep -m1 '^summary:' <bank>/knowledge/<scope>/*.md`.
 - Target: `<scope>/<slug>` (`slug` format `[a-z0-9-]+`).
 - Group claims by topic (same fact or note), not per claim.
-- Tie-break: reuse an existing note only when the claim is the same kind of content the note holds - ask "would a later reader look for it there?"; a keyword overlap with the summary is not enough; unsure -> new target; more small notes are accepted (a later curate merges them).
+- Tie-break: reuse an existing note only when the claim is the same kind of content the note holds - ask "would a later reader look for it there?"; a keyword overlap with the summary is not enough; unsure -> new target; more small notes are accepted.
 
 ### 2. lesson
 - Reference list: existing rules in `rules/<project>/` and `rules/global/` (read path and `summary:` line).
