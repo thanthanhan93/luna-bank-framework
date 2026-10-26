@@ -40,7 +40,7 @@ Optional group properties:
 |---|---|---|---|
 | fact | INDEX rows (path, summary) of touched scopes | `<scope>/<slug>` | writer |
 | lesson | rules list (path, `summary:`) | `rules/<scope>/<slug>.md`; `from` to move a rule | drafter |
-| todo | open items (id, title), closed items from `backlog/done/` | open id, or `new` with `title`, or `drop` for a closed item | `bank curate todos` |
+| todo | open items (id, title) | open id, or `new` with `title` + `kind`, or `drop` (no fitting kind) | `bank curate todos` |
 
 ### 1. fact
 - Reference list: touched scopes = `scope` values in `in=` plus `global`. List notes via `grep -m1 '^summary:' <bank>/knowledge/<scope>/*.md`.
@@ -55,13 +55,18 @@ Optional group properties:
 - Moving or consolidating an existing rule: set `from: "rules/<old-scope>/<old-slug>.md"`.
 
 ### 3. todo
-- Reference list: open items (id, title) in `work/<project>/backlog/` plus closed items in `work/<project>/backlog/done/`.
+- Reference list: open items (id, title) in `work/<project>/backlog/` only; never read `backlog/done/`.
 - Target:
   - Open item id (e.g. `"12"` or `"item-slug"` per project convention) if matching open task.
-  - `"new"` with `"title": "<max 8 words>"` if new improvement/proposal.
-  - `"drop"` if claim refers to closed item under `backlog/done/`.
-- If input carries `tag` naming open item id: target that open id.
-- If `tag` names closed item: `drop` if claim is item's own work; `new` if follow-up.
+  - `"new"` with `"title": "<max 8 words>"` and `"kind"` if no item matches and the claim fits one of the three kinds below.
+  - `"drop"` if no kind fits.
+- If input carries `tag` naming an open item id: target that open id.
+- If `tag` names no open item (closed or dropped id): treat as untagged and apply the `new` gate.
+- `kind` (required on every `new` target), one of:
+  - `WORK`: bug or feature with the requirement already pinned, one session + one PR, decidable alone.
+  - `SEVERITY`: a real user-visible consequence; tracked even when the fix direction or size is unclear.
+  - `RESEARCH`: a new direction needing deep/broad investigation first; destination is a proposal/ADR before WORK.
+- A `new` without a fitting `kind` plus one line of evidence from the claim is `drop`.
 
 ## Procedure
 1. Gather reference list for `kind` from `bank`.
