@@ -1,5 +1,5 @@
 // curate verify / verify --dedup: check writer reports, false receipts, staged draft rule files, and dedup id sets.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from './paths.mjs';
 import {
@@ -17,7 +17,7 @@ import {
   summaryLines,
 } from './curate-lib.mjs';
 
-export function verify(R, ctx) {
+export function verify(R, _ctx) {
   const p = R.project;
   if (!Number.isFinite(R.started)) {
     console.error('bank: curate verify: run predates verify; rerun curate prep');

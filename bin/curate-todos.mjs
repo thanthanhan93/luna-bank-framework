@@ -1,5 +1,8 @@
-// curate todos: dedup-todo.json (groups of dedup-in-todo.json ids) -> backlog. Open id: append; `new`: backlog add <title> (skipped when the slug item is open), append; closed id or `drop`: outcome todo-closed, nothing written.
-// Everything is checked before the first write. Rerun appends nothing twice (appendTodo skips an existing line, `new` reuses the open item). Writes todos-done.json.
+// curate todos: dedup-todo.json (groups of dedup-in-todo.json ids) -> backlog.
+// Open id: append; `new`: backlog add <title> (skipped when the slug item is open), append;
+// closed id or `drop`: outcome todo-closed, nothing written.
+// Everything is checked before the first write. Rerun appends nothing twice
+// (appendTodo skips an existing line, `new` reuses the open item). Writes todos-done.json.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from './paths.mjs';

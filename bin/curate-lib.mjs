@@ -124,7 +124,8 @@ export function outcomeLines({ units, noise }, reports, todos, drops, rules, clo
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [
-      ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub))).map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
+      ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
+        .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
       ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'}:${t.target}`),
       ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
       ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`),
