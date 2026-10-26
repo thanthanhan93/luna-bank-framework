@@ -257,3 +257,63 @@ test('appendTodo: existing line is not appended twice', () => {
   const c = appendTodo('# X\nTodo:\n', '- [ ] a (src: l.md)');
   assert.equal(appendTodo(c, '- [ ] a (src: l.md)'), c);
 });
+
+// --- drafter output checks in verify ---
+const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
+const wDedupLesson = (d, arr) => writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify(arr));
+
+test('verify: draft without staged file', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const target = 'rules/p/my-rule.md';
+  wDedupLesson(d, [{ target, claims: ['l.md:1:1'] }]);
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'quote' }]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: staged file missing/);
+  // Creating staged file makes it pass
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: bad skip reason', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const target = 'rules/p/my-rule.md';
+  wDedupLesson(d, [{ target, claims: ['l.md:1:1'] }]);
+  wDrafts(d, [{ target, skip: 'invalid-reason' }]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'invalid-reason'/);
+  // valid skip reason passes without staged file
+  for (const reason of ['no-evidence', 'user-ordered']) {
+    wDrafts(d, [{ target, skip: reason }]);
+    r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  }
+});
+
+test('verify: missing target', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const t1 = 'rules/p/r1.md', t2 = 'rules/p/r2.md';
+  wDedupLesson(d, [{ target: t1, claims: ['l.md:1:1'] }, { target: t2, claims: ['l.md:2:1'] }]);
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, t1), 'content1');
+  writeFileSync(join(d, t2), 'content2');
+
+  // drafts missing t2
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /missing draft for target rules\/p\/r2\.md/);
+
+  // drafts having extra target t3
+  const t3 = 'rules/p/r3.md';
+  writeFileSync(join(d, t3), 'content3');
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }, { target: t2, summary: 's2', quote: 'q2' }, { target: t3, summary: 's3', quote: 'q3' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft target rules\/p\/r3\.md not in dedup-lesson\.json/);
+
+  // exact match passes
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }, { target: t2, summary: 's2', quote: 'q2' }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+

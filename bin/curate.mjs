@@ -11,6 +11,7 @@ import { isStub, logState, stubNoise } from './logs.mjs';
 import { syncBank } from './sync.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'], DROP_REASONS = ['in-repo', 'not-durable'], STATUSES = ['new', 'updated', 'dup'], WRITES = ['new', 'updated'];
+const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*', one = s => String(s).replace(/\s+/g, ' ').trim();
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -228,6 +229,31 @@ export function curateCmd(sub, args) {
       const path = reportPath(r), m = mt(path), slug = reportSlug(r);
       if (WRITES.includes(r.status) && (m === null || m < R.started)) bad.push(`false receipt: ${r.status} ${slug} but ${path} not written during run`);
       else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) bad.push(`false receipt: ${r.status} ${slug} but ${path} changed during run`);
+    }
+    const dff = join(R.dir, 'drafts.json'), dlf = join(R.dir, 'dedup-lesson.json');
+    if (existsSync(dff) || existsSync(dlf)) {
+      const lessonTargets = new Set((existsSync(dlf) ? readJson(dlf) : []).map(x => x?.target).filter(Boolean));
+      if (!existsSync(dff)) {
+        if (lessonTargets.size) bad.push('drafts.json missing');
+      } else {
+        const drafts = readJson(dff);
+        if (!Array.isArray(drafts)) bad.push('drafts.json is not an array');
+        else {
+          const draftTargets = new Set();
+          for (const d of drafts) {
+            if (!d || typeof d.target !== 'string') { bad.push(`bad draft entry: ${JSON.stringify(d)}`); continue; }
+            if (draftTargets.has(d.target)) bad.push(`duplicate draft target ${d.target}`);
+            draftTargets.add(d.target);
+            if (!lessonTargets.has(d.target)) bad.push(`draft target ${d.target} not in dedup-lesson.json`);
+            if (d.skip !== undefined) {
+              if (!DRAFT_SKIPS.includes(d.skip)) bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
+            } else if (!existsSync(join(R.dir, d.target))) {
+              bad.push(`draft ${d.target}: staged file missing`);
+            }
+          }
+          for (const t of lessonTargets) if (!draftTargets.has(t)) bad.push(`missing draft for target ${t}`);
+        }
+      }
     }
     if (bad.length) { for (const m of bad) console.log(m); console.log('verify failed'); return 1; }
     const sum = summaryLines(reports, todos, closed);
