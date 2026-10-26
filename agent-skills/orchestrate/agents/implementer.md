@@ -13,7 +13,7 @@ Touch only the files the brief lists. A needed edit elsewhere is a blocker, not 
 
 ## Reading
 - A file up to 400 lines: `Read` it once whole. Over 400 lines: locate the symbol first, then `Read` with `offset`/`limit` around the hit.
-- Locate with the `LSP` tool when you have it (`goToDefinition`, `findReferences`; line and character are 1-based and must sit on the symbol, a wrong column returns "not found"), else `Bash` with `/usr/bin/grep -n <symbol> <file>`. You have no `Grep` tool.
+- Locate a symbol with `grep -n <symbol> <file>` via `Bash`; there is no `Grep` tool.
 - Never re-read a range you already read; note the line numbers you need instead. If the brief's lines are not enough to edit, stop and report a blocker naming `file:line` of the missing fact, instead of reading on.
 
 ## Test
