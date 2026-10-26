@@ -1,12 +1,16 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { after } from 'node:test';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
-export const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-')));
+// Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
+const made = [];
+export const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-'))); made.push(d); return d; };
+after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
 // mkput(age): put() writes a file and sets its mtime to `age` seconds ago (default per factory); put(..., age) overrides.
 export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); const t = Date.now() / 1000 - age; utimesSync(f, t, t); };
 export const put = mkput(2 * 3600);

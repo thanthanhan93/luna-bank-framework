@@ -1,12 +1,15 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
-const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'setup-t-')));
+// Teardown: every tmp() dir is removed after this file's run; they used to pile up in tmpdir.
+const made = [];
+const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'setup-t-'))); made.push(d); return d; };
+after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
 const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
 const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
 const mk = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; return { ...env, ...extra }; };
