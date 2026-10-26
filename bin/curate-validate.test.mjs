@@ -98,13 +98,28 @@ function validateSetup() {
 }
 const rj = (d, f) => JSON.parse(readFileSync(join(d, f), 'utf8'));
 
+test('validate: no facts/, lessons.json, todos.json written', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' }), c(A, { label: 'drop', scope: undefined, reason: 'in-repo' })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'todo', claim: 't1' })] }));
+  const r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.ok(!existsSync(join(d, 'facts')), 'facts/ directory should not exist');
+  assert.ok(!existsSync(join(d, 'lessons.json')), 'lessons.json should not exist');
+  assert.ok(!existsSync(join(d, 'todos.json')), 'todos.json should not exist');
+  assert.ok(existsSync(join(d, 'dedup-in-fact.json')));
+  assert.ok(existsSync(join(d, 'dedup-in-lesson.json')));
+  assert.ok(existsSync(join(d, 'dedup-in-todo.json')));
+  assert.ok(existsSync(join(d, 'drops.json')));
+});
+
 test('validate: candidate with log = the unit stub is accepted and keeps the stub log', () => {
   const { b, id, d, A, B, C, c } = validateSetup(), S = '2026-01-01-0101-stub-aaaa1111.md';
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 5 })], [B]: [c(B)] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   const r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 0, r.stdout);
-  assert.deepEqual(rj(d, 'facts/p.json').candidates.map(x => x.log), [A, S, B, C]);
+  assert.deepEqual(rj(d, 'dedup-in-fact.json').map(x => x.id.split(':')[0]), [A, S, B, C]);
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 99 })], [B]: [c(B, { log: S })] }));
   const r2 = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r2.status, 1); assert.match(r2.stdout, /line 99 not an integer in 1\.\./); assert.match(r2.stdout, new RegExp(`${B}: #1: log '${S}' is not this unit's log or stub`));
@@ -118,10 +133,11 @@ test('validate: failures per batch with failed line, success writes grouped file
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'lesson', scope: 'global' }), c(C, { scope: 'p' }), c(C, { scope: 'global' })] }));
   r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 3 facts in 2 scopes, 1 lessons, 1 todos, 1 drops/);
-  assert.equal(rj(d, 'facts/p.json').candidates.length, 2);
-  assert.ok(existsSync(join(d, 'facts/global.json')));
-  for (const f of ['lessons', 'todos', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
-  for (const x of [...rj(d, 'lessons.json'), ...rj(d, 'drops.json'), ...rj(d, 'todos.json')]) assert.ok(!('match' in x));
+  assert.ok(!existsSync(join(d, 'facts')));
+  assert.ok(!existsSync(join(d, 'lessons.json')));
+  assert.ok(!existsSync(join(d, 'todos.json')));
+  for (const f of ['dedup-in-fact', 'dedup-in-lesson', 'dedup-in-todo', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
+  for (const x of [...rj(d, 'dedup-in-lesson.json'), ...rj(d, 'drops.json'), ...rj(d, 'dedup-in-todo.json')]) assert.ok(!('match' in x));
   writeFileSync(join(d, 'batch-2.json'), '{bad');
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
   r = run(b, 'curate', 'validate', '--run', id);
@@ -132,17 +148,16 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.equal(run(b, 'curate', 'validate', '--run', 'nope').status, 2);
 });
 
-test('validate: re-validate clears stale fact files (#11)', () => {
+test('validate: re-validate leaves no stale fact files (#11)', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { scope: 'global' })], [B]: [c(B, { label: 'drop', scope: undefined, reason: 'not-durable' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { scope: 'global' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.ok(existsSync(join(d, 'facts/global.json')));
+  assert.ok(!existsSync(join(d, 'facts')));
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'drop', scope: undefined, reason: 'not-durable' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.ok(existsSync(join(d, 'facts/p.json')));
-  assert.ok(!existsSync(join(d, 'facts/global.json')));
+  assert.ok(!existsSync(join(d, 'facts')));
 });
 
 test('validate: writes dedup-in-<kind>, drops excluded', () => {

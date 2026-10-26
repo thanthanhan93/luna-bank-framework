@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo } from './curate.mjs';
-import { put, g, runT as run, stub, runId, KN, rep, dedupFact, verify, flow, commitC } from './testkit.mjs';
+import { put, g, runT as run, stub, runId, KN, rep, dedupFact, verify, flow, commitC, todos } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -98,6 +98,8 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
   dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]);
+  put(b, 'work/p/backlog/item-x.md', '# Item X\nTodo:\n', 0);
+  assert.equal(todos(b, id2, d2, { target: 'item-x' }).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', {});
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -107,7 +109,6 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
   assert.match(r.stdout, /^verified 1 reports$/m); assert.ok(!existsSync(join(d2, 'staged.json')));
-  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md'))); // verify never writes backlog
   assert.equal(verify(b, id2).status, 0); // idempotent
   assert.doesNotMatch(g(b, 'diff', '--cached', '--name-only'), /unrelated/);
   writeFileSync(join(b, 'unrelated.txt'), 'dirty\n');
@@ -117,6 +118,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
 test('verify: todo whose target exists only in backlog/done/ is reported todo-closed', () => {
   const { b, id, d } = flow();
   put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
+  assert.equal(todos(b, id, d, { target: 'item-x' }).status, 0);
   rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -250,7 +252,7 @@ test('verify: does not write backlog', () => {
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
   put(b, 'work/p/backlog/item-x.md', '# X\nTodo:\n', 0); assert.equal(verify(b, id).status, 0); assert.equal(item(b, 'item-x'), '# X\nTodo:\n');
-  rmSync(join(d, 'todos.json')); assert.equal(verify(b, id).status, 0); // todos.json no longer required
+  assert.ok(!existsSync(join(d, 'todos.json'))); // todos.json not written by validate
 });
 
 test('appendTodo: existing line is not appended twice', () => {

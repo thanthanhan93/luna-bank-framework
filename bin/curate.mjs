@@ -176,7 +176,6 @@ export function curateCmd(sub, args) {
     return 0;
   }
   function validate(R) {
-    const fdir = join(R.dir, 'facts'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     const n = Math.ceil(R.units.length / R.batch), errs = [], failed = [], c = { fact: new Map(), lesson: [], todo: [], drop: [] };
     for (let k = 1; k <= n; k++) {
       const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
@@ -188,14 +187,11 @@ export function curateCmd(sub, args) {
     }
     if (failed.length) { for (const m of errs) console.log(m); console.log(`failed: ${failed.join(',')}`); return 1; }
     const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/, todos = c.todo.map(x => ({ ...x, tag: x.claim.match(TAG)?.[1] || null }));
-    for (const [s, cs] of c.fact) writeJson(join(R.dir, 'facts', `${s}.json`), { scope: s, candidates: cs });
     const din = x => ({ id: x.id, scope: x.scope, claim: x.claim });
     writeJson(join(R.dir, 'dedup-in-fact.json'), [...c.fact.values()].flat().map(din));
     writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
     writeJson(join(R.dir, 'dedup-in-todo.json'), todos.map(x => ({ ...din(x), tag: x.tag })));
-    writeJson(join(R.dir, 'lessons.json'), c.lesson); writeJson(join(R.dir, 'drops.json'), c.drop);
-    // todos.json: `verify` (until the todos command replaces it) reads `target` as the backlog id, so it carries the tag; untagged todos live only in dedup-in-todo.json
-    writeJson(join(R.dir, 'todos.json'), todos.filter(x => x.tag).map(({ tag, ...x }) => ({ ...x, claim: x.claim.replace(TAG, ''), target: tag })));
+    writeJson(join(R.dir, 'drops.json'), c.drop);
     console.log(`validated ${n} batches: ${[...c.fact.values()].flat().length} facts in ${c.fact.size} scopes, ${c.lesson.length} lessons, ${c.todo.length} todos, ${c.drop.length} drops`);
     return 0;
   }
@@ -214,7 +210,7 @@ export function curateCmd(sub, args) {
   function verify(R) {
     const p = R.project;
     if (!Number.isFinite(R.started)) { console.error('bank: curate verify: run predates verify; rerun curate prep'); return 1; }
-    const tf = join(R.dir, 'todos.json'), todos = existsSync(tf) ? readJson(tf) : []; // summary/commit-body lines only; `curate todos` writes the backlog
+    const todosDoneFile = join(R.dir, 'todos-done.json'), todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : [];
     const closed = closedTargets(p, todos);
     const reports = readReports(R), bad = [], gs = factGroups(R), fin = join(R.dir, 'dedup-in-fact.json');
     if (!existsSync(join(R.dir, 'dedup-fact.json')) && existsSync(fin) && readJson(fin).length) bad.push('dedup-fact.json missing');
@@ -439,7 +435,7 @@ export function curateCmd(sub, args) {
     for (const m of [...bad, ...warn]) console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
     const reports = readReports(R), rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
     const todosDoneFile = join(R.dir, 'todos-done.json');
-    const todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : rd('todos.json'), drops = rd('drops.json');
+    const todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : [], drops = rd('drops.json');
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
     const closed = closedTargets(p, todos);
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;

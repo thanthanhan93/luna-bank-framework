@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { unitHash } from './curate.mjs';
-import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow } from './testkit.mjs';
+import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, todos } from './testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();
@@ -43,6 +43,7 @@ test('curated log edited after commit is uncurated again (prep, nudge count); un
 test('commit: marks curated, one commit, body has summary, OUTCOME lines and run:', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(todos(b, id, d).status, 0);
   assert.equal(verify(b, id).status, 0);
   const n0 = +g(b, 'rev-list', '--count', 'HEAD');
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -65,6 +66,7 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
 test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD', () => {
   const { b, id, d, A } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(todos(b, id, d).status, 0);
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = readFileSync(join(d, 'body.txt'), 'utf8').split('\n');
@@ -129,6 +131,7 @@ test('commit D4: unknown-project candidate is dropped, run goes on, body has dro
 test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(todos(b, id, d).status, 0);
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
