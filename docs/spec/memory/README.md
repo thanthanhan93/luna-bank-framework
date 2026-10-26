@@ -25,7 +25,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context protocol | context rules | context index | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
-bin/curate.mjs                            # curate script (dispatched from bank.mjs): prep | validate | verify | commit
+bin/curate.mjs                            # curate dispatcher + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|todos|apply|commit>.mjs
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
