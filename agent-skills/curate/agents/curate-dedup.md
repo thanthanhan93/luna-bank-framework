@@ -40,7 +40,7 @@ Optional group properties:
 |---|---|---|---|
 | fact | INDEX rows (path, summary) of touched scopes | `<scope>/<slug>` | writer |
 | lesson | rules list (path, `summary:`) | `rules/<scope>/<slug>.md`; `from` to move a rule | drafter |
-| todo | open items (id, title), closed items from `backlog/done/` | open id, or `new` with `title`, or `drop` for a closed item | `bank curate todos` |
+| todo | ids from `ls` of `backlog/` and `backlog/done/` | open id, or `new` with `title`, or `drop` for a closed item | `bank curate todos` |
 
 ### 1. fact
 - Reference list: touched scopes = `scope` values in `in=` plus `global`. List notes via `grep -m1 '^summary:' <bank>/knowledge/<scope>/*.md`.
@@ -55,7 +55,7 @@ Optional group properties:
 - Moving or consolidating an existing rule: set `from: "rules/<old-scope>/<old-slug>.md"`.
 
 ### 3. todo
-- Reference list: open items (id, title) in `work/<project>/backlog/` plus closed items in `work/<project>/backlog/done/`.
+- Reference list: `ls <bank>/work/<project>/backlog/` (open ids) and `ls <bank>/work/<project>/backlog/done/` (closed ids; strip `.md`, ignore `.claim`). Read only these listings and `in=`. Do not grep, find, cat items, proposals, logs or git history: the id slug is the title.
 - Target:
   - Open item id (e.g. `"12"` or `"item-slug"` per project convention) if matching open task.
   - `"new"` with `"title": "<concise title>"` if new improvement/proposal.
@@ -64,7 +64,7 @@ Optional group properties:
 - If `tag` names closed item: `drop` if claim is item's own work; `new` if follow-up.
 
 ## Procedure
-1. Gather reference list for `kind` from `bank`.
+1. Gather reference list for `kind` from `bank`. Todo: only the two `ls` listings.
 2. Group related claims. Keep distinct claims in separate groups.
 3. Assign `target` per kind semantics. Set `scope_changed`, `from`, or `title` as applicable.
 4. Verify id invariant.
