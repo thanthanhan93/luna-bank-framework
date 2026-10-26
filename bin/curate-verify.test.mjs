@@ -111,6 +111,23 @@ test('verify: mixed target (updated plus skip listing one id) passes', () => {
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
+test('verify: mixed target across two logs - each report credits only its own claims', () => {
+  const { b, id, d } = flow(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md';
+  const idA = `${A}:2:1`, idB = `${B}:2:1`;
+  dedupFact(d, [{ target: 'p/note-one', claims: [idA, idB] }]);
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'writer', 'w1.json'), JSON.stringify([
+    { target: 'p/note-one', status: 'updated', summary: 'updated note' },
+    { target: 'p/note-one', status: 'skip', summary: `off-topic: ${idB}` }
+  ]));
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
+  assert.match(sum, new RegExp(`^skip note-one: off-topic: ${idB.replace(/\./g, '\\.')} \\(src: ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // skip src = its own claim's log only
+  const upd = sum.split('\n').find(l => l.startsWith('updated note-one:'));
+  assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // updated src loses the skipped claim's log
+});
+
 test('verify: status invalidated rejected', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0);

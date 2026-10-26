@@ -212,8 +212,14 @@ export function curateCmd(sub, args) {
   function factGroups(R) { const f = join(R.dir, 'dedup-fact.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
   // dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
   function lessonGroups(R) { const f = join(R.dir, 'dedup-lesson.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
-  // writer reports with `claims` attached from dedup-fact.json (the script derives src from them)
-  function readReports(R) { const gs = factGroups(R); return readReportFiles(R).flat().map(r => r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r); }
+  // writer reports with `claims` attached from dedup-fact.json (the script derives src from them);
+  // a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
+  function readReports(R) {
+    const gs = factGroups(R), rs = readReportFiles(R).flat().map(r => r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r);
+    const skipped = new Map();
+    for (const r of rs) if (r && typeof r === 'object' && r.status === 'skip') { const s = skipped.get(r.target) || new Set(); for (const id of skipIds(r.summary) || []) s.add(id); skipped.set(r.target, s); }
+    return rs.map(r => r && typeof r === 'object' ? { ...r, claims: r.status === 'skip' ? (skipIds(r.summary) || []) : r.claims.filter(id => !skipped.get(r.target)?.has(id)) } : r);
+  }
   // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
   function unitProblems(R) {
     const out = [];
