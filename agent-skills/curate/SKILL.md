@@ -64,35 +64,8 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    On failure: respawn failing writer or drafter once, rerun verify.
    Still failing: stop, report errors.
 8. **Report changes, ask lessons, approve rules**:
-   a. **Report**: show the user one block, in the user's language, of every bank change of this run, in this layout (headings UPPERCASE, `___` between sections, tree lines `├─`/`└─`):
-      ````text
-      📚 KNOWLEDGE
-      **<scope>/**
-      ├─ [+] <slug>
-      │    <what, one line, ≤8 words>
-      │    src: <log>
-      ├─ [~] <slug>
-      │    <what, one line, ≤8 words>
-      │    src: <log>
-      └─ [-] <slug>
-           invalidated
-           src: <log>
-      ___
-      📌 BACKLOG
-      ├─ [+] <id>
-      └─ [-] <id>
-      ___
-      ⚠️ OFF-TOPIC (claims no note recorded)
-      └─ <claim id>: <claim, short> (src: <log>:<line>)
-      ___
-      🗑️ DROPS: <n>
-      ````
-      KNOWLEDGE groups notes under a bold `**<scope>/**` heading, one group per scope (e.g. `**global/**`); each note is 3 lines: `[mark] slug`, the `what` line indented 4 spaces under the tree connector, then `src:`.
-      Marks: `[+]` created or opened, `[~]` edited, `[-]` note invalidated or backlog item closed, `[x]` draft rule skipped (LESSONS).
-      `what` is the summary compressed to ≤8 words in the user's language; `src` names the source log(s) shortened to the title part (drop the date prefix and `.md`, comma-separate several: `src: 1900-curate-split-modules, 1758-mixup-rescue`).
-      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines come from `summary.txt` lines starting `off-topic ` (copy id, claim and src verbatim into the report block); drops = count of `drops.json`.
-      A skipped claim's id and text live only in `summary.txt` and the commit body, not in `knowledge/`; the user may record it by hand from the source log.
-      An empty section says "none". Show the block even when there are no rule drafts.
+   Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft template live there.
+   a. **Report**: show the user one block, in the user's language, of every bank change of this run, in that ref's Report block layout.
    b. **Ask**: "Any lessons from this session to record as rules?" Wait for the answer.
       A user-stated lesson is not drafted here: `curate-drafter` takes claims from `dedup-in-lesson.json` and evidence from log lines only (`agents/curate-drafter.md`), so a live user quote does not fit its input.
       Tell the user to add it by direct rule order in a session (user-ordered rule, source = user quote).
@@ -100,33 +73,13 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Then the rule-draft flow:
    Run `bank curate apply --run <id> --show`.
    Prints per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, raw `git diff --no-index`.
-   Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
-   Render each draft from the `--show` output and `<run dir>/drafts.json` in the template below; read nothing else for this.
+   Render each draft from the `--show` output and `<run dir>/drafts.json` in that ref's Rule drafts template; read nothing else for this.
    Show all drafts in one batched prompt, items separated by `---`, rendered as Markdown (not wrapped in one code block).
    Ask `y` write, `n` skip, `e` edit per draft.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render, ask y/n again.
    Apply approved drafts: `bank curate apply --run <id> --yes <1,3,...>`.
    Copies approved staged files into `rules/`, sets frontmatter (`source`, `created`, `summary`), deletes any `from` path, writes `apply.json`.
    No drafts or all skipped: proceed to step 9.
-   Show the heading `💡 LESSONS` then `===` once above the drafts.
-   Template per draft:
-   ````markdown
-   ### [<i>/<n>] <[+] new|[~] edit|[>] move> `rules/<scope>/<slug>.md`
-   `+<added> -<removed>`
-
-   **What happened:** <1-2 lines in the user's language, written from summary, quote and diff>
-   *Source: <src from --show>, <quote>*
-
-   ➡️ **Recommend: <y|n|e>** <one line: why, from the quote and diff>
-
-   ```diff
-   <diff from --show; NEW: whole file, every line prefixed `+` so the diff block colours it>
-   ```
-
-   > **y** write · **n** skip · **e** edit text
-   ````
-   `+<added> -<removed>` are the counts of `+` and `-` lines in the diff body, excluding the `+++` and `---` file header lines.
-   The quote already starts with its origin (`user <date> "..."`): do not prefix `user` again.
 9. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show any `warn:` lines to user; fix nothing.
