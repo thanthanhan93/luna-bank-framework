@@ -32,7 +32,7 @@ Id invariant: output ids = input ids as a set; each id once.
 Optional group properties:
 - `scope_changed`: `"a -> b"` when assigned group scope differs from input claim scope (e.g. `"luna-bank-framework -> global"`). Scope must be `global` or existing project.
 - `from`: `"rules/<old-scope>/<old-slug>.md"` when moving rule to new location.
-- `title`: required on todo when `target` is `"new"`. Max 6 words, concise, describes the todo's content.
+- `title`: required on todo when `target` is `"new"`. Max 8 words, concise, describes the todo's content.
 
 ## Kind semantics
 
@@ -58,7 +58,7 @@ Optional group properties:
 - Reference list: open items (id, title) in `work/<project>/backlog/` plus closed items in `work/<project>/backlog/done/`.
 - Target:
   - Open item id (e.g. `"12"` or `"item-slug"` per project convention) if matching open task.
-  - `"new"` with `"title": "<max 6 words>"` if new improvement/proposal.
+  - `"new"` with `"title": "<max 8 words>"` if new improvement/proposal.
   - `"drop"` if claim refers to closed item under `backlog/done/`.
 - If input carries `tag` naming open item id: target that open id.
 - If `tag` names closed item: `drop` if claim is item's own work; `new` if follow-up.
