@@ -39,7 +39,7 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
      Rule file format per protocol: frontmatter `source:`, `created:`, `summary:`, body short, dense, one imperative per line, no filler.
      A rule edit widens or refines the existing `<bank>/<target>` (or `<bank>/<from>` if moving), citing both sources.
      For an EDIT, `quote` carries the new quote only (format unchanged: starts with `user <date> "..."` or `log <file>:<line>`).
-     Keep the existing `source:` text in the staged file and append the new source with `; `.
+     Leave `source:` untouched in the staged file; `apply --yes` appends `quote` to the existing `source:`.
      Draft entry: `{target, summary, quote}` (include `from` when the dedup group has it).
 3. The script derives kind (NEW, EDIT, move); do not emit kind, diff, delta, or total.
 

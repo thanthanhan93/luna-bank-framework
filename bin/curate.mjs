@@ -382,8 +382,11 @@ export function curateCmd(sub, args) {
           const raw = readFileSync(stagedFile, 'utf8');
           const dest = join(BANK, d.target);
           const oldCreated = existsSync(dest) ? readFileSync(dest, 'utf8').match(/^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m)?.[1] : null; // an EDIT keeps the rule's creation date
+          const oldSource = existsSync(dest) ? readFileSync(dest, 'utf8').match(/^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m)?.[1] : null; // an EDIT appends to the rule's source
+          const quote = d.quote || '';
+          const source = !oldSource ? quote : (!quote || oldSource.includes(quote)) ? oldSource : `${oldSource}; ${quote}`;
           const content = setFm(raw, {
-            source: d.quote || '',
+            source,
             created: oldCreated || today,
             summary: d.summary || '',
           });

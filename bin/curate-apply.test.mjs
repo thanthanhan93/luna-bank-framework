@@ -191,6 +191,27 @@ test('apply --show: src line from dedup-lesson group, none without group', () =>
   assert.equal((r.stdout.match(/^src: /gm) || []).length, 1);
 });
 
+test('apply --yes: EDIT appends quote to existing source, NEW uses quote, rerun idempotent', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/old.md', t2 = 'rules/p/fresh.md';
+  put(b, t1, '---\nsource: user 2026-10-01 "a"\ncreated: 2026-10-01\n---\nold\n');
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'user 2026-10-23 "b"' },
+    { target: t2, summary: 's2', quote: 'user 2026-10-23 "c"' },
+  ]);
+  wStaged(d, t1, 'edited\n');
+  wStaged(d, t2, 'new\n');
+
+  for (let i = 0; i < 2; i++) {
+    const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,2');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+  const a = readFileSync(join(b, t1), 'utf8'), n = readFileSync(join(b, t2), 'utf8');
+  assert.match(a, /^source: user 2026-10-01 "a"; user 2026-10-23 "b"$/m);
+  assert.equal(a.split('"b"').length - 1, 1);
+  assert.match(n, /^source: user 2026-10-23 "c"$/m);
+});
+
 test('apply --yes: EDIT keeps existing created, NEW gets today', () => {
   const { b, id, d } = flow();
   const t1 = 'rules/p/old.md', t2 = 'rules/p/fresh.md';
