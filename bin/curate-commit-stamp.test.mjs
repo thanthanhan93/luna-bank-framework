@@ -51,7 +51,7 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, /^new p\/note-one: adds note one \(src: /m);
   assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:p/note-one, todo:item-x$`, 'm'));
-  assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> dropped:in-repo: x$`, 'm'));
+  assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> dropped:in-repo$`, 'm'));
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
@@ -114,9 +114,9 @@ test('commit D3: sync failure returns 1 without committed.txt; stamps stay; reru
 });
 
 test('commit D4: unknown-project candidate is dropped, run goes on, body has dropped:unknown-project:<p>', () => {
-  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
+  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
   const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
-  batch[A].push(c(A, { target: 'ghost/x' }));
+  batch[A].push(c(A, { scope: 'ghost' }));
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
   assert.match(v.stdout, /2 drops/);
@@ -142,8 +142,8 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', target: 'p/note-one', match: 'new', reason: 'why', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { target: 'p/never-written' })], [C]: [c(C, { label: 'drop', target: null, match: null, reason: 'r' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { scope: 'global' })], [C]: [c(C, { label: 'drop', reason: 'in-repo' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);

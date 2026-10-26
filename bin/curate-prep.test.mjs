@@ -88,7 +88,7 @@ test('prep --skip-session: matching old log and stub leave units and files; comm
   assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && '2026-01-01-0100-a.md' in u.files);
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'drop', target: null, match: null, reason: 'in-repo: x', ...o });
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'drop', reason: 'in-repo', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
