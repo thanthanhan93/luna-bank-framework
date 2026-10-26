@@ -1,11 +1,13 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const t = () => realpathSync(mkdtempSync(join(tmpdir(), 'bank-oc-')));
+// Teardown: every t() dir is removed after this file's run; they used to pile up in tmpdir.
+const made = [];
+const t = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-oc-'))); made.push(d); return d; };
 const bank = t();
 const put = (rel, s) => { const f = join(bank, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
@@ -16,6 +18,7 @@ put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
 process.env.MEMORY_BANK = bank;
 const repo = join(t(), 'p4'); mkdirSync(repo); execFileSync('git', ['init', '-q'], { cwd: repo });
+after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} }); // includes dirs made inside tests (stubEnv)
 
 // Fake opencode v2 ctx: records hooks; `get` returns the session dir unless told to fail.
 async function load(opt = { getFails: false }) {
