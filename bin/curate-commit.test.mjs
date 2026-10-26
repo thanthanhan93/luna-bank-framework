@@ -108,22 +108,26 @@ const commitRule = (b, rel) => { put(b, rel, RULE, 0); g(b, 'add', rel); g(b, 'c
 
 const files = (b) => g(b, 'show', '--name-only', '--no-renames', '--format=', 'HEAD').trim().split('\n'); // no rename pairing: PROMOTE looks like a rename
 
-const decide = (d, rules) => writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: rules.map(([path, outcome]) => ({ path, outcome, src: '2026-01-01-0100-a.md' })) }));
+const decide = (d, rules) => {
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify(rules.map(([target, outcome]) => ({ target, outcome: outcome === 'approved' ? 'written' : 'declined' }))));
+};
 
 test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
   const { b, id, d } = flow(b => put(b, 'rules/p/no.md', RULE, 0));
-  decide(d, [['rules/p/no.md', 'declined']]);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
+  decide(d, [['rules/p/no.md', 'declined']]);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined/m);
 });
 
 test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
   for (const bad of ['../x.md', 'knowledge/global/x.md']) {
-    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0)); decide(d, [[bad, 'approved']]);
+    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
     put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
     assert.equal(verify(b, id).status, 0);
+    decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved rule path not allowed: ${bad}`), r.stderr);
     assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
@@ -187,4 +191,15 @@ test('commit: no apply.json needed when all skipped', () => {
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test('commit: dropped:<reason> lines kept', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const body = g(b, 'log', '-1', '--format=%b');
+  assert.match(body, /-> dropped:in-repo/);
+});
+
 

@@ -200,7 +200,6 @@ export function curateCmd(sub, args) {
     return 0;
   }
 
-  function decisions(R) { const f = join(R.dir, 'decisions.json'); return existsSync(f) ? (readJson(f).rules || []) : null; }
   function readReportFiles(R) { const d = join(R.dir, 'writer'); return existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).sort().map(f => [].concat(readJson(join(d, f)))) : []; }
   // dedup-fact.json -> Map target -> claim ids (a repeated target merges)
   function factGroups(R) { const f = join(R.dir, 'dedup-fact.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
@@ -406,7 +405,7 @@ export function curateCmd(sub, args) {
 
   function commit(R) {
     const p = R.project;
-    const draftsFile = join(R.dir, 'drafts.json'), applyFile = join(R.dir, 'apply.json'), decFile = join(R.dir, 'decisions.json');
+    const draftsFile = join(R.dir, 'drafts.json'), applyFile = join(R.dir, 'apply.json');
     if (existsSync(draftsFile)) {
       const drafts = readJson(draftsFile);
       if (Array.isArray(drafts) && drafts.some(d => !d?.skip) && !existsSync(applyFile)) {
@@ -423,8 +422,6 @@ export function curateCmd(sub, args) {
         outcome: (e.outcome === 'written' || e.outcome === 'moved') ? 'approved' : 'declined',
         src: srcMap.get(e.target) || '?',
       }));
-    } else if (existsSync(decFile)) {
-      dec = decisions(R) || [];
     }
     const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
     if (existsSync(join(R.dir, 'committed.txt'))) { console.error(`bank: curate commit: run ${R.run} already committed (${readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim()})`); return 1; }

@@ -129,9 +129,16 @@ test('commit D4: unknown-project candidate is dropped, run goes on, body has dro
 test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
-  writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/ok.md', outcome: 'approved', src: '2026-01-01-0100-a.md' }, { path: 'rules/p/no.md', outcome: 'declined', src: '2026-01-01-0200-b.md' }] }));
   assert.equal(verify(b, id).status, 0);
+  put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' },
+    { target: 'rules/p/no.md', src: '2026-01-01-0200-b.md' },
+  ]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify([
+    { target: 'rules/p/ok.md', outcome: 'written' },
+    { target: 'rules/p/no.md', outcome: 'declined' },
+  ]));
   put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: not a run path, so the check only warns (D2) and the file is committed
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /warn: knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.ok(inHead(b).includes('knowledge/p/unrelated-bad.md'));
@@ -146,9 +153,10 @@ test('commit: outcome none and approved rules line', () => {
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { scope: 'global' })], [C]: [c(C, { label: 'drop', reason: 'in-repo' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
-  writeFileSync(join(d, 'decisions.json'), JSON.stringify({ rules: [{ path: 'rules/p/ok.md', outcome: 'approved', src: A }] }));
   assert.equal(verify(b, id).status, 0);
+  put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: A }]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify([{ target: 'rules/p/ok.md', outcome: 'written' }]));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
