@@ -57,16 +57,30 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
      Task prompt lines: `bank=`, `repo=`, `project=`, `out=<run dir>/drafts.json`, `lessons=<run dir>/dedup-lesson.json`.
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
-7. **Verify**: `bank curate verify --run <id>`.
+7. **Verify**: only after every step 6 writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks writer reports against note mtimes, draft staged files, and prints `summary.txt`.
    Keep its `updated|created <slug>: <what> (src: <log>)` lines for the step 8 report.
    On failure: respawn failing writer or drafter once, rerun verify.
    Still failing: stop, report errors.
 8. **Report changes, ask lessons, approve rules**:
-   a. **Report**: show the user one block, in the user's language, of every bank change of this run:
-      - per knowledge note (from `summary.txt` lines): path, created/updated, one-line what changed, src log;
-      - per backlog item (from `bank curate todos` output): id and opened/closed;
-      - drops: count from `drops.json` (count only).
+   a. **Report**: show the user one block, in the user's language, of every bank change of this run, in this layout (headings UPPERCASE, `___` between sections, tree lines `├─`/`└─`):
+      ````text
+      📚 KNOWLEDGE
+      ├─ [+] <scope>/<slug>: <one-line what> (src: <log>)
+      ├─ [~] <scope>/<slug>: <one-line what> (src: <log>)
+      └─ [-] <scope>/<slug>: invalidated (src: <log>)
+      ___
+      📌 BACKLOG
+      ├─ [+] <id>: opened
+      └─ [-] <id>: closed
+      ___
+      ⚠️ OFF-TOPIC (claims no note recorded)
+      └─ <claim id>: <claim, short>
+      ___
+      🗑️ DROPS: <n>
+      ````
+      Marks: `[+]` created or opened, `[~]` edited, `[-]` note invalidated or backlog item closed, `[x]` draft rule skipped (LESSONS).
+      Knowledge lines come from `summary.txt` (`created`=`[+]`, `updated`=`[~]`); backlog lines from `bank curate todos` output; OFF-TOPIC lines from writer reports with `status: dup` and a summary starting `off-topic:`; drops = count of `drops.json`.
       An empty section says "none". Show the block even when there are no rule drafts.
    b. **Ask**: "Any lessons from this session to record as rules?" Wait for the answer.
       A user-stated lesson is not drafted here: `curate-drafter` takes claims from `dedup-in-lesson.json` and evidence from log lines only (`agents/curate-drafter.md`), so a live user quote does not fit its input.
@@ -75,6 +89,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Then the rule-draft flow:
    Run `bank curate apply --run <id> --show`.
    Prints per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, raw `git diff --no-index`.
+   Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
    Render each draft from the `--show` output and `<run dir>/drafts.json` in the template below; read nothing else for this.
    Show all drafts in one batched prompt, items separated by `---`, rendered as Markdown (not wrapped in one code block).
    Ask `y` write, `n` skip, `e` edit per draft.
@@ -82,13 +97,16 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Apply approved drafts: `bank curate apply --run <id> --yes <1,3,...>`.
    Copies approved staged files into `rules/`, sets frontmatter (`source`, `created`, `summary`), deletes any `from` path, writes `apply.json`.
    No drafts or all skipped: proceed to step 9.
+   Show the heading `💡 LESSONS` then `===` once above the drafts.
    Template per draft:
    ````markdown
-   ### [<i>/<n>] <NEW|EDIT|move> `rules/<scope>/<slug>.md`
+   ### [<i>/<n>] <[+] new|[~] edit|[>] move> `rules/<scope>/<slug>.md`
    `+<added> -<removed>`
 
    **What happened:** <1-2 lines in the user's language, written from summary, quote and diff>
    *Source: <src from --show>, <quote>*
+
+   ➡️ **Recommend: <y|n|e>** <one line: why, from the quote and diff>
 
    ```diff
    <diff from --show; NEW: whole file, every line prefixed `+` so the diff block colours it>
