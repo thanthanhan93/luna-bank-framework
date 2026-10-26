@@ -83,9 +83,13 @@ export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))]
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
 // `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
-export function summaryLines(reports, todos, closed = new Set()) {
-  return [...reports.map(r => `${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`),
-    ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
+export function summaryLines(reports, todos, closed = new Set(), claims = new Map()) {
+  const lines = [];
+  for (const r of reports) {
+    if (r.status === 'skip') for (const id of skipIds(r.summary) || []) lines.push(`off-topic ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
+    else lines.push(`${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`);
+  }
+  return [...lines, ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
 }
 
 export function skipIds(summary) {
@@ -212,6 +216,8 @@ export function curateCmd(sub, args) {
   function factGroups(R) { const f = join(R.dir, 'dedup-fact.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
   // dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
   function lessonGroups(R) { const f = join(R.dir, 'dedup-lesson.json'), m = new Map(); if (existsSync(f)) for (const g of readJson(f)) if (g && typeof g.target === 'string' && Array.isArray(g.claims)) m.set(g.target, [...(m.get(g.target) || []), ...g.claims]); return m; }
+  // dedup-in-fact.json -> Map id -> claim text (missing file: empty map)
+  function claimText(f) { return existsSync(f) ? new Map(readJson(f).map(x => [x.id, x.claim])) : new Map(); }
   // writer reports with `claims` attached from dedup-fact.json (the script derives src from them);
   // a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
   function readReports(R) {
@@ -289,7 +295,7 @@ export function curateCmd(sub, args) {
       }
     }
     if (bad.length) { for (const m of bad) console.log(m); console.log('verify failed'); return 1; }
-    const sum = summaryLines(reports, todos, closed);
+    const sum = summaryLines(reports, todos, closed, claimText(fin));
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
     console.log(`verified ${reports.length} reports`);
@@ -484,7 +490,8 @@ export function curateCmd(sub, args) {
     const nk = reports.filter(r => WRITES.includes(r.status)).length, nr = dec.filter(d => d.outcome === 'approved').length;
     const closed = closedTargets(p, todos);
     const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
-    const body = [head, '', ...summaryLines(reports, todos, closed), ...outcomeLines(R, reports, todos, drops, dec, closed), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
+    const sum = summaryLines(reports, todos, closed, claimText(join(R.dir, 'dedup-in-fact.json')));
+    const body = [head, '', ...sum, ...outcomeLines(R, reports, todos, drops, dec, closed), ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`), `run: ${R.run}`].join('\n') + '\n';
     const msg = join(R.dir, 'body.txt'); writeFileSync(msg, body);
     if (syncBank(msg)) { console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit'); return 1; }
     // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit: find it by its run: line, anchored so run id `a` never matches `a-2`

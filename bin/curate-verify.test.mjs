@@ -51,7 +51,7 @@ test('verify: skip report with note untouched passes; touching fails unless writ
   rep(d, 'w1', { status: 'skip', summary: `off-topic: ${fid}` });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.match(sum, /^skip note-one:/m);
+  assert.match(sum, new RegExp(`^off-topic ${fid.replace(/\./g, '\\.')}: claim text \\(src: 2026-01-01-0100-a\\.md:2\\)$`, 'm'));
 
   // note touched after started without writing report fails
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
@@ -111,9 +111,10 @@ test('verify: mixed target (updated plus skip listing one id) passes', () => {
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('verify: mixed target across two logs - each report credits only its own claims', () => {
+test('verify: mixed target across two logs - off-topic line names its claim, updated line loses the skipped log', () => {
   const { b, id, d } = flow(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md';
   const idA = `${A}:2:1`, idB = `${B}:2:1`;
+  writeFileSync(join(d, 'dedup-in-fact.json'), JSON.stringify([{ id: idA, scope: 'p', claim: 'claim text' }, { id: idB, scope: 'p', claim: 'other text' }]));
   dedupFact(d, [{ target: 'p/note-one', claims: [idA, idB] }]);
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   mkdirSync(join(d, 'writer'), { recursive: true });
@@ -123,9 +124,9 @@ test('verify: mixed target across two logs - each report credits only its own cl
   ]));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.match(sum, new RegExp(`^skip note-one: off-topic: ${idB.replace(/\./g, '\\.')} \\(src: ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // skip src = its own claim's log only
+  assert.ok(sum.includes(`off-topic ${idB}: other text (src: ${B}:2)`), sum); // (a) off-topic line with claim text and log:line src
   const upd = sum.split('\n').find(l => l.startsWith('updated note-one:'));
-  assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // updated src loses the skipped claim's log
+  assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // (b) updated src no longer credits the skip-only log
 });
 
 test('verify: status invalidated rejected', () => {
