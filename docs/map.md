@@ -81,7 +81,7 @@ Entry points:
   - `bin/guards.mjs`: hook guards: `contextGuard()`, `gitGuard()`.
   - `bin/check.mjs`: bank validation: `check()`, `checkData()`, `lintLog()`.
   - `bin/sync.mjs`: bank commit and push: `syncBank()`.
-  - `bin/curate.mjs`: curate script layer: `curateCmd()` (`sub, args`; no ctx bag), pure helpers `pairUnits()`, `validateBatch()`, `validateReport()`, `companionProblems()`, `appendTodo()`, `outcomeLines()`, `summaryLines()`.
+  - `bin/curate.mjs`: curate script layer: `curateCmd()` (`sub, args`; no ctx bag), pure helpers `pairUnits()`, `validateBatch()`, `validateReport()`, `appendTodo()`, `outcomeLines()`, `summaryLines()`.
   - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
   - `bin/setup.mjs`, `bin/serve.mjs`: `setup` and `ui`; import leaf modules directly.
 - Commands dispatched by `bin/bank.mjs`:

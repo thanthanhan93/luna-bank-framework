@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { companionProblems, summaryLines, appendTodo } from './curate.mjs';
-import { put, g, runT as run, stub, runId, KN, rep, verify, flow, commitC } from './testkit.mjs';
+import { summaryLines, validateReport, appendTodo } from './curate.mjs';
+import { put, g, runT as run, stub, runId, KN, rep, dedupFact, verify, flow, commitC } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -20,40 +20,61 @@ test('verify: new note written after started passes; unreported knowledge file d
 test('verify: false receipt when new/updated note missing or mtime before started', () => {
   const { b, id, d } = flow();
   rep(d, 'w1', {}); // note absent
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new p\/note-one but knowledge\/p\/note-one\.md not written during run/);
+  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/);
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new p\/note-one but .* not written during run/);
+  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but .* not written during run/);
   rep(d, 'w1', { status: 'updated' }); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: updated/);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
 });
 
-test('verify: dup/already-in-bank naming a note touched after started fails; untouched passes; absent path passes', () => {
+test('verify: dup naming a note touched after started fails; untouched passes; absent path passes', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
   rep(d, 'w1', { status: 'dup' }); assert.equal(verify(b, id).status, 0);
-  rep(d, 'w1', { status: 'already-in-bank' }); assert.equal(verify(b, id).status, 0);
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: already-in-bank p\/note-one but knowledge\/p\/note-one\.md changed during run/);
-  rep(d, 'w1', { status: 'dup' }); assert.match(verify(b, id).stdout, /false receipt: dup .* changed during run/);
+  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup note-one but knowledge\/p\/note-one\.md changed during run/);
   rmSync(join(b, 'knowledge/p/note-one.md')); assert.equal(verify(b, id).status, 0);
 });
 
 test('verify: dup naming a note written by another report of the same run passes', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  rep(d, 'w1', {}); rep(d, 'w2', { slug: 'p/other-slug', status: 'dup' });
+  rep(d, 'w1', {}); rep(d, 'w2', { status: 'dup' }); // both reports name p/note-one
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   rep(d, 'w1', { status: 'updated' }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  rep(d, 'w1', { slug: 'p/unrelated', path: 'knowledge/p/unrelated.md' }); touch(b, 'knowledge/p/unrelated.md', started(d) + 5000); // writer for another path does not cover it
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup p\/other-slug but knowledge\/p\/note-one\.md changed during run/);
-  rmSync(join(d, 'writer', 'w1.json')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup .* changed during run/); // no writer report at all
+  rmSync(join(d, 'writer', 'w1.json')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup .* changed during run/); // no writing report at all
 });
 
-test('verify: invalidated with missing file fails; with file touched passes', () => {
+test('verify: status invalidated rejected', () => {
   const { b, id, d } = flow();
-  repArr(d, 'w1', [INV, NEW1]); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: invalidated p\/old but knowledge\/p\/old\.md not written during run/);
-  touch(b, 'knowledge/p/old.md', started(d) + 5000); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  put(b, 'knowledge/p/note-one.md', KN(), 0);
+  for (const status of ['invalidated', 'already-in-bank']) {
+    rep(d, 'w1', { status });
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`bad writer report p/note-one: status '${status}' not in new\\|updated\\|dup`)); assert.match(r.stdout, /verify failed/);
+  }
+});
+
+test('verify: fact id in no report is error', () => {
+  const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'))[0].id;
+  put(b, 'knowledge/p/note-one.md', KN(), 0);
+  rmSync(join(d, 'writer'), { recursive: true, force: true }); // no report at all
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`fact id ${fid.replace(/\./g, '\\.')} in no writer report`)); assert.match(r.stdout, /verify failed/);
+  dedupFact(d, [{ target: 'p/note-one', claims: [fid] }, { target: 'p/other', claims: ['2026-01-01-0200-b.md:3:1'] }]); // second target has no report
+  rep(d, 'w1', {}); r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /fact id 2026-01-01-0200-b\.md:3:1 in no writer report \(target p\/other\)/); assert.doesNotMatch(r.stdout, new RegExp(`fact id ${fid.replace(/\./g, '\\.')}`));
+  touch(b, 'knowledge/p/other.md', started(d) - 5000); rep(d, 'w2', { target: 'p/other', status: 'dup' }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  rep(d, 'w3', { target: 'p/ghost' }); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /bad writer report p\/ghost: target not in dedup-fact\.json/);
+});
+
+test('verify: slug/path/src derived from target', () => {
+  const { b, id, d } = flow(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md';
+  dedupFact(d, [{ target: 'p/note-one', claims: [`${A}:2:1`, `${A}:5:2`, `${B}:3:1`] }]);
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, new RegExp(`^new note-one: adds note one \\(src: ${A.replace(/\./g, '\\.')}, ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // slug = last segment, src = distinct logs of the claim ids
+  rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/); // path = knowledge/<target>.md
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 's' }), []);
+  assert.deepEqual(validateReport({ target: 'note-one', status: 'new', summary: 's' }), ["target 'note-one' must be <scope>/<slug>"]);
+  for (const t of ['p/../x', 'a/b/c', 'p/.']) assert.equal(validateReport({ target: t, status: 'new', summary: 's' }).length, 1, t);
 });
 
 test('verify: units.json without started fails (older run dir); malformed started too', () => {
@@ -61,89 +82,12 @@ test('verify: units.json without started fails (older run dir); malformed starte
   for (const bad of [undefined, 'x', null]) { writeFileSync(f, JSON.stringify({ ...u, started: bad })); const r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /run predates verify; rerun curate prep/); }
 });
 
-const repArr = (d, name, a) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify(a)); };
-
-const INV = { slug: 'p/old', status: 'invalidated', path: 'knowledge/p/old.md', summary: 'old fact invalid', src: ['2026-01-01-0100-a.md'] };
-
-const NEW1 = { slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'] };
-
-const RT = { slug: 'p/note-one', status: 'dup', path: null, summary: 'retarget: p/other better home', src: ['2026-01-01-0100-a.md'] };
-
-test('verify: invalidated report without companion fails; with companion in same file passes', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/old.md', KN(), 0);
-  repArr(d, 'w1', [INV]);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /verify failed/);
-  put(b, 'knowledge/p/note-one.md', KN(), 0);
-  repArr(d, 'w1', [INV, NEW1]); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  repArr(d, 'w1', [INV, { ...NEW1, path: INV.path }]); // same path is not a companion
-  assert.match(verify(b, id).stdout, /invalidated p\/old has no companion report/);
-});
-
-test('verify: retarget without report for target note fails; with it passes', () => {
-  const { b, id, d } = flow();
-  repArr(d, 'w1', [RT]);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one -> p\/other has no report for knowledge\/p\/other\.md/); assert.match(r.stdout, /verify failed/);
-  put(b, 'knowledge/p/other.md', KN(), 0);
-  repArr(d, 'w1', [RT]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/other', path: 'knowledge/p/other.md' }]);
-  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-});
-
-test('verify: invalidated companion must be in the same file', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/old.md', KN(), 0); put(b, 'knowledge/p/note-one.md', KN(), 0);
-  repArr(d, 'w1', [INV]); repArr(d, 'w2', [NEW1]); // sibling writer, same src, other file
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/);
-  put(b, 'knowledge/p/old2.md', KN(), 0);
-  repArr(d, 'w1', [INV]); repArr(d, 'w2', [{ ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]); // two invalidated, other files, same src
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invalidated p\/old has no companion report/); assert.match(r.stdout, /invalidated p\/old2 has no companion report/);
-});
-
-test('verify: retarget token tolerates trailing punctuation, must be scope/slug', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/b.md', KN(), 0);
-  repArr(d, 'w1', [{ ...RT, summary: 'retarget: p/b.' }]); repArr(d, 'w2', [{ ...NEW1, slug: 'p/b', path: 'knowledge/p/b.md' }]);
-  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  repArr(d, 'w1', [{ ...RT, summary: 'retarget: b' }]);
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /retarget p\/note-one: target 'b' must be <scope>\/<slug>/);
-});
-
-test('companionProblems: pure checks (arg: one array of reports per writer file)', () => {
-  assert.deepEqual(companionProblems([[INV, NEW1]]), []);
-  assert.deepEqual(companionProblems([[INV, { ...NEW1, status: 'already-in-bank', path: null }]]), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([[INV, { ...NEW1, path: INV.path }]]), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([[INV, { slug: 'p/x', status: 'dup', path: null, summary: 's', src: ['a.md'] }]]), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([[INV, { ...INV, slug: 'p/old2', path: 'knowledge/p/old2.md' }]]).length, 2); // invalidated is not a companion
-  assert.deepEqual(companionProblems([[INV], [NEW1]]), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([[INV], [{ ...INV, slug: 'p/x', path: 'knowledge/p/x.md' }]]).length, 2);
-  assert.deepEqual(companionProblems([[INV, { ...NEW1, src: ['other.md'] }]]), []); // same-file companion needs no shared src
-  assert.deepEqual(companionProblems([[RT]]), ['retarget p/note-one -> p/other has no report for knowledge/p/other.md']);
-  assert.deepEqual(companionProblems([[RT], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
-  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: p/other.' }], [{ ...NEW1, path: 'knowledge/p/other.md' }]]), []);
-  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget: other' }]]), ["retarget p/note-one: target 'other' must be <scope>/<slug>"]);
-  assert.deepEqual(companionProblems([[{ ...RT, summary: 'retarget:' }]]), ["retarget p/note-one: target '' must be <scope>/<slug>"]);
-  assert.deepEqual(companionProblems([[null, 3]]), []);
-});
-
-test('companionProblems: retarget report does not satisfy itself', () => {
-  const self = { status: 'dup', path: 'knowledge/p/t.md', summary: 'retarget: p/t', slug: 't', src: ['l.md'] };
-  assert.deepEqual(companionProblems([[self]]), ['retarget t -> p/t has no report for knowledge/p/t.md']);
-  assert.deepEqual(companionProblems([[self], [{ ...NEW1, path: 'knowledge/p/t.md' }]]), []);
-});
-
-test('companionProblems: non-writing companion must name an existing note', () => {
-  const dup = { slug: 'p/x', status: 'dup', path: 'knowledge/p/x.md', summary: 's', src: ['a.md'] };
-  assert.deepEqual(companionProblems([[INV, dup]], () => false), ['invalidated p/old has no companion report']);
-  assert.deepEqual(companionProblems([[INV, dup]], () => true), []);
-  assert.deepEqual(companionProblems([[INV, { ...dup, status: 'new' }]], () => false), []); // WRITES status: stage's false-receipt check covers it
-});
-
 test('verify: bad report schema, writer report validation', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0);
-  rep(d, 'w1', { status: 'weird' }); assert.match(verify(b, id).stdout, /status 'weird' not in new\|updated\|invalidated\|dup\|already-in-bank/);
-  rep(d, 'w1', { src: [] }); assert.match(verify(b, id).stdout, /src must be a non-empty array/);
-  rep(d, 'w1', { path: 'knowledge/p/a/b.md' }); assert.match(verify(b, id).stdout, /path .* must be knowledge/);
+  rep(d, 'w1', { status: 'weird' }); assert.match(verify(b, id).stdout, /status 'weird' not in new\|updated\|dup/);
+  rep(d, 'w1', { summary: '' }); assert.match(verify(b, id).stdout, /summary missing/);
+  rep(d, 'w1', { target: 'p/a/b' }); assert.match(verify(b, id).stdout, /target 'p\/a\/b' must be <scope>\/<slug>/);
 });
 
 test('verify: success writes summary, index untouched, rerun ok', () => {
@@ -153,10 +97,11 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', { src: [A] });
+  dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', {});
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^new p\/note-one: adds note one \(src: 2026-01-01-0100-a\.md\)$/m);
+  assert.match(r.stdout, /^new note-one: adds note one \(src: 2026-01-01-0100-a\.md\)$/m);
   assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0100-a\.md\)$/m);
   assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
   assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
@@ -182,7 +127,7 @@ test('verify: todo whose target exists only in backlog/done/ is reported todo-cl
   assert.match(r.stdout, /^verified 1 reports$/m);
   const c = commitC(b, id); assert.equal(c.status, 0, c.stdout + c.stderr); // commit body matches summary.txt
   const body = g(b, 'log', '-1', '--format=%b').split('\n');
-  assert.ok(body.includes(line)); assert.ok(!body.some(l => /^todo item-x:/.test(l))); assert.ok(body.some(l => l.includes(`${A} -> knowledge:p/note-one, todo-closed:item-x`)));
+  assert.ok(body.includes(line)); assert.ok(!body.some(l => /^todo item-x:/.test(l))); assert.ok(body.some(l => l.includes(`${A} -> knowledge:note-one, todo-closed:item-x`)));
 });
 
 test('summaryLines: closed set prints todo-closed, others todo; default set is empty', () => {

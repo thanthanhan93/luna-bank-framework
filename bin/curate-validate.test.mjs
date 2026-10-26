@@ -70,9 +70,9 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
 });
 
 test('validateReport: path with . or .. segment rejected', () => {
-  const rep = path => ({ slug: 'a', status: 'new', path, summary: 's', src: ['l1.md'] });
-  for (const p of ['knowledge/../x.md', 'knowledge/./x.md']) assert.deepEqual(validateReport(rep(p)), [`path '${p}' must be knowledge/<scope>/<slug>.md`]);
-  for (const p of ['knowledge/My_Repo/a.md', 'knowledge/foo.js/a.md']) assert.deepEqual(validateReport(rep(p)), []);
+  const rep = target => ({ target, status: 'new', summary: 's' });
+  for (const p of ['../x', './x', 'a/..']) assert.deepEqual(validateReport(rep(p)), [`target '${p}' must be <scope>/<slug>`]);
+  for (const p of ['My_Repo/a', 'foo.js/a']) assert.deepEqual(validateReport(rep(p)), []);
 });
 
 test('validateBatch: stub-attributed candidates (log = unit stub) checked against stub length', () => {

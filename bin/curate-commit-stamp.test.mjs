@@ -49,8 +49,8 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
   assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 2 todo, 5 logs$/m);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /^new p\/note-one: adds note one \(src: /m);
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:p/note-one, todo:item-x$`, 'm'));
+  assert.match(body, /^new note-one: adds note one \(src: /m);
+  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one, todo:item-x$`, 'm'));
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> dropped:in-repo$`, 'm'));
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
@@ -152,6 +152,6 @@ test('commit: outcome none and approved rules line', () => {
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:p/note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
+  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
 });
 

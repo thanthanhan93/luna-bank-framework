@@ -45,7 +45,10 @@ export function prepBank() {
 
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
-export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ slug: 'p/note-one', status: 'new', path: 'knowledge/p/note-one.md', summary: 'adds note one', src: ['2026-01-01-0100-a.md'], ...o }])); };
+// writer report, new schema {target, status, summary}; override fields via o
+export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'adds note one', ...o }])); };
+// dedup-fact.json: groups [{target, claims}]
+export const dedupFact = (d, groups) => writeFileSync(join(d, 'dedup-fact.json'), JSON.stringify(groups));
 
 export function flow(pre = () => {}) { // prep + valid batch (fact, todo with backlog tag, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
@@ -54,6 +57,7 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, todo with ba
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
+  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   return { b, id, d, A, B, C };
 }
 

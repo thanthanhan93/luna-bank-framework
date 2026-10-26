@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow, todos } from './testkit.mjs';
+import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow, todos } from './testkit.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 
@@ -55,7 +55,7 @@ test('unit log edited during the run: verify and commit exit 1; curated: line it
 
 test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
   const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
-  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); rep(d, 'w1', { slug: 'p/ghi-chu-hai', path: 'knowledge/p/ghi-chú-hai.md' });
+  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); dedupFact(d, [{ target: 'p/ghi-chú-hai', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
   const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const ch = g(b, '-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
@@ -113,6 +113,7 @@ const decide = (d, rules) => writeFileSync(join(d, 'decisions.json'), JSON.strin
 test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
   const { b, id, d } = flow(b => put(b, 'rules/p/no.md', RULE, 0));
   decide(d, [['rules/p/no.md', 'declined']]);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined/m);
@@ -121,6 +122,7 @@ test('commit D3: declined rule written by the session (dirty at prep, untouched 
 test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
   for (const bad of ['../x.md', 'knowledge/global/x.md']) {
     const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0)); decide(d, [[bad, 'approved']]);
+    put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
     assert.equal(verify(b, id).status, 0);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved rule path not allowed: ${bad}`), r.stderr);
