@@ -13,11 +13,11 @@ Lines, one value each.
 - `bank=` the memory bank (read-only for you).
 - `repo=` the framework checkout.
 - `project=` the project being curated.
-- `out=` the drafts JSON file you write (`<run>/drafts.json`).
+- `out=` the drafts JSON file you write. `<run>` is the directory of `out=`.
 - `lessons=` path of `dedup-lesson.json` = `[{"target":"rules/<scope>/<slug>.md","claims":["<id>"],"from?":"...","scope_changed?":"..."}]` for `project`. Read it yourself. Empty: output `[]`.
 
 Inputs in the bank: rules `rules/<project>/`, `rules/global/` (every rule loads at session start); source logs `work/<project>/log/<log>`.
-Claims input: `<run>/dedup-in-lesson.json` = `[{"id":"<id>","scope":"<scope>","claim":"<text>"}]`.
+Claims input: `dedup-in-lesson.json` in the directory of `out=` = `[{"id":"<id>","scope":"<scope>","claim":"<text>"}]`.
 
 ## Protocol
 First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `log.md`.
@@ -30,14 +30,16 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 1. Read the groups in `lessons=` (`dedup-lesson.json`) and the claims in `dedup-in-lesson.json`.
    Per claim id `<log>:<line>:<k>`, read the source log line in `<bank>/work/<project>/log/<log>` for evidence.
 2. Per group in `lessons=`:
-   - Check evidence: user quote, commit, or file:line.
+   - First, user-ordered: if a claim's log line contains `(bank: <target>)`, draft `{target, skip: "user-ordered"}` and write no staged file.
+     Never stage a user-ordered rule.
+   - Only then, evidence: user quote, commit, or file:line.
      No evidence: draft `{target, skip: "no-evidence"}`. Write no staged file.
-   - User-ordered rules edits: the rule was written in session on the user's order (a `(bank: rules/...)` log line).
-     A user order is evidence, no re-check: draft `{target, skip: "user-ordered"}`. Write no staged file.
    - Evidence-backed rule to draft or edit:
-     Write the full rule body to staging `<run>/<target>`, never to `<bank>/rules/`.
+     Write the full rule body to staging `<run>/<target>` (`<run>` = the directory of `out=`), never to `<bank>/rules/`.
      Rule file format per protocol: frontmatter `source:`, `created:`, `summary:`, body short, dense, one imperative per line, no filler.
      A rule edit widens or refines the existing `<bank>/<target>` (or `<bank>/<from>` if moving), citing both sources.
+     For an EDIT, `quote` carries the new quote only (format unchanged: starts with `user <date> "..."` or `log <file>:<line>`).
+     Keep the existing `source:` text in the staged file and append the new source with `; `.
      Draft entry: `{target, summary, quote}` (include `from` when the dedup group has it).
 3. The script derives kind (NEW, EDIT, move); do not emit kind, diff, delta, or total.
 

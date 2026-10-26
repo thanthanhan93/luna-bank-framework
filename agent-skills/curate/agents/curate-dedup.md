@@ -45,9 +45,12 @@ Optional group properties:
 | todo | open items (id, title), closed items from `backlog/done/` | open id, or `new` with `title`, or `drop` for a closed item | `bank curate todos` |
 
 ### 1. fact
-- Reference list: read INDEX rows (path and summary) of touched scopes via reading `knowledge/<scope>/` or running search/INDEX.
-- Target: `<scope>/<slug>`.
-- Group claims that describe the same fact or belong in the same note. Pick an existing target from the reference list if one covers the claim, otherwise pick a concise new slug. Catches near-duplicate slugs (e.g. `discussion-topic` vs `discussing-topic`).
+- Reference list: the touched scopes are the `scope` values in `in=` plus `global`.
+  For each, list existing notes with `grep -m1 '^summary:' <bank>/knowledge/<scope>/*.md`.
+- Target: `<scope>/<slug>`; slug format `[a-z0-9-]+`.
+- One group per topic, not per claim: group claims that describe the same fact or belong in the same note.
+- Tie-break: reuse an existing note as `target` if its summary covers the topic, else create exactly one new target for that topic.
+  Catch near-duplicate slugs (e.g. `discussion-topic` vs `discussing-topic`).
 
 ### 2. lesson
 - Reference list: list existing rules in `rules/<project>/` and `rules/global/` (read path and `summary:` line).
@@ -62,6 +65,7 @@ Optional group properties:
   - `"new"` with `"title": "<concise title>"` if it is a new improvement or proposal.
   - `"drop"` if the claim refers to an item already closed under `backlog/done/`.
 - If an input item carries `tag` naming an open item id, target that open id.
+- If `tag` names a closed item: `drop` if the claim is that item's own work, else `new` (a follow-up of the closed item).
 
 ## Procedure
 1. Read `in` once. Note every input `id`.

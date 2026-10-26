@@ -30,6 +30,7 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `log.md`.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
 - **todo**: an improvement, a proposal, a new idea, or a clear task that still needs definition.
   Lifecycle steps of an item (remove worktree, run tests, merge PR, close item, release claim) are `drop` with reason `not-durable`, whether the item is open or closed.
+  For a todo, copy a trailing `(backlog <id>)` from the claim verbatim; never paraphrase or drop it (validate extracts the backlog `tag` only from that ending).
 - **drop**: reasons `in-repo` or `not-durable` only.
 
 No evidence filter (the drafter judges evidence), no target, no `match`, no `bank search`.
