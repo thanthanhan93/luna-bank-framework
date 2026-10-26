@@ -46,9 +46,9 @@ test('verify: dup naming a note written by another report of the same run passes
 });
 
 test('verify: skip report with note untouched passes; touching fails unless written by another report of same run', () => {
-  const { b, id, d } = flow();
+  const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'))[0].id;
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip' });
+  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${fid}` });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
   assert.match(sum, /^skip note-one:/m);
@@ -61,6 +61,54 @@ test('verify: skip report with note untouched passes; touching fails unless writ
   // skip with note written by another report (updated) passes
   rep(d, 'w2', { status: 'updated' });
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: skip report without off-topic: prefix fails', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', { status: 'skip', summary: 'adds note one' });
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /skip report p\/note-one summary must start with 'off-topic: '/);
+});
+
+test('verify: skip-only target listing subset of 2-claim group fails and names missing id', () => {
+  const { b, id, d } = flow();
+  const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
+  dedupFact(d, [{ target: 'p/note-one', claims: [id1, id2] }]);
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${id1}` });
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skip-only target p/note-one unlisted claims: ${id2.replace(/\./g, '\\.')}`));
+});
+
+test('verify: skip-only target listing whole group passes', () => {
+  const { b, id, d } = flow();
+  const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
+  dedupFact(d, [{ target: 'p/note-one', claims: [id1, id2] }]);
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${id1}, ${id2}` });
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: skip naming id outside group fails', () => {
+  const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'))[0].id;
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${fid}, 2026-01-01-9999-z.md:1:1` });
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /skip report p\/note-one names claim 2026-01-01-9999-z\.md:1:1 not in target's group/);
+});
+
+test('verify: mixed target (updated plus skip listing one id) passes', () => {
+  const { b, id, d } = flow();
+  const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
+  dedupFact(d, [{ target: 'p/note-one', claims: [id1, id2] }]);
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'writer', 'w1.json'), JSON.stringify([
+    { target: 'p/note-one', status: 'updated', summary: 'updated note' },
+    { target: 'p/note-one', status: 'skip', summary: `off-topic: ${id1}` }
+  ]));
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
 test('verify: status invalidated rejected', () => {

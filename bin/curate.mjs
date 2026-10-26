@@ -88,6 +88,13 @@ export function summaryLines(reports, todos, closed = new Set()) {
     ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`)];
 }
 
+export function skipIds(summary) {
+  if (typeof summary !== 'string' || !summary.startsWith('off-topic:')) return null;
+  const rest = summary.slice('off-topic:'.length);
+  const ids = rest.split(',').map(s => s.trim()).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
 // Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup|skip, summary}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
@@ -224,6 +231,24 @@ export function curateCmd(sub, args) {
     for (const r of reports) { const pr = validateReport(r); if (pr.length) bad.push(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`); else if (!gs.has(r.target)) bad.push(`bad writer report ${r.target}: target not in dedup-fact.json`); else okReports.push(r); }
     const reported = new Set(okReports.map(r => r.target));
     for (const [t, ids] of gs) if (!reported.has(t)) for (const id of ids) bad.push(`fact id ${id} in no writer report (target ${t})`);
+    for (const r of okReports) {
+      if (r.status !== 'skip') continue;
+      if (typeof r.summary !== 'string' || !r.summary.startsWith('off-topic:')) { bad.push(`skip report ${r.target} summary must start with 'off-topic: '`); continue; }
+      const ids = skipIds(r.summary);
+      if (!ids) { bad.push(`skip report ${r.target} has no claim ids`); continue; }
+      const group = new Set(gs.get(r.target) || []);
+      for (const id of ids) if (!group.has(id)) bad.push(`skip report ${r.target} names claim ${id} not in target's group`);
+    }
+    const byTarget = new Map();
+    for (const r of okReports) { const list = byTarget.get(r.target) || []; list.push(r); byTarget.set(r.target, list); }
+    for (const [t, list] of byTarget) {
+      if (list.every(r => r.status === 'skip')) {
+        const group = gs.get(t) || [];
+        const listed = new Set(list.flatMap(r => skipIds(r.summary) || []));
+        const unlisted = group.filter(id => !listed.has(id));
+        if (unlisted.length) bad.push(`skip-only target ${t} unlisted claims: ${unlisted.join(', ')}`);
+      }
+    }
     bad.push(...unitProblems(R));
     const mt = rel => { try { return statSync(join(BANK, rel)).mtimeMs; } catch { return null; } }; // null: missing
     const written = new Set(okReports.filter(r => WRITES.includes(r.status)).map(reportPath));
