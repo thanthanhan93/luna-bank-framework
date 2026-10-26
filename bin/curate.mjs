@@ -3,6 +3,7 @@
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and knowledge/; this file is the only writer of backlog, markers and the commit.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { unitHash, isCuratedText, parse, setFm } from './frontmatter.mjs';
 import { BANK, gitBank, dirs, mds, load2, project } from './paths.mjs';
 import { backlogCmd, slug, okId } from './backlog.mjs';
@@ -139,7 +140,7 @@ export function curateCmd(sub, args) {
     const run = typeof o.run === 'string' ? o.run : '';
     if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`); return 2; }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return { validate, verify: o.dedup ? verifyDedup : verify, todos, commit }[sub](R);
+    return { validate, verify: o.dedup ? verifyDedup : verify, todos, apply, commit }[sub](R);
   } catch (e) { console.error(`bank: curate ${sub}: ${e.message}`); return 1; }
 
   function prep() {
@@ -330,6 +331,34 @@ export function curateCmd(sub, args) {
     const lines = done.map(t => `${t.outcome} ${t.target}: ${t.claim} (src: ${t.log})`);
     console.log(lines.length ? lines.join('\n') : '(no todos)');
     console.log(`todos: ${done.filter(t => t.outcome === 'todo').length} applied, ${done.filter(t => t.outcome === 'todo-closed').length} closed`);
+    return 0;
+  }
+
+  function apply(R) {
+    if (o.show) {
+      const draftsFile = join(R.dir, 'drafts.json');
+      if (!existsSync(draftsFile)) return 0;
+      const drafts = readJson(draftsFile);
+      let i = 0;
+      for (const d of drafts) {
+        if (d.skip) continue;
+        i++;
+        const bankFile = join(BANK, d.target);
+        const stagedFile = join(R.dir, d.target);
+        const kind = d.from ? 'move' : has(d.target) ? 'EDIT' : 'NEW';
+        const oldPath = has(d.target) ? bankFile : '/dev/null';
+        console.log(`${i}. ${kind} ${d.target}`);
+        if (d.quote) console.log(`quote: ${d.quote}`);
+        let diffOut = '';
+        try {
+          diffOut = execFileSync('git', ['diff', '--no-index', oldPath, stagedFile], { encoding: 'utf8' });
+        } catch (e) {
+          diffOut = e.stdout || '';
+        }
+        if (diffOut) process.stdout.write(diffOut);
+      }
+      return 0;
+    }
     return 0;
   }
 
