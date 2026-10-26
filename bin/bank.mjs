@@ -19,7 +19,7 @@ import { recent } from './recent.mjs';
 
 
 const rawArgs = process.argv.slice(2);
-const USAGE = 'usage: bank.mjs context rules [--global] | context index | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] | context index | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
 function printUsage() {
   console.log(USAGE);
 }
@@ -109,7 +109,7 @@ if (cmd === 'backlog') {
 }
 if (cmd === 'curate') {
   if (!['prep', 'validate', 'verify', 'todos', 'apply', 'commit'].includes(sub)) {
-    console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--skip-session <id>] | validate|verify|todos|apply|commit --run <id>');
+    console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--latest N] [--skip-session <id>] | validate|verify|todos|apply|commit --run <id>');
     process.exit(2);
   }
   const { curateCmd } = await import('./curate.mjs'); // script layer, lazy

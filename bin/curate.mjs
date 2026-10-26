@@ -149,6 +149,8 @@ export function curateCmd(sub, args) {
     if (!Number.isInteger(batch) || batch < 1) { console.error('bank: curate prep: --batch needs an integer >= 1'); return 2; }
     const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
     if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) { console.error('bank: curate prep needs a project (git repo or --project <name>) or --all'); return 2; }
+    const latest = o.latest === undefined ? 0 : Number(o.latest);
+    if (!Number.isInteger(latest) || latest < 0) { console.error('bank: curate prep: --latest needs an integer >= 1'); return 2; }
     const skip = o['skip-session'];
     if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) { console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)'); return 2; }
     mkdirSync(join(BANK, '.cache'), { recursive: true });
@@ -165,6 +167,7 @@ export function curateCmd(sub, args) {
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
       for (const u of units) { const l = byF[u.log], s = u.stub && byF[u.stub]; if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u); }
       for (const f of orphans) { const e = byF[f]; if (!e.S || e.S.fresh || e.S.liveTr) continue; if (stubNoise(e.text)) noise.push(f); else keep.push({ log: f, stub: null, orphan: true }); }
+      if (latest && keep.length > latest) keep.splice(0, keep.length - latest); // units are in log-name (time) order: keep the newest N
       if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
       const started = Date.now(), run = `${stamp}-${p}`, rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
       mkdirSync(rdir, { recursive: true });

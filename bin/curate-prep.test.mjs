@@ -105,6 +105,17 @@ test('prep --skip-session: no match prints no skip line; sid8 of stub name match
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
 });
 
+test('prep --latest: keeps the newest N units, older stay uncurated, bad value exits 2', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /2 units in 1 batches, 1 noise/);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+  assert.ok(!Object.keys(u.files).includes('2026-01-01-0100-a.md'));
+  assert.match(run(prepBank(), 'curate', 'prep', '--project', 'p', '--latest', '9').stdout, /3 units/);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
+});
+
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\n');
