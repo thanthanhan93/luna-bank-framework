@@ -167,7 +167,8 @@ export function curateCmd(sub, args) {
       const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
       for (const u of units) { const l = byF[u.log], s = u.stub && byF[u.stub]; if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u); }
       for (const f of orphans) { const e = byF[f]; if (!e.S || e.S.fresh || e.S.liveTr) continue; if (stubNoise(e.text)) noise.push(f); else keep.push({ log: f, stub: null, orphan: true }); }
-      if (latest && keep.length > latest) keep.splice(0, keep.length - latest); // units are in log-name (time) order: keep the newest N
+      keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0); // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphans included)
+      if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
       if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
       const started = Date.now(), run = `${stamp}-${p}`, rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
       mkdirSync(rdir, { recursive: true });
