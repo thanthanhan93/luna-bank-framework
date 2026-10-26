@@ -13,8 +13,7 @@ Touch only the files the brief lists. A needed edit elsewhere is a blocker, not 
 
 ## Reading
 - A file up to 400 lines: `Read` it once whole. Over 400 lines: locate the symbol first, then `Read` with `offset`/`limit` around the hit.
-- Locate a symbol with `grep -n <symbol> <file>` via `Bash`; there is no `Grep` tool.
-- Never re-read a range you already read; note the line numbers you need instead. If the brief's lines are not enough to edit, stop and report a blocker naming `file:line` of the missing fact, instead of reading on.
+- Never re-read a range you already read; note the line numbers you need instead.
 
 ## Test
 Add the brief's test first and run it at the current code. It must fail on an assertion, not on a missing module or import. Paste the first failing line into the report (docs-only call: none). Then implement until the project's tests pass.
