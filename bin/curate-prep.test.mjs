@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank, verify } from './testkit.mjs';
+import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from './testkit.mjs';
 import { extractSignals, stubNoise } from './logs.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
