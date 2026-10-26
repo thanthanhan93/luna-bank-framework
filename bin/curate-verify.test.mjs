@@ -192,3 +192,48 @@ test('summaryLines: closed set prints todo-closed, others todo; default set is e
   assert.deepEqual(summaryLines([], todos, new Set(['b'])), ['todo a: c1 (src: l1.md)', 'todo-closed b: c2 (src: l2.md)']);
   assert.deepEqual(summaryLines([], todos), ['todo a: c1 (src: l1.md)', 'todo b: c2 (src: l2.md)']);
 });
+
+// --- verify --dedup ---
+const dedupV = (b, id) => run(b, 'curate', 'verify', '--run', id, '--dedup');
+const dedupIn = d => JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'));
+const wDedup = (d, kind, a) => writeFileSync(join(d, `dedup-${kind}.json`), JSON.stringify(a));
+
+test('verify --dedup: lost id', () => {
+  const { b, id, d } = flow(), ids = dedupIn(d).map(x => x.id);
+  assert.ok(ids.length >= 1);
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: ids.slice(1) }]);
+  const r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-fact: .*lost.*2026-01-01-0100-a\.md/m);
+});
+
+test('verify --dedup: duplicate id', () => {
+  const { b, id, d } = flow(), ids = dedupIn(d).map(x => x.id);
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: ids }, { target: 'p/note-two', claims: [ids[0]] }]);
+  const r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-fact: .*duplicate.*2026-01-01-0100-a\.md/m);
+});
+
+test('verify --dedup: invented id', () => {
+  const { b, id, d } = flow(), ids = dedupIn(d).map(x => x.id);
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: [...ids, 'nope.md:1:1'] }]);
+  const r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-fact: .*invented.*nope\.md:1:1/m);
+});
+
+test('verify --dedup: unknown scope', () => {
+  const { b, id, d } = flow(), ids = dedupIn(d).map(x => x.id);
+  wDedup(d, 'fact', [{ target: 'ghost/note-one', claims: ids }]);
+  let r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-fact: .*unknown scope.*ghost/m);
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: ids, scope_changed: 'p -> ghost' }]);
+  r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-fact: .*unknown scope.*ghost/m);
+  const L = [{ id: 'l.md:1:1', scope: 'p', claim: 'c' }];
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: ids }]); wDedup(d, 'lesson', [{ target: 'rules/ghost/x.md', claims: ['l.md:1:1'] }]);
+  writeFileSync(join(d, 'dedup-in-lesson.json'), JSON.stringify(L));
+  r = dedupV(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /^dedup-lesson: .*unknown scope.*ghost/m);
+});
+
+test('verify --dedup: ok exit 0', () => {
+  const { b, id, d } = flow(), ids = dedupIn(d).map(x => x.id);
+  mkdirSync(join(b, 'knowledge/q'), { recursive: true });
+  wDedup(d, 'fact', [{ target: 'p/note-one', claims: ids.slice(0, 1) }, ...ids.slice(1).map(i => ({ target: 'global/new-slug', claims: [i], scope_changed: 'p -> global' }))]);
+  writeFileSync(join(d, 'dedup-in-lesson.json'), JSON.stringify([{ id: 'l.md:1:1', scope: 'global', claim: 'c' }]));
+  wDedup(d, 'lesson', [{ target: 'rules/global/x.md', claims: ['l.md:1:1'], from: 'rules/p/x.md' }]);
+  const r = dedupV(b, id); assert.equal(r.status, 0, r.stdout + r.stderr); assert.doesNotMatch(r.stdout, /dedup-/);
+});

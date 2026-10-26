@@ -148,7 +148,7 @@ export function curateCmd(sub, args) {
     const run = typeof o.run === 'string' ? o.run : '';
     if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) { console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`); return 2; }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return { validate, verify, commit }[sub](R);
+    return { validate, verify: o.dedup ? verifyDedup : verify, commit }[sub](R);
   } catch (e) { console.error(`bank: curate ${sub}: ${e.message}`); return 1; }
 
   function prep() {
@@ -253,6 +253,31 @@ export function curateCmd(sub, args) {
     writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
     if (sum.length) console.log(sum.join('\n')); else console.log('(no knowledge or todo changes)');
     console.log(`verified ${reports.length} reports`);
+    return 0;
+  }
+
+  // verify --dedup: per kind (fact, lesson) dedup-<kind>.json vs dedup-in-<kind>.json: id set equal, each id once, target/scope_changed scope is `global` or an existing project.
+  function verifyDedup(R) {
+    const bad = [], okScope = s => s === 'global' || (/^\w[\w.-]*$/.test(s) && (has(`knowledge/${s}`) || has(`work/${s}`)));
+    for (const kind of ['fact', 'lesson']) {
+      const fin = join(R.dir, `dedup-in-${kind}.json`), fout = join(R.dir, `dedup-${kind}.json`), e = m => bad.push(`dedup-${kind}: ${m}`);
+      if (!existsSync(fin)) continue;
+      const ins = readJson(fin), want = new Set(ins.map(x => x.id));
+      if (!existsSync(fout)) { if (want.size) e(`dedup-${kind}.json missing`); continue; }
+      const out = readJson(fout);
+      if (!Array.isArray(out)) { e('not an array'); continue; }
+      const seen = new Set();
+      for (const g of out) {
+        if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) { e(`bad group ${JSON.stringify(g)}`); continue; }
+        for (const id of g.claims) { if (seen.has(id)) e(`duplicate id ${id}`); else if (!want.has(id)) e(`invented id ${id}`); seen.add(id); }
+        const parts = g.target.split('/'), scope = kind === 'lesson' ? (parts[0] === 'rules' ? parts[1] : undefined) : parts[0];
+        if (!scope || !okScope(scope)) e(`unknown scope '${scope ?? ''}' in target ${g.target}`);
+        if (g.scope_changed !== undefined) { const dest = typeof g.scope_changed === 'string' ? g.scope_changed.split('->')[1]?.trim() : undefined; if (!dest || !okScope(dest)) e(`unknown scope '${dest ?? ''}' in scope_changed ${JSON.stringify(g.scope_changed)}`); }
+      }
+      for (const id of want) if (!seen.has(id)) e(`lost id ${id}`);
+    }
+    if (bad.length) { for (const m of bad) console.log(m); return 1; }
+    console.log('dedup ok');
     return 0;
   }
 
