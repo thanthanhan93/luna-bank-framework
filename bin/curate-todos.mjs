@@ -15,6 +15,8 @@ import {
   appendTodo,
   doneChecker,
   groupErrors,
+  TAG,
+  sameText,
 } from './curate-lib.mjs';
 
 export function todos(R, ctx) {
@@ -33,13 +35,21 @@ export function todos(R, ctx) {
   const plan = [],
     bad = out === null ? ['dedup-todo.json missing'] : groupErrors(new Set(ins.keys()), out, (g, e) => {
       const items = g.claims.map(id => ins.get(id)).filter(Boolean),
-        title = typeof g.title === 'string' ? one(g.title) : '';
+        title = typeof g.title === 'string' ? one(g.title) : '',
+        intent = typeof g.intent === 'string' ? one(g.intent) : '';
       if (g.target === 'drop') return plan.push({ kind: 'closed', g, items });
       if (g.target === 'new') {
         if (!title || !slug(title)) {
           e(`target new needs a title: ${JSON.stringify(g)}`);
+        } else if (!intent) {
+          e(`target new needs an intent: ${JSON.stringify(g)}`);
+        } else if (
+          sameText(intent, title) ||
+          items.some(x => typeof x?.claim === 'string' && sameText(intent, x.claim))
+        ) {
+          e(`target new needs an intent that adds more than the title or claim: ${JSON.stringify(g)}`);
         } else {
-          plan.push({ kind: 'new', g, items, title, id: slug(title) });
+          plan.push({ kind: 'new', g, items, title, intent, id: slug(title) });
         }
         return;
       }
@@ -52,9 +62,8 @@ export function todos(R, ctx) {
     for (const m of bad) console.log(`dedup-todo: ${m}`);
     return 1;
   }
-  const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/,
-    done = [];
-  for (const { kind, g, items, title, id } of plan) {
+  const done = [];
+  for (const { kind, g, items, title, intent, id } of plan) {
     for (const x of items) {
       const tag = x.tag || x.claim.match(TAG)?.[1] || null,
         claim = one(x.claim.replace(TAG, '')),
@@ -69,7 +78,7 @@ export function todos(R, ctx) {
         console.log = () => {};
         let rc;
         try {
-          rc = backlogCmd(p, ['add', title, '--id', id, '--source', log]);
+          rc = backlogCmd(p, ['add', title, '--id', id, '--source', log, '--intent', intent]);
         } finally {
           console.log = o;
         }
