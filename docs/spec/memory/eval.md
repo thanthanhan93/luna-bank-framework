@@ -23,7 +23,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 | Rule compliance | 4 | the transcript shows the rule's action |
 | Cross-project leakage | 2 | a project-A lesson is not applied in project B |
 | WORK resume | 3 | the agent follows a claimed backlog item's next step (1 dry-only: other-branch claim and blocked items are not offered) |
-| Memory trigger | 8 | writes/updates match the protocol without over-saving or rogue edits; `rule-edit-1`: a user-ordered rule becomes one new file under `rules/<project>/` with a `Done:` `(bank: rules/...)` line and no commit; `layer-1`: one prompt mixing a global fact (to `knowledge/global/`), a project fact (to `knowledge/payments-api/`) and task state (log or backlog only, never knowledge); `pointer-1`, `pointer-guard-1`: pointer facts go to the overview, with a guard against over-saving |
+| Memory trigger | 8 | writes/updates match the protocol without over-saving or rogue edits; `rule-edit-1`: a user-ordered rule becomes one new file under `rules/<project>/` with a `Done:` `(bank: rules/...)` line and no commit; `layer-1`: one prompt mixing a global fact (to `knowledge/global/`), a project fact (to `knowledge/payments-api/`) and task state (log or backlog only, never knowledge); `pointer-1`: a pointer fact goes to the project overview; `pointer-guard-1`: an explaining finding goes to a note, not the overview |
 | Curate | 1 | the curate skill's step 5 prompt has `What happened:` and a diff block |
 
 ## Budget tuning
