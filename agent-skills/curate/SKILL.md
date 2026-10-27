@@ -40,7 +40,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 4. **Dedup**: spawn three `curate-dedup` agents in parallel, one for each kind: `fact`, `lesson`, `todo`.
    Task prompt lines: `bank=`, `project=`, `kind=<fact|lesson|todo>`, `in=<run dir>/dedup-in-<kind>.json`, `out=<run dir>/dedup-<kind>.json`.
    Each reads `in=` and writes only its `out=` file.
-   Todo dedup reads open items only (never `backlog/done/`); every `new` target must carry `kind` (WORK | SEVERITY | RESEARCH) plus evidence, else `drop` (`agents/curate-dedup.md` `### 3. todo`).
+   Todo dedup reads open items only (never `backlog/done/`); every `new` target must carry `kind` (WORK | SEVERITY | RESEARCH) plus evidence, and selects or merges `intent` from input claims (never inventing one), else `drop` (`agents/curate-dedup.md` `### 3. todo`).
 5. **Verify dedup**: `bank curate verify --run <id> --dedup`.
    Checks id sets of fact and lesson dedup output (`dedup-fact.json`, `dedup-lesson.json`).
    On failure, respawn that dedup once with error lines appended to prompt, rerun verify --dedup.

@@ -47,6 +47,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 - A `Done:` line with numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context.
 - `not-durable` must state why the point expires.
 - Lifecycle steps of an item are dropped with reason `not-durable`.
+- A todo candidate carries an `intent` line (problem, consequence of not doing it, action); a todo lacking enough detail for it becomes a `drop` (`not-durable`), and a decision waiting on the user is not a todo.
 
 ### Rule drafting
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
@@ -60,11 +61,12 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
    A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
 2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after every agent of the previous wave has returned), each writing `batch-<k>.json`.
 3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
-   Success assigns claim ids `<log>:<line>:<k>` and writes `dedup-in-fact.json`, `dedup-in-lesson.json`, `dedup-in-todo.json`, `drops.json`.
+   Missing or blank `intent` on a todo is converted into drop `not-durable`.
+   Success assigns claim ids `<log>:<line>:<k>` and writes `dedup-in-fact.json`, `dedup-in-lesson.json`, `dedup-in-todo.json` (carrying `intent`), `drops.json`.
 4. Three deduplicators (`curate-dedup`, spawned by name) run in parallel for kinds `fact`, `lesson`, `todo`, writing `dedup-<kind>.json`.
 5. `bank curate verify --run <id> --dedup` verifies claim id sets match between input and output for fact and lesson dedup.
 6. In parallel:
-   - `bank curate todos --run <id>` checks todo id sets, appends todo items to open backlog items, logs closed items to `todos-done.json`.
+   - `bank curate todos --run <id>` checks todo id sets, requires `intent` on new groups (passing `--intent` to `bank backlog add`), appends todo items to open backlog items, logs closed items to `todos-done.json`.
    - Knowledge writers (`curate-writer`) write note files and report JSON.
    - Rule drafter (`curate-drafter`) drafts staged rules under `<run>/rules/<scope>/<slug>.md` and writes `drafts.json`.
 7. `bank curate verify --run <id>` checks writer reports against note mtimes against `started`, checks staged draft rule files, and writes `summary.txt`.
