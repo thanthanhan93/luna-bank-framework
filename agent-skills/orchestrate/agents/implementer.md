@@ -17,7 +17,7 @@ Edit only files brief lists. Edit elsewhere = blocker.
 - Never re-read a range; note needed line numbers.
 
 ## Test
-Write brief's test, applying `Skill tdd`.
+Call `Skill tdd` first, then write brief's test applying it.
 - Plan task in brief = settled: follow its steps and `Expected:` lines, seam from its Interfaces; tdd never overrides.
 - No plan task: seam = public interface brief's test or Interfaces names (CLI, exported function), else public interface of code under test; never internal helper.
 - Record seam in report; replaces tdd's user confirmation (tdd `SKILL.md:22-24`); don't ask.
