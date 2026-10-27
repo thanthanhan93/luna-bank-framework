@@ -129,6 +129,24 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(km, /\(bank: <path>\)/);
 });
 
+test('curate agents: extractor exempts pointers from in-repo; dedup routes pointers to overview', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
+  const inRepo = ext.split('\n').find(l => l.startsWith('- `in-repo`:'));
+  assert.ok(inRepo, 'missing `- `in-repo`:` bullet in curate-extractor.md');
+  for (const w of ['alias', 'repo path', 'entry point', 'Related']) {
+    assert.ok(inRepo.includes(w), `extractor in-repo bullet missing "${w}": ${inRepo}`);
+  }
+  const ded = readFileSync(join(root, 'agent-skills/curate/agents/curate-dedup.md'), 'utf8');
+  const factSec = ded.split('### 1. fact\n')[1]?.split('\n### ')[0] ?? '';
+  assert.ok(factSec, 'missing `### 1. fact` section in curate-dedup.md');
+  for (const w of ['alias', 'repo path', 'entry point', 'Related', '<scope>/overview']) {
+    assert.ok(factSec.includes(w), `dedup ### 1. fact missing "${w}"`);
+  }
+  assert.match(factSec, /explaining fact.*never targets `<scope>\/overview`/);
+  assert.ok(factSec.indexOf('<scope>/overview') < factSec.indexOf('- Tie-break:'), 'pointer rules must precede Tie-break');
+});
+
 test('output cap: context truncated, check flags it', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));

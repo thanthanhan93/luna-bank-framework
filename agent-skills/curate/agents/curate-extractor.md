@@ -41,7 +41,7 @@ No evidence filter (the drafter judges evidence), no target, no `match`, no `ban
 
 ### Drop reasons
 Validate rejects any other text; `scope`, `target`, `match` are not used.
-- `in-repo`: allowed only when the exact claim is readable in a named repo file or in git.
+- `in-repo`: allowed only when the exact claim is readable in a named repo file or in git; project pointers (alias, repo path, where docs live, entry point, cross-project Related) are exempt and stay `fact`.
 - `not-durable`: status of open PR, finished chore with no later use, item lifecycle steps, transient errors.
 
 ### Scope
