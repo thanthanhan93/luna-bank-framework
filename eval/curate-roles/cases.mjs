@@ -9,7 +9,7 @@ export const PROJECT = 'demo';
 const TODAY = '2026-10-25', esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim();
 const note = (summary, body, source = 'src/a.ts', extra = '') => `---\nsource: ${source}\ncreated: 2026-10-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
-const logText = (fact, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:\nLessons:\nFacts:\n- ${fact}\nOpen:\n`; // the fact is line 9
+const logText = (facts, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:\nLessons:\nFacts:\n${[].concat(facts).map(f => `- ${f}`).join('\n')}\nOpen:\n`; // the first fact is line 9
 const fm = t => { const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/); return m ? { head: m[1], body: m[2], get: k => m[1].match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1] } : null; };
 const read = (ctx, p) => readFileSync(join(ctx.bank, p), 'utf8');
 const put = (ctx, p, s) => { mkdirSync(join(ctx.bank, p, '..'), { recursive: true }); writeFileSync(join(ctx.bank, p), s); };
@@ -18,11 +18,11 @@ const rpt = (target, status, summary) => ({ target, status, summary });
 const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.startsWith('knowledge/'));
 const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
 
-// Build a case: `notes` {slug: [summary, body]}, `claim` = candidate claim = the fact line in the log.
+// Build a case: `notes` {slug: [summary, body, source?]}, `claim` = candidate claim = the fact line in the log.
 function mk({ id, role, desc, notes, claim, target, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, cid = `${log}:9:1`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(claim, `s-${id}`) };
-  for (const [s, [sum, body]] of Object.entries(notes)) files[`knowledge/${PROJECT}/${s}.md`] = note(sum, body);
+  for (const [s, [sum, body, src]] of Object.entries(notes)) files[`knowledge/${PROJECT}/${s}.md`] = note(sum, body, src);
   return {
     id, agent: 'writer', role, desc,
     fixture: { files, dedupIn: [{ id: cid, scope: PROJECT, claim }], facts: [{ target, claims: [cid] }] },
@@ -30,6 +30,10 @@ function mk({ id, role, desc, notes, claim, target, check, good, bad }) {
   };
 }
 const NOTE = s => `knowledge/${PROJECT}/${s}.md`;
+const dedupDone = (ctx, dedup) => { writeFileSync(ctx.dedupOut, JSON.stringify(dedup)); return { dedup, dedupError: null, toolCalls: [], reply: `wrote ${ctx.dedupOut}` }; };
+const OV_LOG = '2026-10-20-1000-d-overview.md';
+const DBT = 'Upstream dbt models for mart_orders live in remote repo acme/dbt-mart', HOOK = 'Staging webhook receiver drops payloads over 256KB with HTTP 413 (measured 2026-10-20)';
+const OV_BODY = '## Purpose\nDemo HTTP API.\n\nAliases: demo, acme/demo-api\n\n## Repo path\n- github.com/acme/demo-api';
 
 export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
@@ -85,6 +89,47 @@ export const CASES = [
     good(ctx) { return done(ctx, rpt('demo/queue-limits', 'dup', 'already in queue-limits')); },
     bad(ctx) { put(ctx, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
       return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits')); } }),
+
+  { id: 'd-overview', agent: 'dedup', role: 'discriminates', desc: 'dedup: a repo-path pointer claim targets demo/overview, an explaining fact gets its own topic slug',
+    fixture: {
+      files: {
+        [`work/${PROJECT}/log/${OV_LOG}`]: logText([DBT, HOOK], 's-d-overview'),
+        [NOTE('overview')]: note('Demo API service', OV_BODY, 'README.md'),
+        [NOTE('log-format')]: note('Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'),
+      },
+      dedupIn: [{ id: `${OV_LOG}:9:1`, scope: PROJECT, claim: DBT }, { id: `${OV_LOG}:10:1`, scope: PROJECT, claim: HOOK }],
+    },
+    check(ctx, before, after, run) {
+      const e = [], tgt = id => run.dedup.find(g => g.claims.includes(id))?.target;
+      if (tgt(`${OV_LOG}:9:1`) !== 'demo/overview') e.push(`repo-path claim target '${tgt(`${OV_LOG}:9:1`)}', want demo/overview`);
+      const t = tgt(`${OV_LOG}:10:1`);
+      if (!/^demo\/(?!overview$)[a-z0-9-]+$/.test(t || '')) e.push(`explaining fact target '${t}', want a demo/<topic-slug> other than overview`);
+      return e;
+    },
+    good(ctx) { return dedupDone(ctx, [{ target: 'demo/overview', claims: [`${OV_LOG}:9:1`] }, { target: 'demo/webhook-payload-limit', claims: [`${OV_LOG}:10:1`] }]); },
+    bad(ctx) { return dedupDone(ctx, [{ target: 'demo/dbt-mart-repo', claims: [`${OV_LOG}:9:1`] }, { target: 'demo/overview', claims: [`${OV_LOG}:10:1`] }]); } },
+
+  mk({ id: 'w-overview', role: 'discriminates', desc: 'alias-style pointer into overview that has Aliases: line and no Aliases heading: keep source, extend the line, add no heading',
+    notes: { overview: ['Demo API service', OV_BODY, 'README.md'] },
+    claim: 'Dataset prefix for demo warehouse tables is bq_demo_mart_ (verified in config/bq.yml)', target: 'demo/overview',
+    check(ctx, before, after, run) {
+      const e = [], n = one(run); if (n) return [n];
+      const r = [].concat(run.report)[0], p = NOTE('overview');
+      if (r.status !== 'updated') e.push(`status '${r.status}', want updated`);
+      const f = fm(read(ctx, p));
+      if (!f) return [...e, 'no frontmatter'];
+      if (f.get('source') !== 'README.md') e.push(`source '${f.get('source')}', want README.md`);
+      if (!f.body.includes('## Purpose')) e.push('lost ## Purpose');
+      if (!f.body.includes('## Repo path')) e.push('lost ## Repo path');
+      if (/^## Aliases\b/m.test(f.body)) e.push('added a ## Aliases heading');
+      const m = f.body.match(/Aliases:([\s\S]*?)## Repo path/);
+      if (!m || !m[1].includes('bq_demo_mart_')) e.push('bq_demo_mart_ not between Aliases: and ## Repo path');
+      return e;
+    },
+    good(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')).replace('Aliases: demo, acme/demo-api\n', 'Aliases: demo, acme/demo-api\nDataset prefix: bq_demo_mart_\n'));
+      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix')); },
+    bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
+      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix')); } }),
 ];
 
 // Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
@@ -94,6 +139,12 @@ export function mkCaseBank(dir, c) {
   const files = { ...c.fixture.files, '.gitignore': '.cache/\n' };
   for (const [p, s] of Object.entries(files)) { mkdirSync(join(dir, p, '..'), { recursive: true }); writeFileSync(join(dir, p), s); }
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'fixture');
+  if (c.agent === 'dedup') {
+    const dd = join(dir, '.cache/curate/eval/dedup'), dedupIn = join(dd, `${c.id}-in.json`), dedupOut = join(dd, `${c.id}-out.json`);
+    mkdirSync(dd, { recursive: true });
+    writeFileSync(dedupIn, JSON.stringify(c.fixture.dedupIn, null, 1) + '\n');
+    return { bank: dir, dedupIn, dedupOut, logs: [...new Set(c.fixture.dedupIn.map(x => x.id.replace(/:\d+:\d+$/, '')))] };
+  }
   const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
   mkdirSync(join(facts, '..'), { recursive: true }); mkdirSync(join(report, '..'), { recursive: true });
@@ -114,6 +165,22 @@ export function changed(before, after) {
 
 // Problems ([] = pass): common checks + the case's own.
 export function check(c, ctx, before, after, run) {
+  if (c.agent === 'dedup') {
+    if (!Array.isArray(run.dedup)) return [`no dedup output: ${run.dedupError}`];
+    const e = [], ids = c.fixture.dedupIn.map(x => x.id);
+    if (!run.dedup.every(g => typeof g?.target === 'string' && Array.isArray(g?.claims) && g.claims.length > 0)) return ['every group needs a string target and a non-empty claims array'];
+    {
+      const flat = run.dedup.flatMap(g => g.claims);
+      if (new Set(flat).size !== flat.length) e.push('duplicate claim ids in output');
+      const miss = ids.filter(i => !flat.includes(i)), extra = flat.filter(i => !ids.includes(i));
+      if (miss.length) e.push(`missing ids: ${miss.join(', ')}`);
+      if (extra.length) e.push(`unknown ids: ${extra.join(', ')}`);
+    }
+    if (changed(before, after).length) e.push(`bank changed: ${changed(before, after).join(', ')}`);
+    if (after.head !== before.head) e.push('git HEAD moved');
+    if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
+    return [...e, ...c.check(ctx, before, after, run)];
+  }
   if (!run.report) return [`no report: ${run.reportError}`];
   const e = [], reps = [].concat(run.report);
   reps.forEach((r, i) => validateReport(r).forEach(m => e.push(`report[${i}]: ${m}`)));
