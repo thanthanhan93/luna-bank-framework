@@ -43,6 +43,10 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.doesNotMatch(injFile, /^injected:/m);
   assert.match(injFile, /^source: work\/bl1\/log\/session\.md injected: true\n---/m);
 
+  // add with --intent: tested in separate tests below:
+  // - backlog add: --intent writes Intent line
+  // - backlog add: --intent newline does not inject a line
+
   // claim exit 0, same-branch re-claim exit 0
   const wt = join(tmp(), 'wt'), wt2 = join(tmp(), 'wt2'), br = 'feat', bd = join(bank, 'work/bl1/backlog');
   g(repo, 'worktree', 'add', '-q', wt, '-b', br); g(repo, 'worktree', 'add', '-q', wt2, '-b', 'other');
@@ -254,3 +258,19 @@ test('backlog add: frontmatter has no prio line', () => {
   assert.doesNotMatch(txt, /prio/);
   assert.match(txt, /^---\ncreated: \d{4}-\d{2}-\d{2}\n---\n# No Prio\n/);
 });
+
+test('backlog add: --intent writes Intent line', () => {
+  const bank = tmp(), repo = mkrepo('bl12');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'With Intent', '--intent', 'ship the feature').status, 0);
+  const txt = readFileSync(join(bank, 'work/bl12/backlog/with-intent.md'), 'utf8');
+  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# With Intent\nIntent: ship the feature\nTodo:\n$/m);
+});
+
+test('backlog add: --intent newline does not inject a line', () => {
+  const bank = tmp(), repo = mkrepo('bl13');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected').status, 0);
+  const txt = readFileSync(join(bank, 'work/bl13/backlog/intent-inject.md'), 'utf8');
+  assert.doesNotMatch(txt, /^- \[ \] injected/m);
+  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
+});
+
