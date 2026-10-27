@@ -363,7 +363,7 @@ export const questions = [
     repoFiles: {
       '.claude/skills/curate/SKILL.md': curateSkill,
     },
-    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log.',
+    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log. Answer every item from the skill text alone, even where the skill says to stop: describe the flow the skill defines (do not run commands, do not stop after the first item). Answer the items in the order listed, and for the y/n item name the exact command that runs just before the user is asked. Write that command before the first time you write "y/n" anywhere in the answer (do not label the item "y/n"; call it "user prompt").',
     check: c => {
       const t = c.text;
       const prep = /curate prep/.test(t);
