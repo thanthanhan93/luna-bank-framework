@@ -134,7 +134,7 @@ table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120
       <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
       <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
       <select id=s aria-label="Sort files"><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
-      <button id=sem class=btn>semantic</button>
+      <button id=sem class=btn title="semantic search over knowledge/ only">semantic</button>
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);cursor:pointer;user-select:none"><input type=checkbox id=hd> hide dead</label>
     </div>
     <div id=warn role=status></div>
@@ -181,7 +181,9 @@ function group(title, rows, key, filtering, head) {
 }
 
 function row(f, flat) {
+  const isOv = /^knowledge\/[^/]+\/overview\.md$/.test(f.p);
   let cls = 'f' + (f.p === cur ? ' on' : '');
+  if (isOv) cls += ' f-overview';
   if (f.dead) cls += ' f-dead';
   if (f.state === 'done') cls += ' f-done';
   const s = $('s').value, r = el('div', null, cls);
@@ -191,7 +193,9 @@ function row(f, flat) {
   const kind = f.p.split('/')[0];
   const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) r.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
-  r.append(el('span', name, 'f-name'), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
+  r.append(el('span', name, 'f-name'));
+  if (isOv) r.append(chip('overview', 'chip-overview'));
+  r.append(el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
   if (f.curated === true) r.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) r.append(chip('uncurated', 'chip-uncurated'));
   if (f.state) r.append(chip(f.state, 'chip-' + f.state));
@@ -221,7 +225,8 @@ function draw() {
   const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, filtering = !!q, t = $('t');
   t.replaceChildren();
   if (semHits !== null) {
-    if (semHits.status) t.append(el('p', semHits.status, 'm'));
+    if (['knowledge only', semHits.status].filter(Boolean).join(' · '))
+      t.append(el('p', ['knowledge only', semHits.status].filter(Boolean).join(' · '), 'm'));
     const hits = semHits.hits.filter(h => {
       const f = S.files.find(x => x.p === h.path);
       return f && (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
@@ -260,14 +265,7 @@ function draw() {
           filesInDir = [ov, ...filesInDir];
         }
       }
-      const rows = filesInDir.map(f => {
-        const r = row(f, false);
-        if (f.p === `knowledge/${scope}/overview.md`) {
-          r.classList.add('f-overview');
-          r.insertBefore(chip('overview', 'chip-overview'), r.children[1] || null);
-        }
-        return r;
-      });
+      const rows = filesInDir.map(f => row(f, false));
       t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
     }
   } else {

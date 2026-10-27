@@ -40,7 +40,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
   - Run dir `bank:.cache/curate/<run>/` (self-gitignored): `units.json` (incl. `started` ms), `batch-<k>.prompt.md`, `batch-<k>.json`, `dedup-in-fact.json`, `dedup-in-lesson.json`, `dedup-in-todo.json`, `drops.json`, `dedup-fact.json`, `dedup-lesson.json`, `dedup-todo.json`, `todos-done.json`, `writer/*.json`, `drafts.json`, `apply.json`, `summary.txt`, `body.txt`, `committed.txt`.
 - Backlog: `backlogCmd()` add writes `bank:work/<p>/backlog/<id>.md`; claim writes `<id>.claim` (owner = `claimKey()`, the branch or `dir:<repo>`); done moves the item to `backlog/done/<id>-<date>.md` (`docs/adr/0034-backlog-replaces-state.md`).
 - `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, the curate agents into `~/.claude/agents/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin, critic, curate agents and commands; ends with `check()`.
-- `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; delete moves a file to `BANK_TRASH` (restorable).
+- `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; page has project filter, semantic search (knowledge only, button or Enter), chips for curated/state/dead; delete moves a file to `BANK_TRASH` (restorable).
 - opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context protocol`, `context rules --global` and `context index`, once per session.
 
 ## Data and storage layout
@@ -104,7 +104,7 @@ Entry points:
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
 - `adapters/opencode/bank.js`: opencode v2 plugin.
-- `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`.
+- `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `GET /api/search?q=` (wraps `searchFull()` of `bin/search.mjs`, k=20, returns `{status, hits}`, empty/no-term query returns no hits), `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`; optional per-file fields of `/api/state`: `curated` (logs and stubs under `work/<p>/log/`, via `isCuratedText()`), `dead` (frontmatter `invalid_at`), `state` (`taken`|`blocked` open items, `done` for `backlog/done/`).
 
 External CLIs shelled out to:
 - `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup (`git()`, `gitBank()` in `bin/paths.mjs`), `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
