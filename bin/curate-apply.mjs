@@ -12,6 +12,15 @@ function showDrafts(R, ctx) {
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
   const lg = lessonGroups(R);
+  const skips = drafts.filter(d => d.skip);
+  if (skips.length) {
+    console.log(`SKIPPED ${skips.length}`);
+    for (const d of skips) {
+      const s = groupSrc(lg, d.target);
+      console.log(`- ${d.skip} ${d.target}: ${d.reason || ''} (src: ${s === '?' ? '-' : s})`);
+    }
+    console.log('---');
+  }
   let i = 0;
   for (const d of drafts) {
     if (d.skip) continue;
@@ -24,6 +33,10 @@ function showDrafts(R, ctx) {
     if (d.quote) console.log(`quote: ${d.quote}`);
     const claim = lg.get(d.target)?.[0];
     if (claim) console.log(`src: ${claim.split(':')[0]}`);
+    if (d.declined_before) {
+      const db = d.declined_before;
+      console.log(`declined-before: ${db.date} run=${db.run} src=${db.src} summary=${db.summary}`);
+    }
     let diffOut = '';
     try {
       diffOut = execFileSync(
