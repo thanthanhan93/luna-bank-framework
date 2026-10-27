@@ -1,6 +1,6 @@
 # curate-roles eval
 
-Pilot: curate writer agent, haiku vs sonnet, on the 5 cases in `cases.mjs` (fixtures + checks + good/bad self-test).
+Pilot: curate writer agent, haiku vs sonnet, on the 3 cases in `cases.mjs` (fixtures + checks + good/bad self-test).
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
