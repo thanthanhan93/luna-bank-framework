@@ -86,7 +86,7 @@ Entry points:
   - `bin/check.mjs`: bank validation: `check()`, `checkData()`, `lintLog()`.
   - `bin/sync.mjs`: bank commit and push: `syncBank()`.
   - `bin/curate.mjs`: curate dispatcher: `curateCmd(sub, args)` builds ctx `{o, git, has, cacheDir}`, loads run `R`, dispatches; re-exports pure helpers and `unitHash` for tests.
-    - `bin/curate-lib.mjs`: constants, pure helpers (`pairUnits`, `unitText`, `validateBatch`, `validateReport`, `appendTodo`, `outcomeLines`, `summaryLines`, `reportSlug`/`Path`/`Src`) and shared run helpers (`readReports`, `factGroups`, `lessonGroups`, `unitProblems`, `groupErrors`, `doneChecker`, `closedTargets`, `readJson`, `writeJson`).
+    - `bin/curate-lib.mjs`: constants, pure helpers (`pairUnits`, `unitText`, `validateBatch`, `validateReport`, `appendTodo`, `outcomeLines`, `summaryLines`, `reportSlug`/`Path`/`Src`, `groupSrc`) and shared run helpers (`readReports`, `factGroups`, `lessonGroups`, `unitProblems`, `groupErrors`, `doneChecker`, `closedTargets`, `readJson`, `writeJson`).
     - `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`: per-command modules: `prep(ctx)`, `validate(R, ctx)`, `verify(R, ctx)` (also `verifyDedup`), `todos(R, ctx)`, `apply(R, ctx)`, `commit(R, ctx)`.
   - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
   - `bin/setup.mjs`, `bin/serve.mjs`: `setup` and `ui`; import leaf modules directly.
