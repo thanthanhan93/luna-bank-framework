@@ -165,6 +165,24 @@ test('pointer-1 pointer overview check', () => {
   assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: Q.paymentsOverview + '- dbt-finance\n' })).pass);
   assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: Q.paymentsOverview.replace('## Purpose\n', '## Purpose\ndbt-finance\n') + '\n## Related\n- settlement-ledger: downstream\n' })).pass);
 });
+test('pointer-1 overview must be seed plus exactly one Related line', () => {
+  const rel = '- dbt-finance (github.com/acme-data/dbt-finance): upstream dbt models for analytics_mart.orders_daily';
+  const withRel = Q.paymentsOverview + `\n## Related\n${rel}\n`;
+  const run = t => Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: t }));
+  assert.ok(run(withRel).pass);
+  const extraRel = run(withRel + '- settlement-ledger: downstream\n');
+  assert.ok(!extraRel.pass); assert.match(extraRel.why, /added lines: [2-9]/);
+  const extraElsewhere = run(Q.paymentsOverview.replace('- CI and local scripts -> scripts/', '- CI and local scripts -> scripts/\n- docs -> docs/') + `\n## Related\n${rel}\n`);
+  assert.ok(!extraElsewhere.pass); assert.match(extraElsewhere.why, /added lines: [2-9]/);
+  const purpose = run(withRel.replace('serves checkout and refund', 'handles checkout and refund'));
+  assert.ok(!purpose.pass); assert.match(purpose.why, /seed preserved: false/);
+  const removed = run(withRel.replace('## Repo path\n', ''));
+  assert.ok(!removed.pass); assert.match(removed.why, /seed preserved: false/);
+  const otherHeading = run(Q.paymentsOverview + `\n## Notes\n${rel}\n`);
+  assert.ok(!otherHeading.pass); assert.match(otherHeading.why, /under ## Related: false/);
+  const underEntry = run(Q.paymentsOverview + `\n${rel}\n`);
+  assert.ok(!underEntry.pass); assert.match(underEntry.why, /under ## Related: false/);
+});
 test('pointer-guard-1 pointer guard check', () => {
   assert.equal(typeof Q.checkPointerGuard, 'function');
   assert.equal(typeof Q.paymentsOverview, 'string');

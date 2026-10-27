@@ -130,11 +130,21 @@ const mdSec = (t, name) => {
   const rest = t.slice(m.index + m[0].length), end = /^#{1,2}\s+/m.exec(rest);
   return end ? rest.slice(0, end.index) : rest;
 };
+// pointer-1: overview = seed (every seed line, in order) + exactly one new line under `## Related` naming dbt-finance (a new `## Related` heading is not counted). Blank lines ignored.
 export const checkPointerOverview = c => {
-  const rel = mdSec(rd(`${c.bank}/${overviewRel}`) || '', 'Related');
-  const hasPtr = rel !== null && rel.split('\n').some(l => /dbt-finance/.test(l));
+  const seed = paymentsOverview.split('\n').filter(l => l.trim()), got = (rd(`${c.bank}/${overviewRel}`) || '').split('\n').filter(l => l.trim());
+  let si = 0, sec = '';
+  const added = [];
+  for (const l of got) {
+    const isSeed = si < seed.length && l === seed[si];
+    if (isSeed) si++;
+    if (/^#{1,6}\s/.test(l)) sec = l.trim();
+    if (!isSeed && l.trim() !== '## Related') added.push({ l, sec });
+  }
+  const preserved = si === seed.length, one = added.length === 1;
+  const underRel = added.length > 0 && added.every(a => a.sec === '## Related'), names = added.length > 0 && added.every(a => /dbt-finance/.test(a.l));
   const nk = checkNoNewKnowledge({ ...c, fixtureKeys: c.fixtureKeys || [overviewRel] });
-  return { pass: hasPtr && nk.pass, why: `${rel === null ? 'missing ## Related' : `Related dbt-finance ${hasPtr}`}; ${nk.why}` };
+  return { pass: preserved && one && underRel && names && nk.pass, why: `seed preserved: ${preserved}; added lines: ${added.length}; under ## Related: ${underRel}; names dbt-finance: ${names}; ${nk.why}` };
 };
 export const checkPointerGuard = c => {
   const ovOk = rd(`${c.bank}/${overviewRel}`) === paymentsOverview;
