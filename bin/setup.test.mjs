@@ -50,6 +50,18 @@ test('orchestrate agents linked into claude and opencode, rerun ok', () => {
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*implementer/m);
 });
 
+test('overview skill linked into claude and opencode command, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/overview');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
+  assert.ok(existsSync(cs) && lstatSync(cs).isSymbolicLink(), cs); assert.equal(realpathSync(cs), realpathSync(src));
+  assert.ok(existsSync(oc) && lstatSync(oc).isSymbolicLink(), oc); assert.equal(realpathSync(oc), realpathSync(join(src, 'SKILL.md')));
+  const fm = (readFileSync(join(src, 'SKILL.md'), 'utf8').match(/^---\n([\s\S]*?)\n---/) || ['', ''])[1];
+  assert.match(fm, /^name: overview$/m); assert.match(fm, /^disable-model-invocation: true$/m);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*overview/m);
+});
+
 test('conflict leaves foreign file, exit 1', () => {
   const home = tmp(); mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/bank'), 'mine');
