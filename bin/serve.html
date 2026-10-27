@@ -39,9 +39,13 @@ body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 13
 #bpath { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50vw; font-family: ui-monospace, SFMono-Regular, monospace; }
 #app { display: flex; flex: 1; overflow: hidden; }
 #l { width: 42%; min-width: 320px; max-width: 480px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--side-bg); }
-#bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--side-bg); z-index: 1; align-items: center; }
+#bar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--side-bg); z-index: 1; }
+#bar-search { display: flex; gap: 6px; align-items: stretch; }
+#bar-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#q { flex: 1; min-width: 0; height: 38px; font-size: 14px; padding: 8px 12px; }
+#sem { height: 38px; }
+.hide-dead { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); cursor: pointer; user-select: none; }
 input, select { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
-#q { flex: 1; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 #warn { display: none; align-items: flex-start; gap: 8px; padding: 8px 12px; margin: 8px; border-radius: 6px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 12px; }
 #t { overflow-y: auto; flex: 1; padding: 6px 8px; }
@@ -130,12 +134,17 @@ table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120
 <div id=app>
   <aside id=l>
     <div id=bar>
-      <input id=q placeholder="filter path / summary" autofocus aria-label="Filter path or summary">
-      <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
-      <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
-      <select id=s aria-label="Sort files"><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
-      <button id=sem class=btn title="semantic search over knowledge/ only">semantic</button>
-      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);cursor:pointer;user-select:none"><input type=checkbox id=hd> hide dead</label>
+      <div id=bar-search>
+        <input id=q placeholder="Search path or summary..." autofocus aria-label="Filter path or summary">
+        <button id=sem class=btn title="semantic search over knowledge/ only">semantic</button>
+      </div>
+      <div id=bar-filters>
+        <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
+        <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
+        <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=mtime>modified</option></select>
+        <button id=dir class=btn aria-label="Toggle sort direction">newest first</button>
+        <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
+      </div>
     </div>
     <div id=warn role=status></div>
     <div id=t></div>
@@ -147,8 +156,13 @@ const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
 const KINDS = ['rules', 'knowledge', 'work'];
-let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false;
+let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false, desc = true;
 const opened = new Set(['#open']);
+
+function updateDirLabel() {
+  const s = $('s').value;
+  $('dir').textContent = s === 'name' ? (desc ? 'Z-A' : 'A-Z') : (desc ? 'newest first' : 'oldest first');
+}
 
 async function load() {
   S = await (await api('/api/state')).json();
@@ -247,30 +261,39 @@ function draw() {
     return;
   }
   const fs = S.files.filter(f => (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
-  if (s === 'path') {
-    const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
-    const open = fs.filter(f => f.state === 'taken' || f.state === 'blocked');
-    if (open.length) {
-      const rows = open.map(f => { const r = row(f, false); r.replaceChildren(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'f-name n'), scopeChip(f), chip(f.state, 'chip-' + f.state), el('span', f.summary, 'n m')); return r; });
-      const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
+  const baseSort = list => list.sort((a, b) => {
+    let diff = 0;
+    if (s === 'name') {
+      const an = a.p.split('/').pop().replace(/\.md$/, '');
+      const bn = b.p.split('/').pop().replace(/\.md$/, '');
+      diff = an.localeCompare(bn);
+    } else if (s === 'modified') {
+      diff = (a.mtime || '').localeCompare(b.mtime || '');
+    } else {
+      diff = (a.created || '0000').localeCompare(b.created || '0000');
     }
-    const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
-    for (const dir of Object.keys(g).sort((a, b) => { const x = ord(a), y = ord(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); })) {
-      const [kind, scope = '', ...rest] = dir.split('/');
-      let filesInDir = g[dir];
-      if (kind === 'knowledge' && rest.length === 0 && scope) {
-        const ovIdx = filesInDir.findIndex(f => f.p.endsWith('/overview.md'));
-        if (ovIdx >= 0) {
-          const [ov] = filesInDir.splice(ovIdx, 1);
-          filesInDir = [ov, ...filesInDir];
-        }
+    return desc ? -diff : diff;
+  });
+
+  const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
+  const open = fs.filter(f => f.state === 'taken' || f.state === 'blocked');
+  if (open.length) {
+    const rows = baseSort([...open]).map(f => { const r = row(f, false); r.replaceChildren(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'f-name n'), scopeChip(f), chip(f.state, 'chip-' + f.state), el('span', f.summary, 'n m')); return r; });
+    const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
+  }
+  const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
+  for (const dir of Object.keys(g).sort((a, b) => { const x = ord(a), y = ord(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); })) {
+    const [kind, scope = '', ...rest] = dir.split('/');
+    let filesInDir = baseSort([...g[dir]]);
+    if (kind === 'knowledge' && rest.length === 0 && scope) {
+      const ovIdx = filesInDir.findIndex(f => f.p.endsWith('/overview.md'));
+      if (ovIdx >= 0) {
+        const [ov] = filesInDir.splice(ovIdx, 1);
+        filesInDir = [ov, ...filesInDir];
       }
-      const rows = filesInDir.map(f => row(f, false));
-      t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
     }
-  } else {
-    const key = f => (s === 'created' ? f.created : f.mtime) || '9999';
-    t.append(...fs.sort((a, b) => key(a).localeCompare(key(b))).map(f => row(f, true)));
+    const rows = filesInDir.map(f => row(f, false));
+    t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
@@ -365,6 +388,20 @@ async function doSem() {
 $('sem').onclick = doSem;
 $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
 
-for (const id of ['q', 'k', 'pj', 's', 'hd']) $(id).oninput = () => { semHits = null; draw(); };
+$('s').onchange = () => {
+  desc = $('s').value !== 'name';
+  updateDirLabel();
+  semHits = null;
+  draw();
+};
+
+$('dir').onclick = () => {
+  desc = !desc;
+  updateDirLabel();
+  semHits = null;
+  draw();
+};
+
+for (const id of ['q', 'k', 'pj', 'hd']) $(id).oninput = () => { semHits = null; draw(); };
 load();
 </script>
