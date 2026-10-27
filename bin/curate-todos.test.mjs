@@ -45,6 +45,26 @@ test('todos: new without intent is rejected', () => {
   assert.ok(!existsSync(join(d, 'todos-done.json')));
 });
 
+test('todos: new with intent equal to title is rejected', () => {
+  const { b, id, d } = flow(), ids = inTodo(d).map(x => x.id);
+  wTodo(d, [{ target: 'new', title: 'Fresh idea', intent: 'fresh idea', claims: ids }]);
+  const r = todosC(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /adds more than the title or claim/);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/fresh-idea.md')));
+  assert.ok(!existsSync(join(d, 'todos-done.json')));
+});
+
+test('todos: new with intent equal to a claim is rejected', () => {
+  const { b, id, d } = flow(), ids = inTodo(d).map(x => x.id);
+  wTodo(d, [{ target: 'new', title: 'Fresh idea', intent: 'do the thing', claims: ids }]);
+  const r = todosC(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /adds more than the title or claim/);
+  assert.ok(!existsSync(join(b, 'work/p/backlog/fresh-idea.md')));
+  assert.ok(!existsSync(join(d, 'todos-done.json')));
+});
+
 test('todos: new from a closed-item tag records follow-up', () => {
   const { b, id, d } = flow(); put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
   wTodo(d, [{ target: 'new', title: 'Fresh idea', intent: 'Fresh idea needs doing because X breaks; do Y.', claims: inTodo(d).map(x => x.id) }]);
