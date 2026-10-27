@@ -17,10 +17,10 @@ Touch only the files the brief lists. A needed edit elsewhere is a blocker, not 
 - Never re-read a range you already read; note the line numbers you need instead.
 
 ## Test
-Add the brief's test first and run it at the current code. It must fail on an assertion, not on a missing module or import. Paste the first failing line into the report (docs-only call: none). Then implement until the project's tests pass.
+Call `Skill tdd` before writing the test. Seam: the brief's `Seams:` if present; else the public interface the brief names (CLI, exported function), never an internal helper. Record the chosen seam in the report. Do not ask for seam confirmation. The test must fail on an assertion, not on a missing module or import. Paste the first failing line into the report (docs-only call: none). Then implement until the project's tests pass.
 
 ## Commit
 Commit with `git add <your files>` (never `-A` or `.`). A fix call commits on top, never amends. Never `git stash`.
 
 ## Report
-Report (<=15 lines): commit sha, `git diff --stat`, tests added (file + names), pass/fail, failing output before fix, deviations from the brief, assumptions, blockers; an empty section says "none".
+Report (<=15 lines): commit sha, `git diff --stat`, tests added (`file: test name -> seam`), pass/fail, failing output before fix, deviations from the brief, assumptions, blockers; an empty section says "none".
