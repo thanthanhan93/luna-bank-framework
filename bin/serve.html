@@ -992,6 +992,7 @@ details > .f {
 .doc-body li.td .tt {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .doc-body li.td-open .cb {
@@ -1818,6 +1819,7 @@ async function doSem() {
   semHits = null;
   const t = $('t'); t.replaceChildren(el('p', 'searching...', 'm empty-msg'));
   try {
+    await load();
     const res = await api('/api/search?q=' + qp(q));
     semHits = await res.json();
   } catch (e) {
