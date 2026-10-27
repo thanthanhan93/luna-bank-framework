@@ -246,8 +246,8 @@ body {
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--side-bg);
   z-index: 2;
@@ -255,22 +255,22 @@ body {
 
 #bar-search {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: stretch;
 }
 
 #q {
   flex: 1;
   min-width: 0;
-  height: 38px;
+  height: 32px;
   font-size: 13px;
-  padding: 0 14px 0 34px;
-  border-radius: 10px;
+  padding: 0 12px 0 32px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background-color: var(--card-bg);
   background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="%2394a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>');
   background-repeat: no-repeat;
-  background-position: 10px 50%;
+  background-position: 8px 50%;
   color: var(--text);
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
@@ -282,9 +282,9 @@ body {
 }
 
 #sem {
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 10px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   background: var(--primary);
   color: #ffffff;
   border: 1px solid transparent;
@@ -302,6 +302,46 @@ body {
 
 #sem:active {
   transform: scale(0.98);
+}
+
+#kinds {
+  display: flex;
+  background: var(--bg-subtle);
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.tab-btn {
+  flex: 1;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: calc(var(--radius-md) - 2px);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s var(--ease);
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn.active, .tab-btn[aria-selected="true"] {
+  background: var(--card-bg);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+.tab-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
 }
 
 #bar-filters {
@@ -457,6 +497,7 @@ summary:focus-visible {
 .g-rules .g-kind { color: var(--pill-rules-text); }
 .g-knowledge .g-kind { color: var(--pill-knowledge-text); }
 .g-work .g-kind { color: var(--pill-work-text); }
+.hide-g-kind .g-kind { display: none; }
 .g-rest { font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--text); }
 
 details > .f {
@@ -465,9 +506,9 @@ details > .f {
 
 .f {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
   margin: 1px 0;
   cursor: pointer;
   border-radius: var(--radius-md);
@@ -475,6 +516,46 @@ details > .f {
   font-size: 13px;
   position: relative;
   transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
+}
+
+.f-main {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.f-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.f-sub .f-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.f-sub .f-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .f:hover {
@@ -501,11 +582,26 @@ details > .f {
   background: var(--overview-bg);
 }
 
+.f-overview::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--overview);
+}
+
+.f.on.f-overview::before {
+  background: var(--selected-border);
+}
+
 .f-dead {
   opacity: 0.5;
 }
 
-.f-dead .f-name, .f-dead .n {
+.f-dead .f-main, .f-dead .f-name, .f-dead .n {
   text-decoration: line-through;
 }
 
@@ -561,6 +657,30 @@ details > .f {
   font-weight: 500;
   line-height: 1.4;
   flex-shrink: 0;
+}
+
+#dirty {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s var(--ease);
+}
+
+#dirty:hover {
+  background: var(--warn-border);
+}
+
+#dirty::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-text);
 }
 
 .ref-badge {
@@ -945,7 +1065,10 @@ table.fm td:first-child {
     <h1>Memory bank</h1>
     <span id=bpath></span>
   </div>
-  <span id=cnt class=badge></span>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
+    <span id=cnt class=badge></span>
+  </div>
 </header>
 <div id=app>
   <aside id=l>
@@ -954,8 +1077,14 @@ table.fm td:first-child {
         <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
         <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
       </div>
+      <div id=kinds role="tablist" aria-label="Filter by kind">
+        <input type="hidden" id="k" value="">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-val="">All</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="rules">Rules</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="knowledge">Knowledge</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="work">Work</button>
+      </div>
       <div id=bar-filters>
-        <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
         <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
         <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=mtime>modified</option></select>
         <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
@@ -978,8 +1107,17 @@ async function load() {
   S = await (await api('/api/state')).json();
   $('bpath').textContent = S.bank;
   $('cnt').textContent = `${S.files.length} file${S.files.length === 1 ? '' : 's'}`;
-  $('warn').style.display = S.dirty ? 'flex' : 'none';
-  if (S.dirty) $('warn').replaceChildren(el('span', '⚠️'), el('span', `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`));
+  const dirtyBtn = $('dirty');
+  if (S.dirty) {
+    dirtyBtn.style.display = 'inline-flex';
+    dirtyBtn.textContent = `${S.dirty} uncommitted`;
+    const msg = `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`;
+    dirtyBtn.title = msg;
+    $('warn').replaceChildren(el('span', '⚠️'), el('span', msg));
+  } else {
+    dirtyBtn.style.display = 'none';
+    $('warn').style.display = 'none';
+  }
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   pj.replaceChildren(el('option', 'all projects', ''));
@@ -997,14 +1135,18 @@ function group(title, rows, key, filtering, head) {
   const d = el('details'); d.open = filtering || opened.has(key);
   d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
   const sum = el('summary');
-  if (head) { d.className = 'g-' + head.kind; sum.append(el('span', head.kind, 'g-kind'), chip(head.scope, head.scope === 'global' ? 'chip-global' : ''), el('span', head.rest, 'g-title g-rest')); }
-  else sum.append(el('span', title, 'g-title'));
+  if (head) {
+    d.className = 'g-' + head.kind + ($('k').value ? ' hide-g-kind' : '');
+    sum.append(el('span', head.kind, 'g-kind'), chip(head.scope, head.scope === 'global' ? 'chip-global' : ''), el('span', head.rest, 'g-title g-rest'));
+  } else {
+    sum.append(el('span', title, 'g-title'));
+  }
   sum.append(el('span', String(rows.length), 'badge'));
   d.append(sum, ...rows);
   return d;
 }
 
-function row(f, flat) {
+function row(f, flat, pinned = false) {
   const isOv = /^knowledge\/[^/]+\/overview\.md$/.test(f.p);
   let cls = 'f' + (f.p === cur ? ' on' : '');
   if (isOv) cls += ' f-overview';
@@ -1014,22 +1156,33 @@ function row(f, flat) {
   r.title = f.p; r.tabIndex = 0; r.setAttribute('role', 'button'); r.setAttribute('aria-label', f.p);
   r.onclick = () => { fromTree = true; show(f.p); };
   r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromTree = true; show(f.p); } };
+
+  const main = el('div', f.summary || f.p.split('/').pop().replace(/\.md$/, ''), 'f-main');
+
+  const sub = el('div', null, 'f-sub');
   const kind = f.p.split('/')[0];
   const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
-  if (flat) r.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
-  r.append(el('span', name, 'f-name'));
-  if (isOv) r.append(chip('overview', 'chip-overview'));
-  r.append(el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
-  if (f.curated === true) r.append(chip('curated', 'chip-curated'));
-  else if (f.curated === false) r.append(chip('uncurated', 'chip-uncurated'));
-  if (f.state) r.append(chip(f.state, 'chip-' + f.state));
-  else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) r.append(chip('open', 'chip-open'));
-  if (f.dead) r.append(chip('dead', 'chip-dead'));
+  if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
+  else if (pinned) sub.append(scopeChip(f));
+  sub.append(el('span', name, 'f-name'));
+
+  if (isOv) sub.append(chip('overview', 'chip-overview'));
+  if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
+  else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
+  if (f.state) sub.append(chip(f.state, 'chip-' + f.state));
+  else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
+  if (f.dead) sub.append(chip('dead', 'chip-dead'));
+
+  const meta = el('div', null, 'f-meta');
+  meta.append(el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'f-date'));
   if (f.refs.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
-    r.append(ref);
+    meta.append(ref);
   }
+  sub.append(meta);
+
+  r.append(main, sub);
   return r;
 }
 
@@ -1064,7 +1217,11 @@ function draw() {
         r.onclick = () => show(f.p);
         r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
         const scoreTxt = h.cos != null ? `cos=${h.cos.toFixed(3)}` : `bm25=${h.bm25.toFixed(2)}`;
-        r.append(chip(h.via), el('span', scoreTxt, 'm'));
+        const sub = r.querySelector('.f-sub'), meta = r.querySelector('.f-meta');
+        if (meta) sub.insertBefore(chip(h.via), meta);
+        else sub.append(chip(h.via));
+        if (meta) sub.insertBefore(el('span', scoreTxt, 'm'), meta);
+        else sub.append(el('span', scoreTxt, 'm'));
         t.append(r);
       }
     }
@@ -1088,7 +1245,7 @@ function draw() {
   const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
   const open = fs.filter(f => f.state === 'taken' || f.state === 'blocked');
   if (open.length) {
-    const rows = baseSort([...open]).map(f => { const r = row(f, false); r.replaceChildren(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'f-name n'), scopeChip(f), chip(f.state, 'chip-' + f.state), el('span', f.summary, 'n m')); return r; });
+    const rows = baseSort([...open]).map(f => row(f, false, true));
     const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
   }
   const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
@@ -1204,5 +1361,37 @@ $('s').onchange = () => {
 };
 
 for (const id of ['q', 'k', 'pj', 'hd']) $(id).oninput = () => { semHits = null; draw(); };
+
+const tabs = $('kinds').querySelectorAll('button[role="tab"]');
+tabs.forEach((tab, idx) => {
+  tab.onclick = () => {
+    $('k').value = tab.getAttribute('data-val');
+    tabs.forEach(t => {
+      const active = t === tab;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    $('k').dispatchEvent(new Event('input'));
+  };
+  tab.onkeydown = e => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = tabs[(idx + 1) % tabs.length];
+      next.focus();
+      next.click();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+      prev.focus();
+      prev.click();
+    }
+  };
+});
+
+$('dirty').onclick = () => {
+  const w = $('warn');
+  w.style.display = (w.style.display === 'none' || !w.style.display) ? 'flex' : 'none';
+};
+
 load();
 </script>
