@@ -1,6 +1,6 @@
 ---
 name: critic
-description: Independent review of any artifact (diff, proposal, ADR, research note, plan). Use only when the user asks for a review, critics or a second opinion; then spawn 2 on different models for options. Give it artifact path(s), the goal in the user's own words, optional stance (reviewer | red-team | advocate-for-X).
+description: Independent review of any artifact (diff, proposal, ADR, research note, plan). Use only when the user asks for a review, critics or a second opinion; then spawn 2 on different models for options. Give it the artifact path, the goal in the user's own words, optional stance (reviewer | red-team | advocate-for-X).
 disallowedTools: Write, Edit, NotebookEdit
 model: sonnet
 mode: subagent
@@ -28,4 +28,4 @@ Read-only: inspect, never modify files or git state (Bash included).
 Output ≤20 lines:
 VERDICT: APPROVE | CHANGES | REJECT
 INVENTORY: <kept n / dropped m: list dropped> (only when something was replaced or deleted)
-then findings, worst first: `[severity] claim/issue - evidence (file:line|cmd→result|URL) - simplest fix`
+then findings grouped by topic or root cause, worst first within a group: `[severity] claim/issue - evidence (file:line|cmd→result|URL) - simplest fix`
