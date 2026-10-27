@@ -136,9 +136,21 @@ export function verify(R, _ctx) {
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
               bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
+            } else if (typeof d.reason !== 'string' || !d.reason.trim()) {
+              bad.push(`draft ${d.target}: skip ${d.skip} needs reason`);
             }
-          } else if (!existsSync(join(R.dir, d.target))) {
-            bad.push(`draft ${d.target}: staged file missing`);
+          } else {
+            if (!existsSync(join(R.dir, d.target))) {
+              bad.push(`draft ${d.target}: staged file missing`);
+            }
+            if (d.declined_before !== undefined) {
+              const db = d.declined_before;
+              const ok = db && typeof db === 'object' && !Array.isArray(db) &&
+                ['summary', 'src', 'run', 'date'].every(k => typeof db[k] === 'string' && db[k].trim());
+              if (!ok) {
+                bad.push(`draft ${d.target}: bad declined_before`);
+              }
+            }
           }
         }
         for (const t of lessonTargets) {

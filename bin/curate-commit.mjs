@@ -11,6 +11,7 @@ import {
   readJson,
   readReports,
   lessonGroups,
+  groupSrc,
   closedTargets,
   unitProblems,
   summaryLines,
@@ -42,7 +43,7 @@ export async function commit(R, ctx) {
     dec = (readJson(applyFile) || []).map(e => ({
       path: e.target,
       outcome: (e.outcome === 'written' || e.outcome === 'moved') ? 'approved' : 'declined',
-      src: srcMap.get(e.target) || (lg.get(e.target)?.[0] ? lg.get(e.target)[0].split(':')[0] : '?'),
+      src: srcMap.get(e.target) || groupSrc(lg, e.target),
     }));
   }
   const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));

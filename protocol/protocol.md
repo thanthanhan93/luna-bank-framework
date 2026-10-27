@@ -10,6 +10,8 @@
   Belongs: an evidence-backed lesson for later sessions; a user order to add a rule is evidence. A fact is Knowledge; an unbacked lesson stays in the log's `Lessons:`.
   Session: read; write on explicit user order (scope unstated: apply Scope, unsure: `<project>`); reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
   File: the lesson as plain text, or frontmatter `source:` (user quote, file:line or commit, never a URL), `created:`, `summary:` (one line); `paths:` is not allowed (`bin/check.mjs`).
+  Ledger `rules/declined.jsonl`: declined-lesson ledger, written by /curate; sessions never read it.
+  To reopen a declined lesson, delete its ledger line or order the rule in a session.
 - **Knowledge** `knowledge/<scope>/<slug>.md`: durable facts; session-start INDEX: global + project summaries.
   Belongs: still true next month, not readable from the repo or git: measurements, eval results, observed tool behaviour, user quotes.
   Session: read, write new (Read `${BANK_REF}/knowledge.md` first), change on explicit user order. /curate merges and invalidates. No overview note for the project: write one from the repo (`knowledge.md` Overview note).

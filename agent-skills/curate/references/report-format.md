@@ -40,8 +40,18 @@ ___
 
 Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
 
+- Input (`--show` output): optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)`) followed by `---`, then per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, and raw `git diff --no-index`.
 - Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
-- Show the heading `💡 LESSONS` then `===` once above the drafts.
+- Skipped block first (when `--show` has `SKIPPED <n>`):
+  - Heading `SKIPPED (not asked) - <n>`
+  - One bullet per skip: `- <skip> \`<target>\`: <reason> (src: <src>)`
+  - View-only, never truncated, no y/n; omitted when none (never print "none").
+- Then LESSONS in batches of at most 10 drafts per prompt:
+  - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
+  - `[i/n]` numbering is run-wide across all non-skip drafts; items separated by `---`, rendered as Markdown (not wrapped in one code block).
+- When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
+  - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
+  - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.
 
 Template per draft:
 ````markdown
@@ -50,6 +60,7 @@ Template per draft:
 
 **What happened:** <1-2 lines in the user's language, written from summary, quote and diff>
 *Source: <src from --show>, <quote>*
+Declined before <date> (run <run>): <summary>. Earlier source: <src>  <!-- optional: only when declined_before -->
 
 ➡️ **Recommend: <y|n|e>** <one line: why, from the quote and diff>
 

@@ -92,6 +92,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
 // `claims` = ids of the target's group in dedup-fact.json, attached by the script.
 // Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
 export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
+export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
 export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
@@ -144,7 +145,8 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-export function outcomeLines({ units, noise }, reports, todos, drops, rules, closed = new Set()) {
+export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()) {
+  const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [

@@ -1,10 +1,10 @@
 // curate apply: inspect and apply rule drafts to the bank.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson, lessonGroups } from './curate-lib.mjs';
+import { readJson, writeJson, lessonGroups, groupSrc } from './curate-lib.mjs';
 
 function showDrafts(R, ctx) {
   const { has } = ctx;
@@ -12,6 +12,15 @@ function showDrafts(R, ctx) {
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
   const lg = lessonGroups(R);
+  const skips = drafts.filter(d => d.skip);
+  if (skips.length) {
+    console.log(`SKIPPED ${skips.length}`);
+    for (const d of skips) {
+      const s = groupSrc(lg, d.target);
+      console.log(`- ${d.skip} ${d.target}: ${d.reason || ''} (src: ${s === '?' ? '-' : s})`);
+    }
+    console.log('---');
+  }
   let i = 0;
   for (const d of drafts) {
     if (d.skip) continue;
@@ -22,8 +31,11 @@ function showDrafts(R, ctx) {
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
-    const claim = lg.get(d.target)?.[0];
-    if (claim) console.log(`src: ${claim.split(':')[0]}`);
+    if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
+    if (d.declined_before) {
+      const db = d.declined_before;
+      console.log(`declined-before: ${db.date} run=${db.run} src=${db.src} summary=${db.summary}`);
+    }
     let diffOut = '';
     try {
       diffOut = execFileSync(
@@ -65,6 +77,8 @@ function applyChosen(R, ctx) {
   );
   const today = new Date().toISOString().slice(0, 10);
   const applyLog = [];
+  const lg = lessonGroups(R);
+  const declinedRows = [];
   for (let i = 0; i < nonSkip.length; i++) {
     const d = nonSkip[i];
     const num = i + 1;
@@ -105,6 +119,30 @@ function applyChosen(R, ctx) {
       applyLog.push({ target: d.target, outcome });
     } else {
       applyLog.push({ target: d.target, outcome: 'declined' });
+      declinedRows.push({
+        target: d.target,
+        kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
+        summary: d.summary || '',
+        src: d.src || groupSrc(lg, d.target),
+        run: R.run,
+        date: today,
+      });
+    }
+  }
+  if (declinedRows.length) {
+    const ledger = join(BANK, 'rules', 'declined.jsonl');
+    const seen = new Set();
+    if (existsSync(ledger)) {
+      for (const l of readFileSync(ledger, 'utf8').split('\n')) {
+        if (!l.trim()) continue;
+        const row = JSON.parse(l);
+        seen.add(`${row.run}\0${row.target}`);
+      }
+    }
+    const fresh = declinedRows.filter(r => !seen.has(`${r.run}\0${r.target}`));
+    if (fresh.length) {
+      mkdirSync(join(ledger, '..'), { recursive: true });
+      appendFileSync(ledger, fresh.map(r => JSON.stringify(r) + '\n').join(''));
     }
   }
   writeJson(join(R.dir, 'apply.json'), applyLog);
