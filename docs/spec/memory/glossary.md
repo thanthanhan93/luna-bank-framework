@@ -7,7 +7,7 @@
 | Layer | One of RULES, WORK, KNOWLEDGE. A layer is a top-level folder and defines the load mode. |
 | RULES | `rules/`: how to behave; evidence-backed lessons for later sessions. Loaded at session start within a line budget. Changed by explicit user order (logged) or /curate. |
 | WORK | `work/<project>/`: task or session state, disposable: backlog items, claims, handoff docs, session logs, stubs, and work docs (proposals/design docs the repo does not hold). |
-| KNOWLEDGE | `knowledge/global/` and `knowledge/<project>/`: durable facts and decisions, still true next month, not readable from the repo or git. Found by search; summarized by the computed INDEX. |
+| KNOWLEDGE | `knowledge/global/` and `knowledge/<project>/`: durable facts and decisions, still true next month, not readable from the current repo with one search, or git. Found by search; summarized by the computed INDEX. |
 | Backlog item | One markdown file in `work/<project>/backlog/<id>.md` holding title, Intent, and Todo; may hold context as needed. |
 | Claim | An atomic file `<id>.claim` linking an item to the branch currently working on it. |
 | Taken | Status when `<id>.claim` exists; indicates another session or branch is working on the item. |
