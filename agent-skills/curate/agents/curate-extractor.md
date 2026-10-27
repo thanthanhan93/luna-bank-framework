@@ -31,7 +31,7 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `log.md`.
 - **todo**: an improvement, a proposal, a new idea, or a clear task that still needs definition.
   Every candidate with label `todo` carries `"intent"`: one sentence that stands alone, stating the problem, the consequence of not doing it, and the action. Written from the unit, not copied from the claim.
   A todo whose unit gives too little to write that sentence is not a todo: label `drop` with reason `not-durable`.
-  A todo is an action a later session will do. A finished event, a state, a "left as-is" or "optional" critic nit, a risk that has not occurred, and a restatement of an existing item's title are `drop` with reason `not-durable`.
+  A todo is an action a later session will do. A finished event, a state, a decision waiting on the user, a "left as-is" or "optional" critic nit, a risk that has not occurred, and a restatement of an existing item's title are `drop` with reason `not-durable`.
   Lifecycle steps of an item (remove worktree, run tests, merge PR, close item, release claim) are `drop` with reason `not-durable`, whether the item is open or closed.
   For a todo, copy a trailing `(backlog <id>)` from the claim verbatim; never paraphrase or drop it (validate extracts the backlog `tag` only from that ending).
 - **drop**: reason `in-repo` or `not-durable` only.
