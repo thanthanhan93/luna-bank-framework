@@ -7,7 +7,7 @@
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
-- Designing a pilot for a model, batch-size or context-split choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
+- Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
 - Curate writer role, haiku vs sonnet on fixture cases: `eval/curate-roles/` (README there; result 2026-10-25: both 10/10, haiku 40% cheaper).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
