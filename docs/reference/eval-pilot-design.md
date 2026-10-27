@@ -1,12 +1,13 @@
 # Eval pilot design (LLM pipeline)
 
-Reusable design for a pilot that picks model, batch size or context split for an LLM pipeline step.
+Reusable design for a pilot that picks model, batch size, context split or a prompt change for an LLM pipeline step.
 Worked example: the curate role-split pilot.
 - Proposal and decision rules: `docs/proposals/2026-10-24-curate-role-split.md` (decisions 12-13).
 - Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `judge.md`; the extractor runs from `agent-skills/curate/agents/curate-extractor.md` via `--system-prompt-file`; P0 is retired, `SKILL.md` now spawns agents by name). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
 
 ## 1. When to pilot
-- Pilot when the answer depends on model behaviour and cost: model choice, batch size N, split vs single context.
+- Pilot when the answer depends on model behaviour and cost: model choice, batch size N, split vs single context, or a prompt change (pilot a rewritten prompt against the previous version; check the transcript for the tool call the prompt asks for, not only the report; a change that looks wrong gets a careful re-review before adopting).
+- Before adopting a rewritten version, pilot it against the previous one.
 - Do not pilot a question that reading the spec or code answers.
 - Write the decision rules before the first run, in the proposal.
 - Example rules: P1 (haiku) within acceptable parity of P2 (sonnet) adopts haiku; P2 within parity of P3 (N=1) adopts N=3; no arm clearly better than P0 halts the split (P0 retired since).
