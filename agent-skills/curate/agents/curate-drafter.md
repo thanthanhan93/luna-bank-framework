@@ -26,9 +26,11 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 - Rule format and what belongs: protocol Rules `File:` and `Belongs`.
 
 ## Steps
-1. Read claims in `dedup-lesson.json` groups from `dedup-in-lesson.json`, and read `<bank>/rules/declined.jsonl` if present (JSONL lines `{"target","kind","summary","src","run","date"}`; missing = empty). Per claim id `<log>:<line>:<k>`, read source log line in `<bank>/work/<project>/log/<log>` for evidence.
+1. Read claims in `dedup-lesson.json` groups from `dedup-in-lesson.json`, and read `<bank>/rules/declined.jsonl` if present (JSONL lines `{"target","kind","summary","src","run","date"}`).
+   Per claim id `<log>:<line>:<k>`, read source log line in `<bank>/work/<project>/log/<log>` for evidence.
 2. Per group in `lessons=`:
-   - First, user-ordered: log line contains `(bank: <target>)` and `<bank>/<target>` exists on disk -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "user-ordered", "reason": "<date and source of the user order, one line>"}`, stage no file. A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
+   - First, user-ordered: log line contains `(bank: <target>)` and `<bank>/<target>` exists on disk -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "user-ordered", "reason": "<date and source of the user order, one line>"}`, stage no file.
+     A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
    - Then evidence: user quote, commit, or file:line. None -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "no-evidence", "reason": "<what evidence is missing>"}`, stage no file.
    - Evidence-backed:
      Write full rule body to staging `<run>/<target>`.
