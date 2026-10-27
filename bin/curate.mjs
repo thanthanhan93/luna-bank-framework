@@ -34,7 +34,7 @@ const parseArgs = a => {
   return o;
 };
 
-export function curateCmd(sub, args) {
+export async function curateCmd(sub, args) {
   const o = parseArgs(args);
   const git = (...a) => {
     try {
@@ -53,7 +53,7 @@ export function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return { validate, verify: o.dedup ? verifyDedup : verify, todos, apply, commit }[sub](R, ctx);
+    return await { validate, verify: o.dedup ? verifyDedup : verify, todos, apply, commit }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 
@@ -69,6 +69,67 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   } finally { srv.kill(); }
 });
 
+test('serve: state flags curated/dead/done', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'work/p/log/a.md', '---\ncurated: run1\n---\nlog A content\n');
+  put(bank, 'work/p/log/b.md', 'log B uncurated content\n');
+  put(bank, 'work/p/log/x-stub-1.md', 'stub content\n');
+  put(bank, 'knowledge/p/old.md', '---\ninvalid_at: 2026-01-01\nsummary: old\n---\nbody\n');
+  put(bank, 'knowledge/p/active.md', '---\nsummary: active\n---\nbody\n');
+  put(bank, 'work/p/backlog/done/z-2026-10-01.md', '# done item\n');
+  put(bank, 'work/p/backlog/open.md', '# open item\n- [ ] do\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json();
+
+    const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
+    assert.equal(byP['work/p/log/a.md'].curated, true);
+    assert.equal(byP['work/p/log/b.md'].curated, false);
+    assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
+    assert.equal('curated' in byP['knowledge/p/old.md'], false);
+    assert.equal('curated' in byP['knowledge/p/active.md'], false);
+
+    assert.equal(byP['knowledge/p/old.md'].dead, true);
+    assert.equal('dead' in byP['knowledge/p/active.md'], false);
+    assert.equal('dead' in byP['work/p/log/a.md'], false);
+
+    assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
+    assert.equal(byP['work/p/backlog/open.md'].state, undefined);
+  } finally { srv.kill(); }
+});
+
+test('serve: /api/search returns hits and handles empty q', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'knowledge/p/note.md', '---\nsummary: note about quokka\n---\nDistinctiveQuokkaWord in body\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], {
+    env: {
+      ...process.env,
+      MEMORY_BANK: bank,
+      BANK_TRASH: trash,
+      BANK_EMBED_BUDGET_MS: '1',
+      OLLAMA_HOST: 'http://127.0.0.1:1',
+    },
+  });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const searchRes = await (await fetch(`${base}/api/search?q=DistinctiveQuokkaWord`)).json();
+    assert.ok(typeof searchRes.status === 'string');
+    assert.ok(Array.isArray(searchRes.hits));
+    assert.ok(searchRes.hits.some(h => h.path === 'knowledge/p/note.md'));
+
+    const emptyRes = await (await fetch(`${base}/api/search?q=`)).json();
+    assert.deepEqual(emptyRes, { status: '', hits: [] });
+
+    const noQRes = await (await fetch(`${base}/api/search`)).json();
+    assert.deepEqual(noQRes, { status: '', hits: [] });
+  } finally { srv.kill(); }
+});
+
 test('serve: walk never follows a symlinked dir, and a symlinked .md whose target is inside the bank is not listed either', async () => {
   const bank = tmp();
   put(bank, 'knowledge/p/real.md', 'real note\n');
@@ -95,4 +156,93 @@ test('bank.mjs ui dispatch starts the server and serves /', async () => {
     const m = String(line).match(/:(\d+)/); assert.ok(m, `no port in: ${line}`);
     assert.equal((await fetch(`http://127.0.0.1:${m[1]}/`)).status, 200);
   } finally { clearTimeout(guard); srv.kill('SIGKILL'); }
+});
+
+test('serve: POST /api/commit without x-bank header returns 403', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const res = await fetch(`http://127.0.0.1:${port}/api/commit`, { method: 'POST' });
+    assert.equal(res.status, 403);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit creates snapshot commit and clears dirty count', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  put(bank, 'knowledge/x/note.md', '# Note\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const stBefore = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stBefore.dirty, 1);
+
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, true);
+    assert.equal(body.stop, false);
+    assert.equal(body.code, 0);
+    assert.deepEqual(body.held, []);
+
+    const log = g('log', '-1', '--pretty=%s').trim();
+    assert.ok(log.startsWith('bank:'));
+
+    const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stAfter.dirty, 0);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit on clean bank returns committed: false', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, false);
+    assert.equal(body.stop, false);
+    assert.equal(body.code, 0);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit holds back file with secret', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  put(bank, 'knowledge/x/safe.md', '# Safe note\n');
+  put(bank, 'knowledge/x/leaky.md', '# Leaky\napi_key: sk-123456789012345678901234\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, true);
+    assert.ok(body.held.includes('knowledge/x/leaky.md'));
+
+    const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stAfter.dirty, 1); // leaky.md remains uncommitted
+
+    const ls = g('ls-files').split('\n').filter(Boolean);
+    assert.ok(ls.includes('knowledge/x/safe.md'));
+    assert.ok(!ls.includes('knowledge/x/leaky.md'));
+  } finally { srv.kill(); }
 });
