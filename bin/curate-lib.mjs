@@ -8,7 +8,7 @@ export const LABELS = ['fact', 'lesson', 'todo', 'drop'];
 export const DROP_REASONS = ['in-repo', 'not-durable'];
 export const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
-export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
+export const DRAFT_SKIPS = ['no-evidence', 'user-ordered', 'declined'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
@@ -144,14 +144,26 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-export function outcomeLines({ units, noise }, reports, todos, drops, rules, closed = new Set()) {
+export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()) {
+  const { units, noise } = R;
+  const allRules = [...rules];
+  if (typeof R.dir === 'string' && existsSync(join(R.dir, 'drafts.json'))) {
+    const drafts = readJson(join(R.dir, 'drafts.json'));
+    const lg = lessonGroups(R);
+    for (const d of Array.isArray(drafts) ? drafts : []) {
+      if (d?.skip === 'declined' && typeof d.target === 'string' && !allRules.some(r => r.path === d.target && r.outcome === 'declined-skip')) {
+        const src = d.src || (lg.get(d.target)?.[0] ? lg.get(d.target)[0].split(':')[0] : '?');
+        allRules.push({ path: d.target, outcome: 'declined-skip', src });
+      }
+    }
+  }
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
       ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'}:${t.target}`),
-      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
+      ...by(allRules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
       ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
