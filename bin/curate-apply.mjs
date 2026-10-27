@@ -1,5 +1,5 @@
 // curate apply: inspect and apply rule drafts to the bank.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
@@ -65,6 +65,8 @@ function applyChosen(R, ctx) {
   );
   const today = new Date().toISOString().slice(0, 10);
   const applyLog = [];
+  const lg = lessonGroups(R);
+  const declinedRows = [];
   for (let i = 0; i < nonSkip.length; i++) {
     const d = nonSkip[i];
     const num = i + 1;
@@ -105,6 +107,30 @@ function applyChosen(R, ctx) {
       applyLog.push({ target: d.target, outcome });
     } else {
       applyLog.push({ target: d.target, outcome: 'declined' });
+      declinedRows.push({
+        target: d.target,
+        kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
+        summary: d.summary || '',
+        src: d.src || (lg.get(d.target)?.[0] ? lg.get(d.target)[0].split(':')[0] : '?'),
+        run: R.run,
+        date: today,
+      });
+    }
+  }
+  if (declinedRows.length) {
+    const ledger = join(BANK, 'rules', 'declined.jsonl');
+    const seen = new Set();
+    if (existsSync(ledger)) {
+      for (const l of readFileSync(ledger, 'utf8').split('\n')) {
+        if (!l.trim()) continue;
+        const row = JSON.parse(l);
+        seen.add(`${row.run}\0${row.target}`);
+      }
+    }
+    const fresh = declinedRows.filter(r => !seen.has(`${r.run}\0${r.target}`));
+    if (fresh.length) {
+      mkdirSync(join(ledger, '..'), { recursive: true });
+      appendFileSync(ledger, fresh.map(r => JSON.stringify(r) + '\n').join(''));
     }
   }
   writeJson(join(R.dir, 'apply.json'), applyLog);
