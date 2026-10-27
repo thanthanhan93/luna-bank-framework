@@ -69,5 +69,5 @@ export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').tr
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
 // todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
-export const todos = (b, id, d, grp = { target: 'new', title: 'Item X' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
+export const todos = (b, id, d, grp = { target: 'new', title: 'Item X', intent: 'Item X needs doing because Y breaks; do Z.' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);
