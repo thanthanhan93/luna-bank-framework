@@ -28,15 +28,15 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 ## Steps
 1. Read claims in `dedup-lesson.json` groups from `dedup-in-lesson.json`, and read `<bank>/rules/declined.jsonl` if present (JSONL lines `{"target","kind","summary","src","run","date"}`; missing = empty). Per claim id `<log>:<line>:<k>`, read source log line in `<bank>/work/<project>/log/<log>` for evidence.
 2. Per group in `lessons=`:
-   - First, user-ordered: log line contains `(bank: <target>)` -> draft `{target, skip: "user-ordered"}`, stage no file.
-   - Then declined ledger: if a line in `<bank>/rules/declined.jsonl` has the same root cause as the lesson, or is `"kind":"edit"` on the same `target` with the same change -> draft `{target, skip: "declined", declined: "<ledger summary>"}`, stage no file. Same topic alone with a different root cause or change still drafts.
-   - Then evidence: user quote, commit, or file:line. None -> draft `{target, skip: "no-evidence"}`, stage no file.
+   - First, user-ordered: log line contains `(bank: <target>)` and `<bank>/<target>` exists on disk -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "user-ordered", "reason": "<date and source of the user order, one line>"}`, stage no file. A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
+   - Then evidence: user quote, commit, or file:line. None -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "no-evidence", "reason": "<what evidence is missing>"}`, stage no file.
    - Evidence-backed:
      Write full rule body to staging `<run>/<target>`.
      Write the rule body only, no frontmatter (the script adds it); body short, dense, one imperative per line, no filler.
      Edit widens or refines the body of existing `<bank>/<target>` (or `<bank>/<from>` if moving), citing both sources; stage the body only.
      For EDIT, `quote` carries the new quote only (format: `user <date> "..."` or `log <file>:<line>`).
-     Draft entry: `{target, summary, quote}` (include `from` when group has it).
+     Consult `<bank>/rules/declined.jsonl`: if a line has the same root cause as the lesson, or is `"kind":"edit"` on the same `target` with the same change, copy its `{summary, src, run, date}` into `declined_before` on the draft (never skip; if several match, take the latest).
+     Draft entry: `{target, summary, quote}` (include `from` when group has it; include `declined_before: {summary, src, run, date}` when matched).
 3. Script derives kind (NEW, EDIT, move); do not emit kind, diff, delta, or total.
 
 ## Output
@@ -47,8 +47,8 @@ Write JSON array to `out` (one entry per target in `lessons=`; no prose, no code
 [
   {"target": "rules/<scope>/<slug>.md", "summary": "<one line>", "quote": "user YYYY-MM-DD \"...\""},
   {"target": "rules/<scope>/<slug>.md", "from": "rules/<old-scope>/<slug>.md", "summary": "<one line>", "quote": "user YYYY-MM-DD \"...\""},
-  {"target": "rules/<scope>/<slug>.md", "skip": "no-evidence"},
-  {"target": "rules/<scope>/<slug>.md", "skip": "user-ordered"},
-  {"target": "rules/<scope>/<slug>.md", "skip": "declined", "declined": "<ledger summary>"}
+  {"target": "rules/<scope>/<slug>.md", "summary": "<one line>", "quote": "user YYYY-MM-DD \"...\"", "declined_before": {"summary": "<ledger summary>", "src": "<log file>", "run": "<run id>", "date": "YYYY-MM-DD"}},
+  {"target": "rules/<scope>/<slug>.md", "skip": "no-evidence", "reason": "<what evidence is missing>"},
+  {"target": "rules/<scope>/<slug>.md", "skip": "user-ordered", "reason": "<date and source of the user order>"}
 ]
 ```
