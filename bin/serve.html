@@ -12,6 +12,7 @@
   --pill-knowledge-bg: #ddf4ff; --pill-knowledge-text: #0969da;
   --pill-work-bg: #dafbe1; --pill-work-text: #1a7f37;
   --code-bg: #f6f8fa; --state-taken: #0969da; --state-blocked: #cf222e;
+  --overview: #8f4b00; --overview-bg: #fff8c5;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -24,6 +25,7 @@
     --pill-knowledge-bg: #122840; --pill-knowledge-text: #79c0ff;
     --pill-work-bg: #132d1b; --pill-work-text: #7ee787;
     --code-bg: #161b22; --state-taken: #4493f8; --state-blocked: #f85149;
+    --overview: #f0b72f; --overview-bg: #272115;
   }
 }
 body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
@@ -51,6 +53,7 @@ details > .f { margin-left: 10px; }
 .f { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; border-radius: 6px; user-select: none; }
 .f:hover { background: var(--hover); }
 .f.on { background: var(--selected); }
+.f-overview { background: var(--overview-bg); }
 .f:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .f-name { font-weight: 500; flex-shrink: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -66,6 +69,7 @@ details > .f { margin-left: 10px; }
 .chip-global { background: var(--bg-subtle); color: var(--text-muted); }
 .chip-taken { background: var(--state-taken); border-color: var(--state-taken); color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: var(--state-blocked); color: #fff; }
+.chip-overview { background: var(--overview-bg); color: var(--overview); border-color: var(--overview); }
 .g-kind { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .g-rules { border-left: 3px solid var(--pill-rules-text); } .g-knowledge { border-left: 3px solid var(--pill-knowledge-text); } .g-work { border-left: 3px solid var(--pill-work-text); }
 .g-rules .g-kind { color: var(--pill-rules-text); } .g-knowledge .g-kind { color: var(--pill-knowledge-text); } .g-work .g-kind { color: var(--pill-work-text); }
@@ -111,7 +115,9 @@ table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120
     <div id=bar>
       <input id=q placeholder="filter path / summary" autofocus aria-label="Filter path or summary">
       <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
+      <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
       <select id=s aria-label="Sort files"><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
+      <button id=sem class=btn>semantic</button>
     </div>
     <div id=warn role=status></div>
     <div id=t></div>
@@ -123,7 +129,7 @@ const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
 const KINDS = ['rules', 'knowledge', 'work'];
-let S = { files: [], trash: [] }, cur = null, raw = false;
+let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false;
 const opened = new Set(['#open']);
 
 async function load() {
@@ -132,6 +138,12 @@ async function load() {
   $('cnt').textContent = `${S.files.length} file${S.files.length === 1 ? '' : 's'}`;
   $('warn').style.display = S.dirty ? 'flex' : 'none';
   if (S.dirty) $('warn').replaceChildren(el('span', '⚠️'), el('span', `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`));
+  const pj = $('pj'), prev = pj.value;
+  const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  pj.replaceChildren(el('option', 'all projects', ''));
+  pj.firstChild.value = '';
+  for (const p of projs) { const opt = el('option', p); opt.value = p; pj.append(opt); }
+  if (projs.includes(prev)) pj.value = prev; else pj.value = '';
   draw();
   hashFile();
 }
@@ -153,8 +165,8 @@ function group(title, rows, key, filtering, head) {
 function row(f, flat) {
   const s = $('s').value, r = el('div', null, 'f' + (f.p === cur ? ' on' : ''));
   r.title = f.p; r.tabIndex = 0; r.setAttribute('role', 'button'); r.setAttribute('aria-label', f.p);
-  r.onclick = () => show(f.p);
-  r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+  r.onclick = () => { fromTree = true; show(f.p); };
+  r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromTree = true; show(f.p); } };
   const kind = f.p.split('/')[0];
   const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) r.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
@@ -180,9 +192,30 @@ function trashRow(x) {
 }
 
 function draw() {
-  const q = $('q').value.toLowerCase(), k = $('k').value, s = $('s').value, filtering = !!q, t = $('t');
-  const fs = S.files.filter(f => (!k || f.p.startsWith(k + '/')) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, filtering = !!q, t = $('t');
   t.replaceChildren();
+  if (semHits !== null) {
+    if (semHits.status) t.append(el('p', semHits.status, 'm'));
+    const hits = semHits.hits.filter(h => {
+      const f = S.files.find(x => x.p === h.path);
+      return f && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
+    });
+    if (!hits.length) {
+      t.append(el('p', 'No semantic matches.', 'm empty-msg'));
+    } else {
+      for (const h of hits) {
+        const f = S.files.find(x => x.p === h.path);
+        const r = row(f, true);
+        r.onclick = () => show(f.p);
+        r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+        const scoreTxt = h.cos != null ? `cos=${h.cos.toFixed(3)}` : `bm25=${h.bm25.toFixed(2)}`;
+        r.append(chip(h.via), el('span', scoreTxt, 'm'));
+        t.append(r);
+      }
+    }
+    return;
+  }
+  const fs = S.files.filter(f => (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
   if (s === 'path') {
     const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
     const open = fs.filter(f => f.state);
@@ -193,7 +226,23 @@ function draw() {
     const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
     for (const dir of Object.keys(g).sort((a, b) => { const x = ord(a), y = ord(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); })) {
       const [kind, scope = '', ...rest] = dir.split('/');
-      t.append(group(dir, g[dir].map(f => row(f, false)), dir, filtering, { kind, scope, rest: rest.join('/') }));
+      let filesInDir = g[dir];
+      if (kind === 'knowledge' && rest.length === 0 && scope) {
+        const ovIdx = filesInDir.findIndex(f => f.p.endsWith('/overview.md'));
+        if (ovIdx >= 0) {
+          const [ov] = filesInDir.splice(ovIdx, 1);
+          filesInDir = [ov, ...filesInDir];
+        }
+      }
+      const rows = filesInDir.map(f => {
+        const r = row(f, false);
+        if (f.p === `knowledge/${scope}/overview.md`) {
+          r.classList.add('f-overview');
+          r.insertBefore(chip('overview', 'chip-overview'), r.children[1] || null);
+        }
+        return r;
+      });
+      t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
     }
   } else {
     const key = f => (s === 'created' ? f.created : f.mtime) || '9999';
@@ -201,7 +250,13 @@ function draw() {
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
-  if (cur) { const on = t.querySelector('details:not(.pin) .f.on') || t.querySelector('.f.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+  if (cur) {
+    if (!fromTree) {
+      const on = t.querySelector('.pin .f.on') || t.querySelector('details:not(.pin) .f.on') || t.querySelector('.f.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    }
+    fromTree = false;
+  }
 }
 
 async function show(p) {
@@ -261,6 +316,21 @@ function render(t) {
   return out + (code !== null ? `<pre>${esc(code)}</pre>` : '') + (list ? '</ul>' : '');
 }
 
-for (const id of ['q', 'k', 's']) $(id).oninput = draw;
+async function doSem() {
+  const q = $('q').value.trim(); if (!q) return;
+  semHits = null;
+  const t = $('t'); t.replaceChildren(el('p', 'searching...', 'm empty-msg'));
+  try {
+    const res = await api('/api/search?q=' + qp(q));
+    semHits = await res.json();
+  } catch (e) {
+    semHits = { status: 'Search error: ' + e.message, hits: [] };
+  }
+  draw();
+}
+$('sem').onclick = doSem;
+$('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
+
+for (const id of ['q', 'k', 'pj', 's']) $(id).oninput = () => { semHits = null; draw(); };
 load();
 </script>
