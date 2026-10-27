@@ -41,7 +41,18 @@ ___
 Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
 
 - Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
-- Show the heading `💡 LESSONS` then `===` once above the drafts.
+- Skipped block first (when `--show` has `SKIPPED <n>`):
+  - Heading `SKIPPED (not asked) - <n>`
+  - One bullet per skip: `- <skip> \`<target>\`: <reason> (src: <src>)`
+  - Never truncated; omitted when none (never print "none").
+- Then LESSONS in batches of at most 10 drafts per prompt:
+  - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
+  - `[i/n]` numbering is run-wide across all non-skip drafts.
+  - The next batch is shown only when the user says to continue.
+  - One `bank curate apply --run <id> --yes <list>` runs at the end with all collected `y` answers.
+- When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
+  - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
+  - Default `Recommend: n` with the reason that it was declined before for the same root cause (the user may still choose `y`).
 
 Template per draft:
 ````markdown
