@@ -11,14 +11,16 @@ On invoke: read handoff doc or bank backlog item `work/<project>/backlog/<id>.md
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
 ## Models (set `model` on every Agent call)
-| Tier | Role | Claude Code (model alias) | opencode (model ref) |
+| Band | Role | Claude Code (model alias) | opencode (model ref) |
 |---|---|---|---|
-| S | search, read, summarise, logs (`Explore`); implement & test well-defined task (`implementer`) | haiku | jet-helix/bedrock/eu.anthropic.claude-haiku-5-5 |
-| M | complex or uncertain implement (`implementer`); review (`critic`) | sonnet | jet-helix/bedrock/eu.anthropic.claude-sonnet-5-5 |
-| L | design trade-offs nobody else can settle | opus | jet-helix/bedrock/eu.anthropic.claude-opus-5-5 |
+| S | search, read, summarise, logs (`Explore`); implement & test well-defined task (`implementer`) | haiku | `glm-5p3-flash`, `claude-haiku-5-5`, `gpt-5.6-luna` |
+| M | complex or uncertain implement (`implementer`); review (`critic`) | sonnet | same pool as S |
+| L | design trade-offs | opus | `glm-5p3`, `gpt-5.6-terra` |
+| XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` |
 
 Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
 Non-default model (alternates, 9router, Lumen, agent-name mapping): read `references/models.md`.
+opencode column: default S/M = `glm-5p3-flash`, default L = `glm-5p3`. Prefix (`jet-planner`/`jet-executor`) is budget-bound, not role-bound; `gpt-5.6-terra`, `claude-opus-5-5` and `gpt-5.6-sol` exist only under `jet-planner`, the rest under both. All are Lumen-backed: need an active Lumen work context.
 Every subagent prompt states output format and size (≤15 lines, `file:line`, no code dumps).
 
 ## Loop per request
