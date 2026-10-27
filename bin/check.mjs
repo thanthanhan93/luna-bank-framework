@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, protocolOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { checkProtocolRefs, protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
 
@@ -19,6 +19,7 @@ export const lintLog = (body, rel) => {
 export function checkData() {
   const bad = [], warn = [], info = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
+  if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
@@ -45,26 +46,27 @@ export function checkData() {
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
-  const pr = protocolOutput(); // scope-independent: checked once; CC hook runs `protocol`, opencode prints it too
-  info.push(`size protocol: ${pr.length} chars`);
+  const pr = protocolOutput(), gl = glossaryOutput(); // scope-independent: checked once; CC hooks run `glossary` and `protocol`, opencode prints both too
+  info.push(`size glossary: ${gl.length} chars`, `size protocol: ${pr.length} chars`);
   const bound = (label, o) => {
     if (o.length >= OUT_MAX) bad.push(`${label}: ${o.length} chars, limit ${OUT_MAX}`);
     else if (o.length >= OUT_WARN) warn.push(`warn: ${label}: ${o.length} chars, warn at ${OUT_WARN}`);
   };
+  bound('context glossary', gl);
   bound('context protocol', pr);
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
     if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hook runs `protocol` + plain `rules`; opencode runs `protocol` + `rules --global` + `index`
+    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hooks run `glossary` + `protocol` + plain `rules`; opencode runs `glossary` + `protocol` + `rules --global` + `index`
     for (const [name, o] of [['rules', r], ['index', i]]) bound(`context ${name} (${tag})`, o);
     for (const [name, o] of [['rules', r], ['rules --global', g]]) {
       const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
       if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
-    const oc = pr.length + g.length + i.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): protocol + rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode protocol + rules --global + index ${oc} chars`);
+    const oc = gl.length + pr.length + g.length + i.length;
+    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index ${oc} chars, limit ${OC_MAX}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode glossary + protocol + rules --global + index ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...staleRefs([...projects]));

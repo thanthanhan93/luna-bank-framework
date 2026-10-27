@@ -60,12 +60,22 @@ test('system prompt: protocol heading once, before the rules part; again once af
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
 });
 
+test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load(), G = '# Glossary', H = '# Memory bank protocol';
+  const out = await p.system('sg1');
+  assert.equal(count(out, G), 1); assert.ok(out.startsWith(G)); assert.ok(out.indexOf(G) < out.indexOf(H)); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE'));
+  assert.equal(count(await p.system('sg1'), G), 1);
+  await p.hooks.compaction({ sessionID: 'sg1' });
+  assert.equal(count(await p.system('sg1'), G), 1);
+});
+
 test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
   const prev = process.env.MEMORY_BANK;
   process.env.MEMORY_BANK = join(t(), 'missing');
   try {
     const out = await (await load()).system('sp2');
-    assert.doesNotMatch(out, /# Memory bank protocol/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
+    assert.doesNotMatch(out, /# Memory bank protocol|# Glossary/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
   } finally { process.env.MEMORY_BANK = prev; }
 });
 

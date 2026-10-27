@@ -36,6 +36,19 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
   assert.equal(run(bank, tmp(), 'context', 'rules').stdout.trim(), '', 'empty bank, non-git: rules prints nothing'); // protocol left rules
 });
 
+test('glossary: `context glossary` prints protocol/glossary.md once, alone; no bank prints nothing, exit 0', () => {
+  const bank = tmp(), repo = mkrepo('pg'), src = readFileSync(fileURLToPath(new URL('../protocol/glossary.md', import.meta.url)), 'utf8');
+  put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  for (const cwd of [repo, tmp()]) {
+    const r = run(bank, cwd, 'context', 'glossary'), o = r.stdout;
+    assert.equal(r.status, 0); assert.equal(r.stderr, '');
+    assert.ok(o.startsWith('# Glossary'), o.slice(0, 80)); assert.equal(o.split('# Glossary').length, 2);
+    assert.equal(o, src.trim() + '\n'); assert.doesNotMatch(o, /GLOBAL RULE|# Memory bank protocol/);
+  }
+  const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'glossary');
+  assert.equal(n.status, 0); assert.equal(n.stdout, '');
+});
+
 test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
   const fw = tmp(), bank = tmp(); cpSync(new URL('.', import.meta.url).pathname, join(fw, 'bin'), { recursive: true }); // framework copy without protocol/
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
@@ -116,21 +129,26 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.ok(o.length < 9000, `protocol length ${o.length} >= 9000`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
-  assert.match(o, /add a pointer or replace a pointer verified wrong/);
-  assert.match(o, /exempt from.*one grep/);
-  assert.match(o, /Pointer \(one line saying where to open something or what it is called: alias, repo path, docs location, entry point, cross-project Related\) -> add\/replace in `knowledge\/<p>\/overview\.md`/);
-  assert.match(o, /Explaining fact \(how\/why, a number, how to do a non-obvious thing, undocumented behaviour, history\) -> separate note `knowledge\/<p>\/<slug>\.md`/);
+  assert.match(o, /or replace one there verified wrong/);
+  assert.match(o, /exempt from the knowledge test's one-search clause/);
+  assert.match(o, /Pointer: add it to `knowledge\/<p>\/overview\.md`/);
+  assert.match(o, /Explaining fact: its own note `knowledge\/<p>\/<slug>\.md`/);
+  const gl = run(bank, repo, 'context', 'glossary').stdout;
+  assert.match(gl, /^\| Pointer \| One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
+  assert.match(gl, /^\| Explaining fact \| A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history\./m);
+  assert.doesNotMatch(o, /^\s*- (Pointer|Explaining fact) \(/m, 'definitions live in glossary.md only');
   const km = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
     assert.ok(km.includes(h), `knowledge.md missing ${h}`);
   }
   assert.match(km, /Aliases:.*Repo:.*Entry points:/);
-  assert.doesNotMatch(km, /^- (Pointer|Explaining fact)\b/m, 'pointer/explaining-fact definitions live in protocol.md only');
+  assert.doesNotMatch(km, /^- (Pointer|Explaining fact)\b/m, 'pointer/explaining-fact definitions live in glossary.md only');
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);
-  assert.match(km, /CORRECTS <path>: <old> -> <new>/);
-  assert.match(km, /\(bank: <path>\)/);
+  const lg = readFileSync(fileURLToPath(new URL('../protocol/log.md', import.meta.url)), 'utf8'); // CORRECTS / (bank: ) formats now live in log.md; knowledge.md points to it
+  assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
+  assert.match(lg, /\(bank: <path>\)/);
 });
 
 test('curate agents: extractor exempts pointers from in-repo; dedup routes pointers to overview', () => {
@@ -158,7 +176,8 @@ test('curate-writer: handles <scope>/overview targets, legacy labels, and off-to
   assert.ok(steps, 'missing `## Steps` section in curate-writer.md');
   assert.ok(steps.includes('Target `<scope>/overview`'), 'missing Target `<scope>/overview` block in Steps');
   assert.match(steps, /cwd:.*work\/<scope>\/log\//);
-  assert.ok(steps.includes('luna-bank-framework'), 'missing repo= guard for luna-bank-framework');
+  assert.ok(steps.includes('equals the Project of `repo=`'), 'missing repo= guard: repo= is used only when scope is the project of repo=');
+  assert.doesNotMatch(steps, /luna-bank-framework/, 'writer must not hard-code the framework project name');
   assert.match(steps, /pointer-only overview.*work\/<project>\/log\/<log>/);
   assert.ok(steps.includes('knowledge.md` Overview note rules'), 'writer must defer legacy-label and source rules to knowledge.md');
   assert.match(steps, /CORRECTS.*every line.*old value/);
@@ -206,27 +225,27 @@ test('bad file is skipped, rest still printed', () => {
 });
 
 test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
-  assert.equal(OC_MAX, 22000);
+  assert.equal(OC_MAX, 28000);
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
   put(bank, 'knowledge/p6/a.md', note('ok'));
   put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
   const g = run(bank, repo, 'context', 'rules', '--global').stdout;
-  assert.ok(g.length > 10000 && g.length < 22000); assert.doesNotMatch(g, /truncated/);
+  assert.ok(g.length > 10000 && g.length < OC_MAX); assert.doesNotMatch(g, /truncated/);
   assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
   assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
-  put(bank, 'rules/global/big.md', 'x'.repeat(22000 - base) + '\n');
-  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 22000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
-  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout;
-  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < 22000); assert.doesNotMatch(gs, /truncated/); // protocol + rules --global + index
-  // opencode budget counts the protocol: a rule that fits only if the protocol were free is shed; one that fits with it stays loaded
-  const room = 22000 - ix.length - pr.length;
+  put(bank, 'rules/global/big.md', 'x'.repeat(OC_MAX - base) + '\n');
+  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, new RegExp(`limit ${OC_MAX}`)); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
+  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
+  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < OC_MAX); assert.doesNotMatch(gs, /truncated/); // glossary + protocol + rules --global + index
+  // opencode budget counts the glossary and protocol: a rule that fits only if they were free is shed; one that fits with them stays loaded
+  const room = OC_MAX - ix.length - pr.length;
   put(bank, 'rules/global/big.md', 'x'.repeat(room - 100) + '\n');
-  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < 22000);
+  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < OC_MAX);
   put(bank, 'rules/global/big.md', 'x'.repeat(room + 100) + '\n');
-  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < 22000);
+  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < OC_MAX);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
   put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
@@ -306,6 +325,6 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| protocol>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| glossary \| protocol>/);
   }
 });

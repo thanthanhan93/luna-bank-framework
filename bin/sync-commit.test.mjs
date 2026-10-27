@@ -225,12 +225,13 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
   assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
 });
 
-test('hooks.json: SessionStart runs context protocol, rules, index in order', () => {
+test('hooks.json: SessionStart runs context glossary, protocol, rules, index in order', () => {
   const h = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart[0].hooks.map(x => x.command);
-  assert.equal(h.length, 3);
-  assert.ok(h[0].endsWith('bank.mjs" context protocol'));
-  assert.ok(h[1].endsWith('bank.mjs" context rules'));
-  assert.ok(h[2].endsWith('bank.mjs" context index'));
+  assert.equal(h.length, 4);
+  assert.ok(h[0].endsWith('bank.mjs" context glossary'));
+  assert.ok(h[1].endsWith('bank.mjs" context protocol'));
+  assert.ok(h[2].endsWith('bank.mjs" context rules'));
+  assert.ok(h[3].endsWith('bank.mjs" context index'));
 });
 
 const runNode = (bank, code) => {
