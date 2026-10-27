@@ -12,6 +12,7 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 <the fact, short>
 ```
 
+- `source` = where the fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked).
 - Invalidate (explicit user order, or /curate): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
