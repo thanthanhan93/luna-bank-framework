@@ -17,10 +17,35 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
 ## Overview note
-- `knowledge/<project>/overview.md`, one per project. `summary` says what the project does. Written from the repo (README, layout) with `source: <repo>/README.md`.
-- The body has these sections:
-  - **aliases**: every name the entity is known by (repo, GitHub `org/repo`, local checkout, workspace name, dataset prefix) - what `bank search` matches.
-  - **repo path**: where the code lives: GitHub repo + local checkout path.
-  - **docs link**: where its docs live: repo `docs/`, `work/<project>/docs/`, or a Confluence/Jira link.
-  - **entry points**: the file that decides a value or the place to open first (deploy workflow, config, macro).
-  - **Related**: cross-project pointers this project depends on, entity names + repo/path.
+
+Path `knowledge/<project>/overview.md`, one per project; `<project>` = bank project name (checkout folder); the remote `org/repo` goes only in Aliases; no local checkout -> folder = repo name, stated in Aliases. Creating a missing overview: README and repo structure are enough.
+
+Template (headings verbatim; drop any heading with no content, never write `none`):
+
+```
+---
+summary: <what the project does, one line, <=80 chars>
+source: <files actually read: README, docs/map.md, layout, a Confluence URL>
+created: YYYY-MM-DD
+---
+## Purpose
+## Aliases
+## Repo path
+## Docs
+## Entry points
+## Related
+```
+
+- **Purpose**: <=~10 sentences, in order, absent point omitted: what it does and for whom; place in the system (inputs from, outputs to, exact entity names); boundaries (what it owns vs does not though often confused, pointing to Related); 3-6 key terms; status (live, legacy, replaced by). No internals, numbers, history, task state.
+- **Aliases**: every name the entity is known by (bank project name, remote `org/repo`, local checkout name, workspace name, dataset prefix).
+- **Repo path**: remote (host + `org/repo`, host stated for GHE) and local checkout path(s).
+- **Docs**: where its docs live: repo `docs/`, bank `work/<p>/docs/`, Confluence/Jira URL.
+- **Entry points**: one line per "problem or task -> file to open"; repo with `docs/map.md`: one line `-> docs/map.md`; an object family is one pattern line (`table <dataset>.<t> -> models/<dataset>/<t>.sql`), not one line per object.
+- **Related**: cross-project pointers (bank project name + repo/path + relation).
+
+Rules:
+- Legacy `Label:` line (`Aliases:`, `Repo:`, `Entry points:`) counts as that section: add under it, never add a duplicate heading beside it.
+- `source` lists the files read when the overview is created or rewritten by `/overview`; a pointer edit leaves `source` unchanged.
+- Never index the project's other notes in the overview (`bank search` finds them).
+- Non-project entity (table, dataset, DAG): pointer in its owner project's overview (dataset prefix in Aliases, table/DAG family pattern in Entry points); owner unknown -> normal note in `knowledge/<current project>/` with exact entity names.
+- Session pointer edit (add or replace a verified-wrong pointer): put the line under its section (create the heading if absent, leave the rest of a legacy overview as is); on replace, also fix every line in that overview naming the old value (Purpose included) and log `CORRECTS <path>: <old> -> <new> (<evidence>)` in `Facts:`; any edit ends `Done:` with `(bank: <path>)`. Write `Related` in both projects; when the other project has no overview and its checkout exists, create it from README (folder = its bank project name).

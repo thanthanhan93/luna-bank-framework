@@ -110,6 +110,25 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   for (const [p] of matches) assert.ok(existsSync(p), `ref path must exist: ${p}`);
 });
 
+test('overview quality protocol and knowledge.md template', () => {
+  const bank = tmp(), repo = mkrepo('p-ov');
+  const o = run(bank, repo, 'context', 'protocol').stdout;
+  assert.ok(o.length < 9000, `protocol length ${o.length} >= 9000`);
+  assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
+  assert.match(o, /rg -i <terms> docs\//);
+  assert.match(o, /add a pointer or replace a pointer verified wrong/);
+  assert.match(o, /exempt from.*one grep/);
+  const km = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8');
+  for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
+    assert.ok(km.includes(h), `knowledge.md missing ${h}`);
+  }
+  assert.match(km, /Aliases:.*Repo:.*Entry points:/);
+  assert.match(km, /pointer edit leaves `source` unchanged/);
+  assert.match(km, /every line.*old value/);
+  assert.match(km, /CORRECTS <path>: <old> -> <new>/);
+  assert.match(km, /\(bank: <path>\)/);
+});
+
 test('output cap: context truncated, check flags it', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));

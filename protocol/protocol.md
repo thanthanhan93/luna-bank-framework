@@ -14,8 +14,8 @@
   To reopen a declined lesson, delete its ledger line or order the rule in a session.
 - **Knowledge** `knowledge/<scope>/<slug>.md`: durable facts; session-start INDEX: global + project summaries.
   Belongs: still true next month, not readable from the current repo with one search, or git: measurements, eval results, observed tool behaviour, user quotes.
-  Session: read, write new (Read `${BANK_REF}/knowledge.md` first), change on explicit user order. /curate merges and invalidates. No overview note for the project: write one from the repo (`knowledge.md` Overview note).
-  A fact you verified (file, command output, doc, user) that a later session would re-explore or get wrong: write it to `knowledge/<p>/` now, p = the project it is about, exact entity names, reply with the path. Worth it: ownership and boundaries between repos or systems, which file decides a value, how to do a non-obvious thing, where docs live, undocumented behaviour. Not: what one grep in the current repo shows, task state, unverified inference (log `Facts:` only).
+  Session: read; Read `${BANK_REF}/knowledge.md` first before writing a new note or adding/replacing a pointer in an overview; sessions may add a pointer or replace a pointer verified wrong (fixing every line in that overview naming the old value, logging `CORRECTS <path>: <old> -> <new> (<evidence>)` in `Facts:`, ending `Done:` with `(bank: <path>)`); other changes on explicit user order. /curate merges and invalidates. No overview note for the project: write one from the repo (`knowledge.md` Overview note).
+  A fact you verified (file, command output, doc, user) that a later session would re-explore or get wrong: write now, exact entity names, reply with the path. Pointer (one line saying where to open something or what it is called -> add/replace in `knowledge/<p>/overview.md`, p = project it is about, exempt from the one grep in the current repo clause; write `Related` in both projects, creating the other's overview from README if its checkout is found) vs explaining fact (ownership and boundaries between repos or systems, how/why, a number, how to do a non-obvious thing, undocumented behaviour -> separate note `knowledge/<p>/<slug>.md`; not what one grep in the current repo shows, task state, or unverified inference - log `Facts:` only).
   Overview note `knowledge/<project>/overview.md`: see `knowledge.md` "Overview note".
 - **Work** `work/<project>/`: task or session state, disposable.
   Log `log/<YYYY-MM-DD>-<HHMM>-<slug>.md`: one per session: what happened, what was learned.
@@ -23,12 +23,12 @@
   Session never deletes or moves logs or stubs; /curate distils them into knowledge and rules.
   Backlog item `backlog/<id>.md`: open work; `<id>.claim` beside it = taken; `done/` = closed. Session: backlog commands.
   Handoff `handoff/<branch>.md`: state for a fresh session, written by /handoff, named in the claimed item's `Handoff:`. Before writing one, Read `${BANK_REF}/handoff.md`.
-  Work doc `docs/<date>-<slug>.md`: a proposal or design doc the repo does not hold. Session writes it.
+  Work doc `docs/<date>-<slug>.md`: proposals, specs, reports and design notes the repo does not hold. Session writes it.
 
 ## Read
 - Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → knowledge.
 - Look up knowledge before guessing: `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`).
-- Look up repo docs: `rg -i <terms> docs/`.
+- Look up docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`.
 - Many hits (knowledge or docs) → a subagent summarises with sources.
 - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; then read `knowledge/<p>/overview.md` if it exists; nothing found: say so and ask.
 - Task touches a system not in this repo: `rg -m1 '^summary:' knowledge/*/overview.md`.
