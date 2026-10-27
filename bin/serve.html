@@ -242,8 +242,7 @@ body {
 }
 
 #bar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -405,8 +404,9 @@ select:focus {
 
 #warn {
   display: none;
-  align-items: flex-start;
-  gap: 10px;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 14px;
   margin: 10px 12px 2px;
   border-radius: var(--radius-md);
@@ -417,9 +417,34 @@ select:focus {
   line-height: 1.45;
 }
 
+#warn-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+#warn-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 24px;
+}
+
+#warn-status {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+#warn-status.err {
+  color: var(--danger);
+  font-weight: 550;
+  white-space: pre-wrap;
+}
+
 #t {
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   padding: 8px 10px;
 }
 
@@ -536,6 +561,18 @@ details > .f {
   font-size: 11px;
   color: var(--text-muted);
   line-height: 1.3;
+}
+
+.pin .f-sub {
+  flex-wrap: wrap;
+}
+
+.pin .f-main {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .f-sub .f-name {
@@ -764,6 +801,24 @@ details > .f {
 .btn:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+}
+
+.btn-accent {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.btn-accent:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .btn-danger {
@@ -1022,6 +1077,216 @@ table.fm tr:last-child td {
   border-bottom: none;
 }
 
+.dash {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.dash-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dash-title {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dash-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.dash-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.dash-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--primary-border);
+}
+
+.dash-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dash-card-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dash-card-val {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dash-card-val.stat-uncurated {
+  color: var(--uncurated-bg);
+}
+
+.dash-card-val.stat-open {
+  color: var(--primary);
+}
+
+.dash-card-val.stat-dead {
+  color: var(--text-muted);
+}
+
+.dash-card-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.dash-card-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+.dash-sections {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.dash-sec {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dash-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dash-sec-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.dash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dash-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+  min-width: 0;
+  transition: background-color 0.12s var(--ease);
+}
+
+.dash-item:hover {
+  background: var(--hover);
+}
+
+.dash-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.dash-item-main {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.dash-item-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.dash-item-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.dash-empty {
+  font-size: 12px;
+  color: var(--text-faint);
+  padding: 12px 8px;
+  text-align: center;
+  font-style: italic;
+}
+
 table.fm td:first-child {
   font-weight: 550;
   color: var(--text-muted);
@@ -1048,6 +1313,9 @@ table.fm td:first-child {
   }
   #bpath {
     max-width: 35vw;
+  }
+  .dash-stats, .dash-sections {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1100,8 +1368,65 @@ const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
 const KINDS = ['rules', 'knowledge', 'work'];
-let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false;
+let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false, commitMsg = null;
 const opened = new Set(['#open']);
+
+function selectKindTab(val) {
+  const tabs = $('kinds').querySelectorAll('button[role="tab"]');
+  tabs.forEach(t => {
+    const active = t.getAttribute('data-val') === val;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  $('k').value = val;
+  $('k').dispatchEvent(new Event('input'));
+}
+
+async function doCommit() {
+  const n = S.dirty;
+  if (!confirm(`Commit ${n} uncommitted change(s) in ${S.bank} as a local snapshot?\nNothing is pushed.`)) return;
+  const btn = $('commit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Committing...'; }
+  try {
+    const res = await api('/api/commit', 'POST');
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (data.committed) {
+        let msg = 'Committed.';
+        if (data.held && data.held.length) msg += ` Held back (possible secret): ${data.held.join(', ')}`;
+        commitMsg = { text: msg, isErr: false };
+      } else {
+        commitMsg = { text: 'Nothing to commit', isErr: false };
+      }
+    } else {
+      const errs = (data.messages && data.messages.length) ? data.messages.join('\n') : `Commit failed (status ${res.status})`;
+      commitMsg = { text: errs, isErr: true };
+    }
+  } catch (e) {
+    commitMsg = { text: 'Commit error: ' + e.message, isErr: true };
+  }
+  load();
+}
+
+function renderWarn() {
+  const w = $('warn');
+  w.replaceChildren();
+  if (S.dirty) {
+    const b = el('div', null, null); b.id = 'warn-body';
+    b.append(el('span', '⚠️'), el('span', `${S.dirty} uncommitted change(s) in ${S.bank}. Review changes with git -C ${S.bank} status, or commit a local snapshot here.`));
+    const act = el('div', null, null); act.id = 'warn-actions';
+    const cbtn = el('button', `Commit ${S.dirty} change${S.dirty === 1 ? '' : 's'}`, 'btn btn-accent');
+    cbtn.id = 'commit-btn';
+    cbtn.onclick = doCommit;
+    act.append(cbtn);
+    w.append(b, act);
+  }
+  if (commitMsg) {
+    const st = el('div', commitMsg.text, 'm' + (commitMsg.isErr ? ' err' : ''));
+    st.id = 'warn-status';
+    w.append(st);
+  }
+}
 
 async function load() {
   S = await (await api('/api/state')).json();
@@ -1111,12 +1436,16 @@ async function load() {
   if (S.dirty) {
     dirtyBtn.style.display = 'inline-flex';
     dirtyBtn.textContent = `${S.dirty} uncommitted`;
-    const msg = `${S.dirty} uncommitted change(s) in ${S.bank}: review and commit in a terminal (git -C ${S.bank} status) or via /curate.`;
-    dirtyBtn.title = msg;
-    $('warn').replaceChildren(el('span', '⚠️'), el('span', msg));
+    dirtyBtn.title = `${S.dirty} uncommitted change(s) in ${S.bank}`;
+    renderWarn();
   } else {
     dirtyBtn.style.display = 'none';
-    $('warn').style.display = 'none';
+    if (commitMsg) {
+      renderWarn();
+      $('warn').style.display = 'flex';
+    } else {
+      $('warn').style.display = 'none';
+    }
   }
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -1299,10 +1628,148 @@ async function show(p) {
   r.replaceChildren(doc);
 }
 
+function dashItem(f, extra) {
+  const item = el('div', null, 'dash-item');
+  item.tabIndex = 0;
+  item.setAttribute('role', 'button');
+  item.setAttribute('aria-label', f.p);
+  item.onclick = () => show(f.p);
+  item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+
+  const main = el('div', f.summary || f.p.split('/').pop().replace(/\.md$/, ''), 'dash-item-main');
+  const sub = el('div', null, 'dash-item-sub');
+  sub.append(scopeChip(f));
+  sub.append(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'dash-item-name'));
+  if (extra) sub.append(extra);
+  item.append(main, sub);
+  return item;
+}
+
+function dash() {
+  const d = el('div', null, 'dash');
+
+  // Header
+  const hdr = el('div', null, 'dash-header');
+  const title = el('h2', 'Memory bank', 'dash-title');
+  title.append(el('span', `${S.files.length} file${S.files.length === 1 ? '' : 's'}`, 'badge'));
+  const meta = el('div', S.bank, 'dash-meta');
+  hdr.append(title, meta);
+  d.append(hdr);
+
+  // Counts
+  const uncurated = S.files.filter(f => f.curated === false);
+  const openWork = S.files.filter(f => f.state === 'taken' || f.state === 'blocked');
+  const blockedCount = openWork.filter(f => f.state === 'blocked').length;
+  const deadKnowledge = S.files.filter(f => f.dead);
+
+  // Stat cards
+  const stats = el('div', null, 'dash-stats');
+
+  // Card 1: Uncurated logs
+  const c1 = el('div', null, 'dash-card');
+  c1.tabIndex = 0; c1.setAttribute('role', 'button'); c1.setAttribute('aria-label', `Uncurated logs: ${uncurated.length}`);
+  c1.append(el('div', 'Uncurated logs', 'dash-card-label'));
+  const v1 = el('div', String(uncurated.length), 'dash-card-val stat-uncurated');
+  c1.append(v1, el('div', 'Filter tree to uncurated logs', 'dash-card-hint'));
+  c1.onclick = () => {
+    selectKindTab('work');
+    $('q').value = 'log/';
+    $('q').dispatchEvent(new Event('input'));
+  };
+  c1.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c1.click(); } };
+
+  // Card 2: Open work
+  const c2 = el('div', null, 'dash-card');
+  c2.tabIndex = 0; c2.setAttribute('role', 'button'); c2.setAttribute('aria-label', `Open work: ${openWork.length}${blockedCount ? `, ${blockedCount} blocked` : ''}`);
+  c2.append(el('div', 'Open work', 'dash-card-label'));
+  const v2 = el('div', String(openWork.length), 'dash-card-val stat-open');
+  if (blockedCount > 0) v2.append(el('span', `${blockedCount} blocked`, 'dash-card-sub'));
+  c2.append(v2, el('div', 'Open work pinned group', 'dash-card-hint'));
+  c2.onclick = () => {
+    opened.add('#open');
+    draw();
+    const pin = $('t').querySelector('.pin');
+    if (pin) {
+      pin.open = true;
+      pin.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  c2.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c2.click(); } };
+
+  // Card 3: Dead knowledge
+  const c3 = el('div', null, 'dash-card');
+  c3.tabIndex = 0; c3.setAttribute('role', 'button'); c3.setAttribute('aria-label', `Dead knowledge: ${deadKnowledge.length}`);
+  c3.append(el('div', 'Dead knowledge', 'dash-card-label'));
+  const v3 = el('div', String(deadKnowledge.length), 'dash-card-val stat-dead');
+  c3.append(v3, el('div', 'Switch to knowledge tab', 'dash-card-hint'));
+  c3.onclick = () => {
+    selectKindTab('knowledge');
+    $('q').value = '';
+    $('q').dispatchEvent(new Event('input'));
+  };
+  c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
+
+  stats.append(c1, c2, c3);
+  d.append(stats);
+
+  // Lists section
+  const secs = el('div', null, 'dash-sections');
+
+  // List 1: Open work (newest created first, max 6, state chip + project scope chip + summary)
+  const s1 = el('div', null, 'dash-sec');
+  const h1 = el('div', null, 'dash-sec-head');
+  h1.append(el('h3', 'Open work', 'dash-sec-title'), el('span', String(openWork.length), 'badge'));
+  const l1 = el('div', null, 'dash-list');
+  const sortedOpen = [...openWork].sort((a, b) => -(a.created || '0000').localeCompare(b.created || '0000')).slice(0, 6);
+  if (!sortedOpen.length) l1.append(el('div', 'none', 'dash-empty'));
+  else {
+    for (const f of sortedOpen) {
+      const extra = f.state ? chip(f.state, 'chip-' + f.state) : chip('open', 'chip-open');
+      l1.append(dashItem(f, extra));
+    }
+  }
+  s1.append(h1, l1);
+
+  // List 2: Uncurated logs (oldest first, max 6, name + created date)
+  const s2 = el('div', null, 'dash-sec');
+  const h2 = el('div', null, 'dash-sec-head');
+  h2.append(el('h3', 'Uncurated logs', 'dash-sec-title'), el('span', String(uncurated.length), 'badge'));
+  const l2 = el('div', null, 'dash-list');
+  const sortedUncurated = [...uncurated].sort((a, b) => (a.created || '9999').localeCompare(b.created || '9999')).slice(0, 6);
+  if (!sortedUncurated.length) l2.append(el('div', 'none', 'dash-empty'));
+  else {
+    for (const f of sortedUncurated) {
+      const dt = el('span', f.created || '', 'f-date');
+      l2.append(dashItem(f, dt));
+    }
+  }
+  s2.append(h2, l2);
+
+  // List 3: Recently modified (all files by mtime desc, max 6, name + mtime + scope chip)
+  const s3 = el('div', null, 'dash-sec');
+  const h3 = el('div', null, 'dash-sec-head');
+  h3.append(el('h3', 'Recently modified', 'dash-sec-title'), el('span', String(S.files.length), 'badge'));
+  const l3 = el('div', null, 'dash-list');
+  const sortedRecent = [...S.files].sort((a, b) => -(a.mtime || '').localeCompare(b.mtime || '')).slice(0, 6);
+  if (!sortedRecent.length) l3.append(el('div', 'none', 'dash-empty'));
+  else {
+    for (const f of sortedRecent) {
+      const dt = el('span', f.mtime || '', 'f-date');
+      l3.append(dashItem(f, dt));
+    }
+  }
+  s3.append(h3, l3);
+
+  secs.append(s1, s2, s3);
+  d.append(secs);
+
+  $('r').replaceChildren(d);
+}
+
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
-  else if (!p && cur) { cur = null; draw(); const msg = el('div', null, 'empty'); msg.append(el('p', 'Pick a file on the left to read it.', 'm')); $('r').replaceChildren(msg); }
+  else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); }
 }
 window.onhashchange = hashFile;
 
@@ -1364,15 +1831,7 @@ for (const id of ['q', 'k', 'pj', 'hd']) $(id).oninput = () => { semHits = null;
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
-  tab.onclick = () => {
-    $('k').value = tab.getAttribute('data-val');
-    tabs.forEach(t => {
-      const active = t === tab;
-      t.classList.toggle('active', active);
-      t.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    $('k').dispatchEvent(new Event('input'));
-  };
+  tab.onclick = () => selectKindTab(tab.getAttribute('data-val'));
   tab.onkeydown = e => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
@@ -1389,6 +1848,7 @@ tabs.forEach((tab, idx) => {
 });
 
 $('dirty').onclick = () => {
+  commitMsg = null;
   const w = $('warn');
   w.style.display = (w.style.display === 'none' || !w.style.display) ? 'flex' : 'none';
 };
