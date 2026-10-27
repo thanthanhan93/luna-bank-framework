@@ -989,6 +989,11 @@ details > .f {
   line-height: 1;
 }
 
+.doc-body li.td .tt {
+  flex: 1;
+  min-width: 0;
+}
+
 .doc-body li.td-open .cb {
   color: #eab308;
 }
@@ -1354,8 +1359,9 @@ table.fm td:first-child {
       </div>
       <div id=bar-filters>
         <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
-        <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=mtime>modified</option></select>
+        <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
         <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
+        <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
       </div>
     </div>
     <div id=warn role=status></div>
@@ -1503,7 +1509,7 @@ function row(f, flat, pinned = false) {
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
 
   const meta = el('div', null, 'f-meta');
-  meta.append(el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'f-date'));
+  meta.append(el('span', (s === 'modified' ? f.mtime : f.created) || '', 'f-date'));
   if (f.refs.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
@@ -1528,7 +1534,7 @@ function trashRow(x) {
 }
 
 function draw() {
-  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, filtering = !!q, t = $('t');
+  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t');
   t.replaceChildren();
   if (semHits !== null) {
     if (['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '))
@@ -1556,7 +1562,7 @@ function draw() {
     }
     return;
   }
-  const fs = S.files.filter(f => (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+  const fs = S.files.filter(f => (!hd || !f.dead) && (!uc || f.curated === false) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
   const baseSort = list => list.sort((a, b) => {
     let diff = 0;
     if (s === 'name') {
@@ -1673,8 +1679,8 @@ function dash() {
   c1.append(v1, el('div', 'Filter tree to uncurated logs', 'dash-card-hint'));
   c1.onclick = () => {
     selectKindTab('work');
-    $('q').value = 'log/';
-    $('q').dispatchEvent(new Event('input'));
+    $('uc').checked = true;
+    $('uc').dispatchEvent(new Event('input'));
   };
   c1.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c1.click(); } };
 
@@ -1704,8 +1710,8 @@ function dash() {
   c3.append(v3, el('div', 'Switch to knowledge tab', 'dash-card-hint'));
   c3.onclick = () => {
     selectKindTab('knowledge');
-    $('q').value = '';
-    $('q').dispatchEvent(new Event('input'));
+    $('hd').checked = false;
+    $('hd').dispatchEvent(new Event('input'));
   };
   c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
@@ -1794,9 +1800,9 @@ function render(t) {
       if (!list) { out += '<ul>'; list = true; }
       const txt = li[1];
       if (/^\[ \] /.test(txt)) {
-        out += `<li class="td td-open"><span class=cb>☐</span>${inline(txt.slice(4))}</li>`;
+        out += `<li class="td td-open"><span class=cb>☐</span><span class=tt>${inline(txt.slice(4))}</span></li>`;
       } else if (/^\[[xX]\] /.test(txt)) {
-        out += `<li class="td td-done"><span class=cb>☑</span>${inline(txt.slice(4))}</li>`;
+        out += `<li class="td td-done"><span class=cb>☑</span><span class=tt>${inline(txt.slice(4))}</span></li>`;
       } else {
         out += `<li>${inline(txt)}</li>`;
       }
@@ -1827,7 +1833,7 @@ $('s').onchange = () => {
   draw();
 };
 
-for (const id of ['q', 'k', 'pj', 'hd']) $(id).oninput = () => { semHits = null; draw(); };
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { semHits = null; draw(); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
