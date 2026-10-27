@@ -301,47 +301,73 @@ test('verify: draft without staged file', () => {
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('verify: bad skip reason', () => {
+test('verify: skip requires valid skip value and non-empty reason; skip declined is rejected', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const target = 'rules/p/my-rule.md';
   wDedupLesson(d, [{ target, claims: ['l.md:1:1'] }]);
-  wDrafts(d, [{ target, skip: 'invalid-reason' }]);
+
+  wDrafts(d, [{ target, skip: 'invalid-reason', reason: 'x' }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'invalid-reason'/);
-  // valid skip reason passes without staged file
-  for (const reason of ['no-evidence', 'user-ordered']) {
-    wDrafts(d, [{ target, skip: reason }]);
+
+  wDrafts(d, [{ target, skip: 'declined', reason: 'prior decline' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'declined'/);
+
+  for (const skip of ['no-evidence', 'user-ordered']) {
+    wDrafts(d, [{ target, skip }]);
+    r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, new RegExp(`draft rules/p/my-rule\\.md: skip ${skip} needs reason`));
+
+    wDrafts(d, [{ target, skip, reason: '   ' }]);
+    r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, new RegExp(`draft rules/p/my-rule\\.md: skip ${skip} needs reason`));
+
+    wDrafts(d, [{ target, skip, reason: 'valid one-line reason' }]);
     r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   }
-  wDrafts(d, [{ target, skip: 'declined', declined: 'prior decline summary' }]);
-  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  wDrafts(d, [{ target, skip: 'declined' }]);
-  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: skip declined needs declined summary/);
 });
 
-test('verify: skip declined with declined summary passes without staged file; commit records rules:<slug>(declined-skip) in outcomeLines', () => {
+test('verify: declined_before validation and commit body has no (declined-skip)', () => {
   const { b, id, d, A } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   rep(d, 'w1', {});
   const target = 'rules/global/no-repeat.md';
   wDedupLesson(d, [{ target, claims: [`${A}:2:1`] }]);
-  wDrafts(d, [{ target, skip: 'declined', declined: 'earlier declined summary' }]);
+  mkdirSync(join(d, 'rules', 'global'), { recursive: true });
+  writeFileSync(join(d, target), 'rule body\n');
 
-  const r = verify(b, id);
+  const validDb = { summary: 'earlier declined summary', src: '2026-10-01-a.md', run: '20261001-120000-p', date: '2026-10-01' };
+  wDrafts(d, [{ target, summary: 's', quote: 'q', declined_before: validDb }]);
+  let r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 
-  // Pure outcomeLines call with R containing dir reads drafts.json + dedup-lesson.json
+  for (const badDb of [
+    null,
+    'str',
+    [],
+    { ...validDb, summary: '' },
+    { ...validDb, src: '  ' },
+    { ...validDb, run: 123 },
+    { summary: 's', src: 'a', run: 'r' },
+  ]) {
+    wDrafts(d, [{ target, summary: 's', quote: 'q', declined_before: badDb }]);
+    r = verify(b, id);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /draft rules\/global\/no-repeat\.md: bad declined_before/);
+  }
+
+  // All skipped with valid reason -> commit succeeds without apply.json and commit body has no (declined-skip)
+  wDrafts(d, [{ target, skip: 'no-evidence', reason: 'no user quote or file:line in log' }]);
+  assert.equal(verify(b, id).status, 0);
   const R = { ...JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), dir: d };
   const outs = outcomeLines(R, [], [], [], []);
-  assert.ok(outs.some(l => l.startsWith(`- ${A} -> `) && l.includes('rules:no-repeat.md(declined-skip)')), outs.join('\n'));
-
-  // Full commit with all drafts skipped (skip: 'declined') needs no apply.json and writes declined-skip in commit body
+  assert.ok(!outs.join('\n').includes('declined-skip'), outs.join('\n'));
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> .*rules:no-repeat\\.md\\(declined-skip\\)`, 'm'));
+  assert.doesNotMatch(body, /declined-skip/);
 });
 
 test('verify: missing target', () => {
