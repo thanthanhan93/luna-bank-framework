@@ -59,7 +59,7 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, todo with ba
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)' })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   return { b, id, d, A, B, C };

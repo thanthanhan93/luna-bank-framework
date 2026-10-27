@@ -43,10 +43,6 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.doesNotMatch(injFile, /^injected:/m);
   assert.match(injFile, /^source: work\/bl1\/log\/session\.md injected: true\n---/m);
 
-  // add with --intent: tested in separate tests below:
-  // - backlog add: --intent writes Intent line
-  // - backlog add: --intent newline does not inject a line
-
   // claim exit 0, same-branch re-claim exit 0
   const wt = join(tmp(), 'wt'), wt2 = join(tmp(), 'wt2'), br = 'feat', bd = join(bank, 'work/bl1/backlog');
   g(repo, 'worktree', 'add', '-q', wt, '-b', br); g(repo, 'worktree', 'add', '-q', wt2, '-b', 'other');

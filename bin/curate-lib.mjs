@@ -41,7 +41,7 @@ export const unitText = (u, logText, stubText) =>
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, claim, label, scope, reason}; drop reason in-repo|not-durable; `target`/`match` rejected.
+// Extractor schema: {line, claim, label, scope, reason, intent}; drop reason in-repo|not-durable; intent required for todo; `target`/`match` rejected.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
@@ -72,6 +72,9 @@ export function validateBatch(obj, unitsInfo, proj, has) {
         // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
         else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
           out = { ...out, label: 'drop', reason: `unknown-project:${s}` };
+        }
+        if (c.label === 'todo') {
+          if (typeof c.intent !== 'string' || !c.intent.trim()) bad('todo without intent');
         }
       }
       if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
