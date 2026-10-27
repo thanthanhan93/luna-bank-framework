@@ -29,6 +29,9 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `log.md`.
 - **fact**: describes the world, still true next month: measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
 - **todo**: an improvement, a proposal, a new idea, or a clear task that still needs definition.
+  Every candidate with label `todo` carries `"intent"`: one sentence that stands alone, stating the problem, the consequence of not doing it, and the action. Written from the unit, not copied from the claim.
+  A todo whose unit gives too little to write that sentence is not a todo: label `drop` with reason `not-durable`.
+  A todo is an action a later session will do. A finished event, a state, a decision waiting on the user, a "left as-is" or "optional" critic nit, a risk that has not occurred, and a restatement of an existing item's title are `drop` with reason `not-durable`.
   Lifecycle steps of an item (remove worktree, run tests, merge PR, close item, release claim) are `drop` with reason `not-durable`, whether the item is open or closed.
   For a todo, copy a trailing `(backlog <id>)` from the claim verbatim; never paraphrase or drop it (validate extracts the backlog `tag` only from that ending).
 - **drop**: reason `in-repo` or `not-durable` only.
@@ -58,7 +61,7 @@ Validate rejects any other text; `scope`, `target`, `match` are not used.
 {"<log file>": [
   {"line": 14, "claim": "writer haiku 10/10, 40% cheaper than sonnet", "label": "fact", "scope": "luna-bank-framework", "reason": "pilot measurement"},
   {"line": 18, "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global", "reason": "user correction"},
-  {"line": 22, "claim": "rerun curate on 3 units", "label": "todo", "scope": "luna-bank-framework", "reason": "Open:"},
+  {"line": 22, "claim": "add a 30s timeout to the bank sync push", "label": "todo", "scope": "luna-bank-framework", "reason": "Open:", "intent": "bank sync push hangs when the remote is unreachable and blocks SessionEnd; add a 30s timeout to the push call."},
   {"line": 25, "claim": "PR 127 opened", "label": "drop", "reason": "in-repo"}
 ]}
 ```

@@ -15,7 +15,7 @@ export function items(proj) {
   const fs = readdirSync(d);
   const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
-    const id = f.slice(0, -3), p = load(join(d, f)), fm = p?.fm || {};
+    const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
     const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
     const cfile = join(d, `${id}.claim`);
@@ -39,7 +39,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (['--id', '--source'].includes(args[i])) i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--source', '--intent'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -54,10 +54,11 @@ export function backlogCmd(proj, [verb, ...args]) {
     const title = a.replace(/\s+/g, ' ').trim(), id = flag('--id') || slug(title); // one line: a newline must not inject Todo lines
     if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
     const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+    const intent = (flag('--intent') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:${intent ? ` ${intent}` : ''}\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;

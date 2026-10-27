@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { rmSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
@@ -254,3 +254,19 @@ test('backlog add: frontmatter has no prio line', () => {
   assert.doesNotMatch(txt, /prio/);
   assert.match(txt, /^---\ncreated: \d{4}-\d{2}-\d{2}\n---\n# No Prio\n/);
 });
+
+test('backlog add: --intent writes Intent line', () => {
+  const bank = tmp(), repo = mkrepo('bl12');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'With Intent', '--intent', 'ship the feature').status, 0);
+  const txt = readFileSync(join(bank, 'work/bl12/backlog/with-intent.md'), 'utf8');
+  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# With Intent\nIntent: ship the feature\nTodo:\n$/m);
+});
+
+test('backlog add: --intent newline does not inject a line', () => {
+  const bank = tmp(), repo = mkrepo('bl13');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected').status, 0);
+  const txt = readFileSync(join(bank, 'work/bl13/backlog/intent-inject.md'), 'utf8');
+  assert.doesNotMatch(txt, /^- \[ \] injected/m);
+  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
+});
+

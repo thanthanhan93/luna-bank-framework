@@ -1,6 +1,6 @@
 # Orchestrate non-default models
 
-Defaults (S/M/L) live in SKILL.md; this file is for picking a non-default model. User-curated: add or move models freely.
+Bands (S/M, L, XL) live in SKILL.md; this file is for picking a non-default model. User-curated: add or move models freely.
 
 ## 9router combos (opencode wires only these from the 9router provider)
 
@@ -11,6 +11,7 @@ Defaults (S/M/L) live in SKILL.md; this file is for picking a non-default model.
 
 ## Facts
 
+- Verified 2026-10-27 (opencode models lookup): S/M band = `glm-5p3-flash`, `claude-haiku-5-5`, `gpt-5.6-luna` (both prefixes); L band = `glm-5p3` (both prefixes), `gpt-5.6-terra` (jet-planner only); XL band = `claude-opus-5-5`, `gpt-5.6-sol` (jet-planner only). XL only on explicit user request. Prefix is budget-bound, not role-bound.
 - Lumen-backed models (jet-planner, jet-executor, jet-playground, Lumen/*) require a Jira work context (source: bank note knowledge/global/lumen-gateway-9router.md); prefer them for CDS-ticketed work (user policy).
 - Agent names differ: Claude Code `Explore`/`general-purpose` = opencode `explore`/`general`; `critic` exists in both. opencode pins `explore` to glm-5p3-flash - set `model` explicitly to override.
 - Anything not listed above is unclassified; pick a tier when you first use it.
