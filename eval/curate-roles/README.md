@@ -1,11 +1,13 @@
 # curate-roles eval
 
-Pilot: curate writer and dedup agents (`curate-writer`, `curate-dedup`), haiku vs sonnet, on the 5 cases in `cases.mjs` (w-new, w-dup, w-vi, d-overview, w-overview) (fixtures + checks + good/bad self-test).
+Pilot: curate writer, dedup and extractor agents (`curate-writer`, `curate-dedup`, `curate-extractor`), haiku vs sonnet, on the 6 cases in `cases.mjs` (w-new, w-dup, w-vi, d-overview, w-overview, x-pointer) (fixtures + checks + good/bad self-test).
+`x-pointer` (extractor): a project-pointer claim also readable in the repo must stay `fact`; a pure in-repo constant claim must be dropped `in-repo`. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
+Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, task prompt and output reader.
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`).
-- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md` and `curate-dedup.md`).
+- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 6 cases x 2 models x 2 repeats = 24 planned calls).
+- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md`, `curate-dedup.md`, `curate-extractor.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).

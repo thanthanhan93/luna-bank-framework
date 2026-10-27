@@ -45,8 +45,17 @@ async function pool(items, n, fn) { // run fn over items with n workers; items a
 
 const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-'); // UTC yyyymmdd-hhmmss
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
-const readDedup = ctx => { try { return { dedup: JSON.parse(readFileSync(ctx.dedupOut, 'utf8')), dedupError: null }; } catch (e) { return { dedup: null, dedupError: e.code === 'ENOENT' ? 'dedup file missing' : `invalid JSON: ${e.message}` }; } };
-const readReport = ctx => { try { return { report: JSON.parse(readFileSync(ctx.report, 'utf8')), reportError: null }; } catch (e) { return { report: null, reportError: e.code === 'ENOENT' ? 'report file missing' : `invalid JSON: ${e.message}` }; } };
+const reader = (key, fileKey, name) => ctx => { try { return { [key]: JSON.parse(readFileSync(ctx[fileKey], 'utf8')), [`${key}Error`]: null }; } catch (e) { return { [key]: null, [`${key}Error`]: e.code === 'ENOENT' ? `${name} file missing` : `invalid JSON: ${e.message}` }; } };
+
+// One config per case agent kind: system-prompt file, task prompt lines, output reader (-> keys of the run object that check() reads).
+export const AGENTS = {
+  writer: { file: 'curate-writer.md', read: reader('report', 'report', 'report'),
+    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n` },
+  dedup: { file: 'curate-dedup.md', read: reader('dedup', 'dedupOut', 'dedup'),
+    prompt: ctx => `bank=${ctx.bank}\nproject=${PROJECT}\nkind=fact\nin=${ctx.dedupIn}\nout=${ctx.dedupOut}\n` },
+  extractor: { file: 'curate-extractor.md', read: reader('extract', 'extractOut', 'extractor'),
+    prompt: ctx => `bank=${ctx.bank}\nrepo=${ctx.repo}\nproject=${PROJECT}\nout=${ctx.extractOut}\nunits=${ctx.units}\n` },
+};
 
 export function plan(models, repeat, only) { // case-major, then rep, then model: a cap stop leaves both models comparable
   const calls = [];
@@ -75,10 +84,11 @@ async function main() {
   const only = flag('only', '') ? flag('only').split(',') : null, agentsDir = flag('agents-dir', join(REPO, 'agent-skills/curate/agents'));
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));
   if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models haiku,sonnet] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
-  const writerFile = join(agentsDir, 'curate-writer.md');
-  if (!existsSync(writerFile)) { console.error(`writer agent not found: ${writerFile}`); process.exit(2); }
-  const dedupFile = join(agentsDir, 'curate-dedup.md');
-  if (!existsSync(dedupFile)) { console.error(`dedup agent not found: ${dedupFile}`); process.exit(2); }
+  const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
+  for (const k of used) {
+    files[k] = join(agentsDir, AGENTS[k].file);
+    if (!existsSync(files[k])) { console.error(`${k} agent not found: ${files[k]}`); process.exit(2); }
+  }
   const calls = plan(models, repeat, only);
 
   if (dry) {
@@ -97,10 +107,8 @@ async function main() {
   const ROOT = (() => { mkdirSync('/tmp/curate-roles', { recursive: true }); return realpathSync('/tmp/curate-roles'); })(), CFG = join(ROOT, 'cfg');
   mkdirSync(CFG, { recursive: true });
   const dir = join(ROOT, 'runs', stamp()); mkdirSync(join(dir, 'raw'), { recursive: true }); mkdirSync(join(dir, 'banks'), { recursive: true });
-  const sys = join(dir, 'writer.system.md');
-  writeFileSync(sys, readFileSync(writerFile, 'utf8').replace(/^---[\s\S]*?\n---\n/, ''));
-  const dsys = join(dir, 'dedup.system.md');
-  writeFileSync(dsys, readFileSync(dedupFile, 'utf8').replace(/^---[\s\S]*?\n---\n/, ''));
+  const sysFile = {};
+  for (const k of used) { sysFile[k] = join(dir, `${k}.system.md`); writeFileSync(sysFile[k], readFileSync(files[k], 'utf8').replace(/^---[\s\S]*?\n---\n/, '')); }
   const TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(jq:*)', 'Bash(grep:*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${ROOT}/**)`, `Edit(/${ROOT}/**)`];
   const recs = []; let spent = 0, capped = false;
   console.log(`run dir ${dir}: ${calls.length} calls, ${jobs} jobs, cap $${cap}`);
@@ -110,14 +118,12 @@ async function main() {
     const tag = `${model}-${c.id}-${rep}`, ctx = mkCaseBank(join(dir, 'banks', tag), c);
     spawnSync('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: ctx.bank }, stdio: 'ignore' });
     const before = snapshot(ctx.bank);
-    const dedup = c.agent === 'dedup';
-    const prompt = dedup ? `bank=${ctx.bank}\nproject=${PROJECT}\nkind=fact\nin=${ctx.dedupIn}\nout=${ctx.dedupOut}\n`
-      : `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n`;
-    const args = ['-p', '--model', model, '--system-prompt-file', dedup ? dsys : sys, '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
+    const ag = AGENTS[c.agent], prompt = ag.prompt(ctx);
+    const args = ['-p', '--model', model, '--system-prompt-file', sysFile[c.agent], '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
     const r = await exec(args, prompt, { cwd: ctx.bank, env: { ...process.env, CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: ctx.bank }, timeout: 10 * 60000 });
     writeFileSync(join(dir, 'raw', `${tag}.jsonl`), r.out + (r.er ? `\n# stderr\n${r.er}\n` : ''));
-    const s = parseStream(r.out), rr = dedup ? { report: null, reportError: null } : readReport(ctx), dd = dedup ? readDedup(ctx) : { dedup: null, dedupError: null }, after = snapshot(ctx.bank);
-    const problems = check(c, ctx, before, after, { report: rr.report, reportError: rr.reportError, dedup: dd.dedup, dedupError: dd.dedupError, toolCalls: s.toolCalls, reply: s.reply });
+    const s = parseStream(r.out), after = snapshot(ctx.bank);
+    const problems = check(c, ctx, before, after, { ...ag.read(ctx), toolCalls: s.toolCalls, reply: s.reply });
     const rec = { model, case: c.id, rep, pass: problems.length === 0, problems, cost: s.cost, duration_ms: s.duration_ms ?? r.ms, turns: s.turns, tokens_in: s.tokens_in, tokens_out: s.tokens_out,
       toolCalls: s.toolCalls.length, searches: s.toolCalls.filter(t => t.name === 'Bash' && /bank\.mjs search/.test(t.input?.command || '')).map(t => t.input.command),
       permission_denials: s.permission_denials, is_error: s.is_error };
