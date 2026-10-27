@@ -124,6 +124,7 @@ test('overview quality protocol and knowledge.md template', () => {
   }
   assert.match(km, /Aliases:.*Repo:.*Entry points:/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
+  assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);
   assert.match(km, /CORRECTS <path>: <old> -> <new>/);
   assert.match(km, /\(bank: <path>\)/);
@@ -156,11 +157,7 @@ test('curate-writer: handles <scope>/overview targets, legacy labels, and off-to
   assert.match(steps, /cwd:.*work\/<scope>\/log\//);
   assert.ok(steps.includes('luna-bank-framework'), 'missing repo= guard for luna-bank-framework');
   assert.match(steps, /pointer-only overview.*work\/<project>\/log\/<log>/);
-  for (const label of ['Aliases:', 'Repo:', 'Entry points:']) {
-    assert.ok(steps.includes(label), `curate-writer overview rules missing "${label}"`);
-  }
-  assert.match(steps, /never add a duplicate `## ` heading/);
-  assert.match(steps, /leave frontmatter `source:` unchanged/);
+  assert.ok(steps.includes('knowledge.md` Overview note rules'), 'writer must defer legacy-label and source rules to knowledge.md');
   assert.match(steps, /CORRECTS.*every line.*old value/);
   assert.match(steps, /not a pointer[\s\S]*`skip`[\s\S]*`off-topic:/);
 });

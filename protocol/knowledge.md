@@ -48,4 +48,13 @@ Rules:
 - `source` lists the files read when the overview is created or rewritten by `/overview`; a pointer edit leaves `source` unchanged.
 - Never index the project's other notes in the overview (`bank search` finds them).
 - Non-project entity (table, dataset, DAG): pointer in its owner project's overview (dataset prefix in Aliases, table/DAG family pattern in Entry points); owner unknown -> normal note in `knowledge/<current project>/` with exact entity names.
-- Session pointer edit (add or replace a verified-wrong pointer): put the line under its section (create the heading if absent, leave the rest of a legacy overview as is); on replace, also fix every line in that overview naming the old value (Purpose included) and log `CORRECTS <path>: <old> -> <new> (<evidence>)` in `Facts:`; any edit ends `Done:` with `(bank: <path>)`. Write `Related` in both projects; when the other project has no overview and its checkout exists, create it from README (folder = its bank project name).
+- Pointer: one line saying where to open something or what it is called, in the section of its kind (Aliases, Repo path, Docs, Entry points, Related).
+- Explaining fact (how/why, a number, how to do a non-obvious thing, undocumented behaviour, history) is never a pointer: it goes in a separate note `knowledge/<p>/<slug>.md`.
+- Project boundaries (what it owns, what it does not) stay in Purpose, which only `/overview` writes.
+- Session pointer edit (add or replace a verified-wrong pointer):
+  Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is).
+  On replace, also fix every line in that overview naming the old value (Purpose included).
+  Log `CORRECTS <path>: <old> -> <new> (<evidence>)` in `Facts:`.
+  Any edit ends `Done:` with `(bank: <path>)`.
+  Write `Related` in both projects.
+  When the other project has no overview and its checkout exists, create it from README (folder = its bank project name).
