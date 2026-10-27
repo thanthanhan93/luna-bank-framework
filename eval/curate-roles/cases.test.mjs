@@ -7,7 +7,7 @@ import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
 
 const fresh = c => { const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roles-t-'))), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-corrects', 'w-retarget', 'w-vi']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -40,9 +40,9 @@ test('changed lists added, modified and removed files, sorted', () => {
 
 test('mkCaseBank: facts and report paths', () => {
   const { ctx } = fresh(CASES[2]);
-  assert.equal(ctx.slug, 'demo/cache-ttl');
-  assert.ok(ctx.facts.endsWith('.cache/curate/eval/facts/demo--cache-ttl.json'));
-  assert.ok(ctx.report.endsWith('.cache/curate/eval/writer/demo--cache-ttl.json'));
+  assert.equal(ctx.slug, 'demo/sqs-consumer-batch');
+  assert.ok(ctx.facts.endsWith('.cache/curate/eval/facts/demo--sqs-consumer-batch.json'));
+  assert.ok(ctx.report.endsWith('.cache/curate/eval/writer/demo--sqs-consumer-batch.json'));
 });
 
 test('check flags git write and stray file', () => {
