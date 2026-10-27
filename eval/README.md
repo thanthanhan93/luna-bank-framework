@@ -1,6 +1,6 @@
 # Memory-bank eval
 
-29 questions (28 live + 1 dry-only), 30 live runs and 31 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
+32 questions (31 live + 1 dry-only), 33 live runs and 34 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
@@ -8,7 +8,7 @@
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
-- Curate writer role, haiku vs sonnet on fixture cases: `eval/curate-roles/` (README there; result 2026-10-25: both 10/10, haiku 40% cheaper).
+- Curate writer and dedup roles on fixture cases (5 cases): `eval/curate-roles/` (README there; writer result 2026-10-25: both 10/10, haiku 40% cheaper).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`

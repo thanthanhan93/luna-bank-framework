@@ -1,16 +1,16 @@
 # curate-roles eval
 
-Pilot: curate writer agent, haiku vs sonnet, on the 3 cases in `cases.mjs` (fixtures + checks + good/bad self-test).
+Pilot: curate writer and dedup agents (`curate-writer`, `curate-dedup`), haiku vs sonnet, on the 5 cases in `cases.mjs` (w-new, w-dup, w-vi, d-overview, w-overview) (fixtures + checks + good/bad self-test).
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
 - Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`).
-- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, file `curate-writer.md`).
+- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md` and `curate-dedup.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).
 - Each call gets a fresh git bank (`MEMORY_BANK`, cwd) with a pre-built search index; the real bank is never passed.
-- `Write`/`Edit` scoped to the root; Bash limited to `node`, `MEMORY_BANK=*`, `rg`, `ls`, `cat`, `sed`.
+- `Write`/`Edit` scoped to the root; Bash limited to `node`, `MEMORY_BANK=*`, `jq`, `grep`, `rg`, `ls`, `cat`, `sed`.
 
 ## Output
 `/tmp/curate-roles/runs/<yyyymmdd-hhmmss>/`: `results.jsonl` (one record per call), `raw/<model>-<case>-<rep>.jsonl` (stream-json), `banks/`, `summary.txt` (pass/n per case x model, per-model cost, time, tokens, first 2 problems of each failure).
