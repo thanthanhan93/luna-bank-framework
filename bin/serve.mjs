@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
-// Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Never commits: the page shows the uncommitted count. Localhost only. Page: bin/serve.html (re-read per request).
+// Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/serve.html (re-read per request).
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
 import { items } from './backlog.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
+import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -83,6 +84,12 @@ const server = createServer(async (req, res) => {
         move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
+      case 'POST /api/commit': {
+        const r = snapshotBank();
+        if (r.committed) console.log('committed bank snapshot');
+        const status = !r.stop ? 200 : (r.code === 0 ? 409 : 500);
+        return send(status, JSON.stringify({ committed: r.committed, held: r.held, messages: r.messages.map(m => m.text), code: r.code, stop: r.stop }), 'application/json');
+      }
     }
     send(404, 'not found');
   } catch (e) { send(500, e.message); }

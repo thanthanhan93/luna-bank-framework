@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 
@@ -156,4 +156,93 @@ test('bank.mjs ui dispatch starts the server and serves /', async () => {
     const m = String(line).match(/:(\d+)/); assert.ok(m, `no port in: ${line}`);
     assert.equal((await fetch(`http://127.0.0.1:${m[1]}/`)).status, 200);
   } finally { clearTimeout(guard); srv.kill('SIGKILL'); }
+});
+
+test('serve: POST /api/commit without x-bank header returns 403', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const res = await fetch(`http://127.0.0.1:${port}/api/commit`, { method: 'POST' });
+    assert.equal(res.status, 403);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit creates snapshot commit and clears dirty count', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  put(bank, 'knowledge/x/note.md', '# Note\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const stBefore = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stBefore.dirty, 1);
+
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, true);
+    assert.equal(body.stop, false);
+    assert.equal(body.code, 0);
+    assert.deepEqual(body.held, []);
+
+    const log = g('log', '-1', '--pretty=%s').trim();
+    assert.ok(log.startsWith('bank:'));
+
+    const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stAfter.dirty, 0);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit on clean bank returns committed: false', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, false);
+    assert.equal(body.stop, false);
+    assert.equal(body.code, 0);
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/commit holds back file with secret', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+
+  put(bank, 'knowledge/x/safe.md', '# Safe note\n');
+  put(bank, 'knowledge/x/leaky.md', '# Leaky\napi_key: sk-123456789012345678901234\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.committed, true);
+    assert.ok(body.held.includes('knowledge/x/leaky.md'));
+
+    const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    assert.equal(stAfter.dirty, 1); // leaky.md remains uncommitted
+
+    const ls = g('ls-files').split('\n').filter(Boolean);
+    assert.ok(ls.includes('knowledge/x/safe.md'));
+    assert.ok(!ls.includes('knowledge/x/leaky.md'));
+  } finally { srv.kill(); }
 });
