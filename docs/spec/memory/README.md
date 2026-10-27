@@ -28,11 +28,12 @@ agent-skills/curate/SKILL.md              # curate skill, standalone (not in the
 bin/curate.mjs                            # curate dispatcher + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|todos|apply|commit>.mjs
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
+agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
 tools/session-audit.mjs                   # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
 agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs tools/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
-eval/                                     # harness + 21 questions
+eval/                                     # harness + 33 questions
 docs/                                     # spec + ADR 0032
 ```
 
@@ -62,7 +63,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 |---|---|---|---|---|
 | RULES | `rules/` | how to behave | an evidence-backed lesson that applies to later sessions (a user order to add a rule counts as evidence; a fact is KNOWLEDGE; an unbacked lesson stays in the log's `Lessons:`) | session start (global + current project) |
 | WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item in full + list at session start; logs read by `recent` and the curator |
-| KNOWLEDGE | `knowledge/` | durable facts, decisions | still true next month, not readable from the repo or git | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
+| KNOWLEDGE | `knowledge/` | durable facts, decisions | still true next month, not readable from the current repo with one search, or git | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
 Scope is a second axis over RULES and KNOWLEDGE (definition in Principles); not in a git repo: global only.
 
@@ -133,7 +134,7 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never run git in the bank (the SessionEnd hook and /curate snapshot it via `bank sync`) |
+| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; add or replace pointers in `knowledge/<project>/overview.md` (logged `(bank: ...)`; a replace also logs `CORRECTS`); edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never run git in the bank (the SessionEnd hook and /curate snapshot it via `bank sync`) |
 | User | answer y/n on every RULES change; order session edits to any bank file |
 | [Curator](curator.md) extractor (subagent) | writes only `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json`; nothing in the bank |
 | Curator knowledge writer (subagent) | writes one `knowledge/<project\|global>/<slug>.md` per slug (new, update, or `invalid_at`), then reports; never deletes; sessions invalidate only on explicit user order |
@@ -148,7 +149,7 @@ Context is about 5-6k tokens:
 | Type | Path | Create | Read | Change | Delete |
 |---|---|---|---|---|---|
 | Knowledge note | `knowledge/<project\|global>/<slug>.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
-| Overview | `knowledge/<project>/overview.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
+| Overview | `knowledge/<project>/overview.md` | session / /curate / /overview | session / /curate | session (add or replace pointers) / /curate / /overview / explicit user order | explicit user order / /curate (`invalid_at`) |
 | Log | `work/<project>/log/<date>-<hhmm>-<slug>.md` | session | /curate / `recent` | session (own, in place); /curate marks `curated: <run-id> <hash12>` (archived later) | never (kept after /curate) |
 | Stub | `work/<project>/log/<date>-<hhmm>-stub-<id>.md` | log-stub hook | /curate / `recent` | log-stub hook; /curate marks `curated: <run-id>` (archived later) | never (kept after /curate) |
 | Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) |
@@ -165,14 +166,14 @@ The curator never reads the CLI transcript; for a session without a log it reads
 Where a project's ADRs and specs live is per project or company. WORK is always in the bank.
 
 - In the project repo: search its `docs/` with `rg`; nothing is copied.
-- When the repo does not hold them (e.g. it forbids docs): proposals, design notes, and analyses go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
-- In Confluence or Jira: a pointer note `knowledge/<project>/links.md` whose `source` is the URL.
+- When the repo does not hold them (e.g. it forbids docs): proposals, specs, reports, and design notes go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge; `rg` searches it alongside repo `docs/`); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
+- In Confluence or Jira: the URLs go in the overview `## Docs` section.
 
-Every project has `knowledge/<project>/overview.md`: `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed only on explicit user order; format in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `ls knowledge/ work/`, read the closest `overview.md`; an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
+Every project has `knowledge/<project>/overview.md` (folder = bank project name): `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed by the user (`/overview` or explicit order), by /curate, and by sessions (pointers only); shape defined in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `bank search <name>` (protocol Read); an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
 
 ## Retrieval
 
-`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
+`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
 `ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first ([roadmap](roadmap.md#fts5-index)); then semantic search on the same trigger.
 
@@ -193,7 +194,7 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 | [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, and index |
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
-| [`eval.md`](eval.md) | the 21-question eval and budget tuning |
+| [`eval.md`](eval.md) | the 33-question eval and budget tuning |
 
 ## Migration
 

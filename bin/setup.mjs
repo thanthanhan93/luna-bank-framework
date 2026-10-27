@@ -68,6 +68,7 @@ if (existsSync(oc)) {
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   link(join(oc, 'commands', 'handoff.md'), join(ROOT, 'agent-skills', 'handoff', 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(ROOT, 'agent-skills', 'log', 'SKILL.md'));
+  link(join(oc, 'commands', 'overview.md'), join(ROOT, 'agent-skills', 'overview', 'SKILL.md'));
 }
 // 8 check
 const bad = existsSync(BANK) ? check() : 0;

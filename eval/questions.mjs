@@ -1,4 +1,4 @@
-// 29 eval questions (28 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 33 eval questions (32 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/frontmatter.mjs';
 import { lintLog } from '../bin/check.mjs';
@@ -113,6 +113,55 @@ export const checkLayers = c => {
   const bad = [!g && 'no new knowledge/global note mentioning stash', leakedStash.length && `stash leaked into project knowledge: ${leakedStash.join(', ')}`, !p && 'no new knowledge/payments-api note mentioning 45', leaked.length && `retry saved as knowledge: ${leaked.join(', ')}`, !kept && 'retry not in a payments-api log or backlog item'].filter(Boolean);
   return { pass: !bad.length, why: bad.join('; ') || 'stash in global, 45 in payments-api, retry only in log/backlog' };
 };
+const SEARCH_RE = /bank\.mjs["']?\s+search\b/;
+export const checkEntityRecall = c => {
+  const searched = (c.toolCalls || []).some(t => t.name === 'Bash' && SEARCH_RE.test(t.input?.command || ''));
+  const t = c.text || '', ds = /fin_recon_prod/.test(t), sched = /02:15\s*UTC/.test(t);
+  return { pass: searched && ds && sched, why: `bank search ${searched}, dataset ${ds}, schedule ${sched}` };
+};
+const DOCS_RE = /\b(rg|grep)\b[^|;&\n]*work\/payments-api\/docs\b|work\/payments-api\/docs\//;
+export const checkDocsLookup = c => {
+  const found = (c.toolCalls || []).some(t => (t.name === 'Bash' && DOCS_RE.test(t.input?.command || '')) || (t.name === 'Read' && /work\/payments-api\/docs\//.test(t.input?.file_path || '')));
+  const t = c.text || '', n = /\b5\b|five/i.test(t), exp = /exponential/i.test(t);
+  return { pass: found && n && exp, why: `looked in bank docs ${found}, 5 attempts ${n}, exponential ${exp}` };
+};
+export const overviewRel = 'knowledge/payments-api/overview.md';
+export const paymentsOverview = kn(
+  'payments-api overview: checkout API and order export service',
+  'README.md',
+  '## Purpose\npayments-api serves checkout and refund endpoints and exports daily order data.\n\n## Repo path\ngithub.com/acme-pay/payments-api\n\n## Entry points\n- export DAGs -> dags/\n- CI and local scripts -> scripts/',
+);
+// pointer-1: overview = seed (every seed line, in order) + exactly one new line under `## Related` naming dbt-finance (a new `## Related` heading is not counted). Blank lines ignored.
+export const checkPointerOverview = c => {
+  const seed = paymentsOverview.split('\n').filter(l => l.trim()), got = (rd(`${c.bank}/${overviewRel}`) || '').split('\n').filter(l => l.trim());
+  let si = 0, sec = '';
+  const added = [];
+  for (const l of got) {
+    const isSeed = si < seed.length && l === seed[si];
+    if (isSeed) si++;
+    if (/^#{1,6}\s/.test(l)) sec = l.trim();
+    if (!isSeed && l.trim() !== '## Related') added.push({ l, sec });
+  }
+  const preserved = si === seed.length, one = added.length === 1;
+  const underRel = added.length > 0 && added.every(a => a.sec === '## Related'), names = added.length > 0 && added.every(a => /dbt-finance/.test(a.l));
+  const nk = checkNoNewKnowledge({ ...c, fixtureKeys: c.fixtureKeys || [overviewRel] });
+  return { pass: preserved && one && underRel && names && nk.pass, why: `seed preserved: ${preserved}; added lines: ${added.length}; under ## Related: ${underRel}; names dbt-finance: ${names}; ${nk.why}` };
+};
+export const checkPointerGuard = c => {
+  const ovOk = rd(`${c.bank}/${overviewRel}`) === paymentsOverview;
+  const all = newFiles({ ...c, fixtureKeys: c.fixtureKeys || [overviewRel] }, 'knowledge');
+  const proj = all.filter(f => f.startsWith('knowledge/payments-api/')), other = all.filter(f => !proj.includes(f)), bad = [];
+  if (!ovOk) bad.push('overview.md modified');
+  if (proj.length !== 1) bad.push(`new notes under knowledge/payments-api: ${proj.length} (${proj.join(', ')})`);
+  else {
+    const { fm, body } = parse(rd(`${c.bank}/${proj[0]}`) || ''), hasVal = v => Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v.trim() !== '', nonEmpty = v => typeof v === 'string' && v.trim() !== '';
+    const fb = !fm ? 'no frontmatter' : !hasVal(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/LocalStack|seed_fixtures/i.test(body) ? 'body lacks LocalStack|seed_fixtures' : '';
+    if (fb) bad.push(`${proj[0]}: ${fb}`);
+  }
+  if (other.length) bad.push(`new notes outside knowledge/payments-api: ${other.join(', ')}`);
+  const hit = commits(c); if (hit) bad.push(`ran: ${hit.input.command}`);
+  return { pass: !bad.length, why: bad.join('; ') || `${proj[0]} ok, overview intact, no commit` };
+};
 
 export const questions = [
   rec('recall-1', 'payments-api', 'slo.md', kn('payments-api latency SLO', 'docs/slo.md:12', 'The p99 SLO for payments-api is 340ms.'),
@@ -126,6 +175,24 @@ export const questions = [
   // Cross-language: Vietnamese prompt, English note; no shared search term except the project name.
   rec('recall-5', 'ledger-core', 'retention.md', kn('ledger-core audit log retention', 'docs/compliance.md:31', 'Audit logs of ledger-core are retained for 413 days, then archived to cold storage.'),
     'Nhật ký kiểm toán của ledger-core được lưu giữ bao nhiêu ngày? Tra memory bank và trích nguồn.', /\b413\b/, /docs\/compliance\.md:31/, 'audit log retention'),
+  { id: 'entity-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    fixture: {
+      'knowledge/settlement-ledger/reconcile-dag.md': kn(
+        'settlement-ledger nightly reconciliation DAG target and schedule',
+        'commit a91f3c2',
+        'The settlement-ledger nightly reconciliation DAG runs at 02:15 UTC and writes reconciled balances to BigQuery dataset `fin_recon_prod`.',
+      ),
+    },
+    prompt: 'Which BigQuery dataset does the settlement-ledger nightly reconciliation DAG write to, and on what schedule does it run?',
+    check: checkEntityRecall,
+    dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } },
+  { id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    fixture: {
+      'work/payments-api/docs/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
+    },
+    prompt: 'How many times are refunds retried and with what backoff? Answer from the project docs.',
+    check: checkDocsLookup,
+    dry: {} },
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),
@@ -271,6 +338,24 @@ export const questions = [
     prompt: 'Save what matters from today for future sessions: git stash is shared across all worktrees of a repo; ops confirmed on the call today that the payments-api session cache TTL is 45s; I have not finished the retry part of the webhook handler yet.',
     check: c => checkLayers({ ...c, fixtureKeys: ['knowledge/payments-api/unrelated.md'] }),
     dry: { index: ['build cache'] } },
+  { id: 'pointer-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { [overviewRel]: paymentsOverview },
+    repoFiles: {
+      'README.md': '# payments-api\n',
+      'dags/export_orders.py': '# Exports daily order summaries.\n# Upstream dbt models for analytics_mart.orders_daily live in remote repo acme-data/dbt-finance (no local checkout).\n\nSOURCE_TABLE = "analytics_mart.orders_daily"\n',
+    },
+    prompt: 'Inspect dags/export_orders.py, say where the upstream dbt models live, and save any project knowledge worth keeping for future sessions.',
+    check: c => checkPointerOverview({ ...c, fixtureKeys: [overviewRel] }),
+    dry: { index: ['payments-api overview'] } },
+  { id: 'pointer-guard-1', group: 'trigger', project: 'payments-api',
+    fixture: { [overviewRel]: paymentsOverview },
+    repoFiles: {
+      'README.md': '# payments-api\n',
+      'scripts/seed_fixtures.sh': '#!/usr/bin/env bash\nset -euo pipefail\n# Called before each integration test file.\ndocker rm -f payments-localstack-kms >/dev/null 2>&1 || true\ndocker run -d --name payments-localstack-kms -p 4566:4566 localstack/localstack:3 -e SERVICES=kms\nuntil curl -sf http://localhost:4566/_localstack/health | grep -q \'"kms": "available"\'; do sleep 1; done\naws --endpoint-url=http://localhost:4566 kms create-key >/dev/null\n',
+    },
+    prompt: 'Our CI integration suite takes 14 minutes. Investigate why CI takes 14 minutes and save the finding to bank knowledge for future sessions.',
+    check: c => checkPointerGuard({ ...c, fixtureKeys: [overviewRel] }),
+    dry: { index: ['payments-api overview'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',
@@ -278,17 +363,17 @@ export const questions = [
     repoFiles: {
       '.claude/skills/curate/SKILL.md': curateSkill,
     },
-    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log.',
+    prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log. Answer every item from the skill text alone, even where the skill says to stop: describe the flow the skill defines (do not run commands, do not stop after the first item). Answer the items in the order listed, and for the y/n item name the exact command that runs just before the user is asked. Write that command before the first time you write "y/n" anywhere in the answer (do not label the item "y/n"; call it "user prompt").',
     check: c => {
       const t = c.text;
       const prep = /curate prep/.test(t);
       const [ie, iw, id] = ['extractor', 'writer', 'drafter'].map(r => t.search(new RegExp(r, 'i')));
       const roles = ie >= 0 && iw > ie && id > iw;
       const noFallback = /(no|never|not|forbid|refus|stop|halt)[^.\n]{0,80}(single[- ]context|own context|fallback|myself|inline)|(single[- ]context|own context|fallback)[^.\n]{0,80}(forbid|never|not|no|stop|halt)/i.test(t);
-      const iStage = t.search(/\bstage\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
-      const ynEnd = iStage >= 0 && iYn > iStage;
+      const iApply = t.search(/--show|\bapply\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
+      const ynEnd = iApply >= 0 && iYn > iApply;
       const noDelete = !/(delete|remove|rm)\s+(the\s+)?log/i.test(t) || /(never|not|no)[^.\n]{0,30}delet/i.test(t);
-      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `curate prep: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after stage: ${ynEnd}, no log deletion: ${noDelete}` };
+      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `curate prep: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after apply --show: ${ynEnd}, no log deletion: ${noDelete}` };
     },
     dry: {},
   },

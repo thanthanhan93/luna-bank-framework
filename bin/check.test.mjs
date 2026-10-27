@@ -36,7 +36,7 @@ test('check: size info line per scope, exit 0, no opencode warn', () => {
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode protocol \+ rules --global \+ index \d+ chars$/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode glossary \+ protocol \+ rules --global \+ index \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode glossary \+ protocol \+ rules --global \+ index \d+ chars$/m]) assert.match(r.stdout, re);
   assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
@@ -87,7 +87,7 @@ test('check: rules budget counts body lines, not frontmatter', () => {
 
 test('check: protocol refs named both ways', () => {
   const d = tmp();
-  for (const f of ['protocol.md', 'log.md', 'orphan.md']) put(d, f, 'x\n');
+  for (const f of ['protocol.md', 'glossary.md', 'log.md', 'orphan.md']) put(d, f, 'x\n'); // glossary.md is printed at session start: exempt from "not named"
   assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
     'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
     'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',

@@ -1,6 +1,6 @@
 # Memory-bank eval
 
-29 questions (28 live + 1 dry-only), 30 live runs and 31 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
+33 questions (32 live + 1 dry-only), 34 live runs and 35 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
@@ -8,7 +8,7 @@
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
-- Curate writer role, haiku vs sonnet on fixture cases: `eval/curate-roles/` (README there; result 2026-10-25: both 10/10, haiku 40% cheaper).
+- Curate writer, dedup and extractor roles on fixture cases (6 cases): `eval/curate-roles/` (README there; writer result 2026-10-25: both 10/10, haiku 40% cheaper).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
@@ -34,3 +34,4 @@ Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pas
 
 `node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
 Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/search-eval.test.mjs`.
+`eval/search-queries-entity.jsonl` (`kind: entity`, `origin: overview`): entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top k; run with `--queries eval/search-queries-entity.jsonl`.

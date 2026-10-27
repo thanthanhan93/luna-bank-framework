@@ -10,7 +10,7 @@ import { selectQuestions, refsRead } from './select.mjs';
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
-const TOOLS = 'Read Grep Glob Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
+const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
