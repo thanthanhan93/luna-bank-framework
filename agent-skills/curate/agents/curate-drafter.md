@@ -28,8 +28,8 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
 ## Steps
 1. Read claims in `dedup-lesson.json` groups from `dedup-in-lesson.json`, and read `<bank>/rules/declined.jsonl` if present (JSONL lines `{"target","kind","summary","src","run","date"}`; missing = empty). Per claim id `<log>:<line>:<k>`, read source log line in `<bank>/work/<project>/log/<log>` for evidence.
 2. Per group in `lessons=`:
-   - First, declined ledger: if a line in `<bank>/rules/declined.jsonl` has the same root cause as the lesson, or is `"kind":"edit"` on the same `target` with the same change -> draft `{target, skip: "declined", declined: "<ledger summary>"}`, stage no file. Same topic alone with a different root cause or change still drafts.
-   - Then user-ordered: log line contains `(bank: <target>)` -> draft `{target, skip: "user-ordered"}`, stage no file.
+   - First, user-ordered: log line contains `(bank: <target>)` -> draft `{target, skip: "user-ordered"}`, stage no file.
+   - Then declined ledger: if a line in `<bank>/rules/declined.jsonl` has the same root cause as the lesson, or is `"kind":"edit"` on the same `target` with the same change -> draft `{target, skip: "declined", declined: "<ledger summary>"}`, stage no file. Same topic alone with a different root cause or change still drafts.
    - Then evidence: user quote, commit, or file:line. None -> draft `{target, skip: "no-evidence"}`, stage no file.
    - Evidence-backed:
      Write full rule body to staging `<run>/<target>`.

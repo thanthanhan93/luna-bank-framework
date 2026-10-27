@@ -310,10 +310,15 @@ test('verify: bad skip reason', () => {
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'invalid-reason'/);
   // valid skip reason passes without staged file
-  for (const reason of ['no-evidence', 'user-ordered', 'declined']) {
+  for (const reason of ['no-evidence', 'user-ordered']) {
     wDrafts(d, [{ target, skip: reason }]);
     r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   }
+  wDrafts(d, [{ target, skip: 'declined', declined: 'prior decline summary' }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  wDrafts(d, [{ target, skip: 'declined' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: skip declined needs declined summary/);
 });
 
 test('verify: skip declined with declined summary passes without staged file; commit records rules:<slug>(declined-skip) in outcomeLines', () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson, lessonGroups } from './curate-lib.mjs';
+import { readJson, writeJson, lessonGroups, groupSrc } from './curate-lib.mjs';
 
 function showDrafts(R, ctx) {
   const { has } = ctx;
@@ -111,7 +111,7 @@ function applyChosen(R, ctx) {
         target: d.target,
         kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
         summary: d.summary || '',
-        src: d.src || (lg.get(d.target)?.[0] ? lg.get(d.target)[0].split(':')[0] : '?'),
+        src: d.src || groupSrc(lg, d.target),
         run: R.run,
         date: today,
       });

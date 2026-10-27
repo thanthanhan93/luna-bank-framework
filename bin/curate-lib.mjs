@@ -92,6 +92,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
 // `claims` = ids of the target's group in dedup-fact.json, attached by the script.
 // Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
 export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
+export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
 export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
@@ -152,7 +153,7 @@ export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()
     const lg = lessonGroups(R);
     for (const d of Array.isArray(drafts) ? drafts : []) {
       if (d?.skip === 'declined' && typeof d.target === 'string' && !allRules.some(r => r.path === d.target && r.outcome === 'declined-skip')) {
-        const src = d.src || (lg.get(d.target)?.[0] ? lg.get(d.target)[0].split(':')[0] : '?');
+        const src = d.src || groupSrc(lg, d.target);
         allRules.push({ path: d.target, outcome: 'declined-skip', src });
       }
     }

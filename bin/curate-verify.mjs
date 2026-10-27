@@ -136,6 +136,8 @@ export function verify(R, _ctx) {
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
               bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
+            } else if (d.skip === 'declined' && (typeof d.declined !== 'string' || !d.declined.trim())) {
+              bad.push(`draft ${d.target}: skip declined needs declined summary`);
             }
           } else if (!existsSync(join(R.dir, d.target))) {
             bad.push(`draft ${d.target}: staged file missing`);
