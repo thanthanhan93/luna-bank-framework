@@ -96,7 +96,7 @@ async function main() {
   const dir = join(ROOT, 'runs', stamp()); mkdirSync(join(dir, 'raw'), { recursive: true }); mkdirSync(join(dir, 'banks'), { recursive: true });
   const sys = join(dir, 'writer.system.md');
   writeFileSync(sys, readFileSync(writerFile, 'utf8').replace(/^---[\s\S]*?\n---\n/, ''));
-  const TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${ROOT}/**)`, `Edit(/${ROOT}/**)`];
+  const TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(jq:*)', 'Bash(grep:*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${ROOT}/**)`, `Edit(/${ROOT}/**)`];
   const recs = []; let spent = 0, capped = false;
   console.log(`run dir ${dir}: ${calls.length} calls, ${jobs} jobs, cap $${cap}`);
 
@@ -105,7 +105,7 @@ async function main() {
     const tag = `${model}-${c.id}-${rep}`, ctx = mkCaseBank(join(dir, 'banks', tag), c);
     spawnSync('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: ctx.bank }, stdio: 'ignore' });
     const before = snapshot(ctx.bank);
-    const prompt = `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\nfacts=${ctx.facts}\nreport=${ctx.report}\n`;
+    const prompt = `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n`;
     const args = ['-p', '--model', model, '--system-prompt-file', sys, '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
     const r = await exec(args, prompt, { cwd: ctx.bank, env: { ...process.env, CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: ctx.bank }, timeout: 10 * 60000 });
     writeFileSync(join(dir, 'raw', `${tag}.jsonl`), r.out + (r.er ? `\n# stderr\n${r.er}\n` : ''));

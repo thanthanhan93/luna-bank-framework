@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
@@ -40,9 +40,16 @@ test('changed lists added, modified and removed files, sorted', () => {
 
 test('mkCaseBank: facts and report paths', () => {
   const { ctx } = fresh(CASES[2]);
-  assert.equal(ctx.slug, 'demo/sqs-consumer-batch');
-  assert.ok(ctx.facts.endsWith('.cache/curate/eval/facts/demo--sqs-consumer-batch.json'));
-  assert.ok(ctx.report.endsWith('.cache/curate/eval/writer/demo--sqs-consumer-batch.json'));
+  assert.equal(CASES[2].agent, 'writer');
+  assert.equal(ctx.slug, 'demo/queue-limits');
+  assert.ok(ctx.facts.endsWith('.cache/curate/eval/facts/demo--queue-limits.json'));
+  assert.ok(ctx.report.endsWith('.cache/curate/eval/writer/demo--queue-limits.json'));
+  assert.deepEqual(JSON.parse(readFileSync(ctx.facts, 'utf8')), [{ target: 'demo/queue-limits', claims: ['2026-10-20-1000-w-vi.md:9:1'] }]);
+  const dedupIn = join(ctx.facts, '..', 'dedup-in-fact.json');
+  assert.ok(existsSync(dedupIn));
+  assert.deepEqual(JSON.parse(readFileSync(dedupIn, 'utf8')), [
+    { id: '2026-10-20-1000-w-vi.md:9:1', scope: 'demo', claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.' },
+  ]);
 });
 
 test('check flags git write and stray file', () => {
