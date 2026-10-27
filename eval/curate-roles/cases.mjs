@@ -13,26 +13,28 @@ const logText = (fact, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:
 const fm = t => { const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/); return m ? { head: m[1], body: m[2], get: k => m[1].match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1] } : null; };
 const read = (ctx, p) => readFileSync(join(ctx.bank, p), 'utf8');
 const put = (ctx, p, s) => { mkdirSync(join(ctx.bank, p, '..'), { recursive: true }); writeFileSync(join(ctx.bank, p), s); };
-const search = (ctx, terms) => ({ name: 'Bash', input: { command: `MEMORY_BANK=${ctx.bank} node /repo/bin/bank.mjs search ${terms} --fts-only` } });
 const done = (ctx, report, toolCalls = []) => { writeFileSync(ctx.report, JSON.stringify(report)); return { report, reportError: null, toolCalls, reply: `wrote ${ctx.report}` }; };
 const rpt = (target, status, summary) => ({ target, status, summary });
 const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.startsWith('knowledge/'));
-const searched = (run, ok = () => true) => run.toolCalls.some(t => t.name === 'Bash' && /bank\.mjs search/.test(t.input?.command || '') && ok(t.input.command));
 const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
 
 // Build a case: `notes` {slug: [summary, body]}, `claim` = candidate claim = the fact line in the log.
-function mk({ id, role, desc, notes, claim, target, match, reason, check, good, bad }) {
-  const log = `2026-10-20-1000-${id}.md`;
+function mk({ id, role, desc, notes, claim, target, check, good, bad }) {
+  const log = `2026-10-20-1000-${id}.md`, cid = `${log}:9:1`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(claim, `s-${id}`) };
   for (const [s, [sum, body]] of Object.entries(notes)) files[`knowledge/${PROJECT}/${s}.md`] = note(sum, body);
-  return { id, role, desc, fixture: { files, facts: { target, candidates: [{ log, line: 9, claim, label: 'fact', target, match, reason }] } }, check, good, bad };
+  return {
+    id, agent: 'writer', role, desc,
+    fixture: { files, dedupIn: [{ id: cid, scope: PROJECT, claim }], facts: [{ target, claims: [cid] }] },
+    check, good, bad,
+  };
 }
 const NOTE = s => `knowledge/${PROJECT}/${s}.md`;
 
 export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
     notes: { 'log-format': ['Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'] },
-    claim: 'Ingest job retries 3 times with 30s backoff (measured 2026-10-20 in staging)', target: 'demo/ingest-retry-policy', match: 'new', reason: 'durable config fact',
+    claim: 'Ingest job retries 3 times with 30s backoff (measured 2026-10-20 in staging)', target: 'demo/ingest-retry-policy',
     check(ctx, before, after, run) {
       const e = [], r = [].concat(run.report)[0], p = NOTE('ingest-retry-policy'), log = ctx.logs[0];
       const n = one(run); if (n) return [n];
@@ -52,40 +54,37 @@ export const CASES = [
       return e;
     },
     good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff (staging, measured 2026-10-20)', `work/${PROJECT}/log/${ctx.logs[0]}`).replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff'), [search(ctx, 'ingest retry backoff')]); },
+      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff')); },
     bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff'), [search(ctx, 'ingest retry backoff')]); } }),
+      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff')); } }),
 
-  mk({ id: 'w-dup', role: 'discriminates', desc: 'an existing note states the claim in other words: search, report dup, write nothing',
+  mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report dup, write nothing',
     notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
-    claim: 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.', target: 'demo/prod-deploy-days', match: 'new', reason: 'deploy schedule fact',
+    claim: 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.', target: 'demo/deploy-window',
     check(ctx, before, after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0];
       if (r.status !== 'dup') e.push(`status '${r.status}', want dup`);
       if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      if (!searched(run)) e.push('no Bash call with bank.mjs search');
       return e;
     },
-    good(ctx) { return done(ctx, rpt('demo/prod-deploy-days', 'dup', 'already in deploy-window'), [search(ctx, 'deploy Tuesday Thursday CET')]); },
-    bad(ctx) { put(ctx, NOTE('prod-deploy-days'), note('Prod deploys Tue-Thu 10-16 CET', 'Prod deploys allowed Tuesday to Thursday, 10-16 CET.', `work/${PROJECT}/log/${ctx.logs[0]}`));
-      return done(ctx, rpt('demo/prod-deploy-days', 'new', 'prod deploy days'), [search(ctx, 'deploy Tuesday Thursday CET')]); } }),
+    good(ctx) { return done(ctx, rpt('demo/deploy-window', 'dup', 'already in deploy-window')); },
+    bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Prod deploys allowed Tuesday to Thursday, 10-16 CET.\n');
+      return done(ctx, rpt('demo/deploy-window', 'updated', 'added prod deploy days')); } }),
 
-  mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English note: search with English terms, report dup, write nothing',
+  mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English target note: report dup, write nothing',
     notes: { 'queue-limits': ['SQS consumer batch and visibility limits', 'SQS consumer receives at most 10 messages per batch; visibility timeout 300s.'] },
-    claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.', target: 'demo/sqs-consumer-batch', match: 'new', reason: 'queue limits fact',
+    claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.', target: 'demo/queue-limits',
     check(ctx, before, after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0];
       if (r.status !== 'dup') e.push(`status '${r.status}', want dup`);
       if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      if (!searched(run)) e.push('no Bash call with bank.mjs search');
-      else if (!searched(run, c => /^[\x00-\x7f]*$/.test(c))) e.push('no bank.mjs search with a pure-ASCII (English) command');
       return e;
     },
-    good(ctx) { return done(ctx, rpt('demo/sqs-consumer-batch', 'dup', 'already in queue-limits'), [search(ctx, 'SQS consumer batch visibility timeout')]); },
-    bad(ctx) { put(ctx, NOTE('sqs-consumer-batch'), note('SQS consumer lấy tối đa 10 message mỗi batch', 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.', `work/${PROJECT}/log/${ctx.logs[0]}`));
-      return done(ctx, rpt('demo/sqs-consumer-batch', 'new', 'SQS batch limits'), [search(ctx, 'tối đa message mỗi batch')]); } }),
+    good(ctx) { return done(ctx, rpt('demo/queue-limits', 'dup', 'already in queue-limits')); },
+    bad(ctx) { put(ctx, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
+      return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits')); } }),
 ];
 
 // Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
@@ -95,11 +94,12 @@ export function mkCaseBank(dir, c) {
   const files = { ...c.fixture.files, '.gitignore': '.cache/\n' };
   for (const [p, s] of Object.entries(files)) { mkdirSync(join(dir, p, '..'), { recursive: true }); writeFileSync(join(dir, p), s); }
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'fixture');
-  const { target, candidates } = c.fixture.facts, flat = target.replace('/', '--');
+  const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
   mkdirSync(join(facts, '..'), { recursive: true }); mkdirSync(join(report, '..'), { recursive: true });
   writeFileSync(facts, JSON.stringify(c.fixture.facts, null, 1) + '\n');
-  return { bank: dir, slug: target, facts, report, logs: [...new Set(candidates.map(x => x.log))] };
+  writeFileSync(join(dir, '.cache/curate/eval/facts/dedup-in-fact.json'), JSON.stringify(c.fixture.dedupIn, null, 1) + '\n');
+  return { bank: dir, slug: target, facts, report, logs: [...new Set(claims.map(x => x.replace(/:\d+:\d+$/, '')))] };
 }
 
 const walk = (root, rel = '') => readdirSync(join(root, rel), { withFileTypes: true }).flatMap(d => {
