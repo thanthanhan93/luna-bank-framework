@@ -39,7 +39,7 @@ First step: Read `<repo>/protocol/protocol.md` and `<repo>/protocol/knowledge.md
    - Target `<scope>/overview`:
      - Absent `<bank>/knowledge/<scope>/overview.md`: create it first per `knowledge.md` Overview note, then add the claimed pointer(s). Find `<scope>`'s checkout from `cwd:` in `<bank>/work/<scope>/log/` logs or stubs (`repo=` is the framework checkout: use it only when `<scope>` is `luna-bank-framework`); checkout dir exists: base the note on its README and layout, `source:` = files read; no checkout found: create a pointer-only overview with `source:` naming `work/<project>/log/<log>` and only the claimed section(s). Report `new`.
      - Existing overview: apply the `knowledge.md` Overview note rules (legacy labels, `source`, placement; Facts and Done logging are the session's). A `CORRECTS` claim replaces the old pointer and fixes every line in the file naming the old value. Report `updated` (`dup` if already stated).
-     - Claim not a pointer (explaining fact per `knowledge.md`): dedup error; report `skip` with `off-topic: <ids>`, never write prose into the overview.
+     - Claim not a pointer (explaining fact per `protocol.md`): dedup error; report `skip` with `off-topic: <ids>`, never write prose into the overview.
 5. Write report JSON to `report`, exactly these keys (or an array of these objects when claims split: `new|updated` plus `skip`, or `dup` plus `skip`):
 ```json
 {"target":"<scope>/<slug>","status":"new|updated|dup|skip","summary":"<<=12 words, or off-topic: <id>,... for skip>"}
