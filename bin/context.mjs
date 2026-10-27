@@ -7,14 +7,15 @@ import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
-export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 20000, CURATE_AT = 5;
+export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 28000, CURATE_AT = 5;
 
 export function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
 }
 
-// Protocol prints from its own command (`context protocol`, own output cap); global rules only with 'global'.
+// Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
+export const GLOSSARY = new URL('../protocol/glossary.md', import.meta.url); // printed at session start (own command, own cap), before the protocol
 const BANK_BIN = fileURLToPath(new URL('./bank.mjs', import.meta.url));
 export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
@@ -24,10 +25,13 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
     if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
   }
   // a ref no trigger names is never read
-  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
+  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && f !== 'glossary.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
   return bad;
 };
-export const protocol = () => load2(PROTOCOL).trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
+const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
+export const protocol = () => resolve(load2(PROTOCOL));
+export const glossary = () => resolve(load2(GLOSSARY));
+export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 export function rulesOutput(proj, global = false) {
   const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
@@ -56,8 +60,8 @@ export function rulesOutput(proj, global = false) {
   if (backlog) add(backlog, 'list');
   try { add(recentLine(), 'recent'); } catch {}
   const join_ = () => out.filter(x => x.t).map(x => x.t).join('\n\n') + '\n';
-  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index and protocol outputs (each capped at OUT_MAX), so protocol + rules --global + index stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) : OUT_WARN;
+  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index stays under OC_MAX (check fails there)
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
   if (join_().length < budget) return join_();
   for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
   const rules = out.filter(x => x.k === 'rule');

@@ -1,6 +1,6 @@
 # Backlog item format
 
-File `work/<project>/backlog/<id>.md`; A long plan can still go to a doc linked from `Intent:` or `Handoff:`.
+File `work/<project>/backlog/<id>.md`; a long plan can go to a doc linked from `Intent:` or `Handoff:`.
 
 ```
 ---
@@ -17,5 +17,4 @@ Handoff: <path>                 # optional
 ```
 
 - Update the Todo: mark finished lines `[x]` and keep them; remaining `- [ ]` lines go first, in order.
-- Status is derived: `<id>.claim` beside the file = taken; first Todo line `(blocked: …)` = blocked; every open line `when …` = parked; moved to `done/` = done.
-- Change status through the backlog commands only (`claim`, `release`, `done`, `drop`); never create, rename or move the claim and item files by hand.
+- Change status through the backlog commands only: `claim`, `release` (frees the item claim), `done`, `drop` (deletes the item), `list`. Never create, rename or move an item claim or item file by hand.
