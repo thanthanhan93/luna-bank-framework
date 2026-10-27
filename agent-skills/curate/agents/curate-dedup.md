@@ -33,7 +33,7 @@ Optional group properties:
 - `scope_changed`: `"a -> b"` when assigned group scope differs from input claim scope (e.g. `"luna-bank-framework -> global"`). Scope must be `global` or existing project.
 - `from`: `"rules/<old-scope>/<old-slug>.md"` when moving rule to new location.
 - `title`: required on todo when `target` is `"new"`. Max 8 words, concise, describes the todo's content.
-- `intent`: required on todo when `target` is `"new"`. Best claim `intent` in the group, or a merge of them in one sentence; never invent one.
+- `intent`: required on todo when `target` is `"new"` (rule in section 3).
 
 ## Kind semantics
 
@@ -69,11 +69,11 @@ Optional group properties:
   - `RESEARCH`: a new direction needing deep/broad investigation first; destination is a proposal/ADR before WORK.
 - Target `new` requires `"intent"`: the best claim `intent` in the group, or a merge of them in one sentence; never invent one. Do not drop a `new` for lack of intent (the extractor guaranteed it).
 - A `new` without a fitting `kind` plus one line of evidence from the claim is `drop`.
-- `drop` a todo that is a finished event, state, or restated title.
+- `drop` a todo that is a finished event, state, restated title, or a decision waiting on the user.
 
 ## Procedure
 1. Gather reference list for `kind` from `bank`.
 2. Group related claims. Keep distinct claims in separate groups.
-3. Assign `target` per kind semantics. Set `scope_changed`, `from`, or `title` as applicable.
+3. Assign `target` per kind semantics. Set `scope_changed`, `from`, `title`, `intent`, or `kind` as applicable.
 4. Verify id invariant.
 5. Write JSON array to `out`. Reply exactly: `wrote <out>`.
