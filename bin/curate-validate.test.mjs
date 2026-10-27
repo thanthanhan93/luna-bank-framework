@@ -195,6 +195,25 @@ test('validate: todo without intent becomes a not-durable drop', () => {
   assert.equal(ok.cands[0].intent, 'valid intent');
 });
 
+test('validate: todo whose intent restates its claim becomes a not-durable drop', () => {
+  const pairs = [
+    ['do the thing', 'do the thing'],
+    ['do the thing', 'Do the thing.'],
+    ['do the thing (backlog item-x)', 'do the thing'],
+    ['do the thing', 'do the thing (backlog item-x)'],
+    ['do the thing', '  Do   the thing!  '],
+  ];
+  for (const [claim, intent] of pairs) {
+    const r = validateBatch({ 'l1.md': [cand({ label: 'todo', scope: 'p', claim, intent })] }, U, 'p', () => true);
+    assert.deepEqual(r.errors, [], `${claim} / ${intent}`);
+    assert.equal(r.cands.length, 1);
+    assert.equal(r.cands[0].label, 'drop', `${claim} / ${intent}`);
+    assert.equal(r.cands[0].reason, 'not-durable');
+  }
+  const ok = validateBatch({ 'l1.md': [cand({ label: 'todo', scope: 'p', claim: 'do the thing', intent: 'do the thing because X breaks' })] }, U, 'p', () => true);
+  assert.equal(ok.cands[0].label, 'todo');
+});
+
 test('validate: batch with one intent-less todo still succeeds and lists it in drops.json', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' })], [B]: [c(B)] }));

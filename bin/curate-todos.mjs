@@ -15,6 +15,8 @@ import {
   appendTodo,
   doneChecker,
   groupErrors,
+  TAG,
+  sameText,
 } from './curate-lib.mjs';
 
 export function todos(R, ctx) {
@@ -30,7 +32,6 @@ export function todos(R, ctx) {
     isDone = doneChecker(p),
     openFile = id => join(BANK, 'work', p, 'backlog', `${id}.md`);
   const out = existsSync(fout) ? readJson(fout) : ins.size ? null : [];
-  const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
   const plan = [],
     bad = out === null ? ['dedup-todo.json missing'] : groupErrors(new Set(ins.keys()), out, (g, e) => {
       const items = g.claims.map(id => ins.get(id)).filter(Boolean),
@@ -38,14 +39,13 @@ export function todos(R, ctx) {
         intent = typeof g.intent === 'string' ? one(g.intent) : '';
       if (g.target === 'drop') return plan.push({ kind: 'closed', g, items });
       if (g.target === 'new') {
-        const norm = s => one(String(s)).toLowerCase();
         if (!title || !slug(title)) {
           e(`target new needs a title: ${JSON.stringify(g)}`);
         } else if (!intent) {
           e(`target new needs an intent: ${JSON.stringify(g)}`);
         } else if (
-          norm(intent) === norm(title) ||
-          items.some(x => typeof x?.claim === 'string' && norm(intent) === norm(x.claim.replace(TAG, '')))
+          sameText(intent, title) ||
+          items.some(x => typeof x?.claim === 'string' && sameText(intent, x.claim))
         ) {
           e(`target new needs an intent that adds more than the title or claim: ${JSON.stringify(g)}`);
         } else {

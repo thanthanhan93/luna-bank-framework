@@ -12,6 +12,9 @@ export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
+export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
+const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+export const sameText = (a, b) => norm(a) === norm(b);
 export const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 export const writeJson = (f, o) => {
@@ -41,7 +44,7 @@ export const unitText = (u, logText, stubText) =>
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, claim, label, scope, reason, intent}; drop reason in-repo|not-durable; todo without intent becomes a drop (not-durable); `target`/`match` rejected.
+// Extractor schema: {line, claim, label, scope, reason, intent}; drop reason in-repo|not-durable; todo without intent, or with intent restating its claim, becomes a drop (not-durable); `target`/`match` rejected.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
@@ -73,7 +76,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
         else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
           out = { ...out, label: 'drop', reason: `unknown-project:${s}` };
         } else if (c.label === 'todo') {
-          if (typeof c.intent !== 'string' || !c.intent.trim()) {
+          if (typeof c.intent !== 'string' || !c.intent.trim() || sameText(c.intent, c.claim)) {
             out = { ...out, label: 'drop', reason: 'not-durable' };
           }
         }
