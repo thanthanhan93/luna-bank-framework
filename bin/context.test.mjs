@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
+import { OC_MAX } from './context.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -150,26 +151,27 @@ test('bad file is skipped, rest still printed', () => {
 });
 
 test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
+  assert.equal(OC_MAX, 22000);
   const bank = tmp(), repo = mkrepo('p6');
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
   put(bank, 'knowledge/p6/a.md', note('ok'));
   put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
   const g = run(bank, repo, 'context', 'rules', '--global').stdout;
-  assert.ok(g.length > 10000 && g.length < 20000); assert.doesNotMatch(g, /truncated/);
+  assert.ok(g.length > 10000 && g.length < 22000); assert.doesNotMatch(g, /truncated/);
   assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
   put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
   assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
-  put(bank, 'rules/global/big.md', 'x'.repeat(20000 - base) + '\n');
-  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 20000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
+  put(bank, 'rules/global/big.md', 'x'.repeat(22000 - base) + '\n');
+  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /limit 22000/); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
   const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout;
-  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < 20000); assert.doesNotMatch(gs, /truncated/); // protocol + rules --global + index
+  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < 22000); assert.doesNotMatch(gs, /truncated/); // protocol + rules --global + index
   // opencode budget counts the protocol: a rule that fits only if the protocol were free is shed; one that fits with it stays loaded
-  const room = 20000 - ix.length - pr.length;
+  const room = 22000 - ix.length - pr.length;
   put(bank, 'rules/global/big.md', 'x'.repeat(room - 100) + '\n');
-  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < 20000);
+  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < 22000);
   put(bank, 'rules/global/big.md', 'x'.repeat(room + 100) + '\n');
-  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < 20000);
+  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < 22000);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
   put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
