@@ -15,7 +15,7 @@ export function items(proj) {
   const fs = readdirSync(d);
   const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
-    const id = f.slice(0, -3), p = load(join(d, f)), fm = p?.fm || {};
+    const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
     const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
     const cfile = join(d, `${id}.claim`);
