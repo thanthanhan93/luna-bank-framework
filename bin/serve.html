@@ -11,7 +11,9 @@
   --pill-rules-bg: #ffebe9; --pill-rules-text: #cf222e;
   --pill-knowledge-bg: #ddf4ff; --pill-knowledge-text: #0969da;
   --pill-work-bg: #dafbe1; --pill-work-text: #1a7f37;
-  --code-bg: #f6f8fa; --state-taken: #0969da; --state-blocked: #cf222e;
+  --code-bg: #f6f8fa; --state-taken: #0969da; --state-blocked: #cf222e; --state-done: #1a7f37; --state-open: #0969da;
+  --curated-bg: #dafbe1; --curated-text: #1a7f37;
+  --uncurated-bg: #bc4c00; --uncurated-text: #ffffff;
   --overview: #8f4b00; --overview-bg: #fff8c5;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,7 +26,9 @@
     --pill-rules-bg: #3d171a; --pill-rules-text: #ff7b72;
     --pill-knowledge-bg: #122840; --pill-knowledge-text: #79c0ff;
     --pill-work-bg: #132d1b; --pill-work-text: #7ee787;
-    --code-bg: #161b22; --state-taken: #4493f8; --state-blocked: #f85149;
+    --code-bg: #161b22; --state-taken: #4493f8; --state-blocked: #f85149; --state-done: #3fb950; --state-open: #388bfd;
+    --curated-bg: #132d1b; --curated-text: #7ee787;
+    --uncurated-bg: #bd561d; --uncurated-text: #ffffff;
     --overview: #f0b72f; --overview-bg: #272115;
   }
 }
@@ -35,7 +39,7 @@ body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 13
 #bpath { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50vw; font-family: ui-monospace, SFMono-Regular, monospace; }
 #app { display: flex; flex: 1; overflow: hidden; }
 #l { width: 42%; min-width: 320px; max-width: 480px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--side-bg); }
-#bar { position: sticky; top: 0; display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--side-bg); z-index: 1; }
+#bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--side-bg); z-index: 1; align-items: center; }
 input, select { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
 #q { flex: 1; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
@@ -54,6 +58,9 @@ details > .f { margin-left: 10px; }
 .f:hover { background: var(--hover); }
 .f.on { background: var(--selected); }
 .f-overview { background: var(--overview-bg); }
+.f-dead { opacity: 0.55; }
+.f-dead .f-name, .f-dead .n { text-decoration: line-through; }
+.f-done { opacity: 0.75; }
 .f:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .f-name { font-weight: 500; flex-shrink: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -69,6 +76,11 @@ details > .f { margin-left: 10px; }
 .chip-global { background: var(--bg-subtle); color: var(--text-muted); }
 .chip-taken { background: var(--state-taken); border-color: var(--state-taken); color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: var(--state-blocked); color: #fff; }
+.chip-open { background: var(--primary-light); border-color: var(--state-open); color: var(--state-open); }
+.chip-done { background: var(--pill-work-bg); border-color: var(--state-done); color: var(--state-done); }
+.chip-curated { background: var(--curated-bg); border-color: var(--curated-text); color: var(--curated-text); }
+.chip-uncurated { background: var(--uncurated-bg); border-color: var(--uncurated-bg); color: var(--uncurated-text); font-weight: 700; }
+.chip-dead { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
 .chip-overview { background: var(--overview-bg); color: var(--overview); border-color: var(--overview); }
 .g-kind { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .g-rules { border-left: 3px solid var(--pill-rules-text); } .g-knowledge { border-left: 3px solid var(--pill-knowledge-text); } .g-work { border-left: 3px solid var(--pill-work-text); }
@@ -94,6 +106,11 @@ details > .f { margin-left: 10px; }
 .doc-body p { margin: 0.6em 0; }
 .doc-body ul { padding-left: 20px; margin: 0.6em 0; }
 .doc-body li { margin: 0.25em 0; }
+.doc-body li.td { list-style: none; margin-left: -14px; }
+.doc-body li.td .cb { display: inline-block; width: 1.3em; font-weight: bold; }
+.doc-body li.td-open .cb { color: var(--warn-border); }
+.doc-body li.td-done { text-decoration: line-through; color: var(--text-muted); }
+.doc-body li.td-done .cb { color: var(--state-done); text-decoration: none; display: inline-block; }
 .doc-body pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
 .doc-body code { background: var(--code-bg); padding: 2px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 85%; }
 .doc-body pre code { background: none; padding: 0; }
@@ -118,6 +135,7 @@ table.fm td:first-child { font-weight: 600; color: var(--text-muted); width: 120
       <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
       <select id=s aria-label="Sort files"><option value=path>by folder</option><option value=created>oldest created</option><option value=mtime>oldest modified</option></select>
       <button id=sem class=btn>semantic</button>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);cursor:pointer;user-select:none"><input type=checkbox id=hd> hide dead</label>
     </div>
     <div id=warn role=status></div>
     <div id=t></div>
@@ -163,7 +181,10 @@ function group(title, rows, key, filtering, head) {
 }
 
 function row(f, flat) {
-  const s = $('s').value, r = el('div', null, 'f' + (f.p === cur ? ' on' : ''));
+  let cls = 'f' + (f.p === cur ? ' on' : '');
+  if (f.dead) cls += ' f-dead';
+  if (f.state === 'done') cls += ' f-done';
+  const s = $('s').value, r = el('div', null, cls);
   r.title = f.p; r.tabIndex = 0; r.setAttribute('role', 'button'); r.setAttribute('aria-label', f.p);
   r.onclick = () => { fromTree = true; show(f.p); };
   r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromTree = true; show(f.p); } };
@@ -171,6 +192,11 @@ function row(f, flat) {
   const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) r.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   r.append(el('span', name, 'f-name'), el('span', f.summary, 'n m'), el('span', (s === 'mtime' ? f.mtime : f.created) || '', 'm f-date'));
+  if (f.curated === true) r.append(chip('curated', 'chip-curated'));
+  else if (f.curated === false) r.append(chip('uncurated', 'chip-uncurated'));
+  if (f.state) r.append(chip(f.state, 'chip-' + f.state));
+  else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) r.append(chip('open', 'chip-open'));
+  if (f.dead) r.append(chip('dead', 'chip-dead'));
   if (f.refs.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
@@ -192,13 +218,13 @@ function trashRow(x) {
 }
 
 function draw() {
-  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, filtering = !!q, t = $('t');
+  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, filtering = !!q, t = $('t');
   t.replaceChildren();
   if (semHits !== null) {
     if (semHits.status) t.append(el('p', semHits.status, 'm'));
     const hits = semHits.hits.filter(h => {
       const f = S.files.find(x => x.p === h.path);
-      return f && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
+      return f && (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
     });
     if (!hits.length) {
       t.append(el('p', 'No semantic matches.', 'm empty-msg'));
@@ -215,10 +241,10 @@ function draw() {
     }
     return;
   }
-  const fs = S.files.filter(f => (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+  const fs = S.files.filter(f => (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
   if (s === 'path') {
     const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
-    const open = fs.filter(f => f.state);
+    const open = fs.filter(f => f.state === 'taken' || f.state === 'blocked');
     if (open.length) {
       const rows = open.map(f => { const r = row(f, false); r.replaceChildren(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'f-name n'), scopeChip(f), chip(f.state, 'chip-' + f.state), el('span', f.summary, 'n m')); return r; });
       const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
@@ -309,7 +335,17 @@ function render(t) {
     const li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/), h = l.match(/^(#{1,6})\s+(.*)/);
     if (list && !li) { out += '</ul>'; list = false; }
     if (/^```/.test(l)) code = '';
-    else if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(li[1])}</li>`; }
+    else if (li) {
+      if (!list) { out += '<ul>'; list = true; }
+      const txt = li[1];
+      if (/^\[ \] /.test(txt)) {
+        out += `<li class="td td-open"><span class=cb>☐</span>${inline(txt.slice(4))}</li>`;
+      } else if (/^\[[xX]\] /.test(txt)) {
+        out += `<li class="td td-done"><span class=cb>☑</span>${inline(txt.slice(4))}</li>`;
+      } else {
+        out += `<li>${inline(txt)}</li>`;
+      }
+    }
     else if (h) { const n = Math.min(h[1].length + 1, 6); out += `<h${n}>${inline(h[2])}</h${n}>`; }
     else if (l.trim()) out += `<p>${inline(l)}</p>`;
   }
@@ -331,6 +367,6 @@ async function doSem() {
 $('sem').onclick = doSem;
 $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
 
-for (const id of ['q', 'k', 'pj', 's']) $(id).oninput = () => { semHits = null; draw(); };
+for (const id of ['q', 'k', 'pj', 's', 'hd']) $(id).oninput = () => { semHits = null; draw(); };
 load();
 </script>
