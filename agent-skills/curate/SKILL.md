@@ -71,15 +71,10 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
       Tell the user to add it by direct rule order in a session (user-ordered rule, source = user quote).
       No lessons: continue.
    Then the rule-draft flow:
-   Run `bank curate apply --run <id> --show`.
-   Prints optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)`) followed by `---`, then per draft: number, `NEW|EDIT|move`, target, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, and raw `git diff --no-index`.
-   Render from the `--show` output and `<run dir>/drafts.json` in that ref's Rule drafts template; read nothing else for this.
-   If there are skip entries, show the `SKIPPED (not asked) - <n>` block first (view-only, never truncated, no y/n; omit the block when there are none).
-   Show non-skip drafts in batches of at most 10 drafts per prompt under `LESSONS - batch <b> (drafts <from>-<to> / <n>)` with run-wide `[i/n]` numbering, items separated by `---`, rendered as Markdown (not wrapped in one code block).
+   Run `bank curate apply --run <id> --show` and render per that ref's Rule drafts section: Skipped block first, then drafts in batches of at most 10.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render that draft, ask y/n again.
    After all batches are answered, apply approved drafts in one call: `bank curate apply --run <id> --yes <1,3,...>`.
-   Copies approved staged files into `rules/`, sets frontmatter (`source`, `created`, `summary`), deletes any `from` path, writes `apply.json`, and appends declined drafts to `rules/declined.jsonl`.
    No drafts or all skipped: proceed to step 9.
 9. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
