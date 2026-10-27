@@ -17,6 +17,10 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
 ## Overview note
-- `knowledge/<project>/overview.md`, one per project.
-- `summary` says what the project does; the body lists aliases, repo path, where its docs live (repo `docs/`, `work/<project>/docs/`, or a Confluence/Jira link), entry points.
-- Written from the repo (README, layout) with `source: <repo>/README.md`.
+- `knowledge/<project>/overview.md`, one per project. `summary` says what the project does. Written from the repo (README, layout) with `source: <repo>/README.md`.
+- The body has these sections:
+  - **aliases**: every name the entity is known by (repo, GitHub `org/repo`, local checkout, workspace name, dataset prefix) - what `bank search` matches.
+  - **repo path**: where the code lives: GitHub repo + local checkout path.
+  - **docs link**: where its docs live: repo `docs/`, `work/<project>/docs/`, or a Confluence/Jira link.
+  - **entry points**: the file that decides a value or the place to open first (deploy workflow, config, macro).
+  - **Related**: cross-project pointers this project depends on, entity names + repo/path.
