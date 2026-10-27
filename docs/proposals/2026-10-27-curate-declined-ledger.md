@@ -27,7 +27,7 @@ Today:
 | Reader | `curate-drafter` step 2, when drafting an evidence-backed lesson (after `user-ordered` and `no-evidence` skip checks) |
 | Match test | Same root cause, or an edit (`kind: edit`) to the same target with the same change; same topic alone is not a match |
 | Match output | Normal draft with staged file plus `declined_before: {summary, src, run, date}` copied from the matching ledger line; never skipped by the drafter |
-| Semantics | Matched drafts go to the user with a `Declined before <date> (run <run>): <summary>. Earlier source: <src>` tag and default `Recommend: n`; the user may still approve `y` |
+| Semantics | Matched drafts go to the user with a `Declined before <date> (run <run>): <summary>. Earlier source: <src>` tag; the agent decides `Recommend` (y, n or e) from the quote and diff, like any draft; the user may still approve `y` |
 | Skips & batching | `DRAFT_SKIPS = ['no-evidence', 'user-ordered']`, each requiring a non-empty `reason` (`user-ordered` only when `<bank>/<target>` exists on disk); `apply --show` and step 8 render a view-only `SKIPPED` section before asking drafts in batches of at most 10 |
 | Reopen | Delete the ledger line, or the user orders the rule in a session |
 | Session | Never reads the ledger; not loaded at session start |
@@ -45,6 +45,7 @@ Recommendation 1B: the drafter drops ledger matches as a skip, and `apply --show
 User choice 1C: a ledger match is drafted and tagged with `declined_before` instead of skipped.
 Dissent: a declined lesson can return to the user prompt on every recurrence; the user decides y/n each time, with date and source shown.
 Risk accepted by the user: repeated prompts for lessons already declined; the user carries this out without relitigating.
+The user also ruled that the agent, not a fixed default, decides the recommendation for a declined-before draft (no default `Recommend: n`).
 Also chosen, 2A: a view-only `SKIPPED` section before the draft prompts, draft questions in batches of at most 10, `SKIPPED` never truncated.
 Also chosen: a `user-ordered` skip requires `(bank: <target>)` on an existing file; a missing file is a user-ordered delete, not a skip.
 

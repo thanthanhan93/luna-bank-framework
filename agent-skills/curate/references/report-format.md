@@ -52,7 +52,7 @@ Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/dr
   - One `bank curate apply --run <id> --yes <list>` runs at the end with all collected `y` answers.
 - When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
   - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
-  - Default `Recommend: n` with the reason that it was declined before for the same root cause (the user may still choose `y`).
+  - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.
 
 Template per draft:
 ````markdown
