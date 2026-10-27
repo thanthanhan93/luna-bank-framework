@@ -85,7 +85,7 @@ const server = createServer(async (req, res) => {
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/commit': {
-        const r = snapshotBank();
+        const r = await snapshotBank();
         if (r.committed) console.log('committed bank snapshot');
         const status = !r.stop ? 200 : (r.code === 0 ? 409 : 500);
         return send(status, JSON.stringify({ committed: r.committed, held: r.held, messages: r.messages.map(m => m.text), code: r.code, stop: r.stop }), 'application/json');

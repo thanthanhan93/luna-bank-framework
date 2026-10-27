@@ -256,7 +256,7 @@ test('snapshotBank: commits one new file without pushing to origin', () => {
 
     put(repo, 'knowledge/new.md', '# New\n');
     const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
-    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? m.snapshotBank() : { missing: true }));`);
+    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? await m.snapshotBank() : { missing: true }));`);
     assert.deepEqual(res, { code: 0, stop: false, committed: true, held: [], messages: [] });
     assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: /);
     assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/new.md');
@@ -274,12 +274,12 @@ test('snapshotBank: holds back file matching SECRETS pattern', () => {
     put(repo, 'knowledge/secret.md', `token ${token}\n`);
     put(repo, 'knowledge/clean.md', '# ok\n');
     const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
-    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? m.snapshotBank() : { missing: true }));`);
+    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? await m.snapshotBank() : { missing: true }));`);
     assert.equal(res.code, 0);
     assert.equal(res.stop, false);
     assert.equal(res.committed, true);
     assert.deepEqual(res.held, ['knowledge/secret.md']);
-    assert.deepEqual(res.messages, [{ level: 'error', text: 'bank sync: held back knowledge/secret.md (possible secret github token)' }]);
+    assert.deepEqual(res.messages, [{ level: 'warn', text: 'bank sync: held back knowledge/secret.md (possible secret github token)' }]);
     assert.ok(!g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').includes('secret.md'));
     assert.ok(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').includes('clean.md'));
   } finally {
@@ -291,7 +291,7 @@ test('snapshotBank: clean tree returns committed false and stop false', () => {
   const repo = bareSync('snapclean');
   try {
     const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
-    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? m.snapshotBank() : { missing: true }));`);
+    const res = runNode(repo, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? await m.snapshotBank() : { missing: true }));`);
     assert.deepEqual(res, { code: 0, stop: false, committed: false, held: [], messages: [] });
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -302,7 +302,7 @@ test('snapshotBank: not a git repo returns code 1 and stop true', () => {
   const plainDir = tmp();
   try {
     const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
-    const res = runNode(plainDir, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? m.snapshotBank() : { missing: true }));`);
+    const res = runNode(plainDir, `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(typeof m.snapshotBank === 'function' ? await m.snapshotBank() : { missing: true }));`);
     assert.deepEqual(res, {
       code: 1,
       stop: true,
