@@ -147,6 +147,24 @@ test('curate agents: extractor exempts pointers from in-repo; dedup routes point
   assert.ok(factSec.indexOf('<scope>/overview') < factSec.indexOf('- Tie-break:'), 'pointer rules must precede Tie-break');
 });
 
+test('curate-writer: handles <scope>/overview targets, legacy labels, and off-topic non-pointers', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
+  const steps = wr.split('## Steps\n')[1]?.split('\n## ')[0] ?? '';
+  assert.ok(steps, 'missing `## Steps` section in curate-writer.md');
+  assert.ok(steps.includes('Target `<scope>/overview`'), 'missing Target `<scope>/overview` block in Steps');
+  assert.match(steps, /cwd:.*work\/<scope>\/log\//);
+  assert.ok(steps.includes('luna-bank-framework'), 'missing repo= guard for luna-bank-framework');
+  assert.match(steps, /pointer-only overview.*work\/<project>\/log\/<log>/);
+  for (const label of ['Aliases:', 'Repo:', 'Entry points:']) {
+    assert.ok(steps.includes(label), `curate-writer overview rules missing "${label}"`);
+  }
+  assert.match(steps, /never add a duplicate `## ` heading/);
+  assert.match(steps, /leave frontmatter `source:` unchanged/);
+  assert.match(steps, /CORRECTS.*every line.*old value/);
+  assert.match(steps, /not a pointer[\s\S]*`skip`[\s\S]*`off-topic:/);
+});
+
 test('output cap: context truncated, check flags it', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));
