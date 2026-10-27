@@ -69,6 +69,67 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   } finally { srv.kill(); }
 });
 
+test('serve: state flags curated/dead/done', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'work/p/log/a.md', '---\ncurated: run1\n---\nlog A content\n');
+  put(bank, 'work/p/log/b.md', 'log B uncurated content\n');
+  put(bank, 'work/p/log/x-stub-1.md', 'stub content\n');
+  put(bank, 'knowledge/p/old.md', '---\ninvalid_at: 2026-01-01\nsummary: old\n---\nbody\n');
+  put(bank, 'knowledge/p/active.md', '---\nsummary: active\n---\nbody\n');
+  put(bank, 'work/p/backlog/done/z-2026-10-01.md', '# done item\n');
+  put(bank, 'work/p/backlog/open.md', '# open item\n- [ ] do\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json();
+
+    const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
+    assert.equal(byP['work/p/log/a.md'].curated, true);
+    assert.equal(byP['work/p/log/b.md'].curated, false);
+    assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
+    assert.equal('curated' in byP['knowledge/p/old.md'], false);
+    assert.equal('curated' in byP['knowledge/p/active.md'], false);
+
+    assert.equal(byP['knowledge/p/old.md'].dead, true);
+    assert.equal('dead' in byP['knowledge/p/active.md'], false);
+    assert.equal('dead' in byP['work/p/log/a.md'], false);
+
+    assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
+    assert.equal(byP['work/p/backlog/open.md'].state, undefined);
+  } finally { srv.kill(); }
+});
+
+test('serve: /api/search returns hits and handles empty q', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'knowledge/p/note.md', '---\nsummary: note about quokka\n---\nDistinctiveQuokkaWord in body\n');
+
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], {
+    env: {
+      ...process.env,
+      MEMORY_BANK: bank,
+      BANK_TRASH: trash,
+      BANK_EMBED_BUDGET_MS: '1',
+      OLLAMA_HOST: 'http://127.0.0.1:1',
+    },
+  });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const searchRes = await (await fetch(`${base}/api/search?q=DistinctiveQuokkaWord`)).json();
+    assert.ok(typeof searchRes.status === 'string');
+    assert.ok(Array.isArray(searchRes.hits));
+    assert.ok(searchRes.hits.some(h => h.path === 'knowledge/p/note.md'));
+
+    const emptyRes = await (await fetch(`${base}/api/search?q=`)).json();
+    assert.deepEqual(emptyRes, { status: '', hits: [] });
+
+    const noQRes = await (await fetch(`${base}/api/search`)).json();
+    assert.deepEqual(noQRes, { status: '', hits: [] });
+  } finally { srv.kill(); }
+});
+
 test('serve: walk never follows a symlinked dir, and a symlinked .md whose target is inside the bank is not listed either', async () => {
   const bank = tmp();
   put(bank, 'knowledge/p/real.md', 'real note\n');

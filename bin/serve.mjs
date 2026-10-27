@@ -7,7 +7,7 @@ import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
 import { items } from './backlog.mjs';
-import { parse } from './frontmatter.mjs';
+import { parse, isCuratedText } from './frontmatter.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -26,7 +26,11 @@ function state() {
     const p = join(k, f); let t, st;
     try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
     const { fm, body } = parse(t), str = v => [].concat(v ?? '').join(' ');
-    files.push({ p, dir: dirname(p), t, summary: str(fm?.summary) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) });
+    const entry = { p, dir: dirname(p), t, summary: str(fm?.summary) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
+    if (/^work\/[^/]+\/log\//.test(p)) entry.curated = isCuratedText(t);
+    if (fm && 'invalid_at' in fm) entry.dead = true;
+    if (/^work\/[^/]+\/backlog\/done\//.test(p)) entry.state = 'done';
+    files.push(entry);
   }
   // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
   for (const f of files) {
@@ -56,7 +60,7 @@ function restore(id, p) {
   return [204, ''];
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
   const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); /* no clickjacked Delete */ res.end(body); };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host'); // DNS rebinding
@@ -67,6 +71,12 @@ const server = createServer((req, res) => {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
+      case 'GET /api/search': {
+        const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
+        if (!hasTerms(query)) return send(200, JSON.stringify({ status: '', hits: [] }), 'application/json');
+        const { status, hits } = await searchFull(BANK, query, { k: 20, warn: () => {} });
+        return send(200, JSON.stringify({ status, hits }), 'application/json');
+      }
       case 'DELETE /api/file': {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
