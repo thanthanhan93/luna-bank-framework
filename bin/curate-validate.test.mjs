@@ -180,12 +180,33 @@ test('validate: todo tag from (backlog id) ending', () => {
   assert.deepEqual(rj(d, 'dedup-in-todo.json')[0].claim, 'do the thing (backlog item-x)');
 });
 
-test('validate: todo without intent is rejected', () => {
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p' })] }), ['l1.md: #1: todo without intent']);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: '' })] }), ['l1.md: #1: todo without intent']);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: '   ' })] }), ['l1.md: #1: todo without intent']);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: 123 })] }), ['l1.md: #1: todo without intent']);
-  assert.deepEqual(val({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: null })] }), ['l1.md: #1: todo without intent']);
+test('validate: todo without intent becomes a not-durable drop', () => {
+  for (const intent of [undefined, '', '   ', 123, null]) {
+    const r = validateBatch({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent })] }, U, 'p', () => true);
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.cands.length, 1);
+    assert.equal(r.cands[0].label, 'drop');
+    assert.equal(r.cands[0].reason, 'not-durable');
+  }
+  const ok = validateBatch({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: 'valid intent' })] }, U, 'p', () => true);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.cands.length, 1);
+  assert.equal(ok.cands[0].label, 'todo');
+  assert.equal(ok.cands[0].intent, 'valid intent');
+});
+
+test('validate: batch with one intent-less todo still succeeds and lists it in drops.json', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'todo', claim: 't-drop-no-intent', intent: '' })] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const drops = rj(d, 'drops.json');
+  const dropped = drops.find(x => x.claim === 't-drop-no-intent');
+  assert.ok(dropped, 'drops.json should contain entry with claim');
+  assert.equal(dropped.reason, 'not-durable');
+  assert.equal(dropped.label, 'drop');
+  const todos = rj(d, 'dedup-in-todo.json');
+  assert.equal(todos.some(x => x.claim === 't-drop-no-intent'), false);
 });
 
 test('validate: todo intent reaches dedup-in-todo.json', () => {
