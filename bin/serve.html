@@ -340,25 +340,6 @@ select:focus {
   box-shadow: var(--shadow-focus);
 }
 
-#dir {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.15s var(--ease);
-}
-
-#dir:hover {
-  color: var(--text);
-  background: var(--hover);
-  border-color: var(--text-muted);
-}
-
 .hide-dead {
   display: inline-flex;
   align-items: center;
@@ -970,14 +951,13 @@ table.fm td:first-child {
   <aside id=l>
     <div id=bar>
       <div id=bar-search>
-        <input id=q placeholder="Search path or summary..." autofocus aria-label="Filter path or summary">
-        <button id=sem class=btn title="semantic search over knowledge/ only">semantic</button>
+        <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
+        <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
       </div>
       <div id=bar-filters>
         <select id=k aria-label="Filter by kind"><option value="">all</option><option>rules</option><option>knowledge</option><option>work</option></select>
         <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
         <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=mtime>modified</option></select>
-        <button id=dir class=btn aria-label="Toggle sort direction">newest first</button>
         <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
       </div>
     </div>
@@ -991,13 +971,8 @@ const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
 const KINDS = ['rules', 'knowledge', 'work'];
-let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false, desc = true;
+let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false;
 const opened = new Set(['#open']);
-
-function updateDirLabel() {
-  const s = $('s').value;
-  $('dir').textContent = s === 'name' ? (desc ? 'Z-A' : 'A-Z') : (desc ? 'newest first' : 'oldest first');
-}
 
 async function load() {
   S = await (await api('/api/state')).json();
@@ -1074,8 +1049,8 @@ function draw() {
   const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, filtering = !!q, t = $('t');
   t.replaceChildren();
   if (semHits !== null) {
-    if (['knowledge only', semHits.status].filter(Boolean).join(' · '))
-      t.append(el('p', ['knowledge only', semHits.status].filter(Boolean).join(' · '), 'm'));
+    if (['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '))
+      t.append(el('p', ['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '), 'm'));
     const hits = semHits.hits.filter(h => {
       const f = S.files.find(x => x.p === h.path);
       return f && (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
@@ -1103,11 +1078,11 @@ function draw() {
       const bn = b.p.split('/').pop().replace(/\.md$/, '');
       diff = an.localeCompare(bn);
     } else if (s === 'modified') {
-      diff = (a.mtime || '').localeCompare(b.mtime || '');
+      diff = -(a.mtime || '').localeCompare(b.mtime || '');
     } else {
-      diff = (a.created || '0000').localeCompare(b.created || '0000');
+      diff = -(a.created || '0000').localeCompare(b.created || '0000');
     }
-    return desc ? -diff : diff;
+    return diff;
   });
 
   const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
@@ -1224,15 +1199,6 @@ $('sem').onclick = doSem;
 $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
 
 $('s').onchange = () => {
-  desc = $('s').value !== 'name';
-  updateDirLabel();
-  semHits = null;
-  draw();
-};
-
-$('dir').onclick = () => {
-  desc = !desc;
-  updateDirLabel();
   semHits = null;
   draw();
 };
