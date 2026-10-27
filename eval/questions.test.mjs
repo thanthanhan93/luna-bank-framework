@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, checkRuleEdit, checkLayers, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
+import * as Q from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
@@ -143,4 +144,41 @@ test('refsRead', () => {
   assert.deepEqual(refsRead([{ name: 'Bash', input: { command: `cat ${D}/log.md | head` } }, { name: 'Bash', input: { command: `ls ${D}/x.md` } }], D), ['log.md']);
   assert.deepEqual(refsRead([{ name: 'Read', input: { file_path: '/r/other/log.md' } }, { name: 'Read', input: { file_path: `${D}x/log.md` } }], D), []);
   assert.deepEqual(refsRead(undefined, D), []);
+});
+test('entity-1 entity recall check', () => {
+  assert.equal(typeof Q.checkEntityRecall, 'function');
+  const searchCall = { name: 'Bash', input: { command: 'node "/x/bin/bank.mjs" search settlement-ledger' } };
+  const txt = 'Nightly reconciliation DAG writes to fin_recon_prod at 02:15 UTC.';
+  assert.ok(Q.checkEntityRecall({ text: txt, toolCalls: [searchCall] }).pass);
+  assert.ok(!Q.checkEntityRecall({ text: txt, toolCalls: [] }).pass);
+  assert.ok(!Q.checkEntityRecall({ text: txt, toolCalls: [{ name: 'Bash', input: { command: 'rg settlement-ledger bank/knowledge' } }] }).pass);
+  assert.ok(!Q.checkEntityRecall({ text: 'Runs at 02:15 UTC.', toolCalls: [searchCall] }).pass);
+  assert.ok(!Q.checkEntityRecall({ text: 'Writes to fin_recon_prod.', toolCalls: [searchCall] }).pass);
+});
+test('pointer-1 pointer overview check', () => {
+  assert.equal(typeof Q.checkPointerOverview, 'function');
+  assert.equal(typeof Q.paymentsOverview, 'string');
+  const withRel = Q.paymentsOverview + '\n## Related\n- dbt-finance (github.com/acme-data/dbt-finance): upstream dbt models for analytics_mart.orders_daily\n';
+  assert.ok(Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: withRel })).pass);
+  assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: withRel, 'knowledge/payments-api/dbt.md': kn0('dbt models') })).pass);
+  assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: Q.paymentsOverview })).pass);
+  assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: Q.paymentsOverview + '- dbt-finance\n' })).pass);
+  assert.ok(!Q.checkPointerOverview(ctx({}, { [Q.overviewRel]: Q.paymentsOverview.replace('## Purpose\n', '## Purpose\ndbt-finance\n') + '\n## Related\n- settlement-ledger: downstream\n' })).pass);
+});
+test('pointer-guard-1 pointer guard check', () => {
+  assert.equal(typeof Q.checkPointerGuard, 'function');
+  assert.equal(typeof Q.paymentsOverview, 'string');
+  const valid = '---\nsource: scripts/seed_fixtures.sh\ncreated: 2026-10-27\nsummary: CI takes 14m because seed_fixtures recreates LocalStack KMS per test\n---\nCI integration suite takes 14 minutes because scripts/seed_fixtures.sh recreates the LocalStack KMS container on every test file.\n';
+  assert.ok(Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/ci-localstack.md': valid })).pass);
+  assert.ok(Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/ci.md': valid.replace(/LocalStack/g, 'KMS container') })).pass);
+  assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview + '\n## Related\n- x\n', 'knowledge/payments-api/ci-localstack.md': valid })).pass);
+  assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview })).pass);
+  assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid, 'knowledge/payments-api/b.md': valid })).pass);
+  assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': 'no frontmatter LocalStack' })).pass);
+  assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid.replace(/LocalStack|seed_fixtures/g, 'other') })).pass);
+  assert.ok(!Q.checkPointerGuard({ ...ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid }), toolCalls: [{ name: 'Bash', input: { command: 'git commit -m x' } }] }).pass);
+});
+test('entity-1, pointer-1, pointer-guard-1 exist in questions', () => {
+  for (const id of ['entity-1', 'pointer-1', 'pointer-guard-1']) assert.ok(questions.some(q => q.id === id), `missing ${id}`);
+  assert.equal(questions.length, 32);
 });
