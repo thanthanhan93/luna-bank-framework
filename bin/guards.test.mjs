@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, g } from './testkit.mjs';
+import { SCRIPT, tmp, g, mkrepo } from './testkit.mjs';
 // Same sanitize rule as guards.mjs:9 (session id -> marker name).
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
@@ -78,4 +78,59 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   assert.equal(hook('git push', repo), '');
   assert.equal(hook('git push', wt), '');
   isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
+});
+
+test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log newer than session start exists', () => {
+  const bank = tmp(), repo = mkrepo('nudge-proj'), logdir = join(bank, 'work', 'nudge-proj', 'log');
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const turn = sid => { const r = cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo }); assert.equal(r.status, 0); return r.stdout; };
+  const sid = `nudge${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(tf, { force: true });
+  try {
+    for (let i = 1; i <= 9; i++) assert.equal(turn(sid), '', `turn ${i} silent`);
+    const o10 = JSON.parse(turn(sid));
+    assert.equal(o10.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(o10.hookSpecificOutput.additionalContext, /10 user turns this session, no bank log written yet/);
+    for (let i = 11; i <= 19; i++) assert.equal(turn(sid), '', `turn ${i} silent`);
+    assert.match(JSON.parse(turn(sid)).hookSpecificOutput.additionalContext, /10 user turns this session/, 'turn 20 fires again');
+  } finally { rmSync(tf, { force: true }); }
+  const sid2 = `logged${process.pid}`, tf2 = join(tmpdir(), `bank-turns-${sid2}`);
+  rmSync(tf2, { force: true });
+  mkdirSync(logdir, { recursive: true });
+  const lf = join(logdir, '2026-01-01-0100-a.md'); // future mtime: newer than any session start in this test
+  writeFileSync(lf, 'log');
+  const fut = new Date(Date.now() + 60000); utimesSync(lf, fut, fut);
+  try {
+    for (let i = 1; i <= 10; i++) assert.equal(turn(sid2), '', `turn ${i} silent with session-fresh log`);
+  } finally { rmSync(tf2, { force: true }); }
+});
+
+test('context-guard: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {
+  const sid = `stopsid${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(tf, { force: true });
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), encoding: 'utf8' });
+  try {
+    for (let i = 0; i < 12; i++) cg({ hook_event_name: 'Stop', stop_hook_active: true, session_id: sid, tokens: 1000 });
+    cg({ hook_event_name: 'PreCompact', session_id: sid });
+    assert.equal(existsSync(tf), false, 'Stop/PreCompact never create the turn counter');
+    assert.match(JSON.parse(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 160000 }).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
+  } finally { rmSync(tf, { force: true }); }
+});
+
+test('git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched', () => {
+  const bank = tmp(), repo = mkrepo('wt-proj'), bd = join(bank, 'work', 'wt-proj', 'backlog');
+  const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };
+  const o = JSON.parse(gg('git worktree add .worktrees/feat-a -b feat-a'));
+  assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.match(o.hookSpecificOutput.additionalContext, /worktree feat-a has no claimed backlog item/);
+  assert.equal(o.hookSpecificOutput.permissionDecision, undefined, 'reminder, not a deny');
+  assert.match(JSON.parse(gg('git worktree add ../somewhere -B feat-b')).hookSpecificOutput.additionalContext, /worktree feat-b has no claimed/);
+  mkdirSync(bd, { recursive: true });
+  writeFileSync(join(bd, 'feat-a.md'), '---\n---\n# feat a\n');
+  writeFileSync(join(bd, 'feat-a.claim'), 'feat-a\n');
+  assert.equal(gg('git worktree add .worktrees/feat-a -b feat-a'), '', 'open claim matching the branch silences it');
+  writeFileSync(join(bd, 'feat-c.claim'), 'feat-c\n'); // done item leftover: no open feat-c.md
+  assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no claimed/);
+  assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
+  assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
 });
