@@ -1,7 +1,110 @@
 # Changelog
-<!-- covered through: 0ec5a22 -->
+<!-- covered through: c861ea5 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-10-27 · guards log nudge
+### Changed
+- context-guard: every 10 user turns with no bank log this session, nudges the agent to write one and update the claimed item (c861ea5)
+- git-guard: also inspects `git worktree` commands and reminds when the worktree's backlog item is unclaimed (c861ea5)
+
+## 2026-10-27 · bank web ui
+### Added
+- bank: web dashboard as the landing page; logo and close button return to it (1f075b5, 34c7307)
+- bank: commit button snapshots the bank locally without pushing (60e2d9a, 43b7fad); `serve`: POST /api/commit no longer blocks the event loop (0a2392f)
+- bank: kind tabs, two-line rows, uncommitted badge (991ac40); search, filter and sort rows within folder groups (bcc9f2d, 50df8a7); curated/state/dead chips, tree click-to-scroll (d8a9549, 7449236)
+- serve: /api/search with curated/dead/done flags (3c5d516)
+### Fixed
+- bank: modified-sort value and uncurated card filter (9a62f2f); long tokens wrap in todo rows (668df8b)
+
+## 2026-10-27 · curate todo intent
+### Changed
+- curate: todo candidates for new targets require an intent — extractor writes it, dedup passes it, `backlog add --intent` (651592c, 8aceae0, 1f4eb37)
+- curate: a decision waiting on the user is dropped, not made a todo; validate rejects todos whose intent restates title or claim (da01b9b, d51f805, 3555037)
+
+## 2026-10-27 · orchestrate model bands
+### Changed
+- orchestrate: opencode model bands S/M, L, XL, named with Lumen prefixes (4aec7f0, 573c3eb)
+
+## 2026-10-27 · implementer tdd
+### Changed
+- orchestrate: implementer calls the tdd skill before writing a test; test tied to the brief and the seam (cd43672, d3f3658, 8eed024)
+
+## 2026-10-26 · curate flow + check
+### Changed
+- curate: fewer judgements per agent, dedup step, script does the mechanics (4664894)
+- curate: reports all bank changes, asks the user about lessons before rule approval (8a41c91)
+- curate: `prep --latest N` keeps only the newest N units, sorted by log name (b256ce5, 08c12fb)
+- curate: verify waits for the drafter; step 6 waits for the task-notification, never polls with a Bash loop (5fc5f1b, d829586)
+- curate: step 8 report layout with marks, tree, UPPERCASE; NEW draft diff keeps the + prefix so diff blocks colour (5fc5f1b, 9573031)
+- curate-dedup: todo title max 8 words for short backlog ids (9de27cd)
+- curate-writer: skips status, dedup tie-break, flags off-topic summary lines (0889ff0)
+- orchestrate: implementer reads small files whole, no Grep tool; locates via LSP or Bash grep (a93eeed, 1e012e4)
+- check: scopes to the cwd repo's project + global; all scopes only outside a git repo (e2ca37f)
+### Removed
+- check: backlog item 20-line warning; items may hold context (00e130c)
+
+## 2026-10-26 · implementer reads
+### Changed
+- orchestrate: implementer bounds reads — grep first, stop after 10 reads without the target (5101253)
+
+## 2026-10-26 · implementer brief
+### Changed
+- orchestrate: implementer agent carries fixed brief rules; RED checkout recipe with helpers, resume check (d687e92, 840eab7)
+- setup: links orchestrate agents; implementer takes model per call (de62c85)
+
+## 2026-10-26 · orchestrate plan-first
+### Changed
+- orchestrate: plan-first flow — writing-plans plan as task source, writes one when missing; pre-flight interface scan; new test must fail before the fix; subagent commits (472f917, 899ed2d, 5d14fae)
+
+## 2026-10-25 · curate writer haiku
+### Changed
+- curate: writer runs on haiku after a pilot scored 10/10 vs sonnet 10/10 at ~40% less (7af17bb)
+- eval: curate writer runner (repeat, cost cap, dry seed) and 5 fixture cases (44c7901, abf1a63)
+
+## 2026-10-25 · check commit refs
+### Changed
+- check: resolves knowledge commit refs in the bank repo too (51cf0a4)
+
+## 2026-10-25 · curate agent fixes
+### Fixed
+- curate: extractor marks match=existing only when the target file exists (b756046)
+- curate: drafter outputs one draft per target, merging duplicates (0190ac5)
+- curate: writer retarget report is a dup with null path (c53cca2)
+
+## 2026-10-25 · curate waves
+### Changed
+- curate: extractors and writers spawn in waves of at most 10 (4a625f3)
+- curate: todo target closed under backlog/done/ counts as existing; closed-item todo prints as todo-closed (83859ec, da4d23b)
+
+## 2026-10-25 · curate agents
+### Added
+- curate: SKILL spawns extractor/writer/drafter agents by name with run data only (250fba8, 820c4ef, 3909398)
+- setup: links curate agents into Claude Code and opencode (cacebf1)
+- agents: extractor pilot runs via --system-prompt-file; P0 retired (33c9b66)
+
+## 2026-10-25 · orchestrate one item
+### Changed
+- orchestrate: one backlog item per run; the item worktree is the integration point (14eb267)
+
+## 2026-10-25 · context command
+### Changed
+- context: own SessionStart command; rules no longer carry context loading (78a246e)
+- check: drops OC_WARN, prints context and index size per scope (b1a3f70)
+- spec: rules drop the `paths:` field; check rejects it, adapter read hook updated (3f8e959, 2bf5cdb)
+
+## 2026-10-25 · drop dead code
+### Removed
+- recent: logs snapshot branch (7bbd2ec)
+- backlog: `--prio` flag and `clean` verb (a026c32, 792b95e)
+
+## 2026-10-25 · stub signals
+### Changed
+- log-stub: signals keep tool error text only (72bd830)
+
+## 2026-10-25 · protocol backlog order
+### Changed
+- protocol: backlog add + claim precede a worktree or proposal (ed67f3d)
 
 ## 2026-10-24 · arch dead code
 ### Changed

@@ -36,7 +36,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
-| `ui` | localhost web page: browse, read, delete (trash + restore) bank files; never commits | CLI | CLI |
+| `ui` | localhost web page: dashboard, search/filter/sort, read, delete (trash + restore) bank files; commit button snapshots the bank locally (no push) | CLI | CLI |
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
