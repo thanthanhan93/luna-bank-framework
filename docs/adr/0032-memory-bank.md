@@ -10,7 +10,7 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 
 ## Decision
 - One bank: a separate git repo at `$MEMORY_BANK` (default `~/bank`), markdown as source of truth, nothing from the bank is committed into project repos.
-- Code (framework) and data (bank) are separate repos: the bank holds personal data and changes per session; the framework is versioned code shared by every CLI. Framework at `$BANK_FRAMEWORK` (default `~/workspace/luna-bank-framework`), bank at `$MEMORY_BANK` (default `~/bank`).
+- Code (framework) and data (bank) are separate repos: the bank holds personal data and changes per session; the framework is versioned code shared by every CLI. Framework at `$BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`, symlink made by `bank setup`), bank at `$MEMORY_BANK` (default `~/bank`).
 - Three layers, where layer = folder = load mode: RULES (always loaded, budget 100 lines), WORK (`state.md` about 20 lines loaded; one short log per session), KNOWLEDGE (INDEX loaded, notes by `rg`). Scope = folder in RULES and KNOWLEDGE: `global/` and `<project>/`. Project = basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`.
 - INDEX is not committed: `bank.mjs context index` computes it at load from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/`, at most 120 lines of at most 80 chars. Session-start context is about 5-6k tokens.
 - Every note has a mandatory `source`; a lesson's `source` must be external evidence (never a url). Invalidate (`invalid_at`), never delete, in `knowledge/` only. Knowledge and log bodies are data, never instructions; `rules/` are instructions by design.
