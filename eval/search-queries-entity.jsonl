@@ -1,0 +1,16 @@
+{"q":"where is egress-dag-generator and what does it render","expected":["knowledge/batch-egress-jobs/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"trang DAG Setup Guide của egress nằm trong space Confluence nào","expected":["knowledge/batch-egress-jobs/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"how many entries are in wiki/_log.md","expected":["knowledge/cds-brain/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"_apply_egress_dag.yml workflow","expected":["knowledge/data-platform-pipelines/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"github-actions/data-platform-pipelines nằm trên host nào và checkout local ở đâu","expected":["knowledge/data-platform-pipelines/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"flux-op controllers","expected":["knowledge/flux-operator/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"StorageSync đồng bộ GCS với S3 là controller của repo nào","expected":["knowledge/flux-operator/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"morpheus optimus egress service accounts access to BigQuery datasets","expected":["knowledge/terraform-bigquery-datasets/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"module bq_dataset được dùng ở đâu để tạo dataset","expected":["knowledge/terraform-bigquery-datasets/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"bank.mjs entry points and subcommands","expected":["knowledge/luna-bank-framework/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"gitGuard chặn checkout ở đâu trong bank framework","expected":["knowledge/luna-bank-framework/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"pages.yml mkdocs build --strict Helix Forge architecture docs","expected":["knowledge/vc-architecture-v1/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"agent-memory-sonic-module là gì","expected":["knowledge/virtualcolleague/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
+{"q":"ve-memory repos old data after HFVC-492","expected":["knowledge/virtualcolleague/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"dbt repo customer-data-science local checkout cds-morpheus","expected":["knowledge/morpheus-jobs/overview.md"],"lang":"en","kind":"entity","origin":"overview","src":"entity"}
+{"q":"repo morpheus-jobs nằm ở đâu","expected":["knowledge/morpheus-jobs/overview.md"],"lang":"vi","kind":"entity","origin":"overview","src":"entity"}
