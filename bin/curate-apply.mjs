@@ -31,8 +31,7 @@ function showDrafts(R, ctx) {
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
-    const claim = lg.get(d.target)?.[0];
-    if (claim) console.log(`src: ${claim.split(':')[0]}`);
+    if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
     if (d.declined_before) {
       const db = d.declined_before;
       console.log(`declined-before: ${db.date} run=${db.run} src=${db.src} summary=${db.summary}`);
