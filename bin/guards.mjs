@@ -35,7 +35,6 @@ function contextGuard(input) {
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
   if (h.hook_event_name === 'UserPromptSubmit' && san) turnNudge(h, san);
-  if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
