@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
+import * as sync from './sync.mjs';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
 
@@ -231,4 +232,86 @@ test('hooks.json: SessionStart runs context protocol, rules, index in order', ()
   assert.ok(h[0].endsWith('bank.mjs" context protocol'));
   assert.ok(h[1].endsWith('bank.mjs" context rules'));
   assert.ok(h[2].endsWith('bank.mjs" context index'));
+});
+
+const runNode = (bank, code) => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    cwd: tmp(),
+    env: { ...process.env, MEMORY_BANK: bank },
+    encoding: 'utf8',
+  });
+  if (r.status !== 0) throw new Error(`runNode failed (status ${r.status}): ${r.stderr || r.stdout}`);
+  return JSON.parse(r.stdout.trim());
+};
+
+test('snapshotBank: commits one new file without pushing to origin', () => {
+  const repo = bareSync('snap1');
+  try {
+    const branch = g(repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+    const remote = join(tmp(), 'remote.git');
+    mkdirSync(remote);
+    g(remote, 'init', '--bare', '-q', '-b', branch);
+    g(repo, 'remote', 'add', 'origin', remote);
+    g(repo, 'push', '-q', '-u', 'origin', branch);
+    const remoteHeadBefore = g(remote, 'rev-parse', 'HEAD').trim();
+
+    put(repo, 'knowledge/new.md', '# New\n');
+    const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
+    const res = runNode(repo, `import { snapshotBank } from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(snapshotBank()));`);
+    assert.deepEqual(res, { code: 0, stop: false, committed: true, held: [], messages: [] });
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: /);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/new.md');
+    const remoteHeadAfter = g(remote, 'rev-parse', 'HEAD').trim();
+    assert.equal(remoteHeadAfter, remoteHeadBefore);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('snapshotBank: holds back file matching SECRETS pattern', () => {
+  const repo = bareSync('snapsecret');
+  try {
+    const token = 'ghp_' + 'a'.repeat(36);
+    put(repo, 'knowledge/secret.md', `token ${token}\n`);
+    put(repo, 'knowledge/clean.md', '# ok\n');
+    const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
+    const res = runNode(repo, `import { snapshotBank } from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(snapshotBank()));`);
+    assert.equal(res.code, 0);
+    assert.equal(res.stop, false);
+    assert.equal(res.committed, true);
+    assert.deepEqual(res.held, ['knowledge/secret.md']);
+    assert.deepEqual(res.messages, [{ level: 'error', text: 'bank sync: held back knowledge/secret.md (possible secret github token)' }]);
+    assert.ok(!g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').includes('secret.md'));
+    assert.ok(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').includes('clean.md'));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('snapshotBank: clean tree returns committed false and stop false', () => {
+  const repo = bareSync('snapclean');
+  try {
+    const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
+    const res = runNode(repo, `import { snapshotBank } from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(snapshotBank()));`);
+    assert.deepEqual(res, { code: 0, stop: false, committed: false, held: [], messages: [] });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('snapshotBank: not a git repo returns code 1 and stop true', () => {
+  const plainDir = tmp();
+  try {
+    const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
+    const res = runNode(plainDir, `import { snapshotBank } from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(snapshotBank()));`);
+    assert.deepEqual(res, {
+      code: 1,
+      stop: true,
+      committed: false,
+      held: [],
+      messages: [{ level: 'error', text: 'bank sync: not a git repository' }],
+    });
+  } finally {
+    rmSync(plainDir, { recursive: true, force: true });
+  }
 });

@@ -6,60 +6,81 @@ import { SECRETS } from './stub.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 
-export function syncBank(msgFile = '') {
+export function snapshotBank(msgFile = '') {
+  const messages = [];
   if (!existsSync(BANK) || !isDir(BANK)) {
-    console.error('bank sync: not a git repository');
-    return 1;
+    messages.push({ level: 'error', text: 'bank sync: not a git repository' });
+    return { code: 1, stop: true, committed: false, held: [], messages };
   }
-  if (msgFile) { try { readFileSync(msgFile); } catch (e) { console.error(`bank sync: cannot read --msg file: ${e.code || e.message}`); return 1; } }
+  if (msgFile) {
+    try { readFileSync(msgFile); } catch (e) {
+      messages.push({ level: 'error', text: `bank sync: cannot read --msg file: ${e.code || e.message}` });
+      return { code: 1, stop: true, committed: false, held: [], messages };
+    }
+  }
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 
   const isRepo = runGit(['rev-parse', '--is-inside-work-tree']);
   if (isRepo.status !== 0 || isRepo.stdout.trim() !== 'true') {
-    console.error('bank sync: not a git repository');
-    return 1;
+    messages.push({ level: 'error', text: 'bank sync: not a git repository' });
+    return { code: 1, stop: true, committed: false, held: [], messages };
   }
 
   const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = branchRes.stdout.trim();
   if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
-    console.error('bank sync: detached HEAD');
-    return 1;
+    messages.push({ level: 'error', text: 'bank sync: detached HEAD' });
+    return { code: 1, stop: true, committed: false, held: [], messages };
   }
 
   { // unmerged paths: `add -A` would resolve them and commit conflict markers
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) {
-      console.error(`bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)`);
-      return 0;
+      messages.push({ level: 'error', text: `bank sync: unresolved conflict in ${unmerged.join(', ')}, skipped (resolve by hand)` });
+      return { code: 0, stop: true, committed: false, held: [], messages };
     }
     if (runGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD']).status === 0) { // `commit --only` fails mid-merge with a cryptic fatal
-      console.error('bank sync: merge in progress, skipped (finish or abort it)');
-      return 0;
+      messages.push({ level: 'error', text: 'bank sync: merge in progress, skipped (finish or abort it)' });
+      return { code: 0, stop: true, committed: false, held: [], messages };
     }
   }
 
-  { // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
-    const ents = runGit(['status', '--porcelain', '-uall', '-z']).stdout.split('\0').filter(Boolean), paths = [];
-    for (let i = 0; i < ents.length; i++) {
-      paths.push(ents[i].slice(3));
-      if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
-    }
-    const held = paths.filter(f => {
-      let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted file: let through, committed as deletion
-      if (name) console.error(`bank sync: held back ${f} (possible secret ${name})`);
-      return !!name;
-    });
-    const firstLine = r => (r.stderr || r.stdout || r.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
-    let snap = runGit(['add', '-A']);
-    if (snap.status === 0 && held.length) snap = runGit(['reset', '-q', '--', ...held]);
-    if (snap.status === 0 && runGit(['diff', '--cached', '--quiet']).status !== 0) {
-      const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      snap = runGit(['commit', '-q', ...(msgFile ? ['-F', msgFile] : ['-m', `bank: ${project() || 'snapshot'} ${day}`])]);
-    }
-    if (snap.status !== 0) { console.error(`bank sync: commit failed: ${firstLine(snap)}`); return 0; }
+  // D1: one writer: add -A over the whole bank; possible secrets stay out (D2)
+  const ents = runGit(['status', '--porcelain', '-uall', '-z']).stdout.split('\0').filter(Boolean), paths = [];
+  for (let i = 0; i < ents.length; i++) {
+    paths.push(ents[i].slice(3));
+    if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
   }
+  const held = paths.filter(f => {
+    let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted file: let through, committed as deletion
+    if (name) messages.push({ level: 'error', text: `bank sync: held back ${f} (possible secret ${name})` });
+    return !!name;
+  });
+  const firstLine = r => (r.stderr || r.stdout || r.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
+  let snap = runGit(['add', '-A']);
+  if (snap.status === 0 && held.length) snap = runGit(['reset', '-q', '--', ...held]);
+  let committed = false;
+  if (snap.status === 0 && runGit(['diff', '--cached', '--quiet']).status !== 0) {
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    snap = runGit(['commit', '-q', ...(msgFile ? ['-F', msgFile] : ['-m', `bank: ${project() || 'snapshot'} ${day}`])]);
+    if (snap.status === 0) committed = true;
+  }
+  if (snap.status !== 0) {
+    messages.push({ level: 'error', text: `bank sync: commit failed: ${firstLine(snap)}` });
+    return { code: 0, stop: true, committed: false, held, messages };
+  }
+  return { code: 0, stop: false, committed, held, messages };
+}
+
+export function syncBank(msgFile = '') {
+  const snapRes = snapshotBank(msgFile);
+  for (const m of snapRes.messages) console[m.level](m.text);
+  if (snapRes.stop) return snapRes.code;
+
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
+  const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  const branch = runGit(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
 
   const remoteRes = runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
