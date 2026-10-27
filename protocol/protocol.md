@@ -19,8 +19,8 @@
   /curate merges and invalidates.
   No overview note for the project: write one from the repo (`knowledge.md` Overview note).
   A fact you verified (file, command output, doc, user) that a later session would re-explore or get wrong: write now, exact entity names, reply with the path.
-  Pointer -> add/replace in `knowledge/<p>/overview.md`, p = project it is about, exempt from the one grep in the current repo clause; `Related` goes in both projects (`knowledge.md`).
-  Explaining fact -> separate note `knowledge/<p>/<slug>.md`.
+  Pointer (one line saying where to open something or what it is called: alias, repo path, docs location, entry point, cross-project Related) -> add/replace in `knowledge/<p>/overview.md`, p = project it is about, exempt from the one grep in the current repo clause; `Related` goes in both projects (`knowledge.md`).
+  Explaining fact (how/why, a number, how to do a non-obvious thing, undocumented behaviour, history) -> separate note `knowledge/<p>/<slug>.md`.
   Not a note: what one grep in the current repo shows, task state, or unverified inference - log `Facts:` only.
   Overview note `knowledge/<project>/overview.md`: see `knowledge.md` "Overview note".
 - **Work** `work/<project>/`: task or session state, disposable.

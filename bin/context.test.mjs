@@ -118,11 +118,14 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /add a pointer or replace a pointer verified wrong/);
   assert.match(o, /exempt from.*one grep/);
+  assert.match(o, /Pointer \(one line saying where to open something or what it is called: alias, repo path, docs location, entry point, cross-project Related\) -> add\/replace in `knowledge\/<p>\/overview\.md`/);
+  assert.match(o, /Explaining fact \(how\/why, a number, how to do a non-obvious thing, undocumented behaviour, history\) -> separate note `knowledge\/<p>\/<slug>\.md`/);
   const km = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
     assert.ok(km.includes(h), `knowledge.md missing ${h}`);
   }
   assert.match(km, /Aliases:.*Repo:.*Entry points:/);
+  assert.doesNotMatch(km, /^- (Pointer|Explaining fact)\b/m, 'pointer/explaining-fact definitions live in protocol.md only');
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);
