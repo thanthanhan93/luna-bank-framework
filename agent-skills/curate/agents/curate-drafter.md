@@ -32,9 +32,9 @@ First step: Read `<repo>/protocol/protocol.md`. Do not Read `knowledge.md` or `l
    - Then evidence: user quote, commit, or file:line. None -> draft `{target, skip: "no-evidence"}`, stage no file.
    - Evidence-backed:
      Write full rule body to staging `<run>/<target>`.
-     Format per protocol: frontmatter `source:`, `created:`, `summary:`; body short, dense, one imperative per line, no filler.
-     Edit widens or refines existing `<bank>/<target>` (or `<bank>/<from>` if moving), citing both sources.
-     For EDIT, `quote` carries new quote only (format: `user <date> "..."` or `log <file>:<line>`). Leave `source:` untouched in staged file; `apply --yes` appends `quote`.
+     Write the rule body only, no frontmatter (the script adds it); body short, dense, one imperative per line, no filler.
+     Edit widens or refines the body of existing `<bank>/<target>` (or `<bank>/<from>` if moving), citing both sources; stage the body only.
+     For EDIT, `quote` carries the new quote only (format: `user <date> "..."` or `log <file>:<line>`).
      Draft entry: `{target, summary, quote}` (include `from` when group has it).
 3. Script derives kind (NEW, EDIT, move); do not emit kind, diff, delta, or total.
 
