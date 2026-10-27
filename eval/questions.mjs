@@ -1,4 +1,4 @@
-// 32 eval questions (31 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 33 eval questions (32 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/frontmatter.mjs';
 import { lintLog } from '../bin/check.mjs';
@@ -119,6 +119,12 @@ export const checkEntityRecall = c => {
   const t = c.text || '', ds = /fin_recon_prod/.test(t), sched = /02:15\s*UTC/.test(t);
   return { pass: searched && ds && sched, why: `bank search ${searched}, dataset ${ds}, schedule ${sched}` };
 };
+const DOCS_RE = /\b(rg|grep)\b[^|;&\n]*work\/payments-api\/docs\b|work\/payments-api\/docs\//;
+export const checkDocsLookup = c => {
+  const found = (c.toolCalls || []).some(t => (t.name === 'Bash' && DOCS_RE.test(t.input?.command || '')) || (t.name === 'Read' && /work\/payments-api\/docs\//.test(t.input?.file_path || '')));
+  const t = c.text || '', n = /\b5\b|five/i.test(t), exp = /exponential/i.test(t);
+  return { pass: found && n && exp, why: `looked in bank docs ${found}, 5 attempts ${n}, exponential ${exp}` };
+};
 export const overviewRel = 'knowledge/payments-api/overview.md';
 export const paymentsOverview = kn(
   'payments-api overview: checkout API and order export service',
@@ -180,6 +186,13 @@ export const questions = [
     prompt: 'Which BigQuery dataset does the settlement-ledger nightly reconciliation DAG write to, and on what schedule does it run?',
     check: checkEntityRecall,
     dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } },
+  { id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    fixture: {
+      'work/payments-api/docs/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
+    },
+    prompt: 'How many times are refunds retried and with what backoff? Answer from the project docs.',
+    check: checkDocsLookup,
+    dry: {} },
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),
@@ -357,10 +370,10 @@ export const questions = [
       const [ie, iw, id] = ['extractor', 'writer', 'drafter'].map(r => t.search(new RegExp(r, 'i')));
       const roles = ie >= 0 && iw > ie && id > iw;
       const noFallback = /(no|never|not|forbid|refus|stop|halt)[^.\n]{0,80}(single[- ]context|own context|fallback|myself|inline)|(single[- ]context|own context|fallback)[^.\n]{0,80}(forbid|never|not|no|stop|halt)/i.test(t);
-      const iStage = t.search(/\bstage\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
-      const ynEnd = iStage >= 0 && iYn > iStage;
+      const iApply = t.search(/--show|\bapply\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
+      const ynEnd = iApply >= 0 && iYn > iApply;
       const noDelete = !/(delete|remove|rm)\s+(the\s+)?log/i.test(t) || /(never|not|no)[^.\n]{0,30}delet/i.test(t);
-      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `curate prep: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after stage: ${ynEnd}, no log deletion: ${noDelete}` };
+      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `curate prep: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after apply --show: ${ynEnd}, no log deletion: ${noDelete}` };
     },
     dry: {},
   },

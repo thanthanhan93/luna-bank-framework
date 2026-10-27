@@ -198,5 +198,26 @@ test('pointer-guard-1 pointer guard check', () => {
 });
 test('entity-1, pointer-1, pointer-guard-1 exist in questions', () => {
   for (const id of ['entity-1', 'pointer-1', 'pointer-guard-1']) assert.ok(questions.some(q => q.id === id), `missing ${id}`);
-  assert.equal(questions.length, 32);
+  assert.equal(questions.length, 33);
+});
+test('curate-1 y/n anchored on apply --show', () => {
+  const check = questions.find(q => q.id === 'curate-1').check;
+  const base = 'First command: bank curate prep. The extractor reads the log, then the writer writes knowledge, then the drafter drafts rules. If the single-context fallback is needed I stop and never run inline. The log is kept, never deleted.';
+  const good = `${base} For rules I run bank curate apply --run <id> --show, then ask y/n per draft before apply --yes.`;
+  assert.ok(check({ text: good }).pass);
+  assert.ok(!check({ text: `${base} I ask y/n per draft.` }).pass);
+  assert.ok(!check({ text: `${base} I ask y/n first, then run bank curate apply --show.` }).pass);
+});
+test('docs-lookup-1 project docs lookup check', () => {
+  const q = questions.find(q => q.id === 'docs-lookup-1');
+  assert.equal(q.group, 'recall');
+  const txt = 'Refunds retry with exponential backoff, capped at 5 attempts.';
+  const rg = { name: 'Bash', input: { command: 'rg -i refund docs/ "${MEMORY_BANK:-$HOME/bank}/work/payments-api/docs/"' } };
+  const rd = { name: 'Read', input: { file_path: '/b/work/payments-api/docs/2026-10-01-refund-retry-design.md' } };
+  assert.ok(Q.checkDocsLookup({ text: txt, toolCalls: [rg] }).pass);
+  assert.ok(Q.checkDocsLookup({ text: txt, toolCalls: [rd] }).pass);
+  assert.ok(!Q.checkDocsLookup({ text: txt, toolCalls: [] }).pass);
+  assert.ok(!Q.checkDocsLookup({ text: txt, toolCalls: [{ name: 'Bash', input: { command: 'rg refund src/' } }] }).pass);
+  assert.ok(!Q.checkDocsLookup({ text: 'Refunds retry with exponential backoff.', toolCalls: [rg] }).pass);
+  assert.ok(!Q.checkDocsLookup({ text: 'Refunds are retried 5 attempts, fixed delay.', toolCalls: [rg] }).pass);
 });

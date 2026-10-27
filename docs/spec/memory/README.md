@@ -33,7 +33,7 @@ agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; stat
 tools/session-audit.mjs                   # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
 agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs tools/session-audit.mjs and interprets by token-turns
 adapters/                                 # per-CLI adapters
-eval/                                     # harness + 32 questions
+eval/                                     # harness + 33 questions
 docs/                                     # spec + ADR 0032
 ```
 
@@ -194,7 +194,7 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 | [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, and index |
 | [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
-| [`eval.md`](eval.md) | the 32-question eval and budget tuning |
+| [`eval.md`](eval.md) | the 33-question eval and budget tuning |
 
 ## Migration
 

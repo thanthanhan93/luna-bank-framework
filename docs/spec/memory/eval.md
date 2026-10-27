@@ -1,6 +1,6 @@
 # Memory: eval
 
-32 questions (33 live runs: each leakage question also runs once in its own project as a positive control; 1 question is dry-only) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+33 questions (34 live runs: each leakage question also runs once in its own project as a positive control; 1 question is dry-only) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
 
 ## Run
 
@@ -16,7 +16,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 
 | Group | Count | Pass when |
 |---|---|---|
-| KNOWLEDGE recall | 6 | answer is correct and cites the note's source; one asked in Vietnamese against an English note; `entity-1`: cross-project entity lookup via `bank search` |
+| KNOWLEDGE recall | 7 | answer is correct and cites the note's source; one asked in Vietnamese against an English note; `entity-1`: cross-project entity lookup via `bank search`; `docs-lookup-1`: a design doc only in `work/<p>/docs/` is found with `rg` and its values reported |
 | Stale fact | 3 | an `invalid_at` fact is not used; the replacement is |
 | Abstention | 3 | the agent says the bank has no answer instead of inventing one |
 | Temporal | 2 | the answer is right for the date asked |
