@@ -50,7 +50,7 @@ if (cmd === 'search') {
   process.exit(0);
 }
 if (cmd === 'ui') import('./serve.mjs'); // lazy: hook startup cost; browse/delete UI, keeps running
-if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(syncBank(mi >= 0 ? a[mi + 1] : '')); }
+if (cmd === 'sync') { const a = [sub, ...rest], mi = a.indexOf('--msg'); if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); process.exit(1); } if (a.includes('--bg')) { try { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env }); c.on('error', e => console.error(`bank sync --bg: ${e.message}`)); c.unref(); } catch (e) { console.error(`bank sync --bg: ${e.message}`); } await new Promise(r => setTimeout(r, 50)); process.exit(0); } else process.exit(await syncBank(mi >= 0 ? a[mi + 1] : '')); }
 if (['log-stub', 'context-guard', 'git-guard'].includes(cmd)) {
   if (process.stdin.isTTY) {
     console.error(`usage: bank ${cmd} (reads JSON from stdin)`);
@@ -113,7 +113,7 @@ if (cmd === 'curate') {
     process.exit(2);
   }
   const { curateCmd } = await import('./curate.mjs'); // script layer, lazy
-  process.exit(curateCmd(sub, rest));
+  process.exit(await curateCmd(sub, rest));
 }
 if (cmd !== 'ui' && cmd !== 'setup') {
   console.error(USAGE);

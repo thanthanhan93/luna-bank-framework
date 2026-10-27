@@ -18,7 +18,7 @@ import {
   claimText,
 } from './curate-lib.mjs';
 
-export function commit(R, ctx) {
+export async function commit(R, ctx) {
   const { git } = ctx;
   const p = R.project;
   const draftsFile = join(R.dir, 'drafts.json'),
@@ -113,7 +113,7 @@ export function commit(R, ctx) {
   ].join('\n') + '\n';
   const msg = join(R.dir, 'body.txt');
   writeFileSync(msg, body);
-  if (syncBank(msg)) {
+  if (await syncBank(msg)) {
     console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit');
     return 1;
   }
