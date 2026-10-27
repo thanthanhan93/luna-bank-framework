@@ -33,7 +33,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 | Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), scope, claim | `batch-<k>.json` only |
 | Deduplicator (sonnet, three in parallel) | `dedup-in-<kind>.json`; agent `curate-dedup` | groups claims across batches and assigns target | `dedup-<kind>.json` (`fact`, `lesson`, `todo`) |
 | Knowledge writer (haiku) | `dedup-fact.json`; agent `curate-writer` | note content, `new`, `updated`, `dup`, `skip` | `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` |
-| Rule drafter (sonnet) | `dedup-lesson.json`; agent `curate-drafter` | staged rule body, skip (`no-evidence`, `user-ordered`) | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
+| Rule drafter (sonnet) | `dedup-lesson.json`; agent `curate-drafter` | staged rule body, skip (`declined`, `no-evidence`, `user-ordered`) | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
 | Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, summary (`summary.txt`, incl. `off-topic <claim id>: <claim>` lines per skipped claim), commit message body, `curated:` stamps, backlog Todo lines | backlog, `rules/` (via `apply --yes`), log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
@@ -53,6 +53,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
 - Evidence check: each rule draft cites a user quote, commit, or file:line.
   User-ordered edits (`(bank: rules/...)` log line) are treated as evidence without re-check (skip `user-ordered`).
+- Declined ledger: the drafter reads `$MEMORY_BANK/rules/declined.jsonl` (missing = empty) first and skips any lesson matching a declined entry's root cause or repeating the same edit to the same target (`{target, skip: "declined", declined: "<ledger summary>"}`, no staged file; commit body records `rules:<slug>(declined-skip)` on the unit outcome line).
 - Budget: rule budget is reported downstream by `bank check`, not enforced during drafting.
 
 ## Steps
@@ -74,6 +75,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
    It never touches git.
 8. The orchestrator shows staged drafts via `bank curate apply --run <id> --show`, prompts the user y/n/e per draft, and applies approved ones via `bank curate apply --run <id> --yes <numbers>`.
    `apply` copies approved rules to `rules/`, sets frontmatter (`source`, `created`, `summary`), and deletes any `from` path.
+   `apply --yes` appends one line per declined draft (`{"target","kind":"new|edit","summary","src","run","date"}`) to `rules/declined.jsonl`; rerun of the same run skips a `(run, target)` already present.
 9. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe.
    `body.txt`: first line `curate: <project>: <counts>`, the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, and `run: <id>`.
    The script generates the body from the run JSON, never an LLM.

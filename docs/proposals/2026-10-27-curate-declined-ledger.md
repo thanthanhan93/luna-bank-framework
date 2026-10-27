@@ -1,6 +1,6 @@
 # Curate declined ledger: remember lessons the user declined
 
-Status: approved 2026-10-27; spec edits pending.
+Status: approved 2026-10-27; implemented on branch curate-declined-ledger-1027.
 Date: 2026-10-27.
 Backlog: `curate-declined-ledger-remember-user-declined-lessons-in-rul`.
 Scope: lessons (rule drafts) only; knowledge claims have no user y/n step.
