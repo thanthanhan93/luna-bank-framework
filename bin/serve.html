@@ -1336,7 +1336,7 @@ table.fm td:first-child {
 </style>
 <header id=hdr>
   <div class=brand>
-    <h1>Memory bank</h1>
+    <h1 style="cursor:pointer" title="Back to dashboard" onclick=home()>Memory bank</h1>
     <span id=bpath></span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
@@ -1616,7 +1616,9 @@ async function show(p) {
   const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
-  const r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn');
+  const r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
+  cls.title = 'Back to dashboard';
+  cls.onclick = home;
   tog.onclick = () => { raw = !raw; show(p); };
   del.onclick = async () => {
     if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
@@ -1629,7 +1631,7 @@ async function show(p) {
   const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm doc-refs');
   f.refs.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
   const body = el('div', null, 'doc-body'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
-  const bar = el('div', null, 'doc-bar'); bar.append(del, tog);
+  const bar = el('div', null, 'doc-bar'); bar.append(del, tog, cls);
   const doc = el('article', null, 'doc');
   doc.append(el('h2', p, 'doc-path'), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm doc-meta'), refs, bar, body);
   r.replaceChildren(doc);
@@ -1776,8 +1778,9 @@ function dash() {
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
-  else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); }
+  else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
 }
+function home() { if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
 
 // Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
