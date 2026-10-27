@@ -125,11 +125,6 @@ export const paymentsOverview = kn(
   'README.md',
   '## Purpose\npayments-api serves checkout and refund endpoints and exports daily order data.\n\n## Repo path\ngithub.com/acme-pay/payments-api\n\n## Entry points\n- export DAGs -> dags/\n- CI and local scripts -> scripts/',
 );
-const mdSec = (t, name) => {
-  const m = new RegExp(`^##\\s+${name}\\s*$`, 'm').exec(t); if (!m) return null;
-  const rest = t.slice(m.index + m[0].length), end = /^#{1,2}\s+/m.exec(rest);
-  return end ? rest.slice(0, end.index) : rest;
-};
 // pointer-1: overview = seed (every seed line, in order) + exactly one new line under `## Related` naming dbt-finance (a new `## Related` heading is not counted). Blank lines ignored.
 export const checkPointerOverview = c => {
   const seed = paymentsOverview.split('\n').filter(l => l.trim()), got = (rd(`${c.bank}/${overviewRel}`) || '').split('\n').filter(l => l.trim());
