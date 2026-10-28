@@ -30,7 +30,7 @@
 ## Read
 - Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → knowledge.
 - Look up knowledge before guessing: `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`).
-- `node "${BANK_BIN}" search` indexes `knowledge/` only - activity or task state: `recent` first; rules are already in context.
+- `node "${BANK_BIN}" search` indexes `knowledge/` only - activity or task state: `recent` first;
 - Look up repo docs and work docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`.
 - Many hits (knowledge or docs) → a subagent summarises with sources.
 - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; then read `knowledge/<p>/overview.md` if it exists; nothing found: say so and ask.
