@@ -33,7 +33,7 @@ Two architectural flaws caused the waste:
 All decisions are binding per the 2026-10-28 review.
 
 ### 1. Read-time EXTRACT_SECTIONS slicing (Problem A)
-- `unitText` in `bin/curate-lib.mjs` and `bin/curate-prep.mjs` slices units at read time using an `EXTRACT_SECTIONS` configuration table.
+- `unitText` in `bin/curate-lib.mjs` slices units at read time using an `EXTRACT_SECTIONS` configuration table; prep calls it unchanged.
 - Log and stub formats on disk remain untouched; disk read chain, `bank recent`, and backlog markers are unaffected.
 - Slices extracted into the batch prompt: log `Lessons:`, `Failures:`, and `Facts:` sections, plus stub `signals:` sections only.
 - `Done:`, `Open:`, and noisy stub sections (user excerpts, command counters) never reach the extractor prompt.
@@ -65,18 +65,18 @@ All decisions are binding per the 2026-10-28 review.
 
 ### 5. Review and declined ledger (Problems E3 lite and 1B)
 - E3 lite notes review: `bank curate apply --show` presents the writer manifest (`target`, `status`, `claims`, `summary`, `reason`) alongside rule drafts so the user can review note titles and summaries before commit.
-- Note veto: user veto removes untracked files for `new` notes, and restores modified files from `startCommit` recorded at run start for `updated` notes.
+- Note veto: user veto removes untracked files for `new` notes, and restores modified files from `startCommit` (recorded by prep at run initialization) for `updated` notes.
 - 1B decline reason: drafter attaches `decline_hint` (nearest covering rule, protocol, or skill path) to every draft in `drafts.json`; upon user decline during `apply`, the user confirms or edits the hint into a mandatory `reason` field written to `rules/declined.jsonl`.
 
 ## Changes by Component
 
-- `bin/curate-lib.mjs`: add `EXTRACT_SECTIONS` and `ROLE_SECTIONS` configuration; update `unitText` to slice sections; simplify `validateBatch` to `fact|lesson` and boolean `keep`; add writer manifest verification and `startCommit` recording.
-- `bin/curate-prep.mjs`: integrate read-time section slicing; record `startCommit` git SHA at run initialization.
-- `bin/curate-grep.mjs` (or helper in `bin/`): extract claim terms and query project repo using `rg` and `git log`.
+- `bin/curate-lib.mjs`: add `EXTRACT_SECTIONS` and `ROLE_SECTIONS` configuration; update `unitText` to slice sections; simplify `validateBatch` to `fact|lesson` and boolean `keep`; add writer manifest verification.
+- `bin/curate-prep.mjs`: record `startCommit` git SHA at run initialization (no slicing edit; slicing comes from `unitText` in `bin/curate-lib.mjs`).
+- `bin/curate-repo-grep.mjs`: extract claim terms and query project repo using `rg` and `git log`.
 - `bin/curate-apply.mjs`: display writer manifest in `--show`; support note veto via `startCommit` restore or deletion; prompt and store `reason` from `decline_hint` into `rules/declined.jsonl`.
 - `bin/curate-verify.mjs`: remove dedup set verification; verify writer manifest against note receipts, mtimes, claim id conservation, and summary length (<= 80 chars).
 - `bin/curate-todos.mjs`: delete script and corresponding tests.
-- `agent-skills/curate/SKILL.md`: update orchestrator steps to remove dedup and todos steps; spawn single writer and single drafter; present notes manifest and decline hints at step 8.
+- `agent-skills/curate/SKILL.md`: update orchestrator steps to remove dedup and todos steps; spawn single writer and single drafter; present notes manifest and decline hints at step 7 (review/apply).
 - `agent-skills/curate/agents/curate-extractor.md`: narrow to `fact|lesson` classification, tool-error durability rule, and new schema; remove Read mandates and todo guidance.
 - `agent-skills/curate/agents/curate-dedup.md`: remove file.
 - `agent-skills/curate/agents/curate-writer.md`: rewrite for single tier-2 session consuming all facts, repo-grep hits, INDEX rows, and emitting manifest report.

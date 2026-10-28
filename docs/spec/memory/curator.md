@@ -2,7 +2,7 @@
 
 The curator turns session logs into durable memory.
 It is the only one who applies RULES changes; `bank sync` is the only git writer and commits the whole bank (`protocol/protocol.md`).
-Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
+Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel redesign: `docs/proposals/2026-10-28-curate-funnel.md`.
 
 ## Behaviour
 
@@ -30,65 +30,68 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`.
 
 | Role | Input | Decides | Writes |
 |---|---|---|---|
-| Extractor (sonnet, one per batch of 3 units) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`, `todo`, `drop`), scope, claim | `batch-<k>.json` only |
-| Deduplicator (sonnet, three in parallel) | `dedup-in-<kind>.json`; agent `curate-dedup` | groups claims across batches and assigns target | `dedup-<kind>.json` (`fact`, `lesson`, `todo`) |
-| Knowledge writer (haiku) | `dedup-fact.json`; agent `curate-writer` | note content, `new`, `updated`, `dup`, `skip` | `knowledge/<scope>/<slug>.md`, `writer/<scope>--<slug>.json` |
-| Rule drafter (sonnet) | `dedup-lesson.json`; agent `curate-drafter` | staged rule body, skip (`no-evidence`, `user-ordered` with `reason`), `declined_before` tag | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
-| Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, summary (`summary.txt`, incl. `off-topic <claim id>: <claim>` lines per skipped claim), commit message body, `curated:` stamps, backlog Todo lines | backlog, `rules/` (via `apply --yes`), log and stub frontmatter, `body.txt`, the `bank sync` call |
+| Extractor (sonnet, one per batch of 3 units, parallel) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`), scope, `keep` | `batch-<k>.json` only |
+| Knowledge writer (sonnet, one per run) | `claims-fact-grepped.json`, `index.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
+| Rule drafter (sonnet, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `rules/declined.jsonl`; agent `curate-drafter` | grouping across batches, worth, evidence, draft body, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
+| Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, format checks, summary (`summary.txt`), commit message body, `curated:` stamps | `rules/` (via `apply`), log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/`, logs, or `rules/`.
-The agents are `agent-skills/curate/agents/curate-{extractor,dedup,writer,drafter}.md`; the task prompt carries run data lines only and each agent reads the protocol itself.
+The agents are `agent-skills/curate/agents/curate-{extractor,writer,drafter}.md`; the task prompt carries run data lines only, and protocol and glossary slices arrive via `bank context agent <role>` (`ROLE_SECTIONS` in `bin/curate-lib.mjs`), so no agent reads full protocol files.
 Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
 
 ### Label rules (details in `agent-skills/curate/agents/curate-extractor.md`)
-- `drop` with `in-repo` needs a confirmed path: the extractor read or grepped the named file and the exact claim is there.
-  Measured numbers, eval results, observed tool behaviour, decisions with reasons and user quotes are never `in-repo`.
-- A `Done:` line with numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context.
-- `not-durable` must state why the point expires.
-- Lifecycle steps of an item are dropped with reason `not-durable`.
-- A todo candidate carries an `intent` line (problem, consequence of not doing it, action); a todo lacking enough detail for it becomes a `drop` (`not-durable`), and a decision waiting on the user is not a todo.
+- Labels are `fact` and `lesson` only. There is no todo label and no extractor drop: a point the protocol marks ephemeral is captured with `keep: false`, which validate normalizes to drop `not-durable`. Undone session work enters the backlog through a live `backlog add`, never through curate.
+- Candidate sources: every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, and every user correction, pushback or interrupt-redirect quote.
+- Tool-error durability: a `signals:` error stating a stable tool rule is a fact; a circumstantial error (one-off, environment, transient) is `keep: false`.
+- Scope per glossary: `<project>`, another project (validate drops it as `unknown-project:<s>` when it does not exist), or `global`.
+- The extractor never judges `in-repo`: repo verification belongs to the grep pre-step and the writer.
 
 ### Rule drafting
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
-- Evidence check: each rule draft cites a user quote, commit, or file:line.
-  User-ordered edits (`(bank: rules/...)` log line) are treated as evidence without re-check (skip `user-ordered`, only when `<bank>/<target>` exists on disk; both `user-ordered` and `no-evidence` skips carry a non-empty `reason`).
+- Evidence check: each draft `quote` is a user quote, `commit <sha>`, or `<path>:<line>` whose path is not a session log; a plain log-line citation is not evidence (skip `no-evidence`, non-empty `reason`).
+- User-ordered edits (a `(bank: <target>)` log line with `<bank>/<target>` on disk) skip as `user-ordered` with a `reason`, no staged file.
+- Every draft (skips included) carries a non-empty `decline_hint`: the nearest covering rule/protocol/skill path or the near-skip rationale. Display-only: the user confirms or edits it into the declined reason at apply.
 - Declined ledger: the drafter reads `$MEMORY_BANK/rules/declined.jsonl` (missing = empty) and, when a lesson matches a declined entry's root cause or repeats the same edit to the same target, still stages the draft and attaches `declined_before: {summary, src, run, date}` (no `declined` skip).
 - Budget: rule budget is reported downstream by `bank check`, not enforced during drafting.
 
 ## Steps
 
-1. `bank curate prep [--project p|--all] [--batch 3] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms, `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
-   A unit is a log plus its stub (same `session:`), or a lone stub; log and stub lines are numbered in the prompt.
+1. `bank curate prep [--project p|--all] [--batch 3] [--latest N] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms and `startCommit` (bank HEAD sha, used by note vetoes), `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
+   A unit is a log plus its stub (same `session:`), or a lone stub; unit text is sliced at read time to `EXTRACT_SECTIONS` (log `Lessons`/`Failures`/`Facts`, stub `signals` only) and lines are numbered in the prompt.
 2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after every agent of the previous wave has returned), each writing `batch-<k>.json`.
-3. `bank curate validate --run <id>` checks every batch (a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
-   Missing or blank `intent` on a todo is converted into drop `not-durable`.
-   Success assigns claim ids `<log>:<line>:<k>` and writes `dedup-in-fact.json`, `dedup-in-lesson.json`, `dedup-in-todo.json` (carrying `intent`), `drops.json`.
-4. Three deduplicators (`curate-dedup`, spawned by name) run in parallel for kinds `fact`, `lesson`, `todo`, writing `dedup-<kind>.json`.
-5. `bank curate verify --run <id> --dedup` verifies claim id sets match between input and output for fact and lesson dedup.
-6. In parallel:
-   - `bank curate todos --run <id>` checks todo id sets, requires `intent` on new groups (passing `--intent` to `bank backlog add`), appends todo items to open backlog items, logs closed items to `todos-done.json`.
-   - Knowledge writers (`curate-writer`) write note files and report JSON.
-   - Rule drafter (`curate-drafter`) drafts staged rules under `<run>/rules/<scope>/<slug>.md` and writes `drafts.json`.
-7. `bank curate verify --run <id>` checks writer reports against note mtimes against `started`, checks staged draft rule files, and writes `summary.txt`.
-   It rejects false receipts by note mtime against `started` (a report `new|updated` whose note mtime is before `started` or missing; a report `dup` whose note mtime is at or after `started`).
-   It never touches git.
-8. The orchestrator shows staged drafts via `bank curate apply --run <id> --show`, prompts the user y/n/e per draft, and applies approved ones via `bank curate apply --run <id> --yes <numbers>`.
-   `apply` copies approved rules to `rules/`, sets frontmatter (`source`, `created`, `summary`), and deletes any `from` path.
-   `apply --show` prints `SKIPPED <n>` (view-only, never truncated) before the numbered drafts and prints `declined-before:` on ledger-matched drafts; the orchestrator asks non-skip drafts in batches of at most 10 and runs one `apply --yes` at the end.
-   `apply --yes` appends one line per declined draft (`{"target","kind":"new|edit","summary","src","run","date"}`) to `rules/declined.jsonl`; rerun of the same run skips a `(run, target)` already present.
-9. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, writes `body.txt`, calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe.
-   `body.txt`: first line `curate: <project>: <counts>`, the summary lines, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), one line per rule decision, and `run: <id>`.
-   The script generates the body from the run JSON, never an LLM.
-   The commit is `git add -A` of the whole bank; a `bank sync` failure makes `commit` return 1.
-10. `bank sync` already ran in step 9 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
+   Task prompt: `bank=`, `repo=`, `project=`, `out=`, `units=` lines only; protocol and glossary slices come from `bank context agent extractor`.
+3. `bank curate validate --run <id>` checks every batch (schema `{line, section, claim, label, scope, keep}`, label in `fact|lesson`, `keep` boolean; a candidate's `log` is the unit's log, or its stub for stub-only claims with `line` in the stub; any other `log` fails); last line `failed: 2,5` lists failing batches, respawned once, then the run stops.
+   Success assigns claim ids `<log>:<line>:<k>` and writes `claims-fact.json`, `claims-lesson.json`, `drops.json`.
+4. `bank curate grep --run <id>` greps each fact claim against the curated project's repo (`rg --fixed-strings` + `git log --grep`; repo path from the `knowledge/<project>/overview.md` repo pointer, falling back to the stub `cwd:` line).
+   It attaches per claim the top 5 hits (`file:line: matching-line`; commit hits as sha + subject) and the match count of the most distinctive term in `claims-fact-grepped.json`; 50+ matches flag the claim `generic` without dumping matches; a claim already citing `file:line` skips grep; an unresolvable repo or missing `rg` flags it `ungrepped`.
+5. `bank curate inputs --run <id>` writes the drafter's input files: `index.txt` (INDEX rows, global + project), `rules.json` (`[{path, summary}]`), `skills.txt` (installed skill names).
+6. The writer and the drafter, one subagent each, run in parallel; after both returned, `bank curate verify --run <id>` gates the run:
+   - Writer (`curate-writer`): reads all fact claims with their grep hits and `index.txt`, groups claims across batches (each id in exactly one group), worth-judges, writes kept groups into `knowledge/` (`new` creates, `updated` edits in place, small diffs) and `writer/manifest.json` (entries `{target, status: new|updated|skip, claims, summary, reason?, ungrepped?}`; skip reasons `in-repo|dup-note|thin|pointer`; `summary` <= 80 chars).
+   - Drafter (`curate-drafter`): reads all lesson claims, `index.txt`, `rules.json`, `skills.txt` and `rules/declined.jsonl`, groups lessons by root cause, stages rule bodies under `<run>/rules/<scope>/<slug>.md` and writes `drafts.json` (entries `{target, from?, claims, summary, quote, decline_hint, declined_before?}`, or `{target, claims, skip, reason, decline_hint}`).
+   - `verify` checks report and draft formats, claim id conservation (every input claim id in exactly one manifest entry and one draft; invented ids fail), false receipts by note mtime against `started` (a `new|updated` report whose note mtime is before `started` or missing; a skip whose note changed during the run), and note frontmatter (`source`, `created`, `summary` <= 80 chars), then writes `summary.txt`. It never touches git.
+   On failure: respawn the failing agent once, rerun; still failing, stop.
+7. Review and apply (Approval below).
+   `bank curate apply --run <id> --show` prints the writer manifest (`MANIFEST` block, view-only), `SKIPPED <n>` with `decline-hint:` lines, then the numbered drafts with diffs, `src:`, `declined-before:` and `decline-hint:` lines; the orchestrator asks y/n/e per draft in batches of at most 10.
+   `bank curate apply --run <id> --yes <numbers> [--decline-reasons '{"<n>": "<reason>"}'] [--veto-notes <targets>]`:
+   - applies approved drafts (copies to `rules/`, sets `source`/`created`/`summary` frontmatter, deletes any `from` path);
+   - appends each declined draft to `rules/declined.jsonl`; every decline needs a user-supplied reason or `apply` exits 1 (a decline hint is never stored as the reason);
+   - vetoes notes: `new` -> file removed, `updated` -> restored from `startCommit`, refused when the note changed after run start;
+   - writes `apply.json` `{applied, declined, vetoed}`.
+   All drafts declined: run with `--yes none` so `apply.json` exists.
+8. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), runs `bank check` and prints errors as `warn:` without halting, and refuses to run when non-skip drafts exist but `apply.json` does not.
+   It writes `body.txt` from the run data, never an LLM: head `curate: <project>: <n> knowledge, <n> rules, <n> logs` (counts from the writer manifest and apply.json), the manifest summary lines, the `applied:`/`declined`/`vetoed` lines from apply.json, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), and `run: <id>`. No dedup or todo artifacts exist.
+   Then it calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe. A `bank sync` failure makes `commit` return 1.
+9. `bank sync` already ran in step 8 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
 
 Completion: one `curate:` commit exists, processed logs carry `curated:`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.
 
 ## Approval
 
-Rule drafts are reviewed using `bank curate apply --run <id> --show` and applied with `bank curate apply --run <id> --yes <numbers>`.
+Rule drafts are reviewed using `bank curate apply --run <id> --show` and applied with `bank curate apply --run <id> --yes <numbers> --decline-reasons ...`.
+Declined drafts need a user-supplied reason; the drafter's `decline-hint` is a suggestion the user confirms or edits, never the stored reason.
+Notes are reviewed in the same `--show` (MANIFEST block) and vetoed with `--veto-notes` before commit.
 A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framework PR.
 
 ## Reference
@@ -97,5 +100,5 @@ A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framew
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
-| Outputs | `knowledge/**`, `rules/**`, backlog Todo lines, `curated:` markers, one `curate:` commit per project |
+| Outputs | `knowledge/**`, `rules/**`, `curated:` markers, one `curate:` commit per project |
 | Script | `$BANK_FRAMEWORK/bin/curate.mjs` via `bank curate`, `bank check` ([adapters](adapters.md#script)) |
