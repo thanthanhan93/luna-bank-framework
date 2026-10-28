@@ -8,7 +8,7 @@ import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
 import { sliceSections } from './curate-lib.mjs';
-import { tmp, put, g, runT as run, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
+import { tmp, put, g, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
