@@ -301,7 +301,111 @@ test('sliceMarkdownSections: real-file smoke test on protocol.md and glossary.md
   assert.match(rulesSlice, /rules\/<scope>\/<slug>\.md/);
 
   const scopeSlice = sliceMarkdownSections(glossaryText, ['Scope']);
-  assert.match(scopeSlice, /^## Scope\b/);
+  assert.match(scopeSlice, /^### Scope\b/);
+
+  const pointerSlice = sliceMarkdownSections(glossaryText, ['Pointer']);
+  assert.match(pointerSlice, /^#### Pointer\b/);
+  assert.ok(!pointerSlice.includes('INDEX'));
+});
+
+test('sliceMarkdownSections: ### Scope followed by body then ### Lesson slices Scope only', () => {
+  const text = [
+    '### Scope',
+    'scope body',
+    '',
+    '### Lesson',
+    'lesson body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Scope']), '### Scope\nscope body');
+});
+
+test('sliceMarkdownSections: #### Pointer ends at next #### or parent ###/##; ## parent includes children', () => {
+  const text = [
+    '## Parent',
+    'parent body',
+    '### Child',
+    'child body',
+    '#### Pointer',
+    'pointer body',
+    '#### NextPointer',
+    'next pointer body',
+    '### SiblingChild',
+    'sibling body',
+    '## NextParent',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Pointer']), '#### Pointer\npointer body');
+
+  const textPointerBeforeH3 = [
+    '#### Pointer',
+    'pointer body',
+    '### NextH3',
+    'h3 body',
+  ].join('\n');
+  assert.equal(sliceMarkdownSections(textPointerBeforeH3, ['Pointer']), '#### Pointer\npointer body');
+
+  const textPointerBeforeH2 = [
+    '#### Pointer',
+    'pointer body',
+    '## NextH2',
+    'h2 body',
+  ].join('\n');
+  assert.equal(sliceMarkdownSections(textPointerBeforeH2, ['Pointer']), '#### Pointer\npointer body');
+
+  const parentSlice = sliceMarkdownSections(text, ['Parent']);
+  assert.equal(parentSlice, [
+    '## Parent',
+    'parent body',
+    '### Child',
+    'child body',
+    '#### Pointer',
+    'pointer body',
+    '#### NextPointer',
+    'next pointer body',
+    '### SiblingChild',
+    'sibling body',
+  ].join('\n'));
+});
+
+test('sliceMarkdownSections: heading with backticks/colon matched by exact name', () => {
+  const text = [
+    '### `summary:`',
+    'summary body',
+    '',
+    '### `Rules: rules/<scope>/`',
+    'rules body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['`summary:`']), '### `summary:`\nsummary body');
+  assert.equal(sliceMarkdownSections(text, ['`Rules: rules/<scope>/`']), '### `Rules: rules/<scope>/`\nrules body');
+});
+
+test('sliceMarkdownSections: fenced block with ### Fake inside #### Real does not end it and Fake not found', () => {
+  const text = [
+    '#### Real',
+    'real body',
+    '```markdown',
+    '### Fake',
+    'fake body',
+    '```',
+    'after fence',
+    '#### After',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Real']), '#### Real\nreal body\n```markdown\n### Fake\nfake body\n```\nafter fence');
+  assert.equal(sliceMarkdownSections(text, ['Fake']), '');
+});
+
+test('sliceMarkdownSections: first occurrence wins when heading name occurs twice', () => {
+  const text = [
+    '## Scope',
+    'first occurrence',
+    '## Scope',
+    'second occurrence',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Scope']), '## Scope\nfirst occurrence');
 });
 
 

@@ -54,29 +54,31 @@ export function sliceSections(text, allowedSections) {
   return result;
 }
 
-// Slices markdown content under matching ## headings outside fenced blocks.
+// Slices markdown content under matching headings (levels 1-6) outside fenced blocks.
 export function sliceMarkdownSections(content, headings) {
   const lines = content.split('\n');
   const sections = new Map();
   let inFence = false;
-  let currentHeading = null;
-  let currentLines = [];
+  const stack = [];
 
-  const flush = () => {
-    if (currentHeading) {
-      while (currentLines.length > 0 && currentLines[currentLines.length - 1].trim() === '') {
-        currentLines.pop();
+  const flushToLevel = (level) => {
+    while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+      const top = stack.pop();
+      while (top.lines.length > 0 && top.lines[top.lines.length - 1].trim() === '') {
+        top.lines.pop();
       }
-      sections.set(currentHeading, currentLines.join('\n'));
-      currentHeading = null;
-      currentLines = [];
+      if (!sections.has(top.name)) {
+        sections.set(top.name, top.lines.join('\n'));
+      }
     }
   };
 
   for (const line of lines) {
     if (line.startsWith('```')) {
       inFence = !inFence;
-      if (currentHeading) currentLines.push(line);
+      for (const item of stack) {
+        item.lines.push(line);
+      }
       continue;
     }
 
@@ -84,22 +86,22 @@ export function sliceMarkdownSections(content, headings) {
       const headingMatch = line.match(/^(#{1,6}) (.+)$/);
       if (headingMatch) {
         const level = headingMatch[1].length;
-        if (level <= 2) {
-          flush();
-          if (level === 2) {
-            currentHeading = headingMatch[2].trim();
-            currentLines = [line];
-            continue;
-          }
+        const name = headingMatch[2].trim();
+        flushToLevel(level);
+        for (const item of stack) {
+          item.lines.push(line);
         }
+        stack.push({ level, name, lines: [line] });
+        continue;
       }
     }
 
-    if (currentHeading) {
-      currentLines.push(line);
+    for (const item of stack) {
+      item.lines.push(line);
     }
   }
-  flush();
+
+  flushToLevel(1);
 
   const collected = [];
   for (const heading of headings) {
