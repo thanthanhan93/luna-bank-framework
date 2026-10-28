@@ -149,6 +149,22 @@ export function verify(R, _ctx) {
             if (!existsSync(join(R.dir, d.target))) {
               bad.push(`draft ${d.target}: staged file missing`);
             }
+            if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
+              bad.push(`draft ${d.target}: decline_hint missing`);
+            }
+            if (typeof d.quote !== 'string' || !d.quote.trim()) {
+              bad.push(`draft ${d.target}: quote missing`);
+            } else {
+              const q = d.quote.trim();
+              const isUser = /^user \d{4}-\d{2}-\d{2} ".+"$/.test(q);
+              const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
+              const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
+              const isNonLogPathLine = pathLineMatch !== null && !pathLineMatch[1].startsWith('work/') && !pathLineMatch[1].includes('/log/');
+              const isEvidence = (isUser || isCommit || isNonLogPathLine) && !q.startsWith('log ');
+              if (!isEvidence) {
+                bad.push(`draft ${d.target}: quote is a log line, not evidence`);
+              }
+            }
             if (d.declined_before !== undefined) {
               const db = d.declined_before;
               const ok = db && typeof db === 'object' && !Array.isArray(db) &&

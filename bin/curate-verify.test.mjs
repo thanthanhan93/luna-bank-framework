@@ -316,7 +316,7 @@ test('verify: draft without staged file', () => {
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const target = 'rules/p/my-rule.md';
   wDedupLesson(d, [{ target, claims: ['l.md:1:1'] }]);
-  wDrafts(d, [{ target, summary: 'my rule', quote: 'quote' }]);
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md' }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: staged file missing/);
   // Creating staged file makes it pass
@@ -363,7 +363,7 @@ test('verify: declined_before validation and commit body has no (declined-skip)'
   writeFileSync(join(d, target), 'rule body\n');
 
   const validDb = { summary: 'earlier declined summary', src: '2026-10-01-a.md', run: '20261001-120000-p', date: '2026-10-01' };
-  wDrafts(d, [{ target, summary: 's', quote: 'q', declined_before: validDb }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', declined_before: validDb }]);
   let r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 
@@ -376,7 +376,7 @@ test('verify: declined_before validation and commit body has no (declined-skip)'
     { ...validDb, run: 123 },
     { summary: 's', src: 'a', run: 'r' },
   ]) {
-    wDrafts(d, [{ target, summary: 's', quote: 'q', declined_before: badDb }]);
+    wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', declined_before: badDb }]);
     r = verify(b, id);
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /draft rules\/global\/no-repeat\.md: bad declined_before/);
@@ -404,19 +404,81 @@ test('verify: missing target', () => {
   writeFileSync(join(d, t2), 'content2');
 
   // drafts missing t2
-  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'user 2026-01-01 "x"', decline_hint: 'rules/global/a.md' }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /missing draft for target rules\/p\/r2\.md/);
 
   // drafts having extra target t3
   const t3 = 'rules/p/r3.md';
   writeFileSync(join(d, t3), 'content3');
-  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }, { target: t2, summary: 's2', quote: 'q2' }, { target: t3, summary: 's3', quote: 'q3' }]);
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'user 2026-01-01 "x"', decline_hint: 'rules/global/a.md' }, { target: t2, summary: 's2', quote: 'user 2026-01-01 "y"', decline_hint: 'rules/global/b.md' }, { target: t3, summary: 's3', quote: 'user 2026-01-01 "z"', decline_hint: 'rules/global/c.md' }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft target rules\/p\/r3\.md not in dedup-lesson\.json/);
 
   // exact match passes
-  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }, { target: t2, summary: 's2', quote: 'q2' }]);
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'user 2026-01-01 "x"', decline_hint: 'rules/global/a.md' }, { target: t2, summary: 's2', quote: 'user 2026-01-01 "y"', decline_hint: 'rules/global/b.md' }]);
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: non-skip draft requires decline_hint and valid non-log evidence quote', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const target = 'rules/p/my-rule.md';
+  wDedupLesson(d, [{ target, claims: ['l.md:1:1'] }]);
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+
+  // missing decline_hint
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"' }]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
+
+  // empty decline_hint
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: '   ' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
+
+  // non-string decline_hint
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 123 }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
+
+  // quote missing
+  wDrafts(d, [{ target, summary: 's', decline_hint: 'rules/global/x.md' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: quote missing/);
+
+  // quote empty / non-string
+  wDrafts(d, [{ target, summary: 's', quote: '  ', decline_hint: 'rules/global/x.md' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: quote missing/);
+
+  wDrafts(d, [{ target, summary: 's', quote: 42, decline_hint: 'rules/global/x.md' }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: quote missing/);
+
+  // quote is log line citations
+  for (const badQuote of [
+    'log work/p/log/2026-01-01-0100-a.md:12: user said something',
+    'work/p/log/2026-01-01-0100-a.md:12',
+    'work/proj/log/session.md:10',
+    'log some/file.js:10',
+    'just plain text quote',
+  ]) {
+    wDrafts(d, [{ target, summary: 's', quote: badQuote, decline_hint: 'rules/global/x.md' }]);
+    r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: quote is a log line, not evidence/);
+  }
+
+  // valid quote formats pass
+  for (const goodQuote of [
+    'user 2026-01-01 "do x"',
+    'commit 1a2b3c4d',
+    'bin/curate-verify.mjs:100',
+    'src/index.ts:42',
+  ]) {
+    wDrafts(d, [{ target, summary: 's', quote: goodQuote, decline_hint: 'rules/global/x.md' }]);
+    r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
 });
 
