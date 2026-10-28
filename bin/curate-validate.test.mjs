@@ -120,9 +120,9 @@ test('validate: no facts/, lessons.json written', () => {
   assert.ok(!existsSync(join(d, 'facts')), 'facts/ directory should not exist');
   assert.ok(!existsSync(join(d, 'lessons.json')), 'lessons.json should not exist');
   assert.ok(!existsSync(join(d, 'todos.json')), 'todos.json should not exist');
-  assert.ok(existsSync(join(d, 'dedup-in-fact.json')));
-  assert.ok(existsSync(join(d, 'dedup-in-lesson.json')));
-  assert.ok(!existsSync(join(d, 'dedup-in-todo.json')));
+  assert.ok(existsSync(join(d, 'claims-fact.json')));
+  assert.ok(existsSync(join(d, 'claims-lesson.json')));
+  assert.ok(!existsSync(join(d, 'dedup-in-fact.json')) && !existsSync(join(d, 'dedup-in-lesson.json')), 'dedup-in files removed');
   assert.ok(existsSync(join(d, 'drops.json')));
 });
 
@@ -132,7 +132,7 @@ test('validate: candidate with log = the unit stub is accepted and keeps the stu
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   const r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 0, r.stdout);
-  assert.deepEqual(rj(d, 'dedup-in-fact.json').map(x => x.id.split(':')[0]), [A, S, B, C]);
+  assert.deepEqual(rj(d, 'claims-fact.json').map(x => x.id.split(':')[0]), [A, S, B, C]);
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(S, { line: 99 })], [B]: [c(B, { log: S })] }));
   const r2 = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r2.status, 1); assert.match(r2.stdout, /line 99 not an integer in 1\.\./); assert.match(r2.stdout, new RegExp(`${B}: #1: log '${S}' is not this unit's log or stub`));
@@ -149,8 +149,8 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.ok(!existsSync(join(d, 'facts')));
   assert.ok(!existsSync(join(d, 'lessons.json')));
   assert.ok(!existsSync(join(d, 'todos.json')));
-  for (const f of ['dedup-in-fact', 'dedup-in-lesson', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
-  for (const x of [...rj(d, 'dedup-in-lesson.json'), ...rj(d, 'drops.json')]) assert.ok(!('match' in x));
+  for (const f of ['claims-fact', 'claims-lesson', 'drops']) assert.ok(existsSync(join(d, `${f}.json`)));
+  for (const x of [...rj(d, 'claims-lesson.json'), ...rj(d, 'drops.json')]) assert.ok(!('match' in x));
   writeFileSync(join(d, 'batch-2.json'), '{bad');
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
   r = run(b, 'curate', 'validate', '--run', id);
@@ -173,14 +173,14 @@ test('validate: re-validate leaves no stale fact files (#11)', () => {
   assert.ok(!existsSync(join(d, 'facts')));
 });
 
-test('validate: writes dedup-in-<kind>, drops excluded', () => {
+test('validate: writes claims-<kind>, drops excluded', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' }), c(A, { keep: false, claim: 'd1' })], [B]: [c(B, { scope: 'ghost', claim: 'gone' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { claim: 'f2' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.deepEqual(rj(d, 'dedup-in-fact.json'), [{ id: `${A}:2:1`, scope: 'p', claim: 'f1' }, { id: `${C}:2:1`, scope: 'p', claim: 'f2' }]);
-  assert.deepEqual(rj(d, 'dedup-in-lesson.json'), [{ id: `${A}:2:2`, scope: 'global', claim: 'l1' }]);
-  assert.ok(!existsSync(join(d, 'dedup-in-todo.json')));
+  assert.deepEqual(rj(d, 'claims-fact.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:2:1`, 'p', 'f1'], [`${C}:2:1`, 'p', 'f2']]);
+  assert.deepEqual(rj(d, 'claims-lesson.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:2:2`, 'global', 'l1']]);
+  assert.ok(!existsSync(join(d, 'dedup-in-fact.json')) && !existsSync(join(d, 'dedup-in-lesson.json')));
   assert.deepEqual(rj(d, 'drops.json').map(x => [x.id, x.reason]), [[`${A}:2:3`, 'not-durable'], [`${B}:2:1`, 'unknown-project:ghost']]);
 });
 

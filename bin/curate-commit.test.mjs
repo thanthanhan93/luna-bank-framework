@@ -45,7 +45,7 @@ test('unit log edited during the run: verify and commit exit 1; curated: line it
 
 test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
   const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
-  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); dedupFact(d, [{ target: 'p/ghi-chú-hai', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
+  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); dedupFact(d, [{ target: 'p/ghi-chú-hai', claims: JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id) }]); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
   const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const ch = g(b, '-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
@@ -84,9 +84,58 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
 });
 
 
+test('commit: body from writer manifest and apply.json; no todo or dedup artifacts', () => {
+  const { b, id, d, A } = flow();
+  // a second fact claim so a skip entry can hold its own claim id
+  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
+  rep(d, 'w2', { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: [ids[1]] });
+  assert.equal(verify(b, id).status, 0);
+  put(b, 'rules/p/ok.md', RULE, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: A }]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+    applied: [
+      { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'new' },
+    ],
+    declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
+    vetoed: [{ target: 'p/skipped', status: 'new' }],
+  }));
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 1 rules, 5 logs$/m);
+  const body = g(b, 'log', '-1', '--format=%b');
+  assert.match(body, /^new note-one: adds note one \(src: /m);
+  assert.match(body, /^skip thin: 1$/m);
+  assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
+  assert.match(body, /^applied: 1 notes \(new: 1\)$/m);
+  assert.match(body, /^declined rules\/p\/no\.md: user declined$/m);
+  assert.match(body, /^vetoed p\/skipped: new$/m);
+  assert.doesNotMatch(body, /^todo /m);
+  assert.doesNotMatch(body, /todo-closed/);
+  assert.doesNotMatch(body, /dedup/);
+});
+
+test('commit: apply.json absent -> rule-decision sections omitted', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const body = g(b, 'log', '-1', '--format=%b');
+  assert.doesNotMatch(body, /^applied:/m); assert.doesNotMatch(body, /^declined /m); assert.doesNotMatch(body, /^vetoed /m);
+});
+
 const decide = (d, rules) => {
   writeFileSync(join(d, 'drafts.json'), JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify(rules.map(([target, outcome]) => ({ target, outcome: outcome === 'approved' ? 'written' : 'declined' }))));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+    applied: rules.filter(([, o]) => o === 'approved').map(([target]) => ({ target, kind: 'rule', status: 'new' })),
+    declined: rules.filter(([, o]) => o === 'declined').map(([target]) => ({ target, reason: 'user declined' })),
+    vetoed: [],
+  }));
 };
 
 test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
@@ -95,7 +144,7 @@ test('commit D3: declined rule written by the session (dirty at prep, untouched 
   assert.equal(verify(b, id).status, 0);
   decide(d, [['rules/p/no.md', 'declined']]);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^rules rules\/p\/no\.md: declined/m);
+  assert.ok(inHead(b).includes('rules/p/no.md')); assert.match(g(b, 'log', '-1', '--format=%b'), /^declined rules\/p\/no\.md: user declined$/m);
 });
 
 test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
@@ -123,20 +172,24 @@ test('commit: outcomes from apply.json', () => {
     { target: t2, quote: 'quote 2', src: '2026-01-01-0200-b.md' },
     { target: t3, quote: 'quote 3', src: '2026-01-01-0300-stub-cccc3333.md' },
   ]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify([
-    { target: t1, outcome: 'written' },
-    { target: t2, outcome: 'moved' },
-    { target: t3, outcome: 'declined' },
-  ]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+    applied: [
+      { target: t1, kind: 'rule', status: 'new' },
+      { target: t2, kind: 'rule', status: 'updated' },
+    ],
+    declined: [{ target: t3, reason: 'no evidence' }],
+    vetoed: [],
+  }));
   put(b, t1, RULE, 0);
   put(b, t2, RULE, 0);
 
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /^rules rules\/p\/written\.md: approved \(src: 2026-01-01-0100-a\.md\)$/m);
-  assert.match(body, /^rules rules\/p\/moved\.md: approved \(src: 2026-01-01-0200-b\.md\)$/m);
-  assert.match(body, /^rules rules\/p\/declined\.md: declined \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
+  assert.match(body, /^applied: 2 rules \(new: 1, updated: 1\)$/m);
+  assert.match(body, /^declined rules\/p\/declined\.md: no evidence$/m);
+  assert.match(body, /^- 2026-01-01-0100-a\.md -> .*rules:written\.md\(approved\)/m);
+  assert.match(body, /^- 2026-01-01-0200-b\.md -> .*rules:moved\.md\(approved\)/m);
   assert.match(g(b, 'log', '-1', '--format=%s'), /2 rules/);
 });
 
@@ -168,14 +221,15 @@ test('commit: no apply.json needed when all skipped', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test('commit: dropped:<reason> lines kept', () => {
+test('commit: drops are not in the body (body from manifest + apply.json only)', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /-> dropped:not-durable/);
+  assert.doesNotMatch(body, /dropped:/);
+  assert.match(body, /^- 2026-01-01-0200-b\.md -> none$/m);
 });
 
 test('commit: rule src derived from drafts.json claims', () => {
@@ -187,16 +241,18 @@ test('commit: rule src derived from drafts.json claims', () => {
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
     { target: t1, summary: 'some summary', quote: 'quote 1', claims: [`${A}:14:1`, 'other.md:20:2'] },
   ]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify([
-    { target: t1, outcome: 'written' },
-  ]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+    applied: [{ target: t1, kind: 'rule', status: 'new' }],
+    declined: [],
+    vetoed: [],
+  }));
   put(b, t1, RULE, 0);
 
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, new RegExp(`^rules ${t1.replace(/\//g, '\\/')}: approved \\(src: ${A.replace(/\./g, '\\.')}\\)$`, 'm'));
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> .*rules:derived\\.md\\(approved\\)`, 'm'));
+  assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
+  assert.match(body, new RegExp(`- ${A.replace(/\./g, '\\.')} -> .*rules:derived\\.md\\(approved\\)`, 'm'));
 });
 
 

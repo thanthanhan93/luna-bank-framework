@@ -17,29 +17,31 @@ test('pure helpers: pairUnits, unitText', () => {
   assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a', 'signals:\n- x\n- y'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n--- stub s (line-numbered) ---\n1: signals:\n2: - x\n3: - y\n');
 });
 
-test('outcomeLines: stub-attributed todo and drop land in the unit outcome line', () => {
+test('outcomeLines: reports attribute by claim log, rule decisions by src', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [], [{ log: 's1.md', target: 'item-x' }], [{ log: 's1.md', reason: 'why' }], []);
-  assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
+  const out = outcomeLines(R, [], []);
+  assert.deepEqual(out, ['- l1.md -> none', '- l2.md -> none']);
 });
 
-test('summaryLines: skip report expands to skip(reason) lines from the claims map; other reports stay normal', () => {
+test('summaryLines: writes print one line each, skips print one count line per reason', () => {
   const reports = [
     { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'in repo', claims: ['a.md:2:1', 'a.md:5:1'] },
-    { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] }
+    { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] },
+    { target: 'p/note-three', status: 'skip', reason: 'thin', summary: 'thin', claims: ['a.md:9:1'] },
+    { target: 'p/note-four', status: 'updated', summary: 'updates note four', claims: ['b.md:4:1'] }
   ];
-  const claims = new Map([['a.md:2:1', 'first claim'], ['a.md:5:1', 'second claim']]);
-  assert.deepEqual(summaryLines(reports, [], new Set(), claims), [
-    'skip(in-repo) a.md:2:1: first claim (src: a.md:2)',
-    'skip(in-repo) a.md:5:1: second claim (src: a.md:5)',
-    'new note-two: adds note two (src: b.md)'
+  assert.deepEqual(summaryLines(reports), [
+    'new note-two: adds note two (src: b.md)',
+    'updated note-four: updates note four (src: b.md)',
+    'skip in-repo: 1',
+    'skip thin: 1'
   ]);
-  assert.deepEqual(summaryLines([{ target: 'p/n', status: 'skip', reason: 'thin', summary: 'thin note', claims: ['a.md:9:1'] }], [], new Set(), claims), ['skip(thin) a.md:9:1:  (src: a.md:9)']); // missing id: claim falls back to ''
+  assert.deepEqual(summaryLines([]), []);
 });
 
 test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [], [], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
   assert.equal(out[0], '- l1.md -> knowledge:note-one, rules:r.md(added)');
   assert.equal(out[1], '- l2.md -> none');
 });

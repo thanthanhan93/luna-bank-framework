@@ -7,14 +7,12 @@ import {
   WRITES,
   DRAFT_SKIPS,
   readJson,
-  closedTargets,
   readReports,
   unitProblems,
   validateReport,
   reportPath,
   reportSlug,
   summaryLines,
-  claimText,
 } from './curate-lib.mjs';
 
 export function verify(R, _ctx) {
@@ -23,9 +21,6 @@ export function verify(R, _ctx) {
     console.error('bank: curate verify: run predates verify; rerun curate prep');
     return 1;
   }
-  const todosDoneFile = join(R.dir, 'todos-done.json');
-  const todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : [];
-  const closed = closedTargets(p, todos);
   const reports = readReports(R);
   const bad = [];
 
@@ -199,11 +194,10 @@ export function verify(R, _ctx) {
     return 1;
   }
 
-  const claimSourceFile = existsSync(inputClaimsFile) ? inputClaimsFile : join(R.dir, 'dedup-in-fact.json');
-  const sum = summaryLines(reports, todos, closed, claimText(claimSourceFile));
+  const sum = summaryLines(reports);
   writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
   if (sum.length) console.log(sum.join('\n'));
-  else console.log('(no knowledge or todo changes)');
+  else console.log('(no knowledge changes)');
   console.log(`verified ${reports.length} reports`);
   return 0;
 }

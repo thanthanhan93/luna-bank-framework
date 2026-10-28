@@ -16,7 +16,6 @@ export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
-export const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
@@ -192,24 +191,16 @@ export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
 export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
 
-// Writer reports + todo candidates -> summary lines (also the commit body head).
-// `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
-export function summaryLines(reports, todos, closed = new Set(), claims = new Map()) {
-  const lines = [];
+// Writer manifest entries -> summary lines (also the commit body notes section).
+// Writes print one line each; skips print one count line per reason.
+export function summaryLines(reports) {
+  const lines = [], skips = new Map();
   for (const r of reports) {
-    if (r.status === 'skip') {
-      const reason = r.reason;
-      for (const id of r.claims || []) {
-        lines.push(`skip(${reason}) ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
-      }
-    } else {
-      lines.push(`${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`);
-    }
+    if (r?.status === 'skip') skips.set(r.reason, (skips.get(r.reason) || 0) + 1);
+    else lines.push(`${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`);
   }
-  return [
-    ...lines,
-    ...todos.map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'} ${t.target}: ${one(t.claim)} (src: ${t.log})`),
-  ];
+  for (const [reason, n] of skips) lines.push(`skip ${reason}: ${n}`);
+  return lines;
 }
 
 // Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
@@ -249,40 +240,21 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()) {
+// Reports attribute by claim log; rule decisions by their src log.
+export function outcomeLines(R, reports, rules = []) {
   const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
-      ...by(todos, t => t.log === u.log || t.log === u.stub).map(t => `${closed.has(t.target) ? 'todo-closed' : 'todo'}:${t.target}`),
       ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
-      ...by(drops, d => d.log === u.log || d.log === u.stub).map(d => `dropped:${one(d.reason).slice(0, 60)}`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }
   for (const n of noise) outs.push(`- ${n} -> noise`);
   return outs;
 }
-
-// id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
-export const doneChecker = p => {
-  const d = join(BANK, 'work', p, 'backlog', 'done');
-  const names = existsSync(d) ? readdirSync(d) : [];
-  return id => {
-    const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
-    return names.some(n => re.test(n));
-  };
-};
-
-// todo targets with no open backlog file that are closed under backlog/done/
-export const closedTargets = (p, todos) => {
-  const isDone = doneChecker(p);
-  return new Set(
-    todos.map(t => t.target).filter(id => !existsSync(join(BANK, `work/${p}/backlog/${id}.md`)) && isDone(id))
-  );
-};
 
 export function readReportFiles(R) {
   const mf = join(R.dir, 'writer', 'manifest.json');
@@ -330,11 +302,6 @@ export function lessonGroups(R) {
     }
   }
   return m;
-}
-
-// dedup-in-fact.json -> Map id -> claim text (missing file: empty map)
-export function claimText(f) {
-  return existsSync(f) ? new Map(readJson(f).map(x => [x.id, x.claim])) : new Map();
 }
 
 // writer reports with `claims` attached (from manifest or dedup-fact.json);
@@ -389,7 +356,7 @@ export function unitProblems(R) {
   return out;
 }
 
-// Id-set check shared by verify --dedup and todos:
+// Id-set check for verify --dedup:
 // out is an array of {target, claims:[id]}, every id of `want` exactly once, none invented.
 // each(g, e) runs per well-formed group. Returns messages.
 export function groupErrors(want, out, each = () => {}) {

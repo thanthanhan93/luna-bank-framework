@@ -50,14 +50,11 @@ export function validate(R, ctx) {
     return 1;
   }
 
-  const din = x => ({ id: x.id, scope: x.scope, claim: x.claim });
   const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
 
   const facts = [...c.fact.values()].flat();
   writeJson(join(R.dir, 'claims-fact.json'), facts.map(claimObj));
   writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(claimObj));
-  writeJson(join(R.dir, 'dedup-in-fact.json'), facts.map(din));
-  writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
   const factCount = facts.length;

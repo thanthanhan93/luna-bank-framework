@@ -128,7 +128,7 @@ test('verify: skip report with note untouched passes; touching fails unless writ
   rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'already in repo', claims: [id1, id2] });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.match(sum, new RegExp(`^skip\\(in-repo\\) ${id1.replace(/\./g, '\\.')}: claim text \\(src: 2026-01-01-0100-a\\.md:2\\)$`, 'm'));
+  assert.match(sum, /^skip in-repo: 1$/m);
 
   // note touched after started without writing report fails
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
@@ -232,9 +232,9 @@ test('verify: mixed target across two logs - skip line names its claim, updated 
   writeFileSync(join(d, 'writer', 'w1.json'), JSON.stringify(entries));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.ok(sum.includes(`skip(in-repo) ${idB}: other text (src: ${B}:2)`), sum); // (a) skip line with claim text and log:line src
+  assert.ok(sum.includes('skip in-repo: 1'), sum); // skip summarized as a count line per reason
   const upd = sum.split('\n').find(l => l.startsWith('updated note-one:'));
-  assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // (b) updated src no longer credits the skip-only log
+  assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // updated src no longer credits the skip-only log
 });
 
 test('verify: status invalidated rejected', () => {
@@ -291,7 +291,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
-  dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]);
+  dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'claims-fact.json'), 'utf8')).map(x => x.id) }]);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', {});
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -305,7 +305,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   assert.equal(verify(b, id2).status, 0);
 });
 
-test('verify: todo whose target exists only in backlog/done/ is reported todo-closed', () => {
+test('verify: legacy todos-done.json in the run dir is ignored; no todo lines in summary', () => {
   const { b, id, d } = flow();
   put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
   writeFileSync(join(d, 'todos-done.json'), JSON.stringify([
@@ -314,20 +314,37 @@ test('verify: todo whose target exists only in backlog/done/ is reported todo-cl
   rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const A = '2026-01-01-0100-a.md', line = `todo-closed item-x: do the thing (src: ${A})`;
-  assert.doesNotMatch(r.stdout, /^todo item-x:/m); assert.match(r.stdout, new RegExp(`^${line.replace(/[().]/g, '\\$&')}$`, 'm'));
-  assert.ok(readFileSync(join(d, 'summary.txt'), 'utf8').split('\n').includes(line));
-  assert.ok(!existsSync(join(b, 'work/p/backlog/item-x.md')));
+  assert.doesNotMatch(r.stdout, /todo/);
+  assert.ok(!readFileSync(join(d, 'summary.txt'), 'utf8').includes('todo'));
   assert.match(r.stdout, /^verified 1 reports$/m);
   const c = commitC(b, id); assert.equal(c.status, 0, c.stdout + c.stderr); // commit body matches summary.txt
   const body = g(b, 'log', '-1', '--format=%b').split('\n');
-  assert.ok(body.includes(line)); assert.ok(!body.some(l => /^todo item-x:/.test(l))); assert.ok(body.some(l => l.includes(`${A} -> knowledge:note-one, todo-closed:item-x`)));
+  assert.ok(!body.some(l => l.includes('todo')), body.join('\n'));
+  assert.ok(body.some(l => l.includes('2026-01-01-0100-a.md -> knowledge:note-one')));
 });
 
-test('summaryLines: closed set prints todo-closed, others todo; default set is empty', () => {
-  const todos = [{ target: 'a', claim: 'c1', log: 'l1.md' }, { target: 'b', claim: 'c2', log: 'l2.md' }];
-  assert.deepEqual(summaryLines([], todos, new Set(['b'])), ['todo a: c1 (src: l1.md)', 'todo-closed b: c2 (src: l2.md)']);
-  assert.deepEqual(summaryLines([], todos), ['todo a: c1 (src: l1.md)', 'todo b: c2 (src: l2.md)']);
+test('summaryLines: writes one line each, skips one count line per reason', () => {
+  const reports = [
+    { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['l1.md:2:1'] },
+    { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: ['l2.md:2:1'] },
+  ];
+  assert.deepEqual(summaryLines(reports), ['new note-one: adds note one (src: l1.md)', 'skip thin: 1']);
+});
+
+test('verify: summary prints skip counts per reason and no todo lines', () => {
+  const { b, id, d, A } = flow();
+  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
+  rep(d, 'w2', { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: [ids[1]] });
+  const s = verify(b, id);
+  assert.equal(s.status, 0, s.stdout);
+  assert.match(s.stdout, /^new note-one: adds note one \(src: /m);
+  assert.match(s.stdout, /^skip thin: 1$/m);
+  assert.doesNotMatch(s.stdout, /todo/);
 });
 
 const item = (b, id) => readFileSync(join(b, `work/p/backlog/${id}.md`), 'utf8');
@@ -424,7 +441,7 @@ test('verify: declined_before validation and commit body has no (declined-skip)'
   wDrafts(d, [{ target, skip: 'no-evidence', reason: 'no user quote or file:line in log', decline_hint: 'rules/global/x.md', claims: [lid] }]);
   assert.equal(verify(b, id).status, 0);
   const R = { ...JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), dir: d };
-  const outs = outcomeLines(R, [], [], [], []);
+  const outs = outcomeLines(R, [], []);
   assert.ok(!outs.join('\n').includes('declined-skip'), outs.join('\n'));
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);

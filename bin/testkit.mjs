@@ -102,7 +102,7 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { keep: false })], [C]: [c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
+  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
   if (lessons.length) {
     writeFileSync(join(d, 'drafts.json'), JSON.stringify([
