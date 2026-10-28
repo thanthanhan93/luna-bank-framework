@@ -1,0 +1,157 @@
+---
+name: writing-plans
+description: Use when you have a spec or requirements for a multi-step task, before touching code, or when /orchestrate needs a plan for a claimed backlog item.
+---
+
+# Writing Plans
+
+## Overview
+
+Write an implementation plan for an engineer who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact test. What they cannot know is what you decided: which files, which names and signatures, which values from the spec, which tests prove each task. Document those. DRY. YAGNI. TDD. Frequent commits.
+
+Announce: "I'm using the writing-plans skill to create the implementation plan."
+
+## Plan location
+
+Save to the bank: `$MEMORY_BANK/work/<project>/docs/<YYYY-MM-DD>-<slug>-plan.md` (`$MEMORY_BANK` defaults to `~/bank`; this repo never holds bank data). Slug: the backlog item id when the plan implements one, otherwise a topic slug. Link the plan on the backlog item's Todo.
+
+## Verify before writing
+
+You may be far from the code. Verify every structural claim about existing files (headings, signatures, whether a mechanism exists) by reading the real file before writing it into a task.
+
+## Scope check
+
+If the spec covers multiple independent subsystems, propose separate plans: one per subsystem, each producing working, testable software on its own.
+
+## File structure
+
+Before defining tasks, map out which files will be created or modified and what each one is responsible for. This is where decomposition decisions get locked in.
+
+- One clear responsibility per file. Files that change together live together; split by responsibility, not technical layer.
+- In existing codebases, follow established patterns. If a file you are modifying has grown unwieldy, including a split in the plan is reasonable.
+
+## Dependency edges
+
+Each task declares `Blocked by:`: the task numbers that must complete first, or `none`.
+
+- A task's Consumes must be Produced by a task it is blocked by.
+- Tasks that share a file or a contract block each other. Pin the shared contract (exact schema, shape) in the blocking task's Produces block before either runs.
+- /orchestrate runs unblocked tasks in parallel, each in its own worktree, merging as they finish. Edges, not waves, decide concurrency: declare the true minimum.
+
+## Task right-sizing
+
+A task is the smallest unit that carries its own test cycle: one behaviour plus its test, at most two non-test files. Fold setup, configuration, scaffolding and documentation into the task whose deliverable needs them. Split only where a reviewer could reject one task while approving its neighbour.
+
+A wide mechanical change (one narrow edit fanned across many files) is the exception: split it expand-contract into batches, each batch its own task, each file's one-line change listed line-by-line in the brief.
+
+## Step granularity
+
+Each step is one action with a checkable result: write the failing test; run it to see it fail; implement the minimum; run the tests to see them pass; commit.
+
+## Plan header
+
+```markdown
+# <Feature> Implementation Plan
+
+> Run under /orchestrate.
+
+**Goal:** <one sentence>
+
+**Architecture:** <2-3 sentences>
+
+**Spec:** <path to the spec/design doc this plan implements>
+
+## Global Constraints
+
+<the spec's project-wide requirements, one line each, exact values verbatim;
+every task implicitly includes this section>
+
+## Review Focus
+
+<failure modes the spec implies but no task's tests exercise, most likely
+first, one line each; each line gets its test in the task that owns the code>
+```
+
+## Task structure
+
+````markdown
+### Task N: <name>
+
+**Files:**
+- Create: `exact/path`
+- Modify: `exact/path:123-145`
+- Test: `exact/path`
+
+**Blocked by:** none
+
+**Interfaces:**
+- Consumes: <what this task uses from earlier tasks - exact signatures>
+- Produces: <what later tasks rely on - exact names, parameter and return types>
+
+- [ ] **Step 1: Write the failing test**
+
+```<lang>
+<test code with the spec's exact values>
+```
+
+- [ ] **Step 2: Run it, expect FAIL**
+
+Run: `<test command>`
+Expected: FAIL with `<telling message>`
+
+- [ ] **Step 3: Implement `<signature>` in `exact/path`**
+
+One line on the approach when the signature and test leave a choice; a code
+block only for an algorithm they do not determine.
+
+- [ ] **Step 4: Run it, expect PASS**
+
+Run: `<test command>`
+Expected: PASS
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add <files>
+git commit -m "<message>"
+```
+````
+
+## What a step contains
+
+A step is done when the implementer can write exactly one reasonable thing from it: unambiguous, not complete.
+
+- A test step: the test's name and assertions as code, with the spec's exact values.
+- A code step: the exact signature, the file it lives in, the values the spec pins. The implementer writes the body; a body appears only for an algorithm the signature and tests do not determine.
+- A verification step: the command and the output that means it passed.
+- A reference to another task: that task's Interfaces block says what to use; the plan does not repeat its code.
+
+A plan is the set of decisions the implementer cannot make alone. A plan longer than the code it describes has written the code instead.
+
+## Execution bookkeeping
+
+/orchestrate appends these lines to the plan's progress ledger as work lands; the planner pre-formats nothing.
+
+- Task completed: `Task <N>: done <commit7>` (optional note in parens, e.g. a redo's fix sha).
+- A decision made during execution that later tasks depend on: `Ruling: Task <N>: <what changed and why>`, naming the later tasks it binds.
+
+A done line is history; a Ruling is binding. A task dispatch that consumes a task with Rulings must carry them to the implementer.
+
+## Self-review
+
+Run against the spec yourself, no subagent:
+
+1. Spec coverage: point to a task for each requirement; list gaps.
+2. Step scan: every step lets the implementer write exactly one reasonable thing. A line that decides nothing is a gap; a body the signature and tests already determine is a transcript. Fix both.
+3. Type consistency: names and signatures match across tasks.
+4. Edges: every Blocked by names a task whose Produces covers the Consumes; shared-file tasks block each other.
+5. Review Focus: each line has its test in the owning task; an empty section means you checked and found none, not that you skipped it.
+6. Proportion: a plan several times longer than its spec is a transcript of the program. Replace bodies with signatures, test names and assertions; keep each step unambiguous.
+
+Fix inline and move on.
+
+## Execution handoff
+
+Link the plan for your human partner to review. Execution runs through /orchestrate when they invoke it; without orchestration, implement the plan inline task by task, each with its test cycle, and close with one review of the whole branch.
+
+Skip this section when /orchestrate's planner runs the skill: it hands the plan to the critic itself.
