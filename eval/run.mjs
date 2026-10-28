@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 

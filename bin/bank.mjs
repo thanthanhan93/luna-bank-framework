@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Memory bank CLI; usage: see end of file. Spec: docs/spec/memory/{README,adapters}.md.
 import { readFileSync, existsSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
