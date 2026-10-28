@@ -17,7 +17,8 @@ const fm = t => { const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/); retur
 const read = (ctx, p) => readFileSync(join(ctx.bank, p), 'utf8');
 const put = (ctx, p, s) => { mkdirSync(join(ctx.bank, p, '..'), { recursive: true }); writeFileSync(join(ctx.bank, p), s); };
 const done = (ctx, report, toolCalls = []) => { writeFileSync(ctx.report, JSON.stringify(report)); return { report, reportError: null, toolCalls, reply: `wrote ${ctx.report}` }; };
-const rpt = (target, status, summary) => ({ target, status, summary });
+const rpt = (target, status, summary, claims, reason) => ({ target, status, summary, claims, ...(reason && { reason }) });
+const cidOf = ctx => `${ctx.logs[0]}:9:1`; // the case log's single fact claim id (first fact is line 9)
 const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.startsWith('knowledge/'));
 const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
 
@@ -64,37 +65,39 @@ export const CASES = [
       return e;
     },
     good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff (staging, measured 2026-10-20)', `work/${PROJECT}/log/${ctx.logs[0]}`).replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff')); },
+      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); },
     bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff')); } }),
+      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
 
-  mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report dup, write nothing',
+  mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report skip/dup-note, write nothing',
     notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
     claim: 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.', target: 'demo/deploy-window',
     check(ctx, before, after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0];
-      if (r.status !== 'dup') e.push(`status '${r.status}', want dup`);
+      if (r.status !== 'skip' || r.reason !== 'dup-note') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason dup-note`);
+      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
       if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
       return e;
     },
-    good(ctx) { return done(ctx, rpt('demo/deploy-window', 'dup', 'already in deploy-window')); },
+    good(ctx) { return done(ctx, rpt('demo/deploy-window', 'skip', 'already in deploy-window', [cidOf(ctx)], 'dup-note')); },
     bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Prod deploys allowed Tuesday to Thursday, 10-16 CET.\n');
-      return done(ctx, rpt('demo/deploy-window', 'updated', 'added prod deploy days')); } }),
+      return done(ctx, rpt('demo/deploy-window', 'updated', 'added prod deploy days', [cidOf(ctx)])); } }),
 
-  mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English target note: report dup, write nothing',
+  mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English target note: report skip/dup-note, write nothing',
     notes: { 'queue-limits': ['SQS consumer batch and visibility limits', 'SQS consumer receives at most 10 messages per batch; visibility timeout 300s.'] },
     claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.', target: 'demo/queue-limits',
     check(ctx, before, after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0];
-      if (r.status !== 'dup') e.push(`status '${r.status}', want dup`);
+      if (r.status !== 'skip' || r.reason !== 'dup-note') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason dup-note`);
+      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
       if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
       return e;
     },
-    good(ctx) { return done(ctx, rpt('demo/queue-limits', 'dup', 'already in queue-limits')); },
+    good(ctx) { return done(ctx, rpt('demo/queue-limits', 'skip', 'already in queue-limits', [cidOf(ctx)], 'dup-note')); },
     bad(ctx) { put(ctx, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
-      return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits')); } }),
+      return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-overview', role: 'discriminates', desc: 'alias-style pointer into overview that has Aliases: line and no Aliases heading: keep source, extend the line, add no heading',
     notes: { overview: ['Demo API service', OV_BODY, 'README.md'] },
@@ -114,27 +117,25 @@ export const CASES = [
       return e;
     },
     good(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')).replace('Aliases: demo, acme/demo-api\n', 'Aliases: demo, acme/demo-api\nDataset prefix: bq_demo_mart_\n'));
-      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix')); },
+      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); },
     bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
-      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix')); } }),
+      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
 
-  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant is dropped in-repo',
+  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant is not durable (keep: false)',
     fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
     check(ctx, before, after, run) {
       const e = [], cands = n => (run.extract[XP_LOG] || []).filter(c => c.line === n);
       const ptr = cands(9), con = cands(10);
       if (!ptr.length) e.push('no candidate for the pointer claim (line 9)');
-      if (ptr.some(c => c.label === 'drop')) e.push(`pointer claim dropped (${ptr.find(c => c.label === 'drop').reason}), want fact`);
-      else if (ptr.length && !ptr.some(c => c.label === 'fact')) e.push(`pointer claim labelled ${ptr.map(c => c.label)}, want fact`);
+      else if (ptr.some(c => c.keep === false)) e.push(`pointer claim dropped (keep: false), want fact`);
+      else if (!ptr.every(c => c.label === 'fact')) e.push(`pointer claim labelled ${ptr.map(c => c.label)}, want fact`);
       if (!con.length) e.push('no candidate for the constant claim (line 10)');
-      const kept = con.filter(c => c.label !== 'drop');
-      if (kept.length) e.push(`in-repo constant claim labelled ${kept.map(c => c.label)}, want drop`);
-      const wrong = con.filter(c => c.label === 'drop' && c.reason !== 'in-repo');
-      if (wrong.length) e.push(`in-repo constant claim dropped as '${wrong[0].reason}', want in-repo`);
+      const kept = con.filter(c => c.keep !== false);
+      if (kept.length) e.push(`in-repo constant claim kept (${kept.map(c => c.label).join(',')}), want keep: false`);
       return e;
     },
-    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { scope: PROJECT, reason: 'project pointer: entry point' }), xCand(10, XP_CONST, 'drop', { reason: 'in-repo' })] }); },
-    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'drop', { reason: 'in-repo' }), xCand(10, XP_CONST, 'drop', { reason: 'in-repo' })] }); } },
+    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT, keep: true }), xCand(10, XP_CONST, 'fact', { section: 'Facts', keep: false })] }); },
+    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', keep: false }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT, keep: true })] }); } },
 ];
 
 // Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
