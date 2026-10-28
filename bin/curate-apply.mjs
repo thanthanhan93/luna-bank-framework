@@ -11,6 +11,21 @@ function showDrafts(R, ctx) {
   const draftsFile = join(R.dir, 'drafts.json');
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
+  // writer manifest block (E3 lite): titles+summaries for review and veto
+  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  if (existsSync(manifestFile)) {
+    const entries = readJson(manifestFile);
+    if (Array.isArray(entries) && entries.length) {
+      console.log('MANIFEST');
+      for (const e of entries) {
+        const claims = Array.isArray(e.claims) && e.claims.length ? e.claims.join(',') : '0';
+        let line = `${e.target}  ${e.status}  claims=${claims}  ${e.summary || ''}`;
+        if (e.reason) line += `  reason=${e.reason}`;
+        console.log(line);
+      }
+      console.log('---');
+    }
+  }
   const lg = lessonGroups(R);
   const skips = drafts.filter(d => d.skip);
   if (skips.length) {
@@ -18,6 +33,7 @@ function showDrafts(R, ctx) {
     for (const d of skips) {
       const s = groupSrc(lg, d.target);
       console.log(`- ${d.skip} ${d.target}: ${d.reason || ''} (src: ${s === '?' ? '-' : s})`);
+      if (d.decline_hint) console.log(`decline-hint: ${d.decline_hint}`);
     }
     console.log('---');
   }
@@ -46,7 +62,10 @@ function showDrafts(R, ctx) {
     } catch (e) {
       diffOut = e.stdout || '';
     }
-    if (diffOut) process.stdout.write(diffOut);
+    if (diffOut) {
+      process.stdout.write(diffOut.endsWith('\n') ? diffOut : diffOut + '\n');
+    }
+    if (d.decline_hint) console.log(`decline-hint: ${d.decline_hint}`);
   }
   return 0;
 }

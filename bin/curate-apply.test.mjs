@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, put, flow } from './testkit.mjs';
+import { runT, put, flow, rep } from './testkit.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => {
@@ -80,6 +80,54 @@ test('apply --show: SKIPPED header and lines come first, numbering ignores skips
   assert.ok(r.stdout.startsWith(expectedPrefix + '\n'), r.stdout);
   assert.match(r.stdout, new RegExp(`2\\. NEW ${t2}\\nquote: quote 2\\nsrc: ${A.replace(/\./g, '\\.')}\\ndeclined-before: 2026-10-01 run=20261001-000000-p src=old\\.md summary=old sum\\n`));
   assert.doesNotMatch(r.stdout, /^3\./m);
+});
+
+test('apply --show: writer manifest block first, one line per entry with reason', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [
+    { target, summary: 'adds my rule', quote: 'quote from session', decline_hint: 'hint for my rule' },
+  ]);
+  wStaged(d, target, 'new rule content\n');
+  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+  rep(d, 'note-two', { target: 'p/note-two', status: 'skip', summary: 'thin', claims: ['y:2:1'], reason: 'thin' });
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('p/note-one  new  claims=x:1:1  adds note one'), r.stdout);
+  assert.ok(r.stdout.includes('p/note-two  skip  claims=y:2:1  thin  reason=thin'), r.stdout);
+  assert.ok(r.stdout.indexOf('p/note-one') < r.stdout.indexOf('1. NEW'), r.stdout);
+});
+
+test('apply --show: no manifest block when writer/manifest.json absent', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [{ target, summary: 'adds my rule', quote: 'quote from session' }]);
+  wStaged(d, target, 'new rule content\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!r.stdout.includes('claims=') && !r.stdout.includes('MANIFEST'), r.stdout);
+});
+
+test('apply --show: decline-hint printed for rule drafts, skip below its line, non-skip below diff', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/hint-rule.md';
+  const tSkip = 'rules/p/hint-skip.md';
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1', decline_hint: 'merge with rules/p/other.md', claims: ['a:1:1'] },
+    { target: tSkip, skip: 'dup-note', reason: 'dup', decline_hint: 'already covered by rules/p/other.md', claims: [] },
+  ]);
+  wStaged(d, t1, 'content 1\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(
+    r.stdout.includes(`- dup-note ${tSkip}: dup (src: -)\ndecline-hint: already covered by rules/p/other.md`),
+    r.stdout,
+  );
+  assert.ok(r.stdout.includes('quote: q1'), r.stdout);
+  assert.ok(r.stdout.includes('+content 1\ndecline-hint: merge with rules/p/other.md'), r.stdout);
 });
 
 test('apply --yes: frontmatter added', () => {
