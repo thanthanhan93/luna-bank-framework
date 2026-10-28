@@ -210,3 +210,12 @@ test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, 
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
+
+test('protocol: knowledge.md has ## Note format before ## Overview note', () => {
+  const lines = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
+  const note = lines.indexOf('## Note format');
+  const overview = lines.indexOf('## Overview note');
+  assert.ok(note >= 0, 'missing heading line: ## Note format');
+  assert.ok(overview >= 0, 'missing heading line: ## Overview note');
+  assert.ok(note < overview, '## Note format must come before ## Overview note');
+});
