@@ -100,6 +100,7 @@ test('mkCaseBank: drafter case paths and stand-in inputs', () => {
   assert.match(readFileSync(ctx.skills, 'utf8'), /^bank\n/);
   assert.match(readFileSync(join(ctx.bank, 'rules/declined.jsonl'), 'utf8'), /"reason":"/);
   assert.match(readFileSync(join(ctx.bank, 'rules/demo/deploy-window.md'), 'utf8'), /summary: Production deploy window/);
+  assert.match(readFileSync(join(ctx.bank, 'docs/deploy.md'), 'utf8').split('\n')[11], /Deploy window is 08:00-12:00 CET/);
 });
 
 test('d-good check: log-line quote is flagged, staged bodies required', () => {
@@ -111,6 +112,8 @@ test('d-good check: log-line quote is flagged, staged bodies required', () => {
   assert.match(own(withQ(`work/demo/log/${ctx.logs[0]}:9`)).join('|'), /log line/);
   const noStage = { ...good, drafts: good.drafts.slice(0, 1) };
   assert.match(own({ ...noStage }).join('|'), /expected 2 drafts/);
+  const otherSrc = { ...good, drafts: [good.drafts[0], { ...good.drafts[1], quote: 'src/other.ts:3' }] };
+  assert.match(own(otherSrc).join('|'), /docs\/deploy\.md/);
   const alt = { ...good, drafts: [good.drafts[1], { ...good.drafts[0], target: 'rules/demo/flag-gate-deploys.md' }] };
   mkdirSync(join(ctx.draftsOut, '..', 'rules/demo'), { recursive: true });
   writeFileSync(join(ctx.draftsOut, '..', 'rules/demo/flag-gate-deploys.md'), '- Deploy only with the feature flag off (user 2026-10-19).\n');
@@ -126,6 +129,8 @@ test('d-dup check: skip needs covering path and no staged body', () => {
   assert.match(own({ ...good, drafts: [{ ...good.drafts[0], decline_hint: 'rules/other.md' }] }).join('|'), /covering rule path/);
   const rich = { ...good.drafts[0], reason: 'covered by rules/demo/deploy-window.md; claim only cited to session log work/demo/log/2026-10-20-1000-d-dup.md:9, no user, commit, or non-log evidence' };
   assert.deepEqual(own({ ...good, drafts: [rich] }), [], 'a richer reason naming the covering path must pass');
+  const hinted = { ...good.drafts[0], decline_hint: 'covered by rules/demo/deploy-window.md: same rule already exists; the only citation is a session log line, not evidence' };
+  assert.deepEqual(own({ ...good, drafts: [hinted] }), [], 'a combined path+rationale decline_hint must pass');
 });
 
 test('d-bad check: empty claims and missing decline_hint flagged', () => {

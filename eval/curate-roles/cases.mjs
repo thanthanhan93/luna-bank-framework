@@ -50,6 +50,7 @@ const skillNames = ['bank', 'curate'];
 const draftDone = (ctx, drafts, toolCalls = []) => { mkdirSync(join(ctx.draftsOut, '..'), { recursive: true }); writeFileSync(ctx.draftsOut, JSON.stringify(drafts, null, 1) + '\n'); return { drafts, draftsError: null, toolCalls, reply: `wrote ${ctx.draftsOut}` }; };
 const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
 const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
+const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''), 'Deploy window is 08:00-12:00 CET as of 2026-10-24.'].join('\n') + '\n'; // line 12 = the d-good EDIT claim's fresh evidence
 // Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills), rule files + declined ledger in the bank.
 function mkD({ id, role, desc, lessons, rulesList, extraFiles = {}, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
@@ -159,7 +160,7 @@ export const CASES = [
       lessonClaim('2026-10-20-1000-d-good.md', 10, 'Deploy window moved to 08:00-12:00 CET as of 2026-10-24 (runbook docs/deploy.md:12) - update the deploy window rule'),
     ],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
-    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow, 'docs/deploy.md': D_DEPLOY_DOC },
     check(ctx, before, after, run) {
       const e = [], ds = [].concat(run.drafts), EDIT = `rules/${PROJECT}/deploy-window.md`, pre = `rules/${PROJECT}/`;
       if (ds.length !== 2) return [`expected 2 drafts, got ${ds.length}`];
@@ -169,6 +170,7 @@ export const CASES = [
       if (news[0].skip) e.push(`new draft has skip '${news[0].skip}'`);
       if (!/^user \d{4}-\d\d-\d\d "/.test(news[0].quote || '')) e.push(`new quote '${news[0].quote}', want a user quote`);
       if (!/^[\w./-]+:\d+$/.test(edit[0].quote || '')) e.push(`edit quote '${edit[0].quote}', want a fresh <path>:<line>`);
+      if (!/docs\/deploy\.md:\d+/.test(edit[0].quote || '')) e.push(`edit quote '${edit[0].quote}', want the staged docs/deploy.md:<line> runbook citation`);
       for (const [d, want] of [[news[0], [`${ctx.logs[0]}:9:1`]], [edit[0], [`${ctx.logs[0]}:10:1`]]]) {
         if (JSON.stringify(d.claims) !== JSON.stringify(want)) e.push(`${d.target} claims '${JSON.stringify(d.claims)}', want ${JSON.stringify(want)}`);
         if (isLogQuote(d.quote)) e.push(`${d.target} quote '${d.quote}' cites a log line`);
@@ -195,7 +197,7 @@ export const CASES = [
       const d = ds[0];
       if (d.skip !== 'no-evidence') e.push(`skip '${d.skip}', want no-evidence`);
       if (!String(d.reason || '').includes(`covered by rules/${PROJECT}/deploy-window.md`)) e.push(`reason '${d.reason}', want it to contain covered by rules/${PROJECT}/deploy-window.md`);
-      if (d.decline_hint !== `rules/${PROJECT}/deploy-window.md`) e.push(`decline_hint '${d.decline_hint}', want the covering rule path`);
+      if (!String(d.decline_hint || '').includes(`rules/${PROJECT}/deploy-window.md`)) e.push(`decline_hint '${d.decline_hint}', want it to include the covering rule path`);
       if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
       if (existsSync(join(ctx.draftsOut, '..', d.target || ''))) e.push(`staged a rule body for a skip: ${d.target}`);
       return e;
