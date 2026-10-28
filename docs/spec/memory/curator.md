@@ -30,9 +30,9 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 
 | Role | Input | Decides | Writes |
 |---|---|---|---|
-| Extractor (sonnet, one per batch of 3 units, parallel) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`), scope, `keep` | `batch-<k>.json` only |
-| Knowledge writer (sonnet, one per run) | `claims-fact-grepped.json`, `index.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
-| Rule drafter (sonnet, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `rules/declined.jsonl`; agent `curate-drafter` | grouping across batches, worth, evidence, draft body, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
+| Extractor (haiku, one per batch of 3 units, parallel) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`), scope, `keep` | `batch-<k>.json` only |
+| Knowledge writer (haiku, one per run) | `claims-fact-grepped.json`, `index.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
+| Rule drafter (haiku, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `rules/declined.jsonl`; agent `curate-drafter` | grouping across batches, worth, evidence, draft body, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md`, `drafts.json` |
 | Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, format checks, summary (`summary.txt`), commit message body, `curated:` stamps | `rules/` (via `apply`), log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
