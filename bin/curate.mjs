@@ -12,6 +12,7 @@ import { validate } from './curate-validate.mjs';
 import { verify, verifyDedup } from './curate-verify.mjs';
 import { apply } from './curate-apply.mjs';
 import { commit } from './curate-commit.mjs';
+import { repoGrep } from './curate-repo-grep.mjs';
 
 export {
   pairUnits, unitText, validateBatch,
@@ -42,7 +43,8 @@ export async function curateCmd(sub, args) {
       throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`);
     }
   };
-  const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
+  const b = process.env.MEMORY_BANK || BANK;
+  const cacheDir = join(b, '.cache', 'curate'), has = rel => existsSync(join(b, rel));
   const ctx = { o, git, has, cacheDir };
   try {
     if (sub === 'prep') return prep(ctx);
@@ -52,7 +54,7 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return await { validate, verify: o.dedup ? verifyDedup : verify, apply, commit }[sub](R, ctx);
+    return await { validate, verify: o.dedup ? verifyDedup : verify, apply, commit, grep: repoGrep }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;
