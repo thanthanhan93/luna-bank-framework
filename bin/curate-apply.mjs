@@ -191,7 +191,7 @@ function applyChosen(R, ctx) {
       applyLog.applied.push({ target: d.target, kind: 'rule', status: existed ? 'updated' : 'new' });
     } else {
       const ur = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
-      const reason = ur || d.decline_hint || '';
+      const reason = ur;
       applyLog.declined.push({ target: d.target, reason });
       declinedRows.push({
         target: d.target,
