@@ -53,7 +53,7 @@ test('system prompt: protocol heading once, before the rules part; again once af
   process.env.MEMORY_BANK = bank;
   const p = await load(), H = '# Memory bank protocol';
   const out = await p.system('sp1');
-  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Memory bank\n'));
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules & work'));
   assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
   await p.hooks.compaction({ sessionID: 'sp1' });
   const again = await p.system('sp1');
@@ -62,7 +62,7 @@ test('system prompt: protocol heading once, before the rules part; again once af
 
 test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {
   process.env.MEMORY_BANK = bank;
-  const p = await load(), G = '# Glossary', H = '# Memory bank protocol';
+  const p = await load(), G = '# Bank glossary', H = '# Memory bank protocol';
   const out = await p.system('sg1');
   assert.equal(count(out, G), 1); assert.ok(out.startsWith(G)); assert.ok(out.indexOf(G) < out.indexOf(H)); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE'));
   assert.equal(count(await p.system('sg1'), G), 1);
@@ -75,7 +75,7 @@ test('system prompt: no bank leaves no protocol block (no empty header)', async 
   process.env.MEMORY_BANK = join(t(), 'missing');
   try {
     const out = await (await load()).system('sp2');
-    assert.doesNotMatch(out, /# Memory bank protocol|# Glossary/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
+    assert.doesNotMatch(out, /# Memory bank protocol|# Bank glossary/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
   } finally { process.env.MEMORY_BANK = prev; }
 });
 

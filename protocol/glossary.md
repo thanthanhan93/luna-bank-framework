@@ -1,4 +1,4 @@
-# Glossary
+# Bank glossary
 
 Paths are relative to the bank.
 

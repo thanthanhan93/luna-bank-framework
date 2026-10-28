@@ -42,7 +42,7 @@ test('glossary: `context glossary` prints protocol/glossary.md once, alone; no b
   for (const cwd of [repo, tmp()]) {
     const r = run(bank, cwd, 'context', 'glossary'), o = r.stdout;
     assert.equal(r.status, 0); assert.equal(r.stderr, '');
-    assert.ok(o.startsWith('# Glossary'), o.slice(0, 80)); assert.equal(o.split('# Glossary').length, 2);
+    assert.ok(o.startsWith('# Bank glossary'), o.slice(0, 80)); assert.equal(o.split('# Bank glossary').length, 2);
     assert.equal(o, src.trim() + '\n'); assert.doesNotMatch(o, /GLOBAL RULE|# Memory bank protocol/);
   }
   const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'glossary');
