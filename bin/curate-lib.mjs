@@ -217,7 +217,7 @@ export function skipIds(summary) {
   return ids.length ? ids : null;
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|dup|skip, claims: string[], summary: string (<=80 chars), reason?, note?}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|dup|skip, claims?: string[], summary: string (<=80 chars), reason?, note?}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -229,10 +229,12 @@ export function validateReport(r) {
   } else if (r.summary.length > 80) {
     e.push('summary exceeds 80 chars');
   }
-  if (!Array.isArray(r.claims)) {
-    e.push('claims must be an array');
-  } else if (!r.claims.every(id => typeof id === 'string' && id.trim())) {
-    e.push('claims must contain non-empty strings');
+  if (r.claims !== undefined) {
+    if (!Array.isArray(r.claims)) {
+      e.push('claims must be an array');
+    } else if (!r.claims.every(id => typeof id === 'string' && id.trim())) {
+      e.push('claims must contain non-empty strings');
+    }
   }
   return e;
 }
@@ -285,6 +287,7 @@ export const closedTargets = (p, todos) => {
 
 export function readReportFiles(R) {
   const mf = join(R.dir, 'writer', 'manifest.json');
+  const d = join(R.dir, 'writer');
   if (existsSync(mf)) {
     try {
       const parsed = readJson(mf);
@@ -293,10 +296,9 @@ export function readReportFiles(R) {
       return [];
     }
   }
-  const d = join(R.dir, 'writer');
   if (!existsSync(d)) return [];
   return readdirSync(d)
-    .filter(f => f.endsWith('.json'))
+    .filter(f => f.endsWith('.json') && f !== 'manifest.json')
     .sort()
     .map(f => [].concat(readJson(join(d, f))));
 }

@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -55,6 +55,17 @@ export const rep = (d, name, o = {}) => {
   const mf = join(d, 'writer', 'manifest.json');
   let claims = o.claims;
   if (!claims) {
+    const fDedup = join(d, 'dedup-fact.json');
+    if (existsSync(fDedup)) {
+      try {
+        const groups = JSON.parse(readFileSync(fDedup, 'utf8'));
+        const target = o.target || 'p/note-one';
+        const g = groups.find(x => x.target === target);
+        if (g && Array.isArray(g.claims)) claims = g.claims;
+      } catch {}
+    }
+  }
+  if (!claims) {
     const fIn = join(d, 'claims-fact-grepped.json');
     const fFact = join(d, 'claims-fact.json');
     const fDedupIn = join(d, 'dedup-in-fact.json');
@@ -68,12 +79,14 @@ export const rep = (d, name, o = {}) => {
       entries = JSON.parse(readFileSync(mf, 'utf8'));
     } catch {}
   }
-  // Replace if same target or append
-  const idx = entries.findIndex(e => e.target === entry.target);
+  // Update or append by report name (if provided) or target
+  const key = name || entry.target;
+  const idx = entries.findIndex(e => e._name === key);
+  const record = { ...entry, _name: key };
   if (idx >= 0) {
-    entries[idx] = entry;
+    entries[idx] = record;
   } else {
-    entries.push(entry);
+    entries.push(record);
   }
   writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
   // Back-compat write legacy writer/<name>.json in case any test expects it
