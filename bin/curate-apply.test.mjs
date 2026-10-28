@@ -346,16 +346,23 @@ test('apply --yes: all approved creates no rules/declined.jsonl', () => {
   assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')));
 });
 
-test('apply --veto-notes: new note file removed, vetoed section in apply.json', () => {
+test('apply --veto-notes: new note file removed, vetoed section in apply.json, unvetoed note in applied', () => {
   const { b, id, d } = flow();
   rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+  rep(d, 'note-two', { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['x:2:1'] });
   put(b, 'knowledge/p/note-one.md', 'writer output\n');
+  put(b, 'knowledge/p/note-two.md', 'writer output two\n');
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--veto-notes', 'p/note-one');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(!existsSync(join(b, 'knowledge/p/note-one.md')));
+  assert.ok(existsSync(join(b, 'knowledge/p/note-two.md')));
   const aj = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
-  assert.deepEqual(aj, { applied: [], declined: [], vetoed: [{ target: 'p/note-one', status: 'new' }] });
+  assert.deepEqual(aj, {
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    declined: [],
+    vetoed: [{ target: 'p/note-one', status: 'new' }],
+  });
 });
 
 test('apply --veto-notes: updated note restored to startCommit content', () => {
