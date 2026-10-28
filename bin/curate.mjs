@@ -1,4 +1,4 @@
-// Curate dispatcher; commands live in curate-<cmd>.mjs. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
+// Curate dispatcher; commands live in curate-<cmd>.mjs (grep in curate-repo-grep.mjs, inputs in curate-inputs.mjs). Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import (lazy: hook startup cost). May import leaf modules, never bank.mjs.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and
 // knowledge/; this file is the only writer of backlog, markers and the commit.
