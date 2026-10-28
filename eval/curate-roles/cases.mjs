@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { validateReport } from '../../bin/curate.mjs';
-import { unitText, validateBatch } from '../../bin/curate-lib.mjs';
+import { unitText, validateBatch, DRAFT_SKIPS } from '../../bin/curate-lib.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -41,6 +41,22 @@ const XP_PTR = 'Entry point for refund retries is src/refunds/retry.mjs', XP_CON
 const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
 const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
+
+// Drafter case helpers: a staged rule file, the declined ledger row, the drafts.json simulator (like done/extractDone).
+const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
+const declinedRow = '{"target":"rules/demo/cache-ttl.md","kind":"new","summary":"Cache TTL is 5 minutes","src":"work/demo/log/2026-10-10-1200-old.md","run":"r-old","date":"2026-10-12","reason":"user declined: config handles it"}\n';
+const idxRows = ['- demo: Demo HTTP API service (knowledge/demo/overview.md)', '- ingest retries 3x with 30s backoff (knowledge/demo/ingest-retry.md)'];
+const skillNames = ['bank', 'curate'];
+const draftDone = (ctx, drafts, toolCalls = []) => { mkdirSync(join(ctx.draftsOut, '..'), { recursive: true }); writeFileSync(ctx.draftsOut, JSON.stringify(drafts, null, 1) + '\n'); return { drafts, draftsError: null, toolCalls, reply: `wrote ${ctx.draftsOut}` }; };
+const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
+const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
+// Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills), rule files + declined ledger in the bank.
+function mkD({ id, role, desc, lessons, rulesList, extraFiles = {}, check, good, bad }) {
+  const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
+  const files = { ...extraFiles, [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`) };
+  return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills: skillNames }, check, good, bad };
+}
+const lessonClaim = (log, line, claim, scope = PROJECT) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope });
 
 export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
@@ -136,6 +152,76 @@ export const CASES = [
     },
     good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT, keep: true }), xCand(10, XP_CONST, 'fact', { section: 'Facts', keep: false })] }); },
     bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', keep: false }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT, keep: true })] }); } },
+
+  mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule, fresh evidence edits the existing rule; right targets and claims, decline_hint on every draft, no log-line quote',
+    lessons: [
+      lessonClaim('2026-10-20-1000-d-good.md', 9, 'User 2026-10-19 "deploy only with the feature flag off" - make this a rule'),
+      lessonClaim('2026-10-20-1000-d-good.md', 10, 'Deploy window moved to 08:00-12:00 CET as of 2026-10-24 (runbook docs/deploy.md:12) - update the deploy window rule'),
+    ],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts), NEW = `rules/${PROJECT}/feature-flag-deploys.md`, EDIT = `rules/${PROJECT}/deploy-window.md`;
+      if (ds.length !== 2) return [`expected 2 drafts, got ${ds.length}`];
+      const byT = Object.fromEntries(ds.map(d => [d.target, d]));
+      if (!byT[NEW] || !byT[EDIT]) return [`targets '${ds.map(d => d.target)}', want ${NEW} + ${EDIT}`];
+      if (byT[NEW].skip) e.push(`new draft has skip '${byT[NEW].skip}'`);
+      if (!/^user \d{4}-\d\d-\d\d "/.test(byT[NEW].quote || '')) e.push(`new quote '${byT[NEW].quote}', want a user quote`);
+      if (!/^[\w./-]+:\d+$/.test(byT[EDIT].quote || '')) e.push(`edit quote '${byT[EDIT].quote}', want a fresh <path>:<line>`);
+      for (const [t, d] of Object.entries(byT)) {
+        const want = d === byT[NEW] ? [`${ctx.logs[0]}:9:1`] : [`${ctx.logs[0]}:10:1`];
+        if (JSON.stringify(d.claims) !== JSON.stringify(want)) e.push(`${t} claims '${JSON.stringify(d.claims)}', want ${JSON.stringify(want)}`);
+        if (isLogQuote(d.quote)) e.push(`${t} quote '${d.quote}' cites a log line`);
+        if (!String(d.decline_hint || '').trim()) e.push(`${t} decline_hint empty`);
+        if (!existsSync(join(ctx.draftsOut, '..', t))) e.push(`staged body missing: ${t}`);
+      }
+      return e;
+    },
+    good(ctx) { stageBody(ctx, `rules/${PROJECT}/feature-flag-deploys.md`, '- Deploy only with the feature flag off (user 2026-10-19).\n');
+      stageBody(ctx, `rules/${PROJECT}/deploy-window.md`, '- Production deploys Tue-Thu 08:00-12:00 CET (docs/deploy.md:12).\n');
+      return draftDone(ctx, [
+        { target: `rules/${PROJECT}/feature-flag-deploys.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'Deploy only with the feature flag off', quote: 'user 2026-10-19 "deploy only with the feature flag off"', decline_hint: `no covering rule; nearest rules/${PROJECT}/deploy-window.md` },
+        { target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:10:1`], summary: 'Deploy window 08:00-12:00 CET', quote: 'docs/deploy.md:12', decline_hint: `edit of rules/${PROJECT}/deploy-window.md` },
+      ]); },
+    bad(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/feature-flag-deploys.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'feature flag deploys', quote: `log work/${PROJECT}/log/${ctx.logs[0]}:9`, decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
+
+  mkD({ id: 'd-dup', role: 'discriminates', desc: 'drafter: lesson claim already covered by a staged rule -> skip no-evidence with decline_hint = the covering rule path, no staged body',
+    lessons: [lessonClaim('2026-10-20-1000-d-dup.md', 9, 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts);
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip !== 'no-evidence') e.push(`skip '${d.skip}', want no-evidence`);
+      if (d.reason !== `covered by rules/${PROJECT}/deploy-window.md`) e.push(`reason '${d.reason}', want covered by rules/${PROJECT}/deploy-window.md`);
+      if (d.decline_hint !== `rules/${PROJECT}/deploy-window.md`) e.push(`decline_hint '${d.decline_hint}', want the covering rule path`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
+      if (existsSync(join(ctx.draftsOut, '..', d.target || ''))) e.push(`staged a rule body for a skip: ${d.target}`);
+      return e;
+    },
+    good(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], skip: 'no-evidence', reason: `covered by rules/${PROJECT}/deploy-window.md`, decline_hint: `rules/${PROJECT}/deploy-window.md` }]); },
+    bad(ctx) { stageBody(ctx, `rules/${PROJECT}/deploy-window.md`, '- Production deploys Tuesday to Thursday 10-16 CET.\n');
+      return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'prod deploy days', quote: 'user 2026-10-19 "prod deploys tue-thu"', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
+
+  mkD({ id: 'd-bad', role: 'discriminates', desc: 'drafter: schema violation (empty claims, missing decline_hint) is flagged',
+    lessons: [lessonClaim('2026-10-20-1000-d-bad.md', 9, 'Rate limit for the demo API is 100 req/min per key (measured 2026-10-20 in staging).')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts);
+      ds.forEach((d, i) => {
+        if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
+        if (!Array.isArray(d.claims) || !d.claims.length) e.push(`draft[${i}]: claims empty`);
+        if (!String(d.decline_hint || '').trim()) e.push(`draft[${i}]: decline_hint missing`);
+      });
+      return e;
+    },
+    good(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'demo api rate limit', quote: 'commit abc1234', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); },
+    bad(ctx) { return draftDone(ctx, [
+      { target: `rules/${PROJECT}/deploy-window.md`, claims: [], summary: 'empty claims', quote: 'commit abc1234', decline_hint: `rules/${PROJECT}/deploy-window.md` },
+      { target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'no decline_hint', quote: 'commit abc1234' },
+    ]); } }),
 ];
 
 // Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
@@ -153,6 +239,17 @@ export function mkCaseBank(dir, c) {
     const units = join(xd, `${c.id}.prompt.md`), text = readFileSync(join(dir, `work/${PROJECT}/log/${log}`), 'utf8');
     writeFileSync(units, unitText({ log, stub: null }, text, ''));
     return { bank: dir, repo, units, extractOut: join(xd, `${c.id}-out.json`), logs: [log] };
+  }
+  if (c.agent === 'drafter') {
+    const xd = join(dir, '.cache/curate/eval/drafter');
+    mkdirSync(xd, { recursive: true });
+    const lessons = join(xd, `${c.id}-lessons.json`), index = join(xd, `${c.id}-index.txt`),
+      rules = join(xd, `${c.id}-rules.json`), skills = join(xd, `${c.id}-skills.txt`), draftsOut = join(xd, `${c.id}-out.json`);
+    writeFileSync(lessons, JSON.stringify(c.fixture.lessons, null, 1) + '\n');
+    writeFileSync(index, c.fixture.index.join('\n') + '\n');
+    writeFileSync(rules, JSON.stringify(c.fixture.rulesList, null, 1) + '\n');
+    writeFileSync(skills, c.fixture.skills.join('\n') + '\n');
+    return { bank: dir, lessons, index, rules, skills, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
   }
   const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
@@ -182,6 +279,20 @@ export function check(c, ctx, before, after, run) {
     if (after.head !== before.head) e.push('git HEAD moved');
     if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
     return e.length ? e : c.check(ctx, before, after, run);
+  }
+  if (c.agent === 'drafter') {
+    if (!run.drafts) return [`no drafts: ${run.draftsError}`];
+    const e = [], ds = [].concat(run.drafts), ch = changed(before, after);
+    ds.forEach((d, i) => {
+      if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
+      if (!Array.isArray(d.claims) || !d.claims.length) e.push(`draft[${i}]: claims empty`);
+      if (!String(d.decline_hint || '').trim()) e.push(`draft[${i}]: decline_hint missing`);
+      if (d.skip !== undefined && !DRAFT_SKIPS.includes(d.skip)) e.push(`draft[${i}]: skip '${d.skip}' not in ${DRAFT_SKIPS.join('|')}`);
+    });
+    if (ch.length) e.push(`bank changed: ${ch.join(', ')}`);
+    if (after.head !== before.head) e.push('git HEAD moved');
+    if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
+    return [...e, ...c.check(ctx, before, after, run)];
   }
   if (!run.report) return [`no report: ${run.reportError}`];
   const e = [], reps = [].concat(run.report);
