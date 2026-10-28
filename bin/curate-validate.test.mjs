@@ -13,8 +13,11 @@ const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has).errors;
 
 test('validateBatch: each error class', () => {
   assert.deepEqual(val({ 'l1.md': [cand()] }), []);
-  assert.match(val({})[0], /l1\.md: no key or empty/);
-  assert.match(val({ 'l1.md': [] })[0], /no key or empty/);
+  assert.match(val({})[0], /l1\.md: no key or candidate list is not an array/);
+  assert.match(val({ 'l1.md': 'nope' })[0], /l1\.md: no key or candidate list is not an array/);
+  // empty candidate list is legal: the extractor contract is one key per unit even when it keeps nothing
+  assert.deepEqual(val({ 'l1.md': [] }), []);
+  assert.deepEqual(validateBatch({ 'l1.md': [] }, U, 'p', () => true).cands, []);
   assert.match(val({ 'l1.md': [cand()], 'x.md': [cand()] })[0], /x\.md: key is not a unit/);
   assert.match(val({ 'l1.md': [cand({ label: 'nope' })] })[0], /label 'nope' not in fact\|lesson/);
   for (const line of [0, 11, 1.5, '3', null]) assert.match(val({ 'l1.md': [cand({ line })] })[0], /line .* not an integer in 1\.\.10/);

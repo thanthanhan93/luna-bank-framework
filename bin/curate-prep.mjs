@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise } from './logs.mjs';
-import { pairUnits, unitText, writeJson, sessionOf } from './curate-lib.mjs';
+import { pairUnits, unitText, writeJson, sessionOf, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {
   const { o, cacheDir } = ctx;
@@ -63,6 +63,20 @@ export function prep(ctx) {
       if (stubNoise(e.text)) noise.push(f);
       else keep.push({ log: f, stub: null, orphan: true });
     }
+    // A unit whose every extract section is blank (e.g. a stub without a `signals:` heading, or a
+    // log with no Lessons/Failures/Facts) has nothing to curate: the extractor would return [] and
+    // validation would deadlock the run. Route it to noise so the extractor never sees an empty unit.
+    const curatable = [];
+    for (const u of keep) {
+      const l = byF[u.log], s = u.stub && byF[u.stub];
+      const logSections = u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log;
+      const blank = !sliceSections(l.text, logSections).length &&
+        (!u.stub || !sliceSections(s.text, EXTRACT_SECTIONS.stub).length);
+      if (blank) noise.push(...[u.log, u.stub].filter(Boolean));
+      else curatable.push(u);
+    }
+    keep.length = 0;
+    keep.push(...curatable);
     // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphans included)
     keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);

@@ -151,7 +151,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
   for (const u of unitsInfo) {
     const arr = obj[u.log];
-    if (!Array.isArray(arr) || !arr.length) { errors.push(`${u.log}: no key or empty candidate list`); continue; }
+    if (!Array.isArray(arr)) { errors.push(`${u.log}: no key or candidate list is not an array`); continue; }
     arr.forEach((c, i) => {
       const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
       if (!c || typeof c !== 'object') return bad('not an object');

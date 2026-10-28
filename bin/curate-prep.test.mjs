@@ -33,10 +33,24 @@ test('prep: units.json records startCommit = bank HEAD', () => {
   assert.equal(u.startCommit, g(b, 'rev-parse', 'HEAD').trim());
 });
 
+test('prep: unit whose extract sections slice blank routes to noise (signals-less stub, sectionless log)', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  const S = '2026-01-01-0100-stub-nosig1234.md', A = '2026-01-01-0200-a.md';
+  // orphan stub with user turns (not stubNoise) but no `signals:` heading: slices to blank
+  put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: nosig1234\ntranscript: /tmp/x.jsonl\nuser turns: 3\ntool uses: 2\nuser:\n- L1: hello\n');
+  // log with none of Lessons/Failures/Facts: slices to blank
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nOpen:\n- next\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(u.noise, [A, S]);
+  assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
+});
+
 test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32));
-  put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\n');
+  put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
+  put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\nsignals:\n- wrote a note\n');
   put(b, L + '2026-01-01-0300-stub-gggg7777.md', stub('gggg7777', 1, 0));
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
@@ -126,11 +140,11 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
 
 test('prep --latest: orphan stubs keep time order, newest N by name kept (older orphan dropped, not paired log)', () => {
   const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5'));  // orphan, oldest
+  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');  // orphan, oldest
   put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
   put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));  // paired with 0100
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
-  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3'));  // orphan, newest
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- new orphan work\n');  // orphan, newest
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
@@ -139,7 +153,7 @@ test('prep --latest: orphan stubs keep time order, newest N by name kept (older 
 
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\n');
+  put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\nsignals:\n- ran checks\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
 });
 
