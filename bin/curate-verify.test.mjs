@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync 
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './curate.mjs';
 import { lessonGroups } from './curate-lib.mjs';
-import { put, g, runT as run, runId, KN, rep, dedupFact, verify, flow, commitC } from './testkit.mjs';
+import { put, g, runT as run, runId, runDir, prepBank, KN, rep, dedupFact, verify, flow, commitC } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -292,6 +292,11 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
   dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'claims-fact.json'), 'utf8')).map(x => x.id) }]);
+  // Post-16b contract: verify needs drafts.json covering every lesson claim in any verified run dir
+  const lessons2 = JSON.parse(readFileSync(join(d2, 'claims-lesson.json'), 'utf8'));
+  writeFileSync(join(d2, 'drafts.json'), JSON.stringify([
+    { target: 'rules/global/c.md', skip: 'no-evidence', reason: 'lesson', decline_hint: 'rules/global/c.md', claims: lessons2.map(x => x.id) }
+  ], null, 1) + '\n');
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', {});
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -303,6 +308,16 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   assert.doesNotMatch(g(b, 'diff', '--cached', '--name-only'), /unrelated/);
   writeFileSync(join(b, 'unrelated.txt'), 'dirty\n');
   assert.equal(verify(b, id2).status, 0);
+});
+
+// Run ids are second-resolution: two preps for one project in the same second must not alias
+// into one run dir. runDir resolves deterministically: newest-mtime run dir for the project.
+test('prep: two runs in one second get distinct run ids; runDir picks the newest run dir', () => {
+  const b = prepBank();
+  const r1 = run(b, 'curate', 'prep', '--project', 'p'), r2 = run(b, 'curate', 'prep', '--project', 'p');
+  const id1 = runId(r1.stdout), id2 = runId(r2.stdout);
+  assert.notEqual(id2, id1, `run ids collide: ${id1}`);
+  assert.equal(JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8')).run, id2);
 });
 
 test('verify: legacy todos-done.json in the run dir is ignored; no todo lines in summary', () => {

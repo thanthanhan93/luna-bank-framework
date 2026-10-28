@@ -67,7 +67,11 @@ export function prep(ctx) {
     keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
     if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
-    const started = Date.now(), run = `${stamp}-${p}`, rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
+    const started = Date.now(), base = `${stamp}-${p}`;
+    // Run ids are second-resolution: bump a numeric suffix so two preps in one second never alias into one run dir.
+    let run = base;
+    for (let n = 2; existsSync(join(cacheDir, run)); n++) run = `${base}-${n}`;
+    const rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
     mkdirSync(rdir, { recursive: true });
     const files = Object.fromEntries(
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
