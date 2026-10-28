@@ -13,8 +13,8 @@ import { tmp, put, g, runT as run, mkbank, LOG, stub, SCRIPT } from './testkit.m
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
-  assert.equal(unitText({ log: 'l', stub: 's' }, 'a', 'x\ny'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n--- stub s (line-numbered) ---\n1: x\n2: y\n');
+  assert.equal(unitText({ log: 'l', stub: null }, 'Facts:\n- a\n- b', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n3: - b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a', 'signals:\n- x\n- y'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n--- stub s (line-numbered) ---\n1: signals:\n2: - x\n3: - y\n');
 });
 
 test('outcomeLines: stub-attributed todo and drop land in the unit outcome line', () => {

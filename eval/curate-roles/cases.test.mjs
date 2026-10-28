@@ -77,7 +77,7 @@ test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
   assert.ok(ctx.repo.startsWith(ctx.bank), 'repo inside the case bank');
   assert.match(readFileSync(join(ctx.repo, 'protocol/protocol.md'), 'utf8'), /\S/);
   const units = readFileSync(ctx.units, 'utf8');
-  assert.match(units, /^=== UNIT 2026-10-20-1000-x-pointer\.md ===\n--- log 2026-10-20-1000-x-pointer\.md \(line-numbered\) ---\n1: ---\n/);
+  assert.match(units, /^=== UNIT 2026-10-20-1000-x-pointer\.md ===\n--- log 2026-10-20-1000-x-pointer\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n/);
   assert.match(units, /\n9: - Entry point for refund retries is src\/refunds\/retry\.mjs\n10: - The retry limit constant MAX_RETRIES is 5 in src\/refunds\/retry\.mjs line 3\n/);
   assert.match(readFileSync(join(ctx.repo, 'README.md'), 'utf8'), /src\/refunds\/retry\.mjs/);
   assert.equal(readFileSync(join(ctx.repo, 'src/refunds/retry.mjs'), 'utf8').split('\n')[2], 'export const MAX_RETRIES = 5;');

@@ -65,10 +65,19 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
-// Unit text as the extractor reads it (same shape as eval/curate-pilot/run.mjs unitText).
-export const unitText = (u, logText, stubText) =>
-  `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${numbered(logText)}\n` +
-  (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${numbered(stubText)}\n` : '');
+export const EXTRACT_SECTIONS = { log: ['Lessons', 'Failures', 'Facts'], stub: ['signals'] };
+
+const renderSliced = (text, sections) => {
+  const items = sliceSections(text, sections);
+  return items.length ? items.map(it => `${it.line}: ${it.text}`).join('\n') + '\n' : '';
+};
+
+// Unit text as the extractor reads it, sliced to EXTRACT_SECTIONS.
+export const unitText = (u, logText, stubText) => {
+  const logSections = u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log;
+  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${renderSliced(logText, logSections)}` +
+    (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${renderSliced(stubText, EXTRACT_SECTIONS.stub)}` : '');
+};
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.

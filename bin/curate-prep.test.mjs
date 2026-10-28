@@ -15,9 +15,8 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
   assert.equal(u.batch, 3); assert.equal(u.project, 'p');
   const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
-  assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n1: ---\n2: session: sess-a1/);
-  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n1: # Log stub/);
-  assert.match(pr, /\n3: session: sess-a1\n/);
+  assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n9: - a fact\n/);
+  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
   assert.ok(Number.isFinite(u.started) && u.started <= Date.now()); assert.ok(!existsSync(join(d, 'baseline.txt')) && !existsSync(join(d, 'baseline-hash.json')));
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
@@ -144,4 +143,87 @@ test('signals: old-format and new-format stubs both read as signals, not noise',
     assert.notEqual(s, ''); assert.match(s, /tool errors: 1/); assert.match(s, /No such tool available: ExitPlanMode/);
     assert.equal(stubNoise(c), false);
   }
+});
+
+test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and inline log', async () => {
+  const { unitText } = await import('./curate-lib.mjs');
+  const logWithAll = [
+    '---',
+    'session: sess-1',
+    '---',
+    'Done:',
+    '- done task 1',
+    'Failures:',
+    '- failed step A',
+    'Lessons:',
+    '- learned thing B',
+    'Facts:',
+    '- fact C',
+    'Open:',
+    '- open item D',
+  ].join('\n');
+  const pairedStub = [
+    '# Log stub (SessionEnd): session left no log',
+    '',
+    'session: sess-1',
+    'user turns: 2',
+    'user:',
+    '- L1: hello',
+    'bank writes:',
+    '- knowledge/p/x.md',
+    'signals:',
+    '- ran tests',
+    '- fixed bug',
+  ].join('\n');
+
+  const uPaired = { log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub.md' };
+  const textPaired = unitText(uPaired, logWithAll, pairedStub);
+
+  // Contains Lessons/Failures/Facts and signals with original 1-based line numbers
+  assert.match(textPaired, /^=== UNIT 2026-01-01-0100-log\.md ===\n/);
+  assert.match(textPaired, /--- log 2026-01-01-0100-log\.md \(line-numbered\) ---\n/);
+  assert.match(textPaired, /\n6: Failures:\n7: - failed step A\n8: Lessons:\n9: - learned thing B\n10: Facts:\n11: - fact C\n/);
+  assert.match(textPaired, /--- stub 2026-01-01-0101-stub\.md \(line-numbered\) ---\n9: signals:\n10: - ran tests\n11: - fixed bug\n$/);
+
+  // Contains no Done:, Open:, frontmatter, user:, or bank writes:
+  assert.doesNotMatch(textPaired, /Done:/);
+  assert.doesNotMatch(textPaired, /done task 1/);
+  assert.doesNotMatch(textPaired, /Open:/);
+  assert.doesNotMatch(textPaired, /open item D/);
+  assert.doesNotMatch(textPaired, /session: sess-1/);
+  assert.doesNotMatch(textPaired, /user turns:/);
+  assert.doesNotMatch(textPaired, /user:/);
+  assert.doesNotMatch(textPaired, /hello/);
+  assert.doesNotMatch(textPaired, /bank writes:/);
+
+  // Orphan unit: u.orphan === true, stub text passed as logText, u.stub null -> sliced with EXTRACT_SECTIONS.stub
+  const uOrphan = { log: '2026-01-01-0200-stub-orphan.md', stub: null, orphan: true };
+  const textOrphan = unitText(uOrphan, pairedStub, '');
+  assert.equal(
+    textOrphan,
+    '=== UNIT 2026-01-01-0200-stub-orphan.md ===\n' +
+    '--- log 2026-01-01-0200-stub-orphan.md (line-numbered) ---\n' +
+    '9: signals:\n' +
+    '10: - ran tests\n' +
+    '11: - fixed bug\n'
+  );
+
+  // Inline-style log: Done: x, Failures: none, Lessons: + bullet
+  const inlineLog = [
+    'Done: x',
+    'Failures: none',
+    'Lessons:',
+    '- lesson 1',
+  ].join('\n');
+  const uInline = { log: '2026-01-01-0300-inline.md', stub: null };
+  const textInline = unitText(uInline, inlineLog, '');
+  assert.equal(
+    textInline,
+    '=== UNIT 2026-01-01-0300-inline.md ===\n' +
+    '--- log 2026-01-01-0300-inline.md (line-numbered) ---\n' +
+    '2: Failures: none\n' +
+    '3: Lessons:\n' +
+    '4: - lesson 1\n'
+  );
+  assert.doesNotMatch(textInline, /Done: x/);
 });
