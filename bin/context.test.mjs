@@ -158,19 +158,20 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   assert.ok(!existsSync(join(root, 'agent-skills/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
-test('curate-writer: handles <scope>/overview targets, legacy labels, and off-topic non-pointers', () => {
+test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
-  const steps = wr.split('## Steps\n')[1]?.split('\n## ')[0] ?? '';
-  assert.ok(steps, 'missing `## Steps` section in curate-writer.md');
-  assert.ok(steps.includes('Target `<scope>/overview`'), 'missing Target `<scope>/overview` block in Steps');
-  assert.match(steps, /cwd:.*work\/<scope>\/log\//);
-  assert.ok(steps.includes('equals the Project of `repo=`'), 'missing repo= guard: repo= is used only when scope is the project of repo=');
-  assert.doesNotMatch(steps, /luna-bank-framework/, 'writer must not hard-code the framework project name');
-  assert.match(steps, /pointer-only overview.*work\/<project>\/log\/<log>/);
-  assert.ok(steps.includes('knowledge.md` Overview note rules'), 'writer must defer legacy-label and source rules to knowledge.md');
-  assert.match(steps, /CORRECTS.*every line.*old value/);
-  assert.match(steps, /not a pointer[\s\S]*`skip`[\s\S]*`off-topic:/);
+  assert.match(wr, /^model: sonnet$/m, 'writer is one tier-2 session (sonnet)');
+  assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
+  assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
+  assert.ok(!wr.includes('First step: Read'), 'no Read mandates: protocol slices arrive with the task prompt');
+  assert.match(wr, /facts=.*claims-fact-grepped\.json/, 'facts= input is claims-fact-grepped.json');
+  assert.match(wr, /index=/, 'index= input: INDEX rows');
+  assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
+  assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
+  assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
+  assert.match(wr, /writer\/manifest\.json/, 'manifest output path');
+  assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
 });
 
 test('output cap: context truncated, check flags it', () => {

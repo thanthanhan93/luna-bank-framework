@@ -387,7 +387,7 @@ export const ROLE_SECTIONS = {
   ],
   writer: [
     { file: 'protocol/knowledge.md', headings: ['Note format'] },
-    { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
+    { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
   ],
   drafter: [
     { file: 'protocol/protocol.md', headings: ['Rules'] },
