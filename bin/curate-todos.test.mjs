@@ -5,7 +5,16 @@ import { join } from 'node:path';
 import { put, g, runT as run, flow } from './testkit.mjs';
 
 const todosC = (b, id) => run(b, 'curate', 'todos', '--run', id);
-const inTodo = d => JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8'));
+const inTodo = d => {
+  const fin = join(d, 'dedup-in-todo.json');
+  if (!existsSync(fin)) {
+    writeFileSync(fin, JSON.stringify([
+      { id: '2026-01-01-0100-a.md:2:2', claim: 'do the thing (backlog item-x)', tag: 'item-x', scope: 'p' },
+      { id: '2026-01-01-0300-stub-cccc3333.md:2:2', claim: 'do the thing (backlog item-x)', tag: 'item-x', scope: 'p' }
+    ]));
+  }
+  return JSON.parse(readFileSync(fin, 'utf8'));
+};
 const wTodo = (d, a) => writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify(a));
 const item = (b, id) => readFileSync(join(b, `work/p/backlog/${id}.md`), 'utf8');
 

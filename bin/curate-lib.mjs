@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 
-export const LABELS = ['fact', 'lesson', 'todo', 'drop'];
+export const LABELS = ['fact', 'lesson'];
+export const DROP = 'drop';
 export const DROP_REASONS = ['in-repo', 'not-durable'];
 export const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
@@ -154,7 +155,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
     arr.forEach((c, i) => {
       const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
       if (!c || typeof c !== 'object') return bad('not an object');
-      if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
+      if (!LABELS.includes(c.label) && c.label !== DROP) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
       if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
@@ -162,7 +163,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: clog };
-      if (c.label === 'drop') {
+      if (c.label === DROP) {
         if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
         else if (!DROP_REASONS.includes(c.reason)) bad(`drop reason '${c.reason}' not in ${DROP_REASONS.join('|')}`);
       } else {
@@ -171,10 +172,6 @@ export function validateBatch(obj, unitsInfo, proj, has) {
         // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
         else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
           out = { ...out, label: 'drop', reason: `unknown-project:${s}` };
-        } else if (c.label === 'todo') {
-          if (typeof c.intent !== 'string' || !c.intent.trim() || sameText(c.intent, c.claim)) {
-            out = { ...out, label: 'drop', reason: 'not-durable' };
-          }
         }
       }
       if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }

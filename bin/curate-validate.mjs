@@ -9,7 +9,7 @@ export function validate(R, ctx) {
   const n = Math.ceil(R.units.length / R.batch);
   const errs = [];
   const failed = [];
-  const c = { fact: new Map(), lesson: [], todo: [], drop: [] };
+  const c = { fact: new Map(), lesson: [], drop: [] };
 
   for (let k = 1; k <= n; k++) {
     const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
@@ -50,19 +50,16 @@ export function validate(R, ctx) {
     return 1;
   }
 
-  const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
-  const todos = c.todo.map(x => ({ ...x, tag: x.claim.match(TAG)?.[1] || null }));
   const din = x => ({ id: x.id, scope: x.scope, claim: x.claim });
 
   writeJson(join(R.dir, 'dedup-in-fact.json'), [...c.fact.values()].flat().map(din));
   writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
-  writeJson(join(R.dir, 'dedup-in-todo.json'), todos.map(x => ({ ...din(x), tag: x.tag, intent: x.intent })));
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
   const factCount = [...c.fact.values()].flat().length;
   console.log(
     `validated ${n} batches: ${factCount} facts in ${c.fact.size} scopes, ` +
-    `${c.lesson.length} lessons, ${c.todo.length} todos, ${c.drop.length} drops`
+    `${c.lesson.length} lessons, ${c.drop.length} drops`
   );
   return 0;
 }
