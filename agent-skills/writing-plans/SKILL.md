@@ -128,12 +128,12 @@ A plan is the set of decisions the implementer cannot make alone. A plan longer 
 
 ## Execution bookkeeping
 
-/orchestrate appends these lines to the plan as work lands; the planner pre-formats nothing.
+/orchestrate appends these lines to the plan's progress ledger as work lands; the planner pre-formats nothing.
 
-- Completed task, under its heading: `Task <N>: done <sha>`.
-- Plan step the code proved wrong: `Ruling: Task <N>: <change, why>`.
+- Task completed: `Task <N>: done <commit7>` (optional note in parens, e.g. a redo's fix sha).
+- A decision made during execution that later tasks depend on: `Ruling: Task <N>: <what changed and why>`, naming the later tasks it binds.
 
-A done line is history; a Ruling is binding on later tasks consuming it.
+A done line is history; a Ruling is binding. A task dispatch that consumes a task with Rulings must carry them to the implementer.
 
 ## Self-review
 
@@ -152,4 +152,4 @@ Fix inline and move on.
 
 Link the plan for your human partner to review. Execution runs through /orchestrate when they invoke it; without orchestration, implement the plan inline task by task, each with its test cycle, and close with one review of the whole branch.
 
-Skip this section when /orchestrate's planner runs the skill: it replaces the header's execution line and hands the plan to the critic itself.
+Skip this section when /orchestrate's planner runs the skill: it hands the plan to the critic itself.
