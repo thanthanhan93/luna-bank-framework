@@ -130,10 +130,10 @@ A plan is the set of decisions the implementer cannot make alone. A plan longer 
 
 /orchestrate appends these lines to the plan as work lands; the planner pre-formats nothing.
 
-- Under a completed task heading: `- done <YYYY-MM-DD> (<commit7>)`.
-- A decision made during execution that later tasks depend on: `- Ruling: <what you decided> - <why> - <what it costs if wrong>`, under the task or Global Constraints section it binds.
+- Completed task, under its heading: `Task <N>: done <sha>`.
+- Plan step the code proved wrong: `Ruling: Task <N>: <change, why>`.
 
-A done line is history; a Ruling is binding. A task dispatch that consumes a task with Rulings must carry them to the implementer.
+A done line is history; a Ruling is binding on later tasks consuming it.
 
 ## Self-review
 
