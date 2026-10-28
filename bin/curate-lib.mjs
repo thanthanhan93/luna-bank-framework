@@ -217,14 +217,23 @@ export function skipIds(summary) {
   return ids.length ? ids : null;
 }
 
-// Writer report schema (docs/map.md): {target: <scope>/<slug>, status: new|updated|dup|skip, summary}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|dup|skip, claims: string[], summary: string (<=80 chars), reason?, note?}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
   const tOk = typeof r.target === 'string' && /^[^/]+\/[^/]+$/.test(r.target) && !r.target.split('/').some(s => s === '.' || s === '..');
   if (!tOk) e.push(`target '${r.target}' must be <scope>/<slug>`);
   if (!STATUSES.includes(r.status)) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
-  if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
+  if (typeof r.summary !== 'string' || !r.summary.trim()) {
+    e.push('summary missing');
+  } else if (r.summary.length > 80) {
+    e.push('summary exceeds 80 chars');
+  }
+  if (!Array.isArray(r.claims)) {
+    e.push('claims must be an array');
+  } else if (!r.claims.every(id => typeof id === 'string' && id.trim())) {
+    e.push('claims must contain non-empty strings');
+  }
   return e;
 }
 
@@ -275,6 +284,15 @@ export const closedTargets = (p, todos) => {
 };
 
 export function readReportFiles(R) {
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  if (existsSync(mf)) {
+    try {
+      const parsed = readJson(mf);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
   const d = join(R.dir, 'writer');
   if (!existsSync(d)) return [];
   return readdirSync(d)
@@ -314,31 +332,33 @@ export function claimText(f) {
   return existsSync(f) ? new Map(readJson(f).map(x => [x.id, x.claim])) : new Map();
 }
 
-// writer reports with `claims` attached from dedup-fact.json (the script derives src from them);
+// writer reports with `claims` attached (from manifest or dedup-fact.json);
 // a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
 export function readReports(R) {
   const gs = factGroups(R);
-  const rs = readReportFiles(R).flat().map(r => (
-    r && typeof r === 'object' ? { ...r, claims: gs.get(r.target) || [] } : r
-  ));
+  const raw = readReportFiles(R).flat();
+  const rs = raw.map(r => {
+    if (!r || typeof r !== 'object') return r;
+    // Manifest entries carry claims directly; fall back to factGroups(R)
+    const claims = Array.isArray(r.claims) ? r.claims : (gs.get(r.target) || []);
+    return { ...r, claims };
+  });
   const skipped = new Map();
   for (const r of rs) {
     if (r && typeof r === 'object' && r.status === 'skip') {
       const s = skipped.get(r.target) || new Set();
-      for (const id of skipIds(r.summary) || []) s.add(id);
+      const ids = Array.isArray(r.claims) && r.claims.length ? r.claims : (skipIds(r.summary) || []);
+      for (const id of ids) s.add(id);
       skipped.set(r.target, s);
     }
   }
-  return rs.map(r => (
-    r && typeof r === 'object'
-      ? {
-        ...r,
-        claims: r.status === 'skip'
-          ? (skipIds(r.summary) || [])
-          : r.claims.filter(id => !skipped.get(r.target)?.has(id)),
-      }
-      : r
-  ));
+  return rs.map(r => {
+    if (!r || typeof r !== 'object') return r;
+    const claims = r.status === 'skip'
+      ? (Array.isArray(r.claims) && r.claims.length ? r.claims : (skipIds(r.summary) || []))
+      : (r.claims || []).filter(id => !skipped.get(r.target)?.has(id));
+    return { ...r, claims };
+  });
 }
 
 // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).

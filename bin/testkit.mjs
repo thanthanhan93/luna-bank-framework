@@ -49,8 +49,36 @@ export function prepBank() {
 
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
-// writer report, new schema {target, status, summary}; override fields via o
-export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'adds note one', ...o }])); };
+// writer report, single manifest or entry; override fields via o
+export const rep = (d, name, o = {}) => {
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const mf = join(d, 'writer', 'manifest.json');
+  let claims = o.claims;
+  if (!claims) {
+    const fIn = join(d, 'claims-fact-grepped.json');
+    const fFact = join(d, 'claims-fact.json');
+    const fDedupIn = join(d, 'dedup-in-fact.json');
+    const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
+    claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
+  }
+  const entry = { target: 'p/note-one', status: 'new', summary: 'adds note one', claims, ...o };
+  let entries = [];
+  if (existsSync(mf)) {
+    try {
+      entries = JSON.parse(readFileSync(mf, 'utf8'));
+    } catch {}
+  }
+  // Replace if same target or append
+  const idx = entries.findIndex(e => e.target === entry.target);
+  if (idx >= 0) {
+    entries[idx] = entry;
+  } else {
+    entries.push(entry);
+  }
+  writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
+  // Back-compat write legacy writer/<name>.json in case any test expects it
+  writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([entry]));
+};
 // dedup-fact.json: groups [{target, claims}]
 export const dedupFact = (d, groups) => writeFileSync(join(d, 'dedup-fact.json'), JSON.stringify(groups));
 

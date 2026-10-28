@@ -1,6 +1,7 @@
-// curate verify / verify --dedup: check writer reports, false receipts, staged draft rule files, and dedup id sets.
-import { existsSync, statSync, writeFileSync } from 'node:fs';
+// curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
+import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import {
   WRITES,
@@ -8,14 +9,11 @@ import {
   readJson,
   closedTargets,
   readReports,
-  factGroups,
   unitProblems,
-  groupErrors,
   validateReport,
   reportPath,
   reportSlug,
   summaryLines,
-  skipIds,
   claimText,
 } from './curate-lib.mjs';
 
@@ -30,62 +28,42 @@ export function verify(R, _ctx) {
   const closed = closedTargets(p, todos);
   const reports = readReports(R);
   const bad = [];
-  const gs = factGroups(R);
-  const fin = join(R.dir, 'dedup-in-fact.json');
-  if (!existsSync(join(R.dir, 'dedup-fact.json')) && existsSync(fin) && readJson(fin).length) {
-    bad.push('dedup-fact.json missing');
-  }
 
+  // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
+  const greppedFile = join(R.dir, 'claims-fact-grepped.json');
+  const factFile = join(R.dir, 'claims-fact.json');
+  const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
+  const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
+  const expectedClaimIds = new Set(inputClaims.map(c => c.id));
+
+  // Check writer reports schema and partition of claim ids
+  const seenClaimIds = new Set();
   const okReports = [];
+
   for (const r of reports) {
     const pr = validateReport(r);
     if (pr.length) {
       bad.push(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
-    } else if (!gs.has(r.target)) {
-      bad.push(`bad writer report ${r.target}: target not in dedup-fact.json`);
     } else {
       okReports.push(r);
-    }
-  }
-
-  const reported = new Set(okReports.map(r => r.target));
-  for (const [t, ids] of gs) {
-    if (!reported.has(t)) {
-      for (const id of ids) {
-        bad.push(`fact id ${id} in no writer report (target ${t})`);
+      for (const id of r.claims || []) {
+        if (!expectedClaimIds.has(id)) {
+          bad.push(`invented claim id '${id}' in writer report ${r.target}`);
+        } else if (seenClaimIds.has(id)) {
+          bad.push(`duplicate claim id '${id}' in writer report ${r.target}`);
+        } else {
+          seenClaimIds.add(id);
+        }
       }
     }
   }
-  for (const r of okReports) {
-    if (r.status !== 'skip') continue;
-    if (typeof r.summary !== 'string' || !r.summary.startsWith('off-topic:')) {
-      bad.push(`skip report ${r.target} summary must start with 'off-topic: '`);
-      continue;
-    }
-    const ids = skipIds(r.summary);
-    if (!ids) {
-      bad.push(`skip report ${r.target} has no claim ids`);
-      continue;
-    }
-    const group = new Set(gs.get(r.target) || []);
-    for (const id of ids) {
-      if (!group.has(id)) bad.push(`skip report ${r.target} names claim ${id} not in target's group`);
+
+  for (const id of expectedClaimIds) {
+    if (!seenClaimIds.has(id)) {
+      bad.push(`claim id '${id}' missing from writer manifest`);
     }
   }
-  const byTarget = new Map();
-  for (const r of okReports) {
-    const list = byTarget.get(r.target) || [];
-    list.push(r);
-    byTarget.set(r.target, list);
-  }
-  for (const [t, list] of byTarget) {
-    if (list.every(r => r.status === 'skip')) {
-      const group = gs.get(t) || [];
-      const listed = new Set(list.flatMap(r => skipIds(r.summary) || []));
-      const unlisted = group.filter(id => !listed.has(id));
-      if (unlisted.length) bad.push(`skip-only target ${t} unlisted claims: ${unlisted.join(', ')}`);
-    }
-  }
+
   bad.push(...unitProblems(R));
 
   const mt = rel => {
@@ -100,8 +78,33 @@ export function verify(R, _ctx) {
     const path = reportPath(r);
     const m = mt(path);
     const slug = reportSlug(r);
-    if (WRITES.includes(r.status) && (m === null || m < R.started)) {
-      bad.push(`false receipt: ${r.status} ${slug} but ${path} not written during run`);
+    if (WRITES.includes(r.status)) {
+      if (m === null || m < R.started) {
+        bad.push(`false receipt: ${r.status} ${slug} but ${path} not written during run`);
+      } else {
+        // Validate note frontmatter
+        try {
+          const content = readFileSync(join(BANK, path), 'utf8');
+          const { fm } = parse(content);
+          if (!fm || typeof fm !== 'object') {
+            bad.push(`note frontmatter missing in ${path}`);
+          } else {
+            if (!fm.source || typeof fm.source !== 'string' || !fm.source.trim()) {
+              bad.push(`note frontmatter source missing in ${path}`);
+            }
+            if (!fm.created || typeof fm.created !== 'string' || !fm.created.trim()) {
+              bad.push(`note frontmatter created missing in ${path}`);
+            }
+            if (!fm.summary || typeof fm.summary !== 'string' || !fm.summary.trim()) {
+              bad.push(`note frontmatter summary missing in ${path}`);
+            } else if (fm.summary.length > 80) {
+              bad.push(`note frontmatter summary exceeds 80 chars in ${path}`);
+            }
+          }
+        } catch (e) {
+          bad.push(`failed reading note ${path}: ${e.message}`);
+        }
+      }
     } else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) {
       bad.push(`false receipt: ${r.status} ${slug} but ${path} changed during run`);
     }
@@ -168,57 +171,11 @@ export function verify(R, _ctx) {
     return 1;
   }
 
-  const sum = summaryLines(reports, todos, closed, claimText(fin));
+  const claimSourceFile = existsSync(inputClaimsFile) ? inputClaimsFile : join(R.dir, 'dedup-in-fact.json');
+  const sum = summaryLines(reports, todos, closed, claimText(claimSourceFile));
   writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
   if (sum.length) console.log(sum.join('\n'));
   else console.log('(no knowledge or todo changes)');
   console.log(`verified ${reports.length} reports`);
-  return 0;
-}
-
-// verify --dedup: per kind (fact, lesson) dedup-<kind>.json vs dedup-in-<kind>.json:
-// id set equal, each id once, target/scope_changed scope is `global` or an existing project.
-export function verifyDedup(R, ctx) {
-  const { has } = ctx;
-  const bad = [];
-  const okScope = s =>
-    s === 'global' ||
-    (/^\w[\w.-]*$/.test(s) && (has(`knowledge/${s}`) || has(`work/${s}`)));
-
-  for (const kind of ['fact', 'lesson']) {
-    const fin = join(R.dir, `dedup-in-${kind}.json`);
-    const fout = join(R.dir, `dedup-${kind}.json`);
-    const pre = m => `dedup-${kind}: ${m}`;
-    if (!existsSync(fin)) continue;
-    const want = new Set(readJson(fin).map(x => x.id));
-    if (!existsSync(fout)) {
-      if (want.size) bad.push(pre(`dedup-${kind}.json missing`));
-      continue;
-    }
-    bad.push(
-      ...groupErrors(want, readJson(fout), (g, e) => {
-        const parts = g.target.split('/');
-        const scope = kind === 'lesson'
-          ? (parts[0] === 'rules' ? parts[1] : undefined)
-          : parts[0];
-        if (!scope || !okScope(scope)) {
-          e(`unknown scope '${scope ?? ''}' in target ${g.target}`);
-        }
-        if (g.scope_changed !== undefined) {
-          const dest = typeof g.scope_changed === 'string'
-            ? g.scope_changed.split('->')[1]?.trim()
-            : undefined;
-          if (!dest || !okScope(dest)) {
-            e(`unknown scope '${dest ?? ''}' in scope_changed ${JSON.stringify(g.scope_changed)}`);
-          }
-        }
-      }).map(pre),
-    );
-  }
-  if (bad.length) {
-    for (const m of bad) console.log(m);
-    return 1;
-  }
-  console.log('dedup ok');
   return 0;
 }
