@@ -16,7 +16,7 @@ import { repoGrep } from './curate-repo-grep.mjs';
 
 export {
   pairUnits, unitText, validateBatch,
-  reportSlug, reportPath, reportSrc, summaryLines, validateReport, skipIds,
+  reportSlug, reportPath, reportSrc, summaryLines, validateReport,
   appendTodo, outcomeLines,
 } from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests

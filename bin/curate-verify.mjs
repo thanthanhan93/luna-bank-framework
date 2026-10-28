@@ -45,9 +45,6 @@ export function verify(R, _ctx) {
     if (pr.length) {
       bad.push(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
     } else {
-      if (r.status === 'skip' && (typeof r.summary !== 'string' || !r.summary.startsWith('off-topic: '))) {
-        bad.push(`skip report ${r.target} summary must start with 'off-topic: '`);
-      }
       okReports.push(r);
       for (const id of r.claims || []) {
         if (!expectedClaimIds.has(id)) {

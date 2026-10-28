@@ -6,8 +6,9 @@ import { BANK } from './paths.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
-export const STATUSES = ['new', 'updated', 'dup', 'skip'];
+export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
+export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer'];
 export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
@@ -197,8 +198,9 @@ export function summaryLines(reports, todos, closed = new Set(), claims = new Ma
   const lines = [];
   for (const r of reports) {
     if (r.status === 'skip') {
-      for (const id of skipIds(r.summary) || []) {
-        lines.push(`off-topic ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
+      const reason = r.reason || 'off-topic';
+      for (const id of r.claims || []) {
+        lines.push(`skip(${reason}) ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
       }
     } else {
       lines.push(`${r.status} ${reportSlug(r)}: ${one(r.summary || '')} (src: ${reportSrc(r).join(', ')})`);
@@ -210,14 +212,7 @@ export function summaryLines(reports, todos, closed = new Set(), claims = new Ma
   ];
 }
 
-export function skipIds(summary) {
-  if (typeof summary !== 'string' || !summary.startsWith('off-topic:')) return null;
-  const rest = summary.slice('off-topic:'.length);
-  const ids = rest.split(',').map(s => s.trim()).filter(Boolean);
-  return ids.length ? ids : null;
-}
-
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|dup|skip, claims?: string[], summary: string (<=80 chars), reason?, note?}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -229,12 +224,16 @@ export function validateReport(r) {
   } else if (r.summary.length > 80) {
     e.push('summary exceeds 80 chars');
   }
-  if (r.claims !== undefined) {
-    if (!Array.isArray(r.claims)) {
-      e.push('claims must be an array');
-    } else if (!r.claims.every(id => typeof id === 'string' && id.trim())) {
-      e.push('claims must contain non-empty strings');
+  if (!Array.isArray(r.claims) || r.claims.length === 0 || !r.claims.every(id => typeof id === 'string' && id.trim())) {
+    e.push('claims must be a non-empty array');
+  }
+  if (r.status === 'skip') {
+    if (!r.reason || !SKIP_REASONS.includes(r.reason)) {
+      e.push(`skip needs reason in ${SKIP_REASONS.join('|')}`);
     }
+  }
+  if (r.ungrepped !== undefined && typeof r.ungrepped !== 'boolean') {
+    e.push('ungrepped must be boolean');
   }
   return e;
 }
@@ -337,11 +336,19 @@ export function claimText(f) {
 // writer reports with `claims` attached (from manifest or dedup-fact.json);
 // a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
 export function readReports(R) {
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  if (existsSync(mf)) {
+    try {
+      const parsed = readJson(mf);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
   const gs = factGroups(R);
   const raw = readReportFiles(R).flat();
   const rs = raw.map(r => {
     if (!r || typeof r !== 'object') return r;
-    // Manifest entries carry claims directly; fall back to factGroups(R)
     const claims = Array.isArray(r.claims) ? r.claims : (gs.get(r.target) || []);
     return { ...r, claims };
   });
@@ -349,7 +356,7 @@ export function readReports(R) {
   for (const r of rs) {
     if (r && typeof r === 'object' && r.status === 'skip') {
       const s = skipped.get(r.target) || new Set();
-      const ids = Array.isArray(r.claims) && r.claims.length ? r.claims : (skipIds(r.summary) || []);
+      const ids = Array.isArray(r.claims) ? r.claims : [];
       for (const id of ids) s.add(id);
       skipped.set(r.target, s);
     }
@@ -357,7 +364,7 @@ export function readReports(R) {
   return rs.map(r => {
     if (!r || typeof r !== 'object') return r;
     const claims = r.status === 'skip'
-      ? (Array.isArray(r.claims) && r.claims.length ? r.claims : (skipIds(r.summary) || []))
+      ? (Array.isArray(r.claims) ? r.claims : [])
       : (r.claims || []).filter(id => !skipped.get(r.target)?.has(id));
     return { ...r, claims };
   });

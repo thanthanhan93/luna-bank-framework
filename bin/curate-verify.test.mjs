@@ -17,13 +17,21 @@ test('verify: manifest id invariant (missing, duplicate, invented)', () => {
   assert.ok(fids.length >= 1);
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
 
-  // Missing claim id fails
+  // Missing claims fails
   writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
-    { target: 'p/note-one', status: 'new', summary: 'valid summary', claims: [] }
+    { target: 'p/note-one', status: 'new', summary: 'valid summary' }
   ]));
   let r = verify(b, id);
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /claim id .* missing from writer manifest/);
+  assert.match(r.stdout, /claims must be a non-empty array/);
+
+  // Empty claims array fails
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
+    { target: 'p/note-one', status: 'new', summary: 'valid summary', claims: [] }
+  ]));
+  r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /claims must be a non-empty array/);
 
   // Duplicate claim id fails
   writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
@@ -86,38 +94,40 @@ test('verify: false receipt when new/updated note missing or mtime before starte
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
 });
 
-test('verify: dup naming a note touched after started fails; untouched passes; absent path passes', () => {
+test('verify: skip naming a note touched after started fails; untouched passes; absent path passes', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'dup' }); assert.equal(verify(b, id).status, 0);
+  rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note' }); assert.equal(verify(b, id).status, 0);
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup note-one but knowledge\/p\/note-one\.md changed during run/);
+  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
   rmSync(join(b, 'knowledge/p/note-one.md')); assert.equal(verify(b, id).status, 0);
 });
 
-test('verify: dup naming a note written by another report of the same run passes', () => {
+test('verify: skip naming a note written by another report of the same run passes', () => {
   const { b, id, d } = flow();
-  const fid = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'))[0].id;
+  const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
+  writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: id1 }, { id: id2 }]));
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  rep(d, 'w1', { claims: [fid] }); rep(d, 'w2', { status: 'dup', claims: [] }); // both reports name p/note-one
+  rep(d, 'w1', { claims: [id1] }); rep(d, 'w2', { status: 'skip', reason: 'dup-note', summary: 'dup note', claims: [id2] }); // both reports name p/note-one
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  rep(d, 'w1', { status: 'updated', claims: [fid] }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  rep(d, 'w1', { status: 'updated', claims: [id1] }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   rmSync(join(d, 'writer', 'w1.json'));
   const mf = join(d, 'writer', 'manifest.json');
   if (existsSync(mf)) {
     const entries = JSON.parse(readFileSync(mf, 'utf8')).filter(e => e.status !== 'updated');
     writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
   }
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: dup .* changed during run/); // no writing report at all
+  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: skip .* changed during run/); // no writing report at all
 });
 
 test('verify: skip report with note untouched passes; touching fails unless written by another report of same run', () => {
-  const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'))[0].id;
+  const { b, id, d } = flow(), id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
+  writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: id1, claim: 'claim text', log: '2026-01-01-0100-a.md' }, { id: id2, claim: 'claim two', log: '2026-01-01-0100-a.md' }]));
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${fid}` });
+  rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'already in repo', claims: [id1, id2] });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.match(sum, new RegExp(`^off-topic ${fid.replace(/\./g, '\\.')}: claim text \\(src: 2026-01-01-0100-a\\.md:2\\)$`, 'm'));
+  assert.match(sum, new RegExp(`^skip\\(in-repo\\) ${id1.replace(/\./g, '\\.')}: claim text \\(src: 2026-01-01-0100-a\\.md:2\\)$`, 'm'));
 
   // note touched after started without writing report fails
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
@@ -125,16 +135,47 @@ test('verify: skip report with note untouched passes; touching fails unless writ
   assert.match(r.stdout, /false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
 
   // skip with note written by another report (updated) passes
-  rep(d, 'w2', { status: 'updated' });
+  rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'already in repo', claims: [id1] });
+  rep(d, 'w2', { status: 'updated', claims: [id2] });
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('verify: skip report without off-topic: prefix fails', () => {
+test('verify: status dup rejected', () => {
   const { b, id, d } = flow();
-  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip', summary: 'adds note one' });
+  rep(d, 'w1', { status: 'dup' });
   const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /skip report p\/note-one summary must start with 'off-topic: '/);
+  assert.match(r.stdout, /status 'dup' not in new\|updated\|skip/);
+});
+
+test('verify: skip without reason rejected, skip with each valid reason passes', () => {
+  const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8'))[0].id;
+  touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
+
+  // Skip without reason fails
+  rep(d, 'w1', { status: 'skip', summary: 'plain summary without reason' });
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /skip needs reason in in-repo\|dup-note\|thin\|pointer/);
+
+  // Invalid reason fails
+  rep(d, 'w1', { status: 'skip', reason: 'invalid-reason', summary: 'some summary' });
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /skip needs reason in in-repo\|dup-note\|thin\|pointer/);
+
+  // Each valid reason passes
+  for (const reason of ['in-repo', 'dup-note', 'thin', 'pointer']) {
+    rep(d, 'w1', { status: 'skip', reason, summary: `skipped because ${reason}` });
+    r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  }
+});
+
+test('verify: missing claims or ungrepped non-boolean rejected in report schema', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0);
+
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 'ok' }), ['claims must be a non-empty array']);
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 'ok', claims: [] }), ['claims must be a non-empty array']);
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 'ok', claims: ['c1'], ungrepped: 'yes' }), ['ungrepped must be boolean']);
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 'ok', claims: ['c1'], ungrepped: true }), []);
 });
 
 test('verify: skip-only target listing subset of 2-claim group fails and names missing id', () => {
@@ -142,7 +183,7 @@ test('verify: skip-only target listing subset of 2-claim group fails and names m
   const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
   writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: id1 }, { id: id2 }]));
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${id1}`, claims: [id1] });
+  rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'skipped note', claims: [id1] });
   const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, new RegExp(`claim id '${id2.replace(/\./g, '\\.')}' missing from writer manifest`));
 });
@@ -152,14 +193,14 @@ test('verify: skip-only target listing whole group passes', () => {
   const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';
   writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: id1 }, { id: id2 }]));
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${id1}, ${id2}`, claims: [id1, id2] });
+  rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'skipped note', claims: [id1, id2] });
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
 test('verify: skip naming id outside group fails', () => {
   const { b, id, d } = flow(), fid = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'))[0].id;
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  rep(d, 'w1', { status: 'skip', summary: `off-topic: ${fid}, 2026-01-01-9999-z.md:1:1`, claims: [fid, '2026-01-01-9999-z.md:1:1'] });
+  rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'skipped note', claims: [fid, '2026-01-01-9999-z.md:1:1'] });
   const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /invented claim id '2026-01-01-9999-z\.md:1:1' in writer report p\/note-one/);
 });
@@ -172,14 +213,14 @@ test('verify: mixed target (updated plus skip listing one id) passes', () => {
   mkdirSync(join(d, 'writer'), { recursive: true });
   const entries = [
     { target: 'p/note-one', status: 'updated', summary: 'updated note', claims: [id2] },
-    { target: 'p/note-one', status: 'skip', summary: `off-topic: ${id1}`, claims: [id1] }
+    { target: 'p/note-one', status: 'skip', reason: 'thin', summary: 'thin claim', claims: [id1] }
   ];
   writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify(entries, null, 1) + '\n');
   writeFileSync(join(d, 'writer', 'w1.json'), JSON.stringify(entries));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('verify: mixed target across two logs - off-topic line names its claim, updated line loses the skipped log', () => {
+test('verify: mixed target across two logs - skip line names its claim, updated line loses the skipped log', () => {
   const { b, id, d } = flow(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md';
   const idA = `${A}:2:1`, idB = `${B}:2:1`;
   writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: idA, scope: 'p', claim: 'claim text', log: A }, { id: idB, scope: 'p', claim: 'other text', log: B }]));
@@ -187,13 +228,13 @@ test('verify: mixed target across two logs - off-topic line names its claim, upd
   mkdirSync(join(d, 'writer'), { recursive: true });
   const entries = [
     { target: 'p/note-one', status: 'updated', summary: 'updated note', claims: [idA] },
-    { target: 'p/note-one', status: 'skip', summary: `off-topic: ${idB}`, claims: [idB] }
+    { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'skip B', claims: [idB] }
   ];
   writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify(entries, null, 1) + '\n');
   writeFileSync(join(d, 'writer', 'w1.json'), JSON.stringify(entries));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   const sum = readFileSync(join(d, 'summary.txt'), 'utf8');
-  assert.ok(sum.includes(`off-topic ${idB}: other text (src: ${B}:2)`), sum); // (a) off-topic line with claim text and log:line src
+  assert.ok(sum.includes(`skip(in-repo) ${idB}: other text (src: ${B}:2)`), sum); // (a) skip line with claim text and log:line src
   const upd = sum.split('\n').find(l => l.startsWith('updated note-one:'));
   assert.ok(upd.includes(`(src: ${A})`) && !upd.includes(B), upd); // (b) updated src no longer credits the skip-only log
 });
@@ -203,7 +244,7 @@ test('verify: status invalidated rejected', () => {
   put(b, 'knowledge/p/note-one.md', KN(), 0);
   for (const status of ['invalidated', 'already-in-bank']) {
     rep(d, 'w1', { status });
-    const r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`bad writer report p/note-one: status '${status}' not in new\\|updated\\|dup\\|skip`)); assert.match(r.stdout, /verify failed/);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`bad writer report p/note-one: status '${status}' not in new\\|updated\\|skip`)); assert.match(r.stdout, /verify failed/);
   }
 });
 
@@ -215,7 +256,7 @@ test('verify: fact id in no report is error', () => {
   const otherId = '2026-01-01-0200-b.md:3:1';
   writeFileSync(join(d, 'claims-fact.json'), JSON.stringify([{ id: fid }, { id: otherId }]));
   rep(d, 'w1', { claims: [fid] }); r = verify(b, id); assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, new RegExp(`claim id '${otherId.replace(/\./g, '\\.')}' missing from writer manifest`)); assert.doesNotMatch(r.stdout, new RegExp(`claim id '${fid.replace(/\./g, '\\.')}' missing`));
-  touch(b, 'knowledge/p/other.md', started(d) - 5000); rep(d, 'w2', { target: 'p/other', status: 'dup', claims: [otherId] }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  touch(b, 'knowledge/p/other.md', started(d) - 5000); rep(d, 'w2', { target: 'p/other', status: 'skip', reason: 'in-repo', claims: [otherId] }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   rep(d, 'w3', { target: 'p/ghost', claims: ['invented:1:1'] }); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /invented claim id 'invented:1:1' in writer report p\/ghost/);
 });
 
@@ -227,9 +268,9 @@ test('verify: slug/path/src derived from target', () => {
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, new RegExp(`^new note-one: adds note one \\(src: ${A.replace(/\./g, '\\.')}, ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // slug = last segment, src = distinct logs of the claim ids
   rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/); // path = knowledge/<target>.md
-  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 's' }), []);
-  assert.deepEqual(validateReport({ target: 'note-one', status: 'new', summary: 's' }), ["target 'note-one' must be <scope>/<slug>"]);
-  for (const t of ['p/../x', 'a/b/c', 'p/.']) assert.equal(validateReport({ target: t, status: 'new', summary: 's' }).length, 1, t);
+  assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 's', claims: ['c1'] }), []);
+  assert.deepEqual(validateReport({ target: 'note-one', status: 'new', summary: 's', claims: ['c1'] }), ["target 'note-one' must be <scope>/<slug>"]);
+  for (const t of ['p/../x', 'a/b/c', 'p/.']) assert.equal(validateReport({ target: t, status: 'new', summary: 's', claims: ['c1'] }).length, 1, t);
 });
 
 test('verify: units.json without started fails (older run dir); malformed started too', () => {
@@ -240,7 +281,7 @@ test('verify: units.json without started fails (older run dir); malformed starte
 test('verify: bad report schema, writer report validation', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0);
-  rep(d, 'w1', { status: 'weird' }); assert.match(verify(b, id).stdout, /status 'weird' not in new\|updated\|dup/);
+  rep(d, 'w1', { status: 'weird' }); assert.match(verify(b, id).stdout, /status 'weird' not in new\|updated\|skip/);
   rep(d, 'w1', { summary: '' }); assert.match(verify(b, id).stdout, /summary missing/);
   rep(d, 'w1', { target: 'p/a/b' }); assert.match(verify(b, id).stdout, /target 'p\/a\/b' must be <scope>\/<slug>/);
 });

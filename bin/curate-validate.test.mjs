@@ -83,7 +83,7 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
 });
 
 test('validateReport: path with . or .. segment rejected', () => {
-  const rep = target => ({ target, status: 'new', summary: 's' });
+  const rep = target => ({ target, status: 'new', summary: 's', claims: ['c1'] });
   for (const p of ['../x', './x', 'a/..']) assert.deepEqual(validateReport(rep(p)), [`target '${p}' must be <scope>/<slug>`]);
   for (const p of ['My_Repo/a', 'foo.js/a']) assert.deepEqual(validateReport(rep(p)), []);
 });

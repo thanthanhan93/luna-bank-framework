@@ -23,18 +23,18 @@ test('outcomeLines: stub-attributed todo and drop land in the unit outcome line'
   assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
 });
 
-test('summaryLines: skip report expands to off-topic lines from the claims map; other reports stay normal', () => {
+test('summaryLines: skip report expands to skip(reason) lines from the claims map; other reports stay normal', () => {
   const reports = [
-    { target: 'p/note-one', status: 'skip', summary: 'off-topic: a.md:2:1, a.md:5:1' },
+    { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'in repo', claims: ['a.md:2:1', 'a.md:5:1'] },
     { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] }
   ];
   const claims = new Map([['a.md:2:1', 'first claim'], ['a.md:5:1', 'second claim']]);
   assert.deepEqual(summaryLines(reports, [], new Set(), claims), [
-    'off-topic a.md:2:1: first claim (src: a.md:2)',
-    'off-topic a.md:5:1: second claim (src: a.md:5)',
+    'skip(in-repo) a.md:2:1: first claim (src: a.md:2)',
+    'skip(in-repo) a.md:5:1: second claim (src: a.md:5)',
     'new note-two: adds note two (src: b.md)'
   ]);
-  assert.deepEqual(summaryLines([{ target: 'p/n', status: 'skip', summary: 'off-topic: a.md:9:1' }], [], new Set(), claims), ['off-topic a.md:9:1:  (src: a.md:9)']); // missing id: claim falls back to ''
+  assert.deepEqual(summaryLines([{ target: 'p/n', status: 'skip', reason: 'thin', summary: 'thin note', claims: ['a.md:9:1'] }], [], new Set(), claims), ['skip(thin) a.md:9:1:  (src: a.md:9)']); // missing id: claim falls back to ''
 });
 
 test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
