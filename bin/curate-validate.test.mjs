@@ -183,3 +183,28 @@ test('validate: writes dedup-in-<kind>, drops excluded', () => {
   assert.ok(!existsSync(join(d, 'dedup-in-todo.json')));
   assert.deepEqual(rj(d, 'drops.json').map(x => [x.id, x.reason]), [[`${A}:2:3`, 'not-durable'], [`${B}:2:1`, 'unknown-project:ghost']]);
 });
+
+test('validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({
+    [A]: [
+      c(A, { line: 2, section: 'secA', claim: 'f1' }),
+      c(A, { line: 2, section: 'secA', label: 'lesson', scope: 'global', claim: 'l1' }),
+      c(A, { line: 2, section: 'secA', keep: false, claim: 'd1' }),
+    ],
+    [B]: [c(B, { line: 2, section: 'secB', scope: 'ghost', claim: 'gone' })],
+  }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({
+    [C]: [c(C, { line: 2, section: 'secC', claim: 'f2' })],
+  }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.ok(existsSync(join(d, 'claims-fact.json')));
+  assert.ok(existsSync(join(d, 'claims-lesson.json')));
+  assert.deepEqual(rj(d, 'claims-fact.json'), [
+    { id: `${A}:2:1`, line: 2, section: 'secA', claim: 'f1', scope: 'p', log: A },
+    { id: `${C}:2:1`, line: 2, section: 'secC', claim: 'f2', scope: 'p', log: C },
+  ]);
+  assert.deepEqual(rj(d, 'claims-lesson.json'), [
+    { id: `${A}:2:2`, line: 2, section: 'secA', claim: 'l1', scope: 'global', log: A },
+  ]);
+});

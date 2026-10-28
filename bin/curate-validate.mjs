@@ -51,12 +51,16 @@ export function validate(R, ctx) {
   }
 
   const din = x => ({ id: x.id, scope: x.scope, claim: x.claim });
+  const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
 
-  writeJson(join(R.dir, 'dedup-in-fact.json'), [...c.fact.values()].flat().map(din));
+  const facts = [...c.fact.values()].flat();
+  writeJson(join(R.dir, 'claims-fact.json'), facts.map(claimObj));
+  writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(claimObj));
+  writeJson(join(R.dir, 'dedup-in-fact.json'), facts.map(din));
   writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
-  const factCount = [...c.fact.values()].flat().length;
+  const factCount = facts.length;
   console.log(
     `validated ${n} batches: ${factCount} facts in ${c.fact.size} scopes, ` +
     `${c.lesson.length} lessons, ${c.drop.length} drops`
