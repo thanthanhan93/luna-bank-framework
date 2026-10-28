@@ -6,7 +6,6 @@ import { BANK } from './paths.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
-export const DROP_REASONS = ['in-repo', 'not-durable'];
 export const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
@@ -141,7 +140,8 @@ export const unitText = (u, logText, stubText) => {
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, claim, label, scope, reason, intent}; drop reason in-repo|not-durable; todo without intent, or with intent restating its claim, becomes a drop (not-durable); `target`/`match` rejected.
+// Extractor schema: {line, section, claim, label, scope, keep}; label in fact|lesson, keep boolean; `target`/`match` rejected.
+// `keep: false` candidates normalize to {label: 'drop', reason: 'not-durable'}.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
@@ -155,7 +155,9 @@ export function validateBatch(obj, unitsInfo, proj, has) {
     arr.forEach((c, i) => {
       const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
       if (!c || typeof c !== 'object') return bad('not an object');
-      if (!LABELS.includes(c.label) && c.label !== DROP) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
+      if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
+      if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
+      if (typeof c.keep !== 'boolean') bad('keep must be a boolean');
       const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
       if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
@@ -163,15 +165,14 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: clog };
-      if (c.label === DROP) {
-        if (typeof c.reason !== 'string' || !c.reason.trim()) bad('drop without reason');
-        else if (!DROP_REASONS.includes(c.reason)) bad(`drop reason '${c.reason}' not in ${DROP_REASONS.join('|')}`);
+      if (c.keep === false) {
+        out = { ...out, label: DROP, reason: 'not-durable' };
       } else {
         const s = c.scope;
         if (typeof s !== 'string' || !(s === proj || s === 'global' || slugRe.test(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
         // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
         else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
-          out = { ...out, label: 'drop', reason: `unknown-project:${s}` };
+          out = { ...out, label: DROP, reason: `unknown-project:${s}` };
         }
       }
       if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
