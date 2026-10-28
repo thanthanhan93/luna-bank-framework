@@ -7,7 +7,7 @@ import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
-import { sliceSections } from './curate-lib.mjs';
+import { sliceSections, sliceMarkdownSections } from './curate-lib.mjs';
 import { tmp, put, g, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -185,4 +185,123 @@ test('sliceSections: free heading ends previous section and excludes unallowed b
     { section: 'Facts', line: 2, text: '- fact 1' },
   ]);
 });
+
+test('sliceMarkdownSections: protocol.md-shaped fixture extracts ## Rules section only', () => {
+  const text = [
+    '# Memory bank protocol',
+    '',
+    '## Bank',
+    'Bank text line.',
+    '',
+    '## Rules',
+    '- rule bullet 1',
+    '- rule bullet 2',
+    '',
+    '## Knowledge',
+    'Knowledge text.',
+    '',
+    '## Work',
+    'Work text.',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Rules']);
+  assert.equal(res, '## Rules\n- rule bullet 1\n- rule bullet 2');
+});
+
+test('sliceMarkdownSections: glossary-shaped fixture extracts ## Scope with table lines', () => {
+  const text = [
+    '# Glossary',
+    '',
+    '## Places',
+    '| Col | Val |',
+    '| --- | --- |',
+    '| p1  | v1  |',
+    '',
+    '## Scope',
+    '| Name | Description |',
+    '| --- | --- |',
+    '| global | everywhere |',
+    '',
+    '## Lesson',
+    '| Name | Description |',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Scope']);
+  assert.equal(res, '## Scope\n| Name | Description |\n| --- | --- |\n| global | everywhere |');
+});
+
+test('sliceMarkdownSections: ordering and multiple headings with blank line separator', () => {
+  const text = [
+    '## Scope',
+    'scope line',
+    '',
+    '## Lesson',
+    'lesson line',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Lesson', 'Scope']);
+  assert.equal(res, '## Lesson\nlesson line\n\n## Scope\nscope line');
+});
+
+test('sliceMarkdownSections: subsections stay inside section and next ## ends it', () => {
+  const text = [
+    '## X',
+    'intro to x',
+    '',
+    '### Sub',
+    'sub line',
+    '',
+    '## Y',
+    'y line',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['X']);
+  assert.equal(res, '## X\nintro to x\n\n### Sub\nsub line');
+});
+
+test('sliceMarkdownSections: fenced code block preserves inner ## lines and ignores them for lookups', () => {
+  const text = [
+    '## Overview note',
+    'some text',
+    '```markdown',
+    '## Purpose',
+    'nested template line',
+    '```',
+    'after fence',
+    '',
+    '## Next',
+    'next body',
+  ].join('\n');
+
+  const resOverview = sliceMarkdownSections(text, ['Overview note']);
+  assert.equal(resOverview, '## Overview note\nsome text\n```markdown\n## Purpose\nnested template line\n```\nafter fence');
+
+  const resPurpose = sliceMarkdownSections(text, ['Purpose']);
+  assert.equal(resPurpose, '');
+});
+
+test('sliceMarkdownSections: missing heading returns empty string; missing + existing returns existing', () => {
+  const text = [
+    '## Rules',
+    'rule body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Nope']), '');
+  assert.equal(sliceMarkdownSections(text, ['Nope', 'Rules']), '## Rules\nrule body');
+});
+
+test('sliceMarkdownSections: real-file smoke test on protocol.md and glossary.md', () => {
+  const protocolFile = join(import.meta.dirname, '..', 'protocol', 'protocol.md');
+  const glossaryFile = join(import.meta.dirname, '..', 'protocol', 'glossary.md');
+  const protocolText = readFileSync(protocolFile, 'utf8');
+  const glossaryText = readFileSync(glossaryFile, 'utf8');
+
+  const rulesSlice = sliceMarkdownSections(protocolText, ['Rules']);
+  assert.match(rulesSlice, /^## Rules\b/);
+  assert.match(rulesSlice, /rules\/<scope>\/<slug>\.md/);
+
+  const scopeSlice = sliceMarkdownSections(glossaryText, ['Scope']);
+  assert.match(scopeSlice, /^## Scope\b/);
+});
+
 

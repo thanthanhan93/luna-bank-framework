@@ -54,6 +54,63 @@ export function sliceSections(text, allowedSections) {
   return result;
 }
 
+// Slices markdown content under matching ## headings outside fenced blocks.
+export function sliceMarkdownSections(content, headings) {
+  const lines = content.split('\n');
+  const sections = new Map();
+  let inFence = false;
+  let currentHeading = null;
+  let currentLines = [];
+
+  const flush = () => {
+    if (currentHeading) {
+      while (currentLines.length > 0 && currentLines[currentLines.length - 1].trim() === '') {
+        currentLines.pop();
+      }
+      sections.set(currentHeading, currentLines.join('\n'));
+      currentHeading = null;
+      currentLines = [];
+    }
+  };
+
+  for (const line of lines) {
+    if (line.startsWith('```')) {
+      inFence = !inFence;
+      if (currentHeading) currentLines.push(line);
+      continue;
+    }
+
+    if (!inFence) {
+      const headingMatch = line.match(/^(#{1,6}) (.+)$/);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        if (level <= 2) {
+          flush();
+          if (level === 2) {
+            currentHeading = headingMatch[2].trim();
+            currentLines = [line];
+            continue;
+          }
+        }
+      }
+    }
+
+    if (currentHeading) {
+      currentLines.push(line);
+    }
+  }
+  flush();
+
+  const collected = [];
+  for (const heading of headings) {
+    if (sections.has(heading)) {
+      collected.push(sections.get(heading));
+    }
+  }
+
+  return collected.join('\n\n');
+}
+
 // Pair each log with the stub of the same session:; stubs left over are orphans. logs/stubs: [{f, session}].
 export function pairUnits(logs, stubs) {
   const used = new Set(), units = [];
