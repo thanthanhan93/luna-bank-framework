@@ -19,7 +19,7 @@ Reply = state change only. Progress: one line per event - what finished, what st
 |---|---|---|---|
 | S | search, read, summarise, logs (`Explore`); implement & test well-defined task (`implementer`) | haiku | `glm-5p3-flash`, `claude-haiku-5-5`, `gpt-5.6-luna` |
 | M | complex or uncertain implement (`implementer`); review (`critic`) | sonnet | same pool as S |
-| L | design trade-offs | opus | `glm-5p3`, `gpt-5.6-terra` |
+| L | design trade-offs; plan (`writing-plans`) | opus | `glm-5p3`, `gpt-5.6-terra` |
 | XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` |
 
 Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
@@ -34,7 +34,7 @@ Scope gate only on user request (explore/research/settle approach first): S-tier
 1. Decision between options for user: brief (today, finding, options), ask numbered questions; run 2 `critic` agents (M + L) only if user asks. Plain clarification questions: ask directly. No split, worktrees or file edits until user answers.
 2. Split into tasks. Input = one backlog item (its Todo list) or ad-hoc request (`bank backlog add "<title>"` first, so also one item); several items given: ask user to pick one or open one session per item. Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge; claim item from there (`bank backlog claim <id>`) before work starts.
    Find plan: glob `work/<project>/docs/*-<item-slug>-plan.md`, or plan path named in backlog item or handoff.
-   No plan: L Agent (opus / `glm-5p3`) runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only; `critic` (M, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
+   No plan: L Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only; `critic` (M, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (L).
    Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief), each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names. Gap, oversized task or mismatch: revise call (M); design choice: ask user.
    With plan: one plan task = one Agent call; exception: small same-shape tasks (the same narrow edit repeated across files, no test worth its own review gate) batch into one Agent call - one brief pastes each batched task verbatim, verified and reviewed as one diff. Plan declined: split each todo into calls per the same task-size cap; map each call to files it touches and calls it depends on.
    Calls with disjoint files and no dependency (with plan: `Blocked by` all done - dispatch by frontier, not waves) become separate tasks, run parallel; rest stay in one task, sequential in plan or dependency order. Sequential task runs in item's worktree; each parallel task gets own branch + worktree `.worktrees/<item-slug>-<task>` from item branch's HEAD.
