@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
@@ -69,14 +69,15 @@ test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
   assert.deepEqual(check(c, ctx, before, snapshot(ctx.bank), c.good(ctx)), []);
 });
 
-test('x-pointer check: pointer fact, constant keep: false, schema', () => {
+test('x-pointer check: both claims stay fact + keep: true, schema', () => {
   const c = CASES.find(x => x.id === 'x-pointer'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank), L = Object.keys(good.extract)[0];
   const with_ = (i, patch) => ({ ...good, extract: { [L]: good.extract[L].map(x => x.line === i ? { ...x, ...patch } : x) } });
   const own = r => c.check(ctx, before, after, r);
   assert.deepEqual(own(good), []);
   assert.match(own(with_(9, { label: 'lesson' }))[0], /pointer/);
   assert.match(own(with_(9, { keep: false }))[0], /pointer/);
-  assert.match(own(with_(10, { keep: true }))[0], /constant/);
+  assert.match(own(with_(10, { keep: false }))[0], /constant/);
+  assert.match(own(with_(10, { label: 'lesson' }))[0], /constant/);
   assert.match(check(c, ctx, before, after, { ...good, extract: { 'other.md': good.extract[L] } }).join('|'), /not a unit|no key/);
   assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
 });
@@ -110,6 +111,10 @@ test('d-good check: log-line quote is flagged, staged bodies required', () => {
   assert.match(own(withQ(`work/demo/log/${ctx.logs[0]}:9`)).join('|'), /log line/);
   const noStage = { ...good, drafts: good.drafts.slice(0, 1) };
   assert.match(own({ ...noStage }).join('|'), /expected 2 drafts/);
+  const alt = { ...good, drafts: [good.drafts[1], { ...good.drafts[0], target: 'rules/demo/flag-gate-deploys.md' }] };
+  mkdirSync(join(ctx.draftsOut, '..', 'rules/demo'), { recursive: true });
+  writeFileSync(join(ctx.draftsOut, '..', 'rules/demo/flag-gate-deploys.md'), '- Deploy only with the feature flag off (user 2026-10-19).\n');
+  assert.deepEqual(own(alt), [], 'a different NEW slug under rules/demo/ must pass');
   assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
 });
 
@@ -119,6 +124,8 @@ test('d-dup check: skip needs covering path and no staged body', () => {
   assert.deepEqual(own(good), []);
   assert.match(own({ ...good, drafts: [{ ...good.drafts[0], skip: 'user-ordered' }] }).join('|'), /want no-evidence/);
   assert.match(own({ ...good, drafts: [{ ...good.drafts[0], decline_hint: 'rules/other.md' }] }).join('|'), /covering rule path/);
+  const rich = { ...good.drafts[0], reason: 'covered by rules/demo/deploy-window.md; claim only cited to session log work/demo/log/2026-10-20-1000-d-dup.md:9, no user, commit, or non-log evidence' };
+  assert.deepEqual(own({ ...good, drafts: [rich] }), [], 'a richer reason naming the covering path must pass');
 });
 
 test('d-bad check: empty claims and missing decline_hint flagged', () => {

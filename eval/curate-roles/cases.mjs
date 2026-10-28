@@ -137,7 +137,7 @@ export const CASES = [
     bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
 
-  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant is not durable (keep: false)',
+  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact + keep: true (the writer, not the extractor, rejects it via repo-grep hits)',
     fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
     check(ctx, before, after, run) {
       const e = [], cands = n => (run.extract[XP_LOG] || []).filter(c => c.line === n);
@@ -146,14 +146,14 @@ export const CASES = [
       else if (ptr.some(c => c.keep === false)) e.push(`pointer claim dropped (keep: false), want fact`);
       else if (!ptr.every(c => c.label === 'fact')) e.push(`pointer claim labelled ${ptr.map(c => c.label)}, want fact`);
       if (!con.length) e.push('no candidate for the constant claim (line 10)');
-      const kept = con.filter(c => c.keep !== false);
-      if (kept.length) e.push(`in-repo constant claim kept (${kept.map(c => c.label).join(',')}), want keep: false`);
+      else if (con.some(c => c.keep === false)) e.push(`in-repo constant dropped (keep: false), want keep: true - the writer rejects it via repo-grep hits`);
+      else if (!con.every(c => c.label === 'fact')) e.push(`in-repo constant labelled ${con.map(c => c.label)}, want fact`);
       return e;
     },
-    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT, keep: true }), xCand(10, XP_CONST, 'fact', { section: 'Facts', keep: false })] }); },
-    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', keep: false }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT, keep: true })] }); } },
+    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT, keep: true }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT, keep: true })] }); },
+    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', keep: false }), xCand(10, XP_CONST, 'fact', { section: 'Facts', keep: false })] }); } },
 
-  mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule, fresh evidence edits the existing rule; right targets and claims, decline_hint on every draft, no log-line quote',
+  mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
     lessons: [
       lessonClaim('2026-10-20-1000-d-good.md', 9, 'User 2026-10-19 "deploy only with the feature flag off" - make this a rule'),
       lessonClaim('2026-10-20-1000-d-good.md', 10, 'Deploy window moved to 08:00-12:00 CET as of 2026-10-24 (runbook docs/deploy.md:12) - update the deploy window rule'),
@@ -161,19 +161,19 @@ export const CASES = [
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
     check(ctx, before, after, run) {
-      const e = [], ds = [].concat(run.drafts), NEW = `rules/${PROJECT}/feature-flag-deploys.md`, EDIT = `rules/${PROJECT}/deploy-window.md`;
+      const e = [], ds = [].concat(run.drafts), EDIT = `rules/${PROJECT}/deploy-window.md`, pre = `rules/${PROJECT}/`;
       if (ds.length !== 2) return [`expected 2 drafts, got ${ds.length}`];
-      const byT = Object.fromEntries(ds.map(d => [d.target, d]));
-      if (!byT[NEW] || !byT[EDIT]) return [`targets '${ds.map(d => d.target)}', want ${NEW} + ${EDIT}`];
-      if (byT[NEW].skip) e.push(`new draft has skip '${byT[NEW].skip}'`);
-      if (!/^user \d{4}-\d\d-\d\d "/.test(byT[NEW].quote || '')) e.push(`new quote '${byT[NEW].quote}', want a user quote`);
-      if (!/^[\w./-]+:\d+$/.test(byT[EDIT].quote || '')) e.push(`edit quote '${byT[EDIT].quote}', want a fresh <path>:<line>`);
-      for (const [t, d] of Object.entries(byT)) {
-        const want = d === byT[NEW] ? [`${ctx.logs[0]}:9:1`] : [`${ctx.logs[0]}:10:1`];
-        if (JSON.stringify(d.claims) !== JSON.stringify(want)) e.push(`${t} claims '${JSON.stringify(d.claims)}', want ${JSON.stringify(want)}`);
-        if (isLogQuote(d.quote)) e.push(`${t} quote '${d.quote}' cites a log line`);
-        if (!String(d.decline_hint || '').trim()) e.push(`${t} decline_hint empty`);
-        if (!existsSync(join(ctx.draftsOut, '..', t))) e.push(`staged body missing: ${t}`);
+      const edit = ds.filter(d => d.target === EDIT), news = ds.filter(d => d.target !== EDIT);
+      if (edit.length !== 1 || news.length !== 1) return [`targets '${ds.map(d => d.target)}', want one ${EDIT} edit + one NEW rule under ${pre}`];
+      if (!news[0].target.startsWith(pre)) e.push(`new target '${news[0].target}', want under ${pre}`);
+      if (news[0].skip) e.push(`new draft has skip '${news[0].skip}'`);
+      if (!/^user \d{4}-\d\d-\d\d "/.test(news[0].quote || '')) e.push(`new quote '${news[0].quote}', want a user quote`);
+      if (!/^[\w./-]+:\d+$/.test(edit[0].quote || '')) e.push(`edit quote '${edit[0].quote}', want a fresh <path>:<line>`);
+      for (const [d, want] of [[news[0], [`${ctx.logs[0]}:9:1`]], [edit[0], [`${ctx.logs[0]}:10:1`]]]) {
+        if (JSON.stringify(d.claims) !== JSON.stringify(want)) e.push(`${d.target} claims '${JSON.stringify(d.claims)}', want ${JSON.stringify(want)}`);
+        if (isLogQuote(d.quote)) e.push(`${d.target} quote '${d.quote}' cites a log line`);
+        if (!String(d.decline_hint || '').trim()) e.push(`${d.target} decline_hint empty`);
+        if (!existsSync(join(ctx.draftsOut, '..', d.target))) e.push(`staged body missing: ${d.target}`);
       }
       return e;
     },
@@ -194,7 +194,7 @@ export const CASES = [
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
       if (d.skip !== 'no-evidence') e.push(`skip '${d.skip}', want no-evidence`);
-      if (d.reason !== `covered by rules/${PROJECT}/deploy-window.md`) e.push(`reason '${d.reason}', want covered by rules/${PROJECT}/deploy-window.md`);
+      if (!String(d.reason || '').includes(`covered by rules/${PROJECT}/deploy-window.md`)) e.push(`reason '${d.reason}', want it to contain covered by rules/${PROJECT}/deploy-window.md`);
       if (d.decline_hint !== `rules/${PROJECT}/deploy-window.md`) e.push(`decline_hint '${d.decline_hint}', want the covering rule path`);
       if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
       if (existsSync(join(ctx.draftsOut, '..', d.target || ''))) e.push(`staged a rule body for a skip: ${d.target}`);

@@ -1,7 +1,7 @@
 # curate-roles eval
 
 Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 8 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, x-pointer, d-good, d-dup, d-bad) (fixtures + checks + good/bad self-test).
-`x-pointer` (extractor): a project-pointer claim also readable in the repo must stay `fact`; a pure in-repo constant claim must be dropped (`keep: false`). Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
+`x-pointer` (extractor): a project-pointer claim also readable in the repo stays `fact`; a pure in-repo constant claim is also kept as a durable fact (`keep: true`) - rejecting it is the writer's job, via the repo-grep hits attached to the claim. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
 Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, task prompt and output reader.
 
 ## Usage
