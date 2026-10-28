@@ -29,13 +29,10 @@ function gitRoot(d) {
   }
 }
 
-const bankDir = () => process.env.MEMORY_BANK || BANK;
-
 // Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line
 export function resolveRepoPath(project, claimLog) {
-  const b = bankDir();
   // 1. Try overview.md
-  const overviewFile = join(b, 'knowledge', project, 'overview.md');
+  const overviewFile = join(BANK, 'knowledge', project, 'overview.md');
   if (existsSync(overviewFile)) {
     try {
       const text = readFileSync(overviewFile, 'utf8');
@@ -74,7 +71,7 @@ export function resolveRepoPath(project, claimLog) {
 
   // 2. If claim's log is a stub (contains -stub-), check cwd: line under work/<project>/log/<stub>
   if (claimLog && claimLog.includes('-stub-')) {
-    const stubFile = join(b, 'work', project, 'log', claimLog);
+    const stubFile = join(BANK, 'work', project, 'log', claimLog);
     if (existsSync(stubFile)) {
       try {
         const text = readFileSync(stubFile, 'utf8');
@@ -201,7 +198,7 @@ function runRipgrep(repoPath, keywords) {
 }
 
 // Main repoGrep function
-export async function repoGrep(R, ctx) {
+export async function repoGrep(R) {
   const claimsPath = join(R.dir, 'claims-fact.json');
   if (!existsSync(claimsPath)) {
     throw new Error(`claims-fact.json missing in ${R.dir}`);

@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, g } from './testkit.mjs';
-import { repoGrep, extractKeywords } from './curate-repo-grep.mjs';
-import { curateCmd } from './curate.mjs';
+import { tmp, mkbank, g, runT } from './testkit.mjs';
+import { extractKeywords } from './curate-repo-grep.mjs';
 
 const RUN_ID = '20260101-120000-p';
 
@@ -24,41 +23,29 @@ test('curate-repo-grep: extractKeywords parses identifiers, camelCase, snake_cas
   assert.ok(kw.includes('processData'));
 });
 
-test('curate-repo-grep: missing claims-fact.json exits 1', async () => {
+test('curate-repo-grep: missing claims-fact.json exits 1', () => {
   const b = mkbank();
   makeRun(b);
 
-  const prevEnv = process.env.MEMORY_BANK;
-  process.env.MEMORY_BANK = b;
-  try {
-    const status = await curateCmd('grep', ['--run', RUN_ID]);
-    assert.equal(status, 1);
-  } finally {
-    process.env.MEMORY_BANK = prevEnv;
-  }
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 1);
 });
 
-test('curate-repo-grep: ungrepped when no repo path found', async () => {
+test('curate-repo-grep: ungrepped when no repo path found', () => {
   const b = mkbank();
   const rDir = makeRun(b);
   const claims = [{ id: 'f1', line: 10, section: 'Facts', claim: 'User login with authService', scope: 'p', log: '2026-01-01-log.md' }];
   writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
 
-  const prevEnv = process.env.MEMORY_BANK;
-  process.env.MEMORY_BANK = b;
-  try {
-    const status = await curateCmd('grep', ['--run', RUN_ID]);
-    assert.equal(status, 0);
-    const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-    assert.equal(out.length, 1);
-    assert.equal(out[0].ungrepped, true);
-    assert.equal(out[0].grep, undefined);
-  } finally {
-    process.env.MEMORY_BANK = prevEnv;
-  }
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].ungrepped, true);
+  assert.equal(out[0].grep, undefined);
 });
 
-test('curate-repo-grep: skips claims with file:line citation', async () => {
+test('curate-repo-grep: skips claims with file:line citation', () => {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
@@ -78,25 +65,19 @@ test('curate-repo-grep: skips claims with file:line citation', async () => {
   ];
   writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
 
-  const prevEnv = process.env.MEMORY_BANK;
-  process.env.MEMORY_BANK = b;
-  try {
-    const status = await curateCmd('grep', ['--run', RUN_ID]);
-    assert.equal(status, 0);
-    const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-    assert.equal(out.length, 2);
-    // f1 cited file:line -> skipped
-    assert.deepEqual(out[0].grep, { hits: [], count: 0, generic: false });
-    // f2 matched authService
-    assert.equal(out[1].grep.count >= 1, true);
-    assert.equal(out[1].grep.generic, false);
-    assert.ok(out[1].grep.hits.some(h => h.file === 'auth.js' && h.text.includes('authService')));
-  } finally {
-    process.env.MEMORY_BANK = prevEnv;
-  }
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.equal(out.length, 2);
+  // f1 cited file:line -> skipped
+  assert.deepEqual(out[0].grep, { hits: [], count: 0, generic: false });
+  // f2 matched authService
+  assert.equal(out[1].grep.count >= 1, true);
+  assert.equal(out[1].grep.generic, false);
+  assert.ok(out[1].grep.hits.some(h => h.file === 'auth.js' && h.text.includes('authService')));
 });
 
-test('curate-repo-grep: 50+ matches marks generic: true', async () => {
+test('curate-repo-grep: 50+ matches marks generic: true', () => {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
@@ -116,21 +97,15 @@ test('curate-repo-grep: 50+ matches marks generic: true', async () => {
   ];
   writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
 
-  const prevEnv = process.env.MEMORY_BANK;
-  process.env.MEMORY_BANK = b;
-  try {
-    const status = await curateCmd('grep', ['--run', RUN_ID]);
-    assert.equal(status, 0);
-    const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-    assert.equal(out[0].grep.generic, true);
-    assert.equal(out[0].grep.count >= 50, true);
-    assert.equal(out[0].grep.hits.length <= 5, true);
-  } finally {
-    process.env.MEMORY_BANK = prevEnv;
-  }
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.equal(out[0].grep.generic, true);
+  assert.equal(out[0].grep.count >= 50, true);
+  assert.equal(out[0].grep.hits.length <= 5, true);
 });
 
-test('curate-repo-grep: resolves repo from stub cwd line if overview has none', async () => {
+test('curate-repo-grep: resolves repo from stub cwd line if overview has none', () => {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
@@ -151,16 +126,10 @@ test('curate-repo-grep: resolves repo from stub cwd line if overview has none', 
   ];
   writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
 
-  const prevEnv = process.env.MEMORY_BANK;
-  process.env.MEMORY_BANK = b;
-  try {
-    const status = await curateCmd('grep', ['--run', RUN_ID]);
-    assert.equal(status, 0);
-    const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-    assert.equal(out[0].ungrepped, undefined);
-    assert.equal(out[0].grep.count >= 1, true);
-    assert.ok(out[0].grep.hits.some(h => h.file === 'util.js' && h.text.includes('helperFunc')));
-  } finally {
-    process.env.MEMORY_BANK = prevEnv;
-  }
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.equal(out[0].ungrepped, undefined);
+  assert.equal(out[0].grep.count >= 1, true);
+  assert.ok(out[0].grep.hits.some(h => h.file === 'util.js' && h.text.includes('helperFunc')));
 });

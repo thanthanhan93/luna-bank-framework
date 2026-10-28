@@ -43,8 +43,7 @@ export async function curateCmd(sub, args) {
       throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`);
     }
   };
-  const b = process.env.MEMORY_BANK || BANK;
-  const cacheDir = join(b, '.cache', 'curate'), has = rel => existsSync(join(b, rel));
+  const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
   const ctx = { o, git, has, cacheDir };
   try {
     if (sub === 'prep') return prep(ctx);
