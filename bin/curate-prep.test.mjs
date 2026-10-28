@@ -24,6 +24,15 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
 });
 
+test('prep: units.json records startCommit = bank HEAD', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.match(u.startCommit, /^[0-9a-f]{40}$/);
+  assert.equal(u.startCommit, g(b, 'rev-parse', 'HEAD').trim());
+});
+
 test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32));

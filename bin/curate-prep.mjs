@@ -72,7 +72,8 @@ export function prep(ctx) {
     const files = Object.fromEntries(
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
     );
-    writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started });
+    const startCommit = ctx.git('rev-parse', 'HEAD').trim();
+    writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit });
     for (let k = 0; k < nb; k++) {
       writeFileSync(
         join(rdir, `batch-${k + 1}.prompt.md`),
