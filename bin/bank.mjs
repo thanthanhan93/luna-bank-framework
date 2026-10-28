@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from './context.mjs';
-import { buildRolePrompt, ROLE_SECTIONS } from './curate-lib.mjs';
+import { buildRolePrompt } from './curate-lib.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
 import { check } from './check.mjs';
 import { syncBank } from './sync.mjs';
