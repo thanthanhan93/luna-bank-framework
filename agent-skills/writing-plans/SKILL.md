@@ -42,6 +42,8 @@ Each task declares `Blocked by:`: the task numbers that must complete first, or 
 
 A task is the smallest unit that carries its own test cycle: one behaviour plus its test, at most two non-test files. Fold setup, configuration, scaffolding and documentation into the task whose deliverable needs them. Split only where a reviewer could reject one task while approving its neighbour.
 
+A wide mechanical change (one narrow edit fanned across many files) is the exception: split it expand-contract into batches, each batch its own task, each file's one-line change listed line-by-line in the brief.
+
 ## Step granularity
 
 Each step is one action with a checkable result: write the failing test; run it to see it fail; implement the minimum; run the tests to see them pass; commit.
