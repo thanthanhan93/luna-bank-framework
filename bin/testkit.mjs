@@ -68,16 +68,4 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop
 export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
-// todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
-export const todos = (b, id, d, grp = { target: 'new', title: 'Item X', intent: 'Item X needs doing because Y breaks; do Z.' }) => {
-  const fin = join(d, 'dedup-in-todo.json');
-  if (!existsSync(fin)) {
-    writeFileSync(fin, JSON.stringify([
-      { id: '2026-01-01-0100-a.md:2:2', claim: 'do the thing', scope: 'p' },
-      { id: '2026-01-01-0300-stub-cccc3333.md:2:2', claim: 'do the thing', scope: 'p' }
-    ]));
-  }
-  writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(fin, 'utf8')).map(x => x.id) }]));
-  return runT(b, 'curate', 'todos', '--run', id);
-};
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow, todos } from './testkit.mjs';
+import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow } from './testkit.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 
@@ -14,16 +14,6 @@ test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths
   assert.match(g(b, 'status', '--porcelain'), /^AD knowledge\/p\/ad\.md$/m);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('knowledge/p/ad.md'));
-});
-
-test('commit: todo target created by stage then moved away (backlog done) before commit: skipped, exit 0', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(todos(b, id, d).status, 0); assert.equal(verify(b, id).status, 0);
-  const old = join(b, 'work/p/backlog/item-x.md'); assert.ok(existsSync(old));
-  mkdirSync(join(b, 'work/p/backlog/done'), { recursive: true }); renameSync(old, join(b, 'work/p/backlog/done/item-x.md'));
-  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('work/p/backlog/item-x.md'));
 });
 
 test('curate restore: removed; unknown sub prints usage, exits 2', () => {
@@ -63,25 +53,14 @@ test('commit: non-ASCII file names (session-written and writer-reported) commit;
   assert.equal(g(b, 'status', '--porcelain', '-z', '--', 'knowledge', 'rules'), '');
 });
 
-test('verify/commit: todo target dirty before prep (session edit) gets the todo appended and the whole file committed', () => {
-  const { b, id, d } = flow(b => {
-    put(b, 'work/p/backlog/item-x.md', '---\nstatus: open\n---\nsession note\n', 0); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'item');
-    put(b, 'work/p/backlog/item-x.md', '---\nstatus: open\n---\nsession note\nsession edit\n', 0);
-  });
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const t = todos(b, id, d, { target: 'item-x' }); assert.equal(t.status, 0, t.stdout + t.stderr);
-  const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
-  const item = readFileSync(join(b, 'work/p/backlog/item-x.md'), 'utf8');
-  assert.match(item, /session edit/); assert.equal((item.match(/- \[ \] do the thing/g) || []).length, 2);
-  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(inHead(b).includes('work/p/backlog/item-x.md'));
-  assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');
-});
-
 test('commit: parallel edit of a todo-target backlog item after stage does not fail #12; committed whole (D1)', () => {
   const { b, id, d } = ready();
-  assert.equal(todos(b, id, d).status, 0); assert.equal(verify(b, id).status, 0);
-  const f = join(b, 'work/p/backlog/item-x.md'); writeFileSync(f, readFileSync(f, 'utf8') + '- [x] parallel claim edit\n');
+  assert.equal(verify(b, id).status, 0);
+  const f = join(b, 'work/p/backlog/item-x.md');
+  mkdirSync(join(b, 'work/p/backlog'), { recursive: true });
+  writeFileSync(f, '# Item X\n- [ ] do the thing\n');
+  g(b, 'add', 'work/p/backlog/item-x.md');
+  writeFileSync(f, readFileSync(f, 'utf8') + '- [x] parallel claim edit\n');
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const t = g(b, 'show', 'HEAD:work/p/backlog/item-x.md'); assert.match(t, /- \[ \] do the thing/); assert.match(t, /parallel claim edit/);
   assert.equal(g(b, 'status', '--porcelain', '--', 'work/p/backlog'), '');

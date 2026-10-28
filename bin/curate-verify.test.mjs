@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './curate.mjs';
-import { put, g, runT as run, runId, KN, rep, dedupFact, verify, flow, commitC, todos } from './testkit.mjs';
+import { put, g, runT as run, runId, KN, rep, dedupFact, verify, flow, commitC } from './testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -182,15 +182,11 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
   dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]);
-  put(b, 'work/p/backlog/item-x.md', '# Item X\nTodo:\n', 0);
-  assert.equal(todos(b, id2, d2, { target: 'item-x' }).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d2, 'w1', {});
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^new note-one: adds note one \(src: 2026-01-01-0100-a\.md\)$/m);
-  assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0100-a\.md\)$/m);
-  assert.match(r.stdout, /^todo item-x: do the thing \(src: 2026-01-01-0300-stub-cccc3333\.md\)$/m);
-  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 3);
+  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 1);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
   assert.match(r.stdout, /^verified 1 reports$/m); assert.ok(!existsSync(join(d2, 'staged.json')));
   assert.equal(verify(b, id2).status, 0); // idempotent
@@ -202,7 +198,9 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
 test('verify: todo whose target exists only in backlog/done/ is reported todo-closed', () => {
   const { b, id, d } = flow();
   put(b, 'work/p/backlog/done/item-x-2026-10-01.md', 'closed\n', 0);
-  assert.equal(todos(b, id, d, { target: 'item-x' }).status, 0);
+  writeFileSync(join(d, 'todos-done.json'), JSON.stringify([
+    { target: 'item-x', claim: 'do the thing', log: '2026-01-01-0100-a.md', outcome: 'todo-closed' }
+  ]));
   rep(d, 'w1', {}); touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);

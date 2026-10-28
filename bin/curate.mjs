@@ -10,7 +10,6 @@ import { RUN_RE, one, readJson } from './curate-lib.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
 import { verify, verifyDedup } from './curate-verify.mjs';
-import { todos } from './curate-todos.mjs';
 import { apply } from './curate-apply.mjs';
 import { commit } from './curate-commit.mjs';
 
@@ -53,7 +52,7 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return await { validate, verify: o.dedup ? verifyDedup : verify, todos, apply, commit }[sub](R, ctx);
+    return await { validate, verify: o.dedup ? verifyDedup : verify, apply, commit }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;
