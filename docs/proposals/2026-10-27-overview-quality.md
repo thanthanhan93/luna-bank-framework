@@ -1,6 +1,6 @@
 # Overview quality: pointer overviews kept current by session, /curate and /overview
 
-Status: approved 2026-10-27, amended after proposal critics; implemented on branch entity-recall-1027 (PR pending).
+Status: approved 2026-10-27, amended after proposal critics; implemented on branch entity-recall-1027 (PR pending); amended by [2026-10-28-curate-funnel](2026-10-28-curate-funnel.md) (dedup stage removed; pointer routing to overview cut: writer never writes overview.md).
 Date: 2026-10-27.
 Backlog: `entity-recall-and-save-search-on-named-entity-write-explored`.
 Branch: `entity-recall-1027` (builds on commit a7eaa4a: entity `bank search` line, fact-on-explore line, named overview sections).
