@@ -89,28 +89,23 @@ if (!DRY && existsSync(CFG)) {
   } catch {}
 }
 
-// 7. Claude plugin removal
+// 7. Claude plugin removal: only what is installed
 let pluginFail = 0;
-const pCmds = [
-  ['plugin', 'uninstall', 'luna-bank@luna-bank'],
-  ['plugin', 'marketplace', 'remove', 'luna-bank']
-];
-
-const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
+const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
+const list = claude('plugin', 'list');
 if (list.error) {
   console.log('claude not found; run:');
-  for (const c of pCmds) console.log(`  claude ${c.join(' ')}`);
+  console.log('  claude plugin uninstall luna-bank@luna-bank');
+  console.log('  claude plugin marketplace remove luna-bank');
 } else {
+  const mkts = claude('plugin', 'marketplace', 'list');
+  const pCmds = [];
+  if (/luna-bank@luna-bank/.test(list.stdout || '')) pCmds.push(['plugin', 'uninstall', 'luna-bank@luna-bank']);
+  if (/\bluna-bank\b/.test(mkts.stdout || '')) pCmds.push(['plugin', 'marketplace', 'remove', 'luna-bank']);
   for (const c of pCmds) {
-    if (DRY) {
-      say('would run', `claude ${c.join(' ')}`);
-      continue;
-    }
+    if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
     const r = spawnSync('claude', c, { stdio: 'inherit' });
-    if (r.status) {
-      console.error(`bank uninstall: claude ${c.join(' ')} failed`);
-      pluginFail++;
-    }
+    if (r.status) { console.error(`bank uninstall: claude ${c.join(' ')} failed`); pluginFail++; }
   }
 }
 

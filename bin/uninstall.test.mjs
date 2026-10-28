@@ -17,7 +17,7 @@ const run = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'u
 const stubClaude = (dir, log, listOut = 'luna-bank@luna-bank') => {
   mkdirSync(dir, { recursive: true });
   const f = join(dir, 'claude');
-  writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\nexit 0\n`);
+  writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\n[ "$1 $2 $3" = "plugin marketplace list" ] && echo "${listOut}"\nexit 0\n`);
   chmodSync(f, 0o755);
 };
 
@@ -81,4 +81,13 @@ test('--dry removes nothing', () => {
   assert.match(r.stdout, /would remove/);
   assert.ok(existsSync(join(home, '.local/bin/bank')));
   assert.ok(existsSync(join(home, '.claude/skills/curate')));
+});
+
+test('plugin not installed: uninstall skips claude plugin commands and exits 0', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
+  stubClaude(sd, log, 'other-plugin');
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /uninstall|marketplace remove/);
 });
