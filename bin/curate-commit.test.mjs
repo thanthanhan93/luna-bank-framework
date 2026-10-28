@@ -175,7 +175,7 @@ test('commit: dropped:<reason> lines kept', () => {
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /-> dropped:in-repo/);
+  assert.match(body, /-> dropped:not-durable/);
 });
 
 test('commit: rule src derived from dedup-lesson.json claims', () => {

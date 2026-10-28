@@ -58,8 +58,8 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'lesson', scope: 'global' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { keep: false })], [C]: [c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   return { b, id, d, A, B, C };
