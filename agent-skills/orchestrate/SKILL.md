@@ -10,6 +10,10 @@ Main keeps decisions, plans, subagent conclusions; edits, even <20 lines, go to 
 On invoke: read handoff doc or bank backlog item `work/<project>/backlog/<id>.md` user named, then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
+## Reply discipline (every step)
+
+Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). One message per event: batch agent notifications into one reply, never one message per notification. Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
+
 ## Models (set `model` on every Agent call)
 | Band | Role | Claude Code (model alias) | opencode (model ref) |
 |---|---|---|---|
