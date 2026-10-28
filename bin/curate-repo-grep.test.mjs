@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, g, runT } from './testkit.mjs';
 import { extractKeywords } from './curate-repo-grep.mjs';
 
@@ -209,6 +211,21 @@ test('curate-repo-grep: git log --grep commits become hits with shape {file: sha
     out[0].grep.hits.some(h => h.line === 0 && /^[0-9a-f]{7,40}$/.test(h.file) && h.text.includes('gitHelper')),
     'expected a git log hit {file: sha, line: 0, text: subject}'
   );
+});
+
+test('curate-repo-grep: resolves the real overview pointer line with parenthesised default path', () => {
+  const b = mkbank();
+  const pOverview = join(b, 'knowledge', 'luna-bank-framework');
+  mkdirSync(pOverview, { recursive: true });
+  // verbatim from the real knowledge/luna-bank-framework/overview.md pointer
+  writeFileSync(join(pOverview, 'overview.md'),
+    '---\nsummary: test\n---\nRepo: `$BANK_FRAMEWORK` (default ~/workspace/luna-bank-framework). Docs in repo: `docs/adr/0032-memory-bank.md`, `docs/spec/memory/`.\n');
+
+  const r = spawnSync('node', ['-e',
+    `import(${JSON.stringify(new URL('./curate-repo-grep.mjs', import.meta.url).pathname)}).then(m => console.log(m.resolveRepoPath('luna-bank-framework', null)));`,
+  ], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), join(homedir(), 'workspace/luna-bank-framework'));
 });
 
 test('curate-repo-grep: resolves repo from stub cwd line if overview has none', () => {

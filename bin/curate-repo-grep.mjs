@@ -52,8 +52,9 @@ export function resolveRepoPath(project, claimLog) {
           const content = isLegacyRepo ? line.replace(/^Repo:\s*/i, '') : line;
           // Match paths starting with / or ~/ ; prefix may be a backtick, so backtick-wrapped paths match too
           for (const m of content.matchAll(/(?:^|[\s`])(~?\/[^\s`]+)/g)) {
-            // Strip trailing punctuation left by prose around the path
-            let p = expandHome(m[1].replace(/[.,;:]+$/, ''));
+            // Strip trailing punctuation left by prose around the path, including
+            // the closing paren of "(default ~/path)" and closing quotes/brackets
+            let p = expandHome(m[1].replace(/[.,;:)\]>'"`]+$/, ''));
             try {
               if (existsSync(p) && statSync(p).isDirectory()) {
                 const root = gitRoot(p);

@@ -221,6 +221,31 @@ test('commit: no apply.json needed when all skipped', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test('commit: vetoed new note absent from body lines and head knowledge count', () => {
+  const { b, id, d, A } = flow();
+  // a second fact claim so the vetoed note can hold its own claim id
+  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
+  put(b, 'knowledge/p/note-two.md', KN(), 0); rep(d, 'w2', { target: 'p/note-two', summary: 'adds note two', claims: [ids[1]] });
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin' }]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+    applied: [{ target: 'p/note-one', kind: 'note', status: 'new' }],
+    declined: [],
+    vetoed: [{ target: 'p/note-two', status: 'new' }],
+  }));
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 5 logs$/m);
+  const body = g(b, 'log', '-1', '--format=%b');
+  assert.match(body, /^new note-one: adds note one \(src: /m);
+  assert.doesNotMatch(body, /^new note-two:/m);
+  assert.match(body, /^vetoed p\/note-two: new$/m);
+});
+
 test('commit: drops are not in the body (body from manifest + apply.json only)', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});

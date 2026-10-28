@@ -104,14 +104,14 @@ function applyChosen(R, ctx) {
   }
   // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
   // that: new -> rm, updated -> restore from R.startCommit.
+  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
   const vetoed = [];
   if (o['veto-notes'] !== undefined) {
     if (o['veto-notes'] === true) {
       console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
       return 2;
     }
-    const manifestFile = join(R.dir, 'writer', 'manifest.json');
-    const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
     const byTarget = new Map(
       (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
     );
@@ -228,6 +228,14 @@ function applyChosen(R, ctx) {
       mkdirSync(join(ledger, '..'), { recursive: true });
       appendFileSync(ledger, fresh.map(r => JSON.stringify(r) + '\n').join(''));
     }
+  }
+  // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
+  // vetoed lands in applied so the commit body reports notes from apply.json.
+  const vetoTargets = new Set(vetoed.map(v => v.target));
+  for (const e of Array.isArray(manifest) ? manifest : []) {
+    if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
+    if (vetoTargets.has(e.target)) continue;
+    applyLog.applied.push({ target: e.target, kind: 'note', status: e.status });
   }
   writeJson(join(R.dir, 'apply.json'), applyLog);
   return 0;

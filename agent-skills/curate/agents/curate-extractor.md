@@ -33,7 +33,7 @@ Every candidate carries `keep`, a boolean. `keep: false` candidates are turned i
 No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
 
 ### Scope
-Scope per glossary: `<project>`, another project (validate drops it if the project does not exist), or `global`; the dedup may change it.
+Scope per glossary: `<project>`, another project (validate drops it if the project does not exist), or `global`.
 
 ## Procedure
 1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (`sed -n '<n>p' <transcript> | jq .`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.

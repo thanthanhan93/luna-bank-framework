@@ -183,7 +183,8 @@ export function validateBatch(obj, unitsInfo, proj, has) {
 }
 
 // Writer report `{target, status, summary}` (docs/proposals/2026-10-26-curate-simplify.md Writer);
-// `claims` = ids of the target's group in dedup-fact.json, attached by the script.
+// `claims` = the entry's claim ids, carried by the writer manifest itself (writer/manifest.json;
+// legacy per-writer report files fall back to dedup-fact.json groups attached by the script).
 // Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
 export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';

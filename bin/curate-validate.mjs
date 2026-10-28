@@ -1,4 +1,5 @@
-// curate validate: checks batch JSONs from extractors and produces dedup input files.
+// curate validate: checks batch JSONs from extractors and writes claims-<kind>.json
+// (repo-grep/writer inputs) and drops.json for the run.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, load2 } from './paths.mjs';

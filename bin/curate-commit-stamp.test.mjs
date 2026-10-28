@@ -138,7 +138,10 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
     { target: 'rules/p/no.md', src: '2026-01-01-0200-b.md' },
   ]));
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
-    applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }],
+    applied: [
+      { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'new' },
+    ],
     declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
     vetoed: [],
   }));
@@ -164,7 +167,10 @@ test('commit: outcome none and approved rules line', () => {
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
-    applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }],
+    applied: [
+      { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'new' },
+    ],
     declined: [],
     vetoed: [],
   }));

@@ -64,6 +64,9 @@ export async function commit(R, ctx) {
   const ap = existsSync(applyFile) ? readJson(applyFile) : null;
   const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
+  // apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
+  // leaves the body and the head count; with no apply.json the raw manifest reports.
+  const noteApplied = new Set(applied.filter(e => e?.kind === 'note').map(e => e?.target));
   const dec = [
     ...applied.filter(e => e?.kind === 'rule').map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
     ...declined.map(e => ({ path: e?.target, outcome: 'declined', src: srcOf(e?.target) })),
@@ -111,15 +114,18 @@ export async function commit(R, ctx) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }
   const reports = readReports(R);
-  const nk = reports.filter(r => WRITES.includes(r.status)).length;
+  const shown = ap
+    ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
+    : reports;
+  const nk = shown.filter(r => WRITES.includes(r.status)).length;
   const nr = dec.filter(d => d.outcome === 'approved').length;
   const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${files.length} logs`;
   const body = [
     head,
     '',
-    ...summaryLines(reports),
+    ...summaryLines(shown),
     ...applyLines(ap),
-    ...outcomeLines(R, reports, dec),
+    ...outcomeLines(R, shown, dec),
     `run: ${R.run}`,
   ].join('\n') + '\n';
   const msg = join(R.dir, 'body.txt');
