@@ -26,6 +26,34 @@ export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join(
 
 // ---- pure helpers (exported for tests) ----
 
+// Slices text into lines belonging to allowed sections.
+// Returns [{ section, line, text }] where line is 1-based original line number.
+export function sliceSections(text, allowedSections) {
+  const allowed = new Set(allowedSections);
+  const lines = text.split('\n');
+  const result = [];
+  let currentSection = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const headingMatch = line.match(/^([A-Za-z][A-Za-z ]*):(\s|$)/);
+    if (headingMatch) {
+      const headingName = headingMatch[1];
+      currentSection = allowed.has(headingName) ? headingName : null;
+      if (currentSection) {
+        result.push({ section: currentSection, line: i + 1, text: line });
+      }
+      continue;
+    }
+
+    if (currentSection && line.trim().length > 0) {
+      result.push({ section: currentSection, line: i + 1, text: line });
+    }
+  }
+
+  return result;
+}
+
 // Pair each log with the stub of the same session:; stubs left over are orphans. logs/stubs: [{f, session}].
 export function pairUnits(logs, stubs) {
   const used = new Set(), units = [];

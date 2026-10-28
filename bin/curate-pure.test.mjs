@@ -7,6 +7,7 @@ import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
+import { sliceSections } from './curate-lib.mjs';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -99,3 +100,89 @@ test('stubRun: curated marker kept when signals unchanged, dropped when they cha
   writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st(); // 6 errors, 3 lines kept: the count line changes
   const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
 });
+
+test('sliceSections: multiline log slices allowed sections and keeps original line numbers', () => {
+  const text = [
+    '---',
+    'session: s1',
+    '---',
+    '# Log stub 2026-10-28',
+    'Done:',
+    '- completed task 1',
+    '',
+    'Failures:',
+    '- failure bullet 1',
+    'Lessons:',
+    '- lesson 1',
+    '  indented continuation line',
+    '- lesson 2',
+    'Facts:',
+    '- fact 1',
+    'Open:',
+    '- open item 1',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Lessons', 'Failures', 'Facts']);
+  assert.deepEqual(res, [
+    { section: 'Failures', line: 8, text: 'Failures:' },
+    { section: 'Failures', line: 9, text: '- failure bullet 1' },
+    { section: 'Lessons', line: 10, text: 'Lessons:' },
+    { section: 'Lessons', line: 11, text: '- lesson 1' },
+    { section: 'Lessons', line: 12, text: '  indented continuation line' },
+    { section: 'Lessons', line: 13, text: '- lesson 2' },
+    { section: 'Facts', line: 14, text: 'Facts:' },
+    { section: 'Facts', line: 15, text: '- fact 1' },
+  ]);
+});
+
+test('sliceSections: inline log retains inline headings and bullet lines', () => {
+  const text = [
+    'Done: a',
+    'Done: b',
+    'Failures: none',
+    'Lessons:',
+    '- lesson bullet',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Lessons', 'Failures', 'Facts']);
+  assert.deepEqual(res, [
+    { section: 'Failures', line: 3, text: 'Failures: none' },
+    { section: 'Lessons', line: 4, text: 'Lessons:' },
+    { section: 'Lessons', line: 5, text: '- lesson bullet' },
+  ]);
+});
+
+test('sliceSections: stub header lines and allowed signals section', () => {
+  const text = [
+    'session: s1',
+    'cwd: /repo',
+    'user:',
+    '- user query',
+    'signals:',
+    '- signal 1',
+    '- signal 2',
+  ].join('\n');
+
+  const res = sliceSections(text, ['signals']);
+  assert.deepEqual(res, [
+    { section: 'signals', line: 5, text: 'signals:' },
+    { section: 'signals', line: 6, text: '- signal 1' },
+    { section: 'signals', line: 7, text: '- signal 2' },
+  ]);
+});
+
+test('sliceSections: free heading ends previous section and excludes unallowed bullets', () => {
+  const text = [
+    'Facts:',
+    '- fact 1',
+    'Decisions:',
+    '- decision 1',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Facts']);
+  assert.deepEqual(res, [
+    { section: 'Facts', line: 1, text: 'Facts:' },
+    { section: 'Facts', line: 2, text: '- fact 1' },
+  ]);
+});
+
