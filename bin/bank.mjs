@@ -19,7 +19,7 @@ import { recent } from './recent.mjs';
 
 
 const rawArgs = process.argv.slice(2);
-const USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]';
 function printUsage() {
   console.log(USAGE);
 }
@@ -30,6 +30,7 @@ if ((rawArgs.includes('--help') || rawArgs.includes('-h'))) {
 const [cmd, sub, ...rest] = rawArgs;
 const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 if (cmd === 'setup') import('./setup.mjs'); // lazy: hook startup cost; bank may not exist yet
+if (cmd === 'uninstall') import('./uninstall.mjs');
 if ((cmd === 'check' || cmd === 'backlog' || cmd === 'curate') && !existsSync(BANK)) { console.error(NO_BANK); process.exit(cmd === 'check' ? 1 : 2); }
 if (cmd === 'check') process.exit(check());
 if (cmd === 'search') {
@@ -116,7 +117,7 @@ if (cmd === 'curate') {
   const { curateCmd } = await import('./curate.mjs'); // script layer, lazy
   process.exit(await curateCmd(sub, rest));
 }
-if (cmd !== 'ui' && cmd !== 'setup') {
+if (cmd !== 'ui' && cmd !== 'setup' && cmd !== 'uninstall') {
   console.error(USAGE);
   process.exit(cmd === 'context' ? 0 : 2);
 }

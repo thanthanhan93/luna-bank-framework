@@ -75,6 +75,12 @@ Optional overrides (no shell profile needed otherwise):
 - `BANK_FRAMEWORK`: framework path used by hooks (default `~/.config/luna-bank/framework`).
 - `MEMORY_BANK`: bank path (default `~/.config/luna-bank/bank`, then `~/bank`).
 
+### Uninstall
+
+Run `node bin/bank.mjs uninstall` (`--dry` previews).
+It removes all framework symlinks created by setup and uninstalls the Claude plugin.
+It never deletes the bank repo, framework files, or foreign symlinks.
+
 ## 2. Manual setup (and Windows)
 
 Do the same by hand:

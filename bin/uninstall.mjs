@@ -1,0 +1,117 @@
+// `bank uninstall [--dry]`: reverse of `bank setup`.
+// Removes symlinks into the framework root, rules/bank, and config links.
+// Runs plugin uninstall and marketplace remove.
+// Never touches bank data, repo files, or foreign symlinks.
+import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkSync, rmdirSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { BANK } from './paths.mjs';
+
+const DRY = process.argv.slice(2).includes('--dry');
+const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank');
+
+const say = (st, p) => console.log(`${st} ${p}`);
+
+// Check if a path points into the expected target directory
+function pointsTo(path, expectedRoot) {
+  try {
+    const raw = readlinkSync(path);
+    const resolved = resolve(dirname(path), raw);
+    if (resolved === expectedRoot || resolved.startsWith(expectedRoot + '/')) return true;
+  } catch {}
+  try {
+    const real = realpathSync(path);
+    if (real === expectedRoot || real.startsWith(expectedRoot + '/')) return true;
+  } catch {}
+  return false;
+}
+
+function removeLink(path, expectedRoot) {
+  let st = null;
+  try { st = lstatSync(path); } catch {}
+  if (!st) return; // not found, nothing to do
+  if (!st.isSymbolicLink()) return say('skip', path);
+  if (!pointsTo(path, expectedRoot)) return say('skip', path);
+
+  if (DRY) return say('would remove', path);
+  try {
+    unlinkSync(path);
+    say('removed', path);
+  } catch (e) {
+    console.error(`bank uninstall: failed to remove ${path}: ${e.message}`);
+  }
+}
+
+// 1. CLI link
+removeLink(join(HOME, '.local', 'bin', 'bank'), ROOT);
+
+// 2. Config links
+removeLink(join(CFG, 'framework'), ROOT);
+// bank link can resolve to BANK
+const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK);
+removeLink(join(CFG, 'bank'), bankTarget);
+
+// 3. Claude skills and agents pointing into ROOT
+const skillsDir = join(HOME, '.claude', 'skills');
+if (existsSync(skillsDir)) {
+  for (const f of readdirSync(skillsDir)) removeLink(join(skillsDir, f), ROOT);
+}
+const agentsDir = join(HOME, '.claude', 'agents');
+if (existsSync(agentsDir)) {
+  for (const f of readdirSync(agentsDir)) removeLink(join(agentsDir, f), ROOT);
+}
+
+// 4. Claude rules/bank pointing into bankTarget
+removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
+
+// 5. Opencode links pointing into ROOT
+const oc = join(HOME, '.config', 'opencode');
+if (existsSync(oc)) {
+  removeLink(join(oc, 'plugins', 'memory-bank.js'), ROOT);
+  removeLink(join(oc, 'agents', 'critic.md'), ROOT);
+  const ocAgents = join(oc, 'agents');
+  if (existsSync(ocAgents)) {
+    for (const f of readdirSync(ocAgents)) removeLink(join(ocAgents, f), ROOT);
+  }
+  const ocCmds = join(oc, 'commands');
+  if (existsSync(ocCmds)) {
+    for (const f of readdirSync(ocCmds)) removeLink(join(ocCmds, f), ROOT);
+  }
+}
+
+// 6. Clean up ~/.config/luna-bank if empty
+if (!DRY && existsSync(CFG)) {
+  try {
+    if (readdirSync(CFG).length === 0) rmdirSync(CFG);
+  } catch {}
+}
+
+// 7. Claude plugin removal
+let pluginFail = 0;
+const pCmds = [
+  ['plugin', 'uninstall', 'luna-bank@luna-bank'],
+  ['plugin', 'marketplace', 'remove', 'luna-bank']
+];
+
+const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
+if (list.error) {
+  console.log('claude not found; run:');
+  for (const c of pCmds) console.log(`  claude ${c.join(' ')}`);
+} else {
+  for (const c of pCmds) {
+    if (DRY) {
+      say('would run', `claude ${c.join(' ')}`);
+      continue;
+    }
+    const r = spawnSync('claude', c, { stdio: 'inherit' });
+    if (r.status) {
+      console.error(`bank uninstall: claude ${c.join(' ')} failed`);
+      pluginFail++;
+    }
+  }
+}
+
+process.exit(pluginFail ? 1 : 0);
