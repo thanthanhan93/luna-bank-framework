@@ -13,6 +13,7 @@ import { verify } from './curate-verify.mjs';
 import { apply } from './curate-apply.mjs';
 import { commit } from './curate-commit.mjs';
 import { repoGrep } from './curate-repo-grep.mjs';
+import { curateInputs } from './curate-inputs.mjs';
 
 export {
   pairUnits, unitText, validateBatch,
@@ -53,7 +54,7 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return await { validate, verify, apply, commit, grep: repoGrep }[sub](R, ctx);
+    return await { validate, verify, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;
