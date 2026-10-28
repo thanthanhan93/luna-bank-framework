@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { unitHash } from './curate.mjs';
-import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow } from './testkit.mjs';
+import { tmp, put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow } from './testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();

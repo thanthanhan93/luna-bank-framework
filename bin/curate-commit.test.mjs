@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow } from './testkit.mjs';
 
@@ -34,7 +34,7 @@ test('unit log deleted during the run: verify and commit exit 1, nothing staged/
 });
 
 test('unit log edited during the run: verify and commit exit 1; curated: line itself is ignored', () => {
-  const { b, id, A, B } = ready();
+  const { b, id, A } = ready();
   writeFileSync(join(b, LF(A)), readFileSync(join(b, LF(A)), 'utf8') + 'edited\n');
   let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /unit file edited during run: work\/p\/log\/2026-01-01-0100-a\.md/);
   const y = ready(); assert.equal(verify(y.b, y.id).status, 0);
@@ -54,7 +54,7 @@ test('commit: non-ASCII file names (session-written and writer-reported) commit;
 });
 
 test('commit: parallel edit of a todo-target backlog item after stage does not fail #12; committed whole (D1)', () => {
-  const { b, id, d } = ready();
+  const { b, id } = ready();
   assert.equal(verify(b, id).status, 0);
   const f = join(b, 'work/p/backlog/item-x.md');
   mkdirSync(join(b, 'work/p/backlog'), { recursive: true });
@@ -83,9 +83,6 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
   assert.match(r.stdout, /^warn: knowledge\/p\/bad\.md: missing frontmatter$/m); assert.ok(inHead(b).includes('knowledge/p/bad.md'));
 });
 
-const commitRule = (b, rel) => { put(b, rel, RULE, 0); g(b, 'add', rel); g(b, 'commit', '-q', '-m', `add ${rel}`); };
-
-const files = (b) => g(b, 'show', '--name-only', '--no-renames', '--format=', 'HEAD').trim().split('\n'); // no rename pairing: PROMOTE looks like a rename
 
 const decide = (d, rules) => {
   writeFileSync(join(d, 'drafts.json'), JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
