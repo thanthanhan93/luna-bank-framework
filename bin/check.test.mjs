@@ -219,3 +219,33 @@ test('protocol: knowledge.md has ## Note format before ## Overview note', () => 
   assert.ok(overview >= 0, 'missing heading line: ## Overview note');
   assert.ok(note < overview, '## Note format must come before ## Overview note');
 });
+
+test('protocol: glossary.md has ## headings for key terms and unique row matches', () => {
+  const text = readFileSync(fileURLToPath(new URL('../protocol/glossary.md', import.meta.url)), 'utf8');
+  const lines = text.split('\n');
+  const wantHeadings = [
+    '## Scope',
+    '## Lesson',
+    '## Pointer',
+    '## Fact',
+    '## Knowledge',
+    '## Slug',
+    '## Source',
+  ];
+  for (const h of wantHeadings) {
+    assert.ok(lines.includes(h), `missing heading line: ${h}`);
+  }
+
+  const wantRows = [
+    '| Scope |',
+    '| Lesson |',
+    '| Pointer |',
+    '| Fact |',
+    '| Slug |',
+    '| Knowledge note |',
+  ];
+  for (const prefix of wantRows) {
+    const count = lines.filter(l => l.startsWith(prefix)).length;
+    assert.strictEqual(count, 1, `expected exactly one row starting with "${prefix}", got ${count}`);
+  }
+});
