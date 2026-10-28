@@ -59,16 +59,11 @@ test('apply --show: SKIPPED header and lines come first, numbering ignores skips
   const tSkip1 = 'rules/p/rule-skip-ev.md';
   const tSkip2 = 'rules/global/rule-skip-uo.md';
   const t2 = 'rules/p/rule-2.md';
-  writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify([
-    { target: t1, claims: [`${A}:2:1`] },
-    { target: tSkip1, claims: [`${A}:5:1`] },
-    { target: t2, claims: [`${A}:8:1`] },
-  ]));
   wDrafts(d, [
-    { target: t1, summary: 'rule 1', quote: 'quote 1' },
-    { target: tSkip1, skip: 'no-evidence', reason: 'no quote or file:line' },
-    { target: tSkip2, skip: 'user-ordered', reason: '2026-10-27 user order in log' },
-    { target: t2, summary: 'rule 2', quote: 'quote 2', declined_before: { summary: 'old sum', src: 'old.md', run: '20261001-000000-p', date: '2026-10-01' } },
+    { target: t1, summary: 'rule 1', quote: 'quote 1', claims: [`${A}:2:1`] },
+    { target: tSkip1, skip: 'no-evidence', reason: 'no quote or file:line', claims: [`${A}:5:1`] },
+    { target: tSkip2, skip: 'user-ordered', reason: '2026-10-27 user order in log', claims: [] },
+    { target: t2, summary: 'rule 2', quote: 'quote 2', claims: [`${A}:8:1`], declined_before: { summary: 'old sum', src: 'old.md', run: '20261001-000000-p', date: '2026-10-01' } },
   ]);
   wStaged(d, t1, 'content 1\n');
   wStaged(d, t2, 'content 2\n');
@@ -188,13 +183,12 @@ test('apply --yes: path outside rules/ rejected', () => {
   assert.ok(!existsSync(join(d, 'apply.json')));
 });
 
-test('apply --show: src line from dedup-lesson group, none without group', () => {
+test('apply --show: src line from draft claims, none without claims', () => {
   const { b, id, d } = flow();
   const t1 = 'rules/p/with-group.md', t2 = 'rules/p/no-group.md';
-  writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify([{ target: t1, claims: ['2026-10-01-a.md:3:1', '2026-10-02-b.md:4:2'] }]));
   wDrafts(d, [
-    { target: t1, summary: 's1', quote: 'q1' },
-    { target: t2, summary: 's2', quote: 'q2' },
+    { target: t1, summary: 's1', quote: 'q1', claims: ['2026-10-01-a.md:3:1', '2026-10-02-b.md:4:2'] },
+    { target: t2, summary: 's2', quote: 'q2', claims: [] },
   ]);
   wStaged(d, t1, 'c1\n');
   wStaged(d, t2, 'c2\n');
@@ -254,17 +248,11 @@ test('apply --yes: declined drafts append new and edit lines to rules/declined.j
   const tFrom = 'rules/p/old-move.md';
   put(b, tEdit, '---\nsource: user 2026-10-01 "x"\ncreated: 2026-10-01\nsummary: old\n---\nbody\n');
   put(b, tFrom, '---\nsource: user 2026-10-01 "y"\ncreated: 2026-10-01\nsummary: old move\n---\nbody\n');
-  writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify([
-    { target: tKeep, claims: [`${A}:2:1`] },
-    { target: tNew, claims: [`${A}:4:1`] },
-    { target: tEdit, claims: [`${B}:3:1`] },
-    { target: tMove, from: tFrom, claims: [`${B}:5:1`] },
-  ]));
   wDrafts(d, [
-    { target: tKeep, summary: 'keep summary', quote: 'q1' },
-    { target: tNew, summary: 'new declined summary', quote: 'q2' },
-    { target: tEdit, summary: 'edit declined summary', quote: 'q3' },
-    { target: tMove, from: tFrom, summary: 'move declined summary', quote: 'q4' },
+    { target: tKeep, summary: 'keep summary', quote: 'q1', claims: [`${A}:2:1`] },
+    { target: tNew, summary: 'new declined summary', quote: 'q2', claims: [`${A}:4:1`] },
+    { target: tEdit, summary: 'edit declined summary', quote: 'q3', claims: [`${B}:3:1`] },
+    { target: tMove, from: tFrom, summary: 'move declined summary', quote: 'q4', claims: [`${B}:5:1`] },
   ]);
   wStaged(d, tKeep, 'keep\n');
   wStaged(d, tNew, 'new\n');

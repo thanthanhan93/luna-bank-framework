@@ -198,7 +198,7 @@ export function summaryLines(reports, todos, closed = new Set(), claims = new Ma
   const lines = [];
   for (const r of reports) {
     if (r.status === 'skip') {
-      const reason = r.reason || 'off-topic';
+      const reason = r.reason;
       for (const id of r.claims || []) {
         lines.push(`skip(${reason}) ${id}: ${one(claims.get(id) || '')} (src: ${String(id).replace(/:\d+$/, '')})`);
       }
@@ -315,14 +315,18 @@ export function factGroups(R) {
   return m;
 }
 
-// dedup-lesson.json -> Map target -> claim ids (a repeated target merges)
+// drafts.json -> Map target -> claim ids (a repeated target merges)
 export function lessonGroups(R) {
-  const f = join(R.dir, 'dedup-lesson.json'), m = new Map();
+  const f = join(R.dir, 'drafts.json'), m = new Map();
   if (existsSync(f)) {
-    for (const g of readJson(f)) {
-      if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
-        m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
+    try {
+      for (const g of readJson(f)) {
+        if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
+          m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
+        }
       }
+    } catch {
+      return new Map();
     }
   }
   return m;

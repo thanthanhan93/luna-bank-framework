@@ -111,19 +111,20 @@ export function verify(R, _ctx) {
   }
 
   const dff = join(R.dir, 'drafts.json');
-  const dlf = join(R.dir, 'dedup-lesson.json');
+  const dlf = join(R.dir, 'claims-lesson.json');
   if (existsSync(dff) || existsSync(dlf)) {
-    const lessonTargets = new Set(
-      (existsSync(dlf) ? readJson(dlf) : []).map(x => x?.target).filter(Boolean),
+    const lessonClaimIds = new Set(
+      (existsSync(dlf) ? readJson(dlf) : []).map(x => x?.id).filter(Boolean),
     );
     if (!existsSync(dff)) {
-      if (lessonTargets.size) bad.push('drafts.json missing');
+      if (lessonClaimIds.size) bad.push('drafts.json missing');
     } else {
       const drafts = readJson(dff);
       if (!Array.isArray(drafts)) {
         bad.push('drafts.json is not an array');
       } else {
         const draftTargets = new Set();
+        const seenLessonIds = new Set();
         for (const d of drafts) {
           if (!d || typeof d.target !== 'string') {
             bad.push(`bad draft entry: ${JSON.stringify(d)}`);
@@ -133,8 +134,22 @@ export function verify(R, _ctx) {
             bad.push(`duplicate draft target ${d.target}`);
           }
           draftTargets.add(d.target);
-          if (!lessonTargets.has(d.target)) {
-            bad.push(`draft target ${d.target} not in dedup-lesson.json`);
+          if (!Array.isArray(d.claims) || !d.claims.length || !d.claims.every(c => typeof c === 'string' && c.trim())) {
+            bad.push(`draft ${d.target}: claims must be a non-empty array of strings`);
+          } else {
+            for (const id of d.claims) {
+              if (!lessonClaimIds.has(id)) {
+                bad.push(`claim ${id} not in claims-lesson.json`);
+              }
+              if (seenLessonIds.has(id)) {
+                bad.push(`claim ${id} in more than one draft`);
+              } else {
+                seenLessonIds.add(id);
+              }
+            }
+          }
+          if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
+            bad.push(`draft ${d.target}: decline_hint missing`);
           }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
@@ -145,9 +160,6 @@ export function verify(R, _ctx) {
           } else {
             if (!existsSync(join(R.dir, d.target))) {
               bad.push(`draft ${d.target}: staged file missing`);
-            }
-            if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
-              bad.push(`draft ${d.target}: decline_hint missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
               bad.push(`draft ${d.target}: quote missing`);
@@ -172,9 +184,9 @@ export function verify(R, _ctx) {
             }
           }
         }
-        for (const t of lessonTargets) {
-          if (!draftTargets.has(t)) {
-            bad.push(`missing draft for target ${t}`);
+        for (const id of lessonClaimIds) {
+          if (!seenLessonIds.has(id)) {
+            bad.push(`claim ${id} not in any draft`);
           }
         }
       }

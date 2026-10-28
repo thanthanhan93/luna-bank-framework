@@ -178,17 +178,14 @@ test('commit: dropped:<reason> lines kept', () => {
   assert.match(body, /-> dropped:not-durable/);
 });
 
-test('commit: rule src derived from dedup-lesson.json claims', () => {
+test('commit: rule src derived from drafts.json claims', () => {
   const { b, id, d, A } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
 
   const t1 = 'rules/p/derived.md';
-  writeFileSync(join(d, 'dedup-lesson.json'), JSON.stringify([
-    { target: t1, claims: [`${A}:14:1`, 'other.md:20:2'] },
-  ]));
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
-    { target: t1, summary: 'some summary', quote: 'quote 1' },
+    { target: t1, summary: 'some summary', quote: 'quote 1', claims: [`${A}:14:1`, 'other.md:20:2'] },
   ]));
   writeFileSync(join(d, 'apply.json'), JSON.stringify([
     { target: t1, outcome: 'written' },
