@@ -49,6 +49,7 @@ for (const s of dirs(join(ROOT, 'agent-skills'))) link(join(HOME, '.claude', 'sk
 const agentDirs = ['curate', 'orchestrate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
+link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
 link(join(HOME, '.claude', 'rules', 'bank'), join(BANK, 'rules', 'global'), true);
 // 6 plugin
 const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
@@ -65,6 +66,7 @@ const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
   link(join(oc, 'agents', 'critic.md'), join(ROOT, 'agents', 'critic.md'));
+  link(join(oc, 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   link(join(oc, 'commands', 'handoff.md'), join(ROOT, 'agent-skills', 'handoff', 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(ROOT, 'agent-skills', 'log', 'SKILL.md'));
