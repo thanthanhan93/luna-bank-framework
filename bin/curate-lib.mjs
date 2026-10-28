@@ -382,3 +382,35 @@ export function groupErrors(want, out, each = () => {}) {
   return bad;
 }
 
+export const ROLE_SECTIONS = {
+  extractor: [
+    { file: 'protocol/log.md', headings: ['Lessons', 'Facts'] },
+    { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
+  ],
+  writer: [
+    { file: 'protocol/knowledge.md', headings: ['Note format'] },
+    { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
+  ],
+  drafter: [
+    { file: 'protocol/protocol.md', headings: ['Rules'] },
+    { file: 'protocol/glossary.md', headings: ['Lesson', '`source:` on a rule'] }
+  ]
+};
+
+export function buildRolePrompt(role, frameworkDir) {
+  const entries = ROLE_SECTIONS[role];
+  if (!entries) {
+    throw new Error(`unknown role: ${role}`);
+  }
+
+  const parts = [];
+  for (const entry of entries) {
+    const filePath = join(frameworkDir, entry.file);
+    const content = readFileSync(filePath, 'utf8');
+    const sliced = sliceMarkdownSections(content, entry.headings);
+    parts.push(`<!-- ${entry.file} -->\n${sliced}`);
+  }
+
+  return parts.join('\n\n');
+}
+

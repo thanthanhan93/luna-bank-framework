@@ -7,7 +7,7 @@ import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
-import { sliceSections, sliceMarkdownSections } from './curate-lib.mjs';
+import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt } from './curate-lib.mjs';
 import { tmp, put, g, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -406,6 +406,26 @@ test('sliceMarkdownSections: first occurrence wins when heading name occurs twic
   ].join('\n');
 
   assert.equal(sliceMarkdownSections(text, ['Scope']), '## Scope\nfirst occurrence');
+});
+
+test('buildRolePrompt: extractor, writer, drafter outputs slices with file markers and throws on unknown role', () => {
+  const frameworkDir = join(import.meta.dirname, '..');
+  const roles = ['extractor', 'writer', 'drafter'];
+
+  for (const role of roles) {
+    const prompt = buildRolePrompt(role, frameworkDir);
+    assert.equal(typeof prompt, 'string');
+    for (const entry of ROLE_SECTIONS[role]) {
+      assert.ok(prompt.includes(`<!-- ${entry.file} -->`), `missing file marker for ${entry.file} in role ${role}`);
+      for (const heading of entry.headings) {
+        const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`^#{1,6} ${escaped}$`, 'm');
+        assert.match(prompt, re, `missing heading "${heading}" in buildRolePrompt("${role}")`);
+      }
+    }
+  }
+
+  assert.throws(() => buildRolePrompt('unknown', frameworkDir), { message: 'unknown role: unknown' });
 });
 
 
