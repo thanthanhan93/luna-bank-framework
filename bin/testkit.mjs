@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -23,7 +23,9 @@ export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-
 
 export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
 export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
-export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), r = readdirSync(d).find(x => x.endsWith(`-${proj}`)); return join(d, r); };
+// Newest run dir for proj, by dir mtime. Run ids are `<stamp>-<proj>` or `<stamp>-<proj>-<n>`
+// (uniquified in prep), so match both shapes; mtime order beats unsorted readdir's first match.
+export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), re = new RegExp(`-${proj.replace(/[.\\]/g, '\\$&')}(?:-\\d+)?$`), hits = readdirSync(d).filter(x => re.test(x)).sort((a, b) => statSync(join(d, b)).mtimeMs - statSync(join(d, a)).mtimeMs); return join(d, hits[0]); };
 export const runId = out => out.match(/^run (\S+) /m)[1];
 
 // transcript builders
