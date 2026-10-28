@@ -105,6 +105,112 @@ test('curate-repo-grep: 50+ matches marks generic: true', () => {
   assert.equal(out[0].grep.hits.length <= 5, true);
 });
 
+test('curate-repo-grep: extractKeywords drops common stopwords', () => {
+  const kw = extractKeywords('this note claim with that file helperFunc');
+  for (const w of ['this', 'note', 'claim', 'with', 'that', 'file']) {
+    assert.equal(kw.includes(w), false, `stopword "${w}" should be dropped`);
+  }
+  assert.ok(kw.includes('helperFunc'), 'distinctive identifier should remain');
+});
+
+test('curate-repo-grep: generic decided per term, count from most distinctive term', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  const manyLines = Array.from({ length: 60 }, (_, i) => `const fooBarItem${i} = 1;`).join('\n');
+  writeFileSync(join(repo, 'many.js'), manyLines);
+  writeFileSync(join(repo, 'util.js'), 'export function helperFunc() {}\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+
+  const pOverview = join(b, 'knowledge', 'p');
+  mkdirSync(pOverview, { recursive: true });
+  writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
+
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'fooBarItem with helperFunc', scope: 'p', log: '2026-01-01-log.md' },
+  ]));
+
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.equal(out[0].grep.generic, false, 'rarest term has 1 hit, not generic');
+  assert.equal(out[0].grep.count, 1, 'count is the rarest term hit count, not summed');
+});
+
+test('curate-repo-grep: repo path tolerates backticks and trailing punctuation', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, 'util.js'), 'export function tickHelper() {}\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+
+  const pOverview = join(b, 'knowledge', 'p');
+  mkdirSync(pOverview, { recursive: true });
+  writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n\`${repo}\`.\n`);
+
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'tickHelper runs quickly', scope: 'p', log: '2026-01-01-log.md' },
+  ]));
+
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.ok(out[0].grep && out[0].grep.count >= 1, 'expected grep hits from backticked repo path with trailing period');
+});
+
+test('curate-repo-grep: stub cwd in .worktrees/<branch> strips to main checkout', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, 'util.js'), 'export function wtreeHelper() {}\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+
+  const stubName = '2026-01-01-0200-stub-wxyz9999.md';
+  mkdirSync(join(b, 'work', 'p', 'log'), { recursive: true });
+  writeFileSync(join(b, 'work', 'p', 'log', stubName), `# Log stub\nsession: wxyz9999\ncwd: ${repo}/.worktrees/br1\n`);
+
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'wtreeHelper runs quickly', scope: 'p', log: stubName },
+  ]));
+
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.ok(out[0].grep && out[0].grep.count >= 1, 'expected grep hits after stripping .worktrees/<branch> from cwd');
+});
+
+test('curate-repo-grep: git log --grep commits become hits with shape {file: sha, line: 0, text: subject}', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, 'util.js'), 'export function gitHelper() {}\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'add gitHelper util');
+
+  const pOverview = join(b, 'knowledge', 'p');
+  mkdirSync(pOverview, { recursive: true });
+  writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
+
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'gitHelper added recently', scope: 'p', log: '2026-01-01-log.md' },
+  ]));
+
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.ok(
+    out[0].grep.hits.some(h => h.line === 0 && /^[0-9a-f]{7,40}$/.test(h.file) && h.text.includes('gitHelper')),
+    'expected a git log hit {file: sha, line: 0, text: subject}'
+  );
+});
+
 test('curate-repo-grep: resolves repo from stub cwd line if overview has none', () => {
   const b = mkbank();
   const repo = tmp();

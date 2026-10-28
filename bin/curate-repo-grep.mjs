@@ -50,19 +50,17 @@ export function resolveRepoPath(project, claimLog) {
         const isLegacyRepo = /^Repo:\s*/i.test(line);
         if (inRepoSection || isLegacyRepo) {
           const content = isLegacyRepo ? line.replace(/^Repo:\s*/i, '') : line;
-          // Match paths starting with / or ~/
-          const matches = content.match(/(?:^|\s)(~?\/[^\s]+)/g);
-          if (matches) {
-            for (let m of matches) {
-              m = expandHome(m.trim());
-              try {
-                if (existsSync(m) && statSync(m).isDirectory()) {
-                  const root = gitRoot(m);
-                  if (root) return root;
-                  return m;
-                }
-              } catch {}
-            }
+          // Match paths starting with / or ~/ ; prefix may be a backtick, so backtick-wrapped paths match too
+          for (const m of content.matchAll(/(?:^|[\s`])(~?\/[^\s`]+)/g)) {
+            // Strip trailing punctuation left by prose around the path
+            let p = expandHome(m[1].replace(/[.,;:]+$/, ''));
+            try {
+              if (existsSync(p) && statSync(p).isDirectory()) {
+                const root = gitRoot(p);
+                if (root) return root;
+                return p;
+              }
+            } catch {}
           }
         }
       }
@@ -77,7 +75,8 @@ export function resolveRepoPath(project, claimLog) {
         const text = readFileSync(stubFile, 'utf8');
         const cwdMatch = text.match(/^cwd:\s*(\S+)/m);
         if (cwdMatch) {
-          const cwd = expandHome(cwdMatch[1]);
+          // Strip a .worktrees/<branch> component so the path points at the main checkout root
+          const cwd = expandHome(cwdMatch[1]).replace(/\/\.worktrees\/[^/]+/, '');
           try {
             if (existsSync(cwd)) {
               const root = gitRoot(cwd);
@@ -93,16 +92,27 @@ export function resolveRepoPath(project, claimLog) {
   return '';
 }
 
+// Common English stopwords dropped from keyword extraction
+const STOPWORDS = new Set([
+  'this', 'that', 'with', 'note', 'claim', 'claims', 'file', 'check', 'the', 'and', 'for', 'from', 'into',
+  'when', 'then', 'than', 'also', 'only', 'some', 'such', 'each', 'which', 'been', 'were', 'will', 'would',
+  'could', 'should', 'does', 'have', 'has', 'had', 'was', 'are', 'but', 'not', 'you', 'your', 'its', 'their',
+  'they', 'them', 'what', 'where', 'about', 'after', 'before', 'between', 'while', 'because', 'other',
+  'more', 'most', 'same', 'every', 'uses', 'used', 'using', 'make', 'made', 'need', 'needs', 'work', 'works',
+  'like', 'just', 'want', 'wants', 'here', 'there', 'these', 'those',
+]);
+
 // Extract keywords from claim
 export function extractKeywords(text) {
   const set = new Set();
+  const keep = t => !STOPWORDS.has(t.toLowerCase());
 
   // Backticked tokens `...`
   const backticked = text.match(/`([^`]+)`/g);
   if (backticked) {
     for (const b of backticked) {
       const val = b.slice(1, -1).trim();
-      if (val.length >= 3) set.add(val);
+      if (val.length >= 3 && keep(val)) set.add(val);
     }
   }
 
@@ -110,24 +120,25 @@ export function extractKeywords(text) {
   const files = text.match(/[\w.-]+\/[^\s,;`()]+|[\w-]+\.[a-zA-Z0-9]{1,6}/g);
   if (files) {
     for (const f of files) {
-      if (f.length >= 4) set.add(f);
+      if (f.length >= 4 && keep(f)) set.add(f);
     }
   }
 
   // CamelCase identifiers, snake_case, UPPER_CASE, or alphanumeric tokens >= 4 chars
-  // e.g. fooBar, FooBar, foo_bar, FOO_BAR, foo123
+  // e.g. fooBar, FooBar, foo_bar, FOO_BAR, foo123. Common English stopwords dropped.
   const tokens = text.match(/\b[A-Za-z_][A-Za-z0-9_]{3,}\b/g);
   if (tokens) {
     for (const t of tokens) {
-      // Exclude common English stop words if needed, but keeping alphanumeric >= 4 chars as brief says
-      set.add(t);
+      if (keep(t)) set.add(t);
     }
   }
 
   return [...set];
 }
 
-// Run ripgrep for identifiers on the target repo
+// Run ripgrep + git log for identifiers on the target repo.
+// count is decided per term: the hit count of the most distinctive keyword
+// (the one with the fewest matches), not summed across keywords.
 function runRipgrep(repoPath, keywords) {
   // Check if rg is available
   const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
@@ -137,64 +148,75 @@ function runRipgrep(repoPath, keywords) {
 
   const allHits = [];
   const hitKeys = new Set();
-  let totalCount = 0;
+  const pushHit = (file, line, text) => {
+    const key = `${file}:${line}`;
+    if (!hitKeys.has(key) && allHits.length < 5) {
+      hitKeys.add(key);
+      allHits.push({ file, line, text });
+    }
+  };
+
+  let minCount = Infinity;
 
   for (const kw of keywords) {
-    // Fixed string search, max-count 5 per file or limit
-    // Brief: "run rg --line-number --max-count 5 per identifier (fixed-string), attach top 5 hits overall and the total match count"
-    // To get match count and top hits:
-    // rg --fixed-strings --line-number -n --max-count 5 <kw> <repoPath>
+    // Fixed string search, max-count 5 per file; attach top 5 hits overall
+    let kwHits = 0;
     const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', kw, repoPath], {
       encoding: 'utf8',
       timeout: 10000,
     });
-    if (res.error) continue;
-    if (res.status === 0 && res.stdout) {
-      const lines = res.stdout.trim().split('\n');
-      for (const line of lines) {
+    if (!res.error && res.status === 0 && res.stdout) {
+      for (const line of res.stdout.trim().split('\n')) {
         if (!line) continue;
-        // Output format: /path/to/file:line:matched text
-        // Or relative path if cwd is repoPath
-        // Format: <file>:<line>:<text>
+        // Output format: <file>:<line>:<text>
         const match = line.match(/^([^:]+):(\d+):(.*)$/);
-        if (match) {
-          totalCount++;
-          let f = match[1];
-          if (f.startsWith(repoPath)) {
-            f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
-          }
-          const itemKey = `${f}:${match[2]}`;
-          if (!hitKeys.has(itemKey) && allHits.length < 5) {
-            hitKeys.add(itemKey);
-            allHits.push({
-              file: f,
-              line: Number(match[2]),
-              text: match[3].trim(),
-            });
-          }
+        if (!match) continue;
+        kwHits++;
+        let f = match[1];
+        if (f.startsWith(repoPath)) {
+          f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
         }
+        pushHit(f, Number(match[2]), match[3].trim());
       }
     }
 
-    // Also get count of total matches for this keyword to accurately check 50+ matches
+    // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
+    let kwCount = null;
     const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', kw, repoPath], {
       encoding: 'utf8',
       timeout: 10000,
     });
     if (!countRes.error && countRes.status === 0 && countRes.stdout) {
-      const cLines = countRes.stdout.trim().split('\n');
-      let kwCount = 0;
-      for (const cl of cLines) {
-        const parts = cl.split(':');
-        const num = Number(parts[parts.length - 1]);
+      kwCount = 0;
+      for (const cl of countRes.stdout.trim().split('\n')) {
+        const num = Number(cl.split(':').pop());
         if (!isNaN(num)) kwCount += num;
       }
-      if (kwCount > totalCount) totalCount = kwCount;
+    }
+    if (kwCount === null) kwCount = kwHits;
+    // Most distinctive term: fewest matches among terms that actually appear.
+    // A 0-match keyword is absent from the repo and does not decide the count.
+    if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
+  }
+
+  // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
+  for (const kw of keywords) {
+    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', '--grep', kw, '--format=%H%x1f%s'], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    if (!res.error && res.status === 0 && res.stdout) {
+      for (const line of res.stdout.split('\n')) {
+        if (!line) continue;
+        const sep = line.indexOf('\x1f');
+        if (sep < 0) continue;
+        pushHit(line.slice(0, sep), 0, line.slice(sep + 1).trim());
+      }
     }
   }
 
-  return { ok: true, hits: allHits.slice(0, 5), count: totalCount };
+  return { ok: true, hits: allHits.slice(0, 5), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
 // Main repoGrep function
