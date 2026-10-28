@@ -220,32 +220,48 @@ test('protocol: knowledge.md has ## Note format before ## Overview note', () => 
   assert.ok(note < overview, '## Note format must come before ## Overview note');
 });
 
-test('protocol: glossary.md has ## headings for key terms and unique row matches', () => {
+test('protocol: glossary.md headings follow original layering without tables', () => {
   const text = readFileSync(fileURLToPath(new URL('../protocol/glossary.md', import.meta.url)), 'utf8');
   const lines = text.split('\n');
-  const wantHeadings = [
-    '## Scope',
-    '## Lesson',
-    '## Pointer',
-    '## Fact',
-    '## Knowledge',
-    '## Slug',
-    '## Source',
+
+  assert.ok(!lines.some(l => l.startsWith('|')), 'tables must be gone: no line should start with |');
+
+  const groups = [
+    { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
+    { heading: '## Layers', terms: [] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Declined ledger'] },
+    { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
+    { heading: '## Writers', level: '###', terms: ['Session', '/curate', '/handoff', '/overview'] },
   ];
-  for (const h of wantHeadings) {
-    assert.ok(lines.includes(h), `missing heading line: ${h}`);
+
+  let prevIdx = -1;
+  const groupIndices = [];
+  for (const g of groups) {
+    const idx = lines.findIndex((l, i) => i > prevIdx && (g.prefix ? l.startsWith(g.prefix) : l === g.heading));
+    assert.ok(idx > prevIdx, `missing or out-of-order group heading: ${g.heading}`);
+    groupIndices.push(idx);
+    prevIdx = idx;
   }
 
-  const wantRows = [
-    '| Scope |',
-    '| Lesson |',
-    '| Pointer |',
-    '| Fact |',
-    '| Slug |',
-    '| Knowledge note |',
-  ];
-  for (const prefix of wantRows) {
-    const count = lines.filter(l => l.startsWith(prefix)).length;
-    assert.strictEqual(count, 1, `expected exactly one row starting with "${prefix}", got ${count}`);
+  const allTermHeadings = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    if (!g.terms || g.terms.length === 0) continue;
+    const startIdx = groupIndices[gi];
+    const endIdx = gi + 1 < groupIndices.length ? groupIndices[gi + 1] : lines.length;
+
+    let termPrevIdx = startIdx;
+    for (const term of g.terms) {
+      const expectedHeading = `${g.level} ${term}`;
+      allTermHeadings.push(expectedHeading);
+      const tIdx = lines.findIndex((l, i) => i > termPrevIdx && i < endIdx && l === expectedHeading);
+      assert.ok(tIdx > termPrevIdx && tIdx < endIdx, `missing heading line: ${expectedHeading}`);
+      termPrevIdx = tIdx;
+    }
   }
+
+  const uniqueHeadings = new Set(allTermHeadings);
+  assert.strictEqual(uniqueHeadings.size, allTermHeadings.length, 'term headings must be unique');
 });
