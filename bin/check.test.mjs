@@ -4,8 +4,9 @@ import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { lintLog } from './check.mjs';
+import { lintLog, checkRoleSections } from './check.mjs';
 import { checkProtocolRefs } from './context.mjs';
+import { ROLE_SECTIONS } from './curate-lib.mjs';
 import { OUT_MAX } from './paths.mjs';
 import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';
 
@@ -265,3 +266,32 @@ test('protocol: glossary.md headings follow original layering without tables', (
   const uniqueHeadings = new Set(allTermHeadings);
   assert.strictEqual(uniqueHeadings.size, allTermHeadings.length, 'term headings must be unique');
 });
+
+test('check: ROLE_SECTIONS heading anchors validation', () => {
+  const d = tmp();
+  put(d, 'protocol/doc.md', '### H3Only\nsome body\n```\n## InFence\n```\n# Top\ntop body\n');
+
+  const missingRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'MissingHeading', 'InFence'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingRoleSections, d), [
+    "protocol/doc.md: role testRole heading 'MissingHeading' missing",
+    "protocol/doc.md: role testRole heading 'InFence' missing",
+  ]);
+
+  const missingFileRoleSections = {
+    testRole: [{ file: 'protocol/nonexistent.md', headings: ['AnyHeading'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingFileRoleSections, d), [
+    "protocol/nonexistent.md: role testRole heading 'AnyHeading' missing",
+  ]);
+
+  const okRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'Top'] }],
+  };
+  assert.deepEqual(checkRoleSections(okRoleSections, d), []);
+
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  assert.deepEqual(checkRoleSections(ROLE_SECTIONS, repoRoot), []);
+});
+

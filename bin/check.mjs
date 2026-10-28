@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
@@ -7,6 +8,32 @@ import { parse, isCuratedText } from './frontmatter.mjs';
 import { checkProtocolRefs, protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './stub.mjs';
+import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
+
+const FRAMEWORK_DIR = fileURLToPath(new URL('..', import.meta.url));
+
+// Validates that each heading in ROLE_SECTIONS exists in its referenced file at any heading level 1-6 outside code fences.
+export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
+  const bad = [];
+  for (const [role, entries] of Object.entries(roleSections || {})) {
+    for (const entry of entries) {
+      const p = join(frameworkDir, entry.file);
+      let content;
+      try {
+        content = readFileSync(p, 'utf8');
+      } catch {
+        for (const h of entry.headings) bad.push(`${entry.file}: role ${role} heading '${h}' missing`);
+        continue;
+      }
+      for (const h of entry.headings) {
+        if (!sliceMarkdownSections(content, [h])) {
+          bad.push(`${entry.file}: role ${role} heading '${h}' missing`);
+        }
+      }
+    }
+  }
+  return bad;
+}
 
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
 export const lintLog = (body, rel) => {
@@ -21,6 +48,7 @@ export function checkData() {
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
+  bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
