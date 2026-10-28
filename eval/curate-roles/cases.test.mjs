@@ -7,7 +7,7 @@ import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
 
 const fresh = c => { const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roles-t-'))), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'd-overview', 'w-overview', 'x-pointer']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -22,7 +22,7 @@ for (const c of CASES) {
   });
   test(`${c.id}: untouched bank has no report`, () => {
     const { ctx, before } = fresh(c);
-    assert.match(check(c, ctx, before, snapshot(ctx.bank), { report: null, reportError: 'none', dedup: null, dedupError: 'none', extract: null, extractError: 'none', toolCalls: [], reply: '' })[0], /^no (report|dedup output|extractor output)/);
+    assert.match(check(c, ctx, before, snapshot(ctx.bank), { report: null, reportError: 'none', extract: null, extractError: 'none', toolCalls: [], reply: '' })[0], /^no (report|extractor output)/);
   });
 }
 
@@ -50,21 +50,6 @@ test('mkCaseBank: facts and report paths', () => {
   assert.deepEqual(JSON.parse(readFileSync(dedupIn, 'utf8')), [
     { id: '2026-10-20-1000-w-vi.md:9:1', scope: 'demo', claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.' },
   ]);
-});
-
-test('mkCaseBank: dedup case paths and check', () => {
-  const c = CASES.find(x => x.id === 'd-overview'), { ctx, before } = fresh(c);
-  assert.equal(c.agent, 'dedup');
-  assert.ok(ctx.dedupIn.endsWith('.cache/curate/eval/dedup/d-overview-in.json'));
-  assert.ok(ctx.dedupOut.endsWith('.cache/curate/eval/dedup/d-overview-out.json'));
-  assert.equal(ctx.facts, undefined);
-  assert.deepEqual(JSON.parse(readFileSync(ctx.dedupIn, 'utf8')).map(x => x.id), c.fixture.dedupIn.map(x => x.id));
-  const run = c.good(ctx), after = snapshot(ctx.bank);
-  assert.deepEqual(check(c, ctx, before, after, run), []);
-  const missing = { ...run, dedup: run.dedup.slice(0, 1) };
-  assert.ok(check(c, ctx, before, after, missing).length, 'missing id must fail');
-  const dupId = { ...run, dedup: [...run.dedup, { target: 'demo/x', claims: [c.fixture.dedupIn[0].id] }] };
-  assert.ok(check(c, ctx, before, after, dupId).length, 'duplicate id must fail');
 });
 
 test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {

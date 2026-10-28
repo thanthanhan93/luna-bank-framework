@@ -151,18 +151,11 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(lg, /\(bank: <path>\)/);
 });
 
-test('curate agents: extractor has no in-repo reason; dedup routes pointers to overview', () => {
+test('curate agents: extractor has no in-repo reason; dedup agent is removed', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
-  const ded = readFileSync(join(root, 'agent-skills/curate/agents/curate-dedup.md'), 'utf8');
-  const factSec = ded.split('### 1. fact\n')[1]?.split('\n### ')[0] ?? '';
-  assert.ok(factSec, 'missing `### 1. fact` section in curate-dedup.md');
-  for (const w of ['alias', 'repo path', 'entry point', 'Related', '<scope>/overview']) {
-    assert.ok(factSec.includes(w), `dedup ### 1. fact missing "${w}"`);
-  }
-  assert.match(factSec, /explaining fact.*never targets `<scope>\/overview`/);
-  assert.ok(factSec.indexOf('<scope>/overview') < factSec.indexOf('- Tie-break:'), 'pointer rules must precede Tie-break');
+  assert.ok(!existsSync(join(root, 'agent-skills/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
 test('curate-writer: handles <scope>/overview targets, legacy labels, and off-topic non-pointers', () => {
