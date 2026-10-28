@@ -12,12 +12,34 @@ import {
   readReports,
   lessonGroups,
   groupSrc,
-  closedTargets,
   unitProblems,
   summaryLines,
   outcomeLines,
-  claimText,
+  one,
 } from './curate-lib.mjs';
+
+// Rule-decision body lines from apply.json
+// (pinned shape {applied: [{target, kind: 'rule'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
+// absent file or sections -> no lines, no error.
+export function applyLines(ap) {
+  if (!ap || typeof ap !== 'object' || Array.isArray(ap)) return [];
+  const applied = Array.isArray(ap.applied) ? ap.applied : [];
+  const declined = Array.isArray(ap.declined) ? ap.declined : [];
+  const vetoed = Array.isArray(ap.vetoed) ? ap.vetoed : [];
+  const lines = [];
+  for (const [kind, plural] of [['rule', 'rules'], ['note', 'notes']]) {
+    const es = applied.filter(e => e?.kind === kind);
+    if (!es.length) continue;
+    const by = ['new', 'updated']
+      .map(s => [s, es.filter(e => e?.status === s).length])
+      .filter(([, n]) => n)
+      .map(([s, n]) => `${s}: ${n}`);
+    lines.push(`applied: ${es.length} ${plural} (${by.join(', ')})`);
+  }
+  for (const d of declined) lines.push(`declined ${d?.target}: ${one(d?.reason || '?')}`);
+  for (const v of vetoed) lines.push(`vetoed ${v?.target}: ${v?.status}`);
+  return lines;
+}
 
 export async function commit(R, ctx) {
   const { git } = ctx;
@@ -31,21 +53,21 @@ export async function commit(R, ctx) {
       return 1;
     }
   }
-  let dec = [];
-  if (existsSync(applyFile)) {
-    const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-    const srcMap = new Map(
-      (Array.isArray(drafts) ? drafts : [])
-        .filter(d => d?.src)
-        .map(d => [d.target, d.src]),
-    );
-    const lg = lessonGroups(R);
-    dec = (readJson(applyFile) || []).map(e => ({
-      path: e.target,
-      outcome: (e.outcome === 'written' || e.outcome === 'moved') ? 'approved' : 'declined',
-      src: srcMap.get(e.target) || groupSrc(lg, e.target),
-    }));
-  }
+  const lg = lessonGroups(R);
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  const srcMap = new Map(
+    (Array.isArray(drafts) ? drafts : [])
+      .filter(d => d?.src)
+      .map(d => [d.target, d.src]),
+  );
+  const srcOf = t => srcMap.get(t) || groupSrc(lg, t);
+  const ap = existsSync(applyFile) ? readJson(applyFile) : null;
+  const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
+  const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
+  const dec = [
+    ...applied.filter(e => e?.kind === 'rule').map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
+    ...declined.map(e => ({ path: e?.target, outcome: 'declined', src: srcOf(e?.target) })),
+  ];
   const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
   if (existsSync(join(R.dir, 'committed.txt'))) {
     const committedSha = readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim();
@@ -56,19 +78,13 @@ export async function commit(R, ctx) {
     console.error('bank: curate commit: run curate verify first');
     return 1;
   }
-  for (const d of dec) {
-    if (!['approved', 'declined', 'kept'].includes(d.outcome)) {
-      console.error(`bank: curate commit: bad decision outcome '${d.outcome}' for ${d.path}`);
-      return 1;
-    }
-  }
   const up = unitProblems(R);
   if (up.length) {
     for (const m of up) console.error(`bank: curate commit: ${m}`);
     return 1;
   }
   for (const x of approved) {
-    if (!x.startsWith('rules/') || x.includes('..')) {
+    if (!x || !x.startsWith('rules/') || x.includes('..')) {
       console.error(`bank: curate commit: approved rule path not allowed: ${x}`);
       return 1;
     }
@@ -95,21 +111,15 @@ export async function commit(R, ctx) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }
   const reports = readReports(R);
-  const rd = f => existsSync(join(R.dir, f)) ? readJson(join(R.dir, f)) : [];
-  const todosDoneFile = join(R.dir, 'todos-done.json');
-  const todos = existsSync(todosDoneFile) ? readJson(todosDoneFile) : [];
-  const drops = rd('drops.json');
   const nk = reports.filter(r => WRITES.includes(r.status)).length;
   const nr = dec.filter(d => d.outcome === 'approved').length;
-  const closed = closedTargets(p, todos);
-  const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${todos.length} todo, ${files.length} logs`;
-  const sum = summaryLines(reports, todos, closed, claimText(join(R.dir, 'dedup-in-fact.json')));
+  const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${files.length} logs`;
   const body = [
     head,
     '',
-    ...sum,
-    ...outcomeLines(R, reports, todos, drops, dec, closed),
-    ...dec.map(d => `rules ${d.path}: ${d.outcome} (src: ${d.src || '?'})`),
+    ...summaryLines(reports),
+    ...applyLines(ap),
+    ...outcomeLines(R, reports, dec),
     `run: ${R.run}`,
   ].join('\n') + '\n';
   const msg = join(R.dir, 'body.txt');
