@@ -134,8 +134,8 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(o, /Pointer: add it to `knowledge\/<p>\/overview\.md`/);
   assert.match(o, /Explaining fact: its own note `knowledge\/<p>\/<slug>\.md`/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
-  assert.match(gl, /^\| Pointer \| One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
-  assert.match(gl, /^\| Explaining fact \| A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history\./m);
+  assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
+  assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history\./m);
   assert.doesNotMatch(o, /^\s*- (Pointer|Explaining fact) \(/m, 'definitions live in glossary.md only');
   const km = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
