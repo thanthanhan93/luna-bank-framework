@@ -151,14 +151,10 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(lg, /\(bank: <path>\)/);
 });
 
-test('curate agents: extractor exempts pointers from in-repo; dedup routes pointers to overview', () => {
+test('curate agents: extractor has no in-repo reason; dedup routes pointers to overview', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
-  const inRepo = ext.split('\n').find(l => l.startsWith('- `in-repo`:'));
-  assert.ok(inRepo, 'missing `- `in-repo`:` bullet in curate-extractor.md');
-  for (const w of ['alias', 'repo path', 'entry point', 'Related']) {
-    assert.ok(inRepo.includes(w), `extractor in-repo bullet missing "${w}": ${inRepo}`);
-  }
+  assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   const ded = readFileSync(join(root, 'agent-skills/curate/agents/curate-dedup.md'), 'utf8');
   const factSec = ded.split('### 1. fact\n')[1]?.split('\n### ')[0] ?? '';
   assert.ok(factSec, 'missing `### 1. fact` section in curate-dedup.md');
