@@ -325,6 +325,63 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| glossary \| protocol>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| glossary \| protocol \| agent <role>>/);
   }
+});
+
+test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles and bank', () => {
+  const bank = tmp(), repo = mkrepo('pa');
+
+  // writer role
+  const wr = run(bank, repo, 'context', 'agent', 'writer');
+  assert.equal(wr.status, 0);
+  assert.equal(wr.stderr, '');
+  assert.match(wr.stdout, /<!-- protocol\/knowledge\.md -->/);
+  assert.match(wr.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(wr.stdout, /## Note format/);
+  assert.match(wr.stdout, /#### Knowledge note/);
+  assert.ok(wr.stdout.length < 10000);
+  assert.doesNotMatch(wr.stdout, /rest in the file/);
+  assert.doesNotMatch(wr.stdout, /\[truncated to output cap\]/);
+
+  // extractor role
+  const ex = run(bank, repo, 'context', 'agent', 'extractor');
+  assert.equal(ex.status, 0);
+  assert.equal(ex.stderr, '');
+  assert.match(ex.stdout, /<!-- protocol\/log\.md -->/);
+  assert.match(ex.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(ex.stdout, /### Scope/);
+  assert.match(ex.stdout, /#### Fact/);
+  assert.ok(ex.stdout.length < 10000);
+  assert.doesNotMatch(ex.stdout, /rest in the file/);
+  assert.doesNotMatch(ex.stdout, /\[truncated to output cap\]/);
+
+  // drafter role
+  const dr = run(bank, repo, 'context', 'agent', 'drafter');
+  assert.equal(dr.status, 0);
+  assert.equal(dr.stderr, '');
+  assert.match(dr.stdout, /<!-- protocol\/protocol\.md -->/);
+  assert.match(dr.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(dr.stdout, /## Rules/);
+  assert.match(dr.stdout, /### `source:` on a rule/);
+  assert.ok(dr.stdout.length < 10000);
+  assert.doesNotMatch(dr.stdout, /rest in the file/);
+  assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
+
+  // unknown or missing role prints usage to stderr, empty stdout, exit 0
+  const bogus = run(bank, repo, 'context', 'agent', 'bogus');
+  assert.equal(bogus.status, 0);
+  assert.equal(bogus.stdout, '');
+  assert.equal(bogus.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
+
+  const missing = run(bank, repo, 'context', 'agent');
+  assert.equal(missing.status, 0);
+  assert.equal(missing.stdout, '');
+  assert.equal(missing.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
+
+  // no bank prints nothing, exit 0
+  const nobank = run(join(tmp(), 'nobank'), tmp(), 'context', 'agent', 'writer');
+  assert.equal(nobank.status, 0);
+  assert.equal(nobank.stdout, '');
+  assert.equal(nobank.stderr, '');
 });

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from './context.mjs';
+import { buildRolePrompt, ROLE_SECTIONS } from './curate-lib.mjs';
 import { contextGuard, gitGuard } from './guards.mjs';
 import { check } from './check.mjs';
 import { syncBank } from './sync.mjs';
@@ -19,7 +20,7 @@ import { recent } from './recent.mjs';
 
 
 const rawArgs = process.argv.slice(2);
-const USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]';
+const USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | context agent <role> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]';
 function printUsage() {
   console.log(USAGE);
 }
@@ -75,8 +76,21 @@ if (cmd === 'log-close') {
 if (cmd === 'context-guard') { try { contextGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: context-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'git-guard') { try { gitGuard(readFileSync(0, 'utf8')); } catch (e) { console.error(`bank: git-guard: ${e.message}`); } process.exit(0); }
 if (cmd === 'context') {
+  if (sub === 'agent') {
+    const role = rest[0];
+    if (!['extractor', 'writer', 'drafter'].includes(role)) {
+      console.error('usage: bank context agent <extractor|writer|drafter>');
+      process.exit(0);
+    }
+    if (!existsSync(BANK)) process.exit(0);
+    try {
+      const frameworkDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
+      process.stdout.write(cap(buildRolePrompt(role, frameworkDir)));
+    } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
+    process.exit(0);
+  }
   if (!['rules', 'index', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | glossary | protocol>');
+    console.error('usage: bank context <rules [--global] | index | glossary | protocol | agent <role>>');
     process.exit(0);
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); process.exit(0); }
