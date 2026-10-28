@@ -8,6 +8,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | Task | Read first | Verify |
 |---|---|---|
 | set up a new machine | `README.md`, `bin/setup.mjs` | `node bin/bank.mjs setup --dry` |
+| uninstall framework links | `README.md`, `bin/uninstall.mjs` | `node bin/bank.mjs uninstall --dry` |
 | fix a CLI bug | `bin/bank.mjs` (dispatch), then the module in Entry points | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
 | change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
@@ -64,7 +65,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `agents/`: subagent definitions (`agents/critic.md`); touch to change the reviewer. Curate and orchestrate agents live in `agent-skills/curate/agents/` and `agent-skills/orchestrate/agents/*.md` (the plugin does not ship them; `bank setup` links them).
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
-- `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
+- `bin/`: CLI dispatch `bin/bank.mjs` and flat modules (per-module list: Entry points), `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
@@ -89,7 +90,7 @@ Entry points:
     - `bin/curate-lib.mjs`: constants, pure helpers (`pairUnits`, `unitText`, `validateBatch`, `validateReport`, `appendTodo`, `outcomeLines`, `summaryLines`, `reportSlug`/`Path`/`Src`, `groupSrc`) and shared run helpers (`readReports`, `factGroups`, `lessonGroups`, `unitProblems`, `groupErrors`, `doneChecker`, `closedTargets`, `readJson`, `writeJson`).
     - `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`: per-command modules: `prep(ctx)`, `validate(R, ctx)`, `verify(R, ctx)` (also `verifyDedup`), `todos(R, ctx)`, `apply(R, ctx)`, `commit(R, ctx)`.
   - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
-  - `bin/setup.mjs`, `bin/serve.mjs`: `setup` and `ui`; import leaf modules directly.
+  - `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`: `setup`, `uninstall` and `ui`; import leaf modules directly.
 - Commands dispatched by `bin/bank.mjs`:
   - `check`: `check()` validates budgets (`RULES_MAX` on rules only, over-budget warns (D16) and `context rules` sheds to `not loaded` lines (D18), `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX` for opencode `rules --global` + `index` total; no opencode warn); `glossary` and `protocol` outputs are each bound once, scope-independent (`OUT_MAX`/`OUT_WARN`); opencode total = glossary + protocol + `rules --global` + `index`; prints one `size glossary: N chars` and one `size protocol: N chars` info line, then one `size <scope>:` info line per scope (global + each project: context rules chars, index chars and lines, opencode total) before bad/warn lines; `checkData()` returns it as `info`, never in bad/warn, never fails; frontmatter, sources, secrets checked; a rule with `paths:` frontmatter is an error (`paths:` is dropped, see `docs/proposals/2026-10-25-drop-paths-rules.md`); logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `glossaryOutput()`, `protocolOutput()`, `rulesOutput()`, `indexOutput()`; `glossary` prints `protocol/glossary.md` and `protocol` prints `protocol/protocol.md` (each SessionStart's own command; glossary first).
@@ -99,6 +100,7 @@ Entry points:
   - `search`: dynamic import of `bin/search.mjs`; `searchFull()` hybrid FTS5 BM25 + ollama embeddings (chunked by heading, best chunk per note) merged by `rrf()`; falls back to FTS only; index `bank:.cache/bank.db` (read-only cache: in-memory index for the call; corrupt or stale cache: delete + rebuild once). Result: `path<TAB>via(fts|sem|fts+sem)<TAB>strength<TAB>summary` + `  > snippet` (strength `cos=0.612` best-chunk cosine when via includes sem, `bm25=4.31` when via is fts; RRF score only in `--json`; snippet from body without frontmatter; `# no matches` when empty; no usable terms: usage on stderr, exit 0); a `# mode: ...` line first when degraded (`fts-only (embeddings unavailable: ...)` or `fts-only (OLLAMA_HOST not loopback)`, or partial index); notes with `invalid_at` are not indexed (parser shared with `context index`); non-loopback `OLLAMA_HOST` is refused. `MIN_COS` filters semantic-only hits only (noise filter, not a no-match guard). `search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `search --index` (full index, no embed budget). Exit 0 on usage error, 2 on unexpected error. Env `BANK_EMBED_MODEL`, `OLLAMA_HOST`, `BANK_EMBED_BUDGET_MS`. Knowledge walks (`search`, `mdsDeep`, `serve` `walk`) do not follow symlinked dirs, and symlinked `.md` files count only if their target is inside the bank (behaviour change in this branch; applies to `check`, `ui`, `search`).
   - `sync`: `syncBank()` (`sync [--msg <file>] [--bg]`): `git add -A` on the whole bank, possible-secret files held back and named, commits `--msg` content or `bank: <project> <YYYY-MM-DD>` when staged, then fetch, rebase `--autostash`, push; `--bg` spawns detached (SessionEnd only).
   - `setup`: dynamic import of `bin/setup.mjs`; `--dry` previews.
+  - `uninstall`: dynamic import of `bin/uninstall.mjs`; `--dry` previews.
   - `ui`: dynamic import of `bin/serve.mjs`.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `context-guard`: `contextGuard()`; `git-guard`: `gitGuard()`.
