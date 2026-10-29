@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/curate-lib.mjs';
 import { BANK } from '../../bin/paths.mjs';
-import { isStub } from '../../bin/logs.mjs';
+import { isStub, sessionOf } from '../../bin/logs.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -35,7 +35,7 @@ const gt = readJson(GT_PATH);
 
 function units(sb) { // unit = log + its stub (matched by session:), or an orphan stub
   const d = join(sb, 'work', PROJECT, 'log'), files = readdirSync(d).filter(f => f.endsWith('.md')).sort();
-  const sess = f => readFileSync(join(d, f), 'utf8').match(/^session:\s*(\S+)/m)?.[1] || '';
+  const sess = f => sessionOf(readFileSync(join(d, f), 'utf8'));
   const stubs = files.filter(isStub), logs = files.filter(f => !isStub(f)), used = new Set(), out = [];
   for (const l of logs) { const s = sess(l), st = s ? stubs.find(x => sess(x) === s) : null; if (st) used.add(st); out.push({ log: l, stub: st || null }); }
   for (const s of stubs) if (!used.has(s)) out.push({ log: s, stub: null, orphan: true });
