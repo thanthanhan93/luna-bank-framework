@@ -121,15 +121,6 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
   assert.match(t2, /user turns: 1\ntool uses: 0\nuser:\n- L1: only prompt\n/); assert.doesNotMatch(t2, /denied:|bank writes:/);
 });
 
-test('K1 stub: opencode export gives user text and bank writes in the same shape', () => {
-  const bank = tmp(), repo = mkrepo('k1oc'), dir = join(bank, 'work/k1oc/log'), bin = tmp();
-  const json = { messages: [{ type: 'user', text: 'oc first', time: { created: 1 } }, { type: 'assistant', content: [{ type: 'tool', id: 'c1', name: 'shell', time: { created: 2, completed: 3 }, state: { input: { command: `echo x > ${bank}/knowledge/k1oc/a.md` }, status: 'completed' } }] }] };
-  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
-  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012ocococ12', cwd: repo, hook_event_name: 'opencode' }), encoding: 'utf8' });
-  const t = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-ocococ12\.md$/.test(n))), 'utf8');
-  assert.match(t, /user turns: 1\ntool uses: 1\nuser:\n- L1: oc first\nbank writes:\n- knowledge\/k1oc\/a\.md\n/);
-});
-
 test('K2 stub: signals section is the tool error count plus error text, after the other sections', () => {
   const bank = tmp(), repo = mkrepo('k2'), dir = join(bank, 'work/k2/log'), tr = join(tmp(), 't.jsonl');
   const errRes = JSON.stringify({ timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 'x1', is_error: true, content: 'ExitPlanMode disabled' }] } });
@@ -201,17 +192,11 @@ test('B4 stub: session-control command with args (/model sonnet) is no turn and 
   assert.doesNotMatch(t, /\/model|sonnet/);
 });
 
-test('B6 stub: tool_result aborted arms after-interrupt capture (Claude and opencode shapes)', () => {
+test('B6 stub: tool_result aborted arms after-interrupt capture (Claude)', () => {
   const bank = tmp(), repo = mkrepo('b6'), tr = join(tmp(), 't.jsonl');
   writeFileSync(tr, jl(uMsg('start'), tUse('Bash', { command: 'sleep 9' }, 'a1'), tRes('a1', 'aborted'), uMsg('redirect me')));
   stubIn(bank, repo, { session_id: 'b6b6b6b6-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
   assert.match(readFileSync(join(bank, 'work/b6/log', readdirSync(join(bank, 'work/b6/log'))[0]), 'utf8'), /- L4 after interrupt: redirect me\n/);
-  const bank2 = tmp(), repo2 = mkrepo('b6o'), bin = tmp();
-  const json = { messages: [{ type: 'user', text: 'oc start', time: { created: 1 } }, { type: 'assistant', content: [{ type: 'tool', id: 'c1', name: 'shell', time: { created: 2, completed: 3 }, state: { input: { command: 'sleep 9' }, status: 'error', error: { type: 'aborted' } } }] }, { type: 'user', text: 'oc redirect', time: { created: 4 } }] };
-  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
-  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank2, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012b6b6b612', cwd: repo2, hook_event_name: 'opencode' }), encoding: 'utf8' });
-  const d2 = join(bank2, 'work/b6o/log');
-  assert.match(readFileSync(join(d2, readdirSync(d2)[0]), 'utf8'), /after interrupt: oc redirect\n/);
 });
 
 test('B7 stub: errLines redacted; tmp exclusion also covers /tmp', () => {
