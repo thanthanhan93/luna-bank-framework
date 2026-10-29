@@ -3,10 +3,10 @@ import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from './paths.mjs';
 import { readJson } from './util.mjs';
+import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
-  closedTargets,
   readReports,
   factGroups,
   unitProblems,

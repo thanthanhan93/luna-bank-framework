@@ -3,7 +3,6 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { doneChecker, isOpen } from './backlog.mjs';
 import { one, readJson, writeJson } from './util.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'];
@@ -155,12 +154,6 @@ export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()
   for (const n of noise) outs.push(`- ${n} -> noise`);
   return outs;
 }
-
-// todo targets with no open backlog file that are closed under backlog/done/
-export const closedTargets = (p, todos) => {
-  const isDone = doneChecker(p);
-  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
-};
 
 function readReportFiles(R) {
   const d = join(R.dir, 'writer');
