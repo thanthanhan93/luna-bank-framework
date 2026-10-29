@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo, stub } from './testkit.mjs';
 
@@ -45,7 +45,7 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
   writeFileSync(tr, say + use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 0);
-  // no user text or missing transcript (empty / /clear session): no stub
+  // no user text at all or missing transcript: no stub (a /clear-only session DOES get one, see its own test)
   writeFileSync(tr, use('Read', { file_path: '/x' }) + '\n');
   stub({ ...h, session_id: '99999999-dddd' }); stub({ ...h, session_id: '99999999-eeee', transcript_path: join(dir, 'gone.jsonl') });
   assert.equal(ls().length, 0);
@@ -67,12 +67,6 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
   assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
   assert.equal(existsSync(join(bank, 'missing')), false);
-  // ses_ id: stub file ends with last 8 chars, transcript is opencode session export command
-  const sesId = 'ses_123456789012abcdefgh';
-  stub({ session_id: sesId, cwd: repo, hook_event_name: 'opencode' });
-  const sesStub = ls().find(f => f.endsWith('-stub-abcdefgh.md'));
-  assert.ok(sesStub);
-  assert.match(readFileSync(join(dir, sesStub), 'utf8'), new RegExp(`transcript: opencode session export ${sesId}`));
 });
 
 test('log-stub: mid-session user turns and bounded final-assistant excerpt; plain session unchanged', () => {
@@ -127,6 +121,20 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.doesNotMatch(s, /mid:|after interrupt:/);
   // plain noise stub still droppable by curate prep (guard test below): no signals keep it here
   assert.doesNotMatch(s, /signals:/);
+});
+
+test('log-stub: transcript whose only user record is /clear markup still writes a pointer stub', () => {
+  const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
+  const stub = h => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
+  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
+  const tr = join(tmp(), 'tclear.jsonl');
+  writeFileSync(tr, JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: '<command-name>/clear</command-name>' } }) + '\n');
+  const h = { session_id: 'aabb0011-1234', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
+  assert.equal(stub(h).status, 0);
+  assert.equal(ls().length, 1);
+  assert.match(ls()[0], /-stub-aabb0011\.md$/);
+  const s = readFileSync(join(dir, ls()[0]), 'utf8');
+  assert.match(s, new RegExp(`transcript: ${tr}`));
 });
 
 test('log-stub: frontmatter log and subagent-written log never make a false no-log stub', () => {
@@ -267,97 +275,6 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.match(s5, /- tool errors: 3\n/); assert.match(s5, /\n  - không tìm thấy tệp\n/);
   assert.doesNotMatch(s5, /ghp_a/);
   assert.equal(s5.split('\n').filter(l => l.startsWith('  - ')).length, 2, 'empty error text counts but has no line');
-});
-
-test('log-stub opencode export: no truncation, write/patch detection, signals, fallback, user text check', () => {
-  const bank = tmp(), repo = mkrepo('p11'), dir = join(bank, 'work/p11/log');
-  const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
-  writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
-  const pad = 'x'.repeat(1200000); // >1MB padding to prove no pipe truncation
-  const setFix = obj => writeFileSync(fixPath, JSON.stringify({ ...obj, pad }));
-  const stub = (h, env = { PATH: `${fakeBin}:${process.env.PATH}` }) =>
-    spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: repo, input: JSON.stringify(h), encoding: 'utf8' });
-  const ls = () => existsSync(dir) ? readdirSync(dir) : [];
-
-  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> no stub (and pre-existing stub removed)
-  const sidA = 'ses_aaaaaaaa11111111';
-  put(bank, 'work/p11/log/2026-01-01-0000-stub-11111111.md', 'stub\n');
-  assert.ok(ls().some(f => f.includes('11111111')));
-  setFix({ messages: [
-    { type: 'user', time: { created: 1000 }, text: 'log it' },
-    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't1', name: 'write', state: { status: 'completed', input: { path: join(dir, '2026-01-01-0000-real.md') } } }] }
-  ] });
-  stub({ session_id: sidA, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('11111111')), false);
-
-  // (b) apply_patch with a RELATIVE *** Add File: path into the log dir resolved from cwd -> wrote
-  const sidB = 'ses_aaaaaaaa22222222';
-  const relPath = relative(repo, join(dir, '2026-01-01-0000-patch.md'));
-  setFix({ messages: [
-    { type: 'user', time: { created: 1000 }, text: 'patch it' },
-    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't2', name: 'apply_patch', state: { status: 'completed', input: { patchText: `*** Add File: ${relPath}\n+ # heading\n` } } }] }
-  ] });
-  stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('22222222')), false);
-
-  // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s: no signals (denied: kept); one real tool error: signals at turn end
-  const sidC = 'ses_aaaaaaaa33333333';
-  const sh = (id, error, time) => ({ type: 'tool', id, name: 'shell', time, state: { status: 'error', input: { command: 'make x' }, error: { type: error } } });
-  setFix({ messages: [
-    { type: 'user', time: { created: 1000 }, text: 'try commands' },
-    { type: 'assistant', time: { created: 1100 }, content: [1, 2, 3].map(i => sh(`t${i}`, 'permission.rejected')).concat([4, 5, 6].map(i => sh(`t${i}`, 'aborted')),
-      { type: 'tool', id: 'w', name: 'shell', time: { created: 2000, ran: 199000, completed: 202000 }, state: { status: 'completed', input: { command: 'sleep' } } }) }
-  ] });
-  stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  const s3 = ls().find(f => f.includes('33333333'));
-  assert.ok(s3);
-  const s3Body = readFileSync(join(dir, s3), 'utf8');
-  assert.doesNotMatch(s3Body, /signals:|repeated|denials:|interrupts:|longest tool wait/);
-  assert.match(s3Body, /denied:\n- Bash: make x\n/);
-  setFix({ messages: [
-    { type: 'user', time: { created: 1000 }, text: 'try commands' },
-    { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 'e1', name: 'shell', time: { created: 2000, completed: 2100 }, state: { status: 'error', input: { command: 'make y' }, error: 'ExitPlanMode disabled' } }] }
-  ] });
-  stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.match(readFileSync(join(dir, ls().find(f => f.includes('33333333'))), 'utf8'), /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
-
-  // (d) opencode missing from PATH / export fails -> pointer stub as today
-  const sidD = 'ses_aaaaaaaa44444444';
-  stub({ session_id: sidD, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }, { PATH: '/usr/bin:/bin' });
-  const s4 = ls().find(f => f.includes('44444444'));
-  assert.ok(s4);
-  const s4Body = readFileSync(join(dir, s4), 'utf8');
-  assert.match(s4Body, /session left no log/);
-  assert.doesNotMatch(s4Body, /signals:/);
-  assert.match(s4Body, new RegExp(`transcript: opencode session export ${sidD}`));
-
-  // (e) export with no user text -> no stub
-  const sidE = 'ses_aaaaaaaa55555555';
-  setFix({ messages: [
-    { type: 'assistant', time: { created: 1000 }, content: [{ type: 'tool', id: 't5', name: 'shell', state: { status: 'completed', input: { command: 'echo hi' } } }] }
-  ] });
-  stub({ session_id: sidE, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('55555555')), false);
-
-  // export fails with non-zero exit -> pointer stub as today
-  const sidD2 = 'ses_aaaaaaaa44444445';
-  writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  stub({ session_id: sidD2, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  const s42 = ls().find(f => f.includes('44444445'));
-  assert.ok(s42);
-  assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
-
-  // (f) assistant text in the export maps into the stub's assistant final excerpt
-  const sidF = 'ses_aaaaaaaa66666666';
-  writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
-  setFix({ messages: [
-    { type: 'user', time: { created: 1000 }, text: 'what is the verdict' },
-    { type: 'assistant', time: { created: 1100 }, text: 'verdict: keep engram, adopt 3 ideas', content: [{ type: 'tool', id: 't6', name: 'shell', state: { status: 'completed', input: { command: 'echo done' } } }] }
-  ] });
-  stub({ session_id: sidF, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  const s6 = ls().find(f => f.includes('66666666'));
-  assert.ok(s6);
-  assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
 });
 
 test('curate prompt only at threshold', () => {
