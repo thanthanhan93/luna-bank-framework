@@ -76,7 +76,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 Entry points:
 - `bin/bank.mjs`: usage and dispatch (123 lines) plus small inline logic: `search` flag parsing and index call, `sync --bg` detached spawn, `recent` and `backlog` argument validation; `printUsage()`; imports the modules below; lazy dynamic imports of `setup.mjs`, `serve.mjs`, `search.mjs`, `curate.mjs` (hook startup cost); no module imports it (no cycle).
 - Modules (flat in `bin/`; leaf first, imports go downward):
-  - `bin/paths.mjs` (leaf): `BANK` const (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
+  - `bin/paths.mjs` (leaf): `BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout) consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
   - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `isStub()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `slug()`, `byTaken()`, `itemLine()`.
