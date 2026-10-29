@@ -9,11 +9,20 @@ import { backlogCmd, slug, okId, doneChecker, isOpen, itemPath } from './backlog
 import { one, readJson, writeJson } from './util.mjs';
 import {
   logOf,
-  appendTodo,
   groupErrors,
   TAG,
   sameText,
 } from './curate-lib.mjs';
+
+// Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
+export function appendTodo(content, line) {
+  if (content.split('\n').includes(line)) return content;
+  const ls = content.split('\n'), i = ls.findIndex(l => /^Todo:\s*$/.test(l));
+  if (i < 0) return content.replace(/\n*$/, '\n') + `Todo:\n${line}\n`;
+  let j = i + 1; while (j < ls.length && /^(\s*-\s|\s+\S)/.test(ls[j])) j++;
+  ls.splice(j, 0, line);
+  return ls.join('\n');
+}
 
 export function todos(R) {
   const p = R.project,
