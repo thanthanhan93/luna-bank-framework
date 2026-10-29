@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -96,7 +97,7 @@ function validateSetup() {
   const c = (log, o) => ({ log, line: 2, claim: 'claim', label: 'fact', scope: 'p', reason: 'why', ...o });
   return { b, id, d, A, B, C, c };
 }
-const rj = (d, f) => JSON.parse(readFileSync(join(d, f), 'utf8'));
+const rj = (d, f) => readJson(join(d, f));
 
 test('validate: no facts/, lessons.json, todos.json written', () => {
   const { b, id, d, A, B, C, c } = validateSetup();

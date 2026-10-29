@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -156,7 +157,7 @@ test('apply --yes: unselected not written', () => {
   assert.ok(!existsSync(join(b, t2)));
   assert.ok(existsSync(join(b, t3)));
 
-  const applyLog = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
+  const applyLog = readJson(join(d, 'apply.json'));
   assert.deepEqual(applyLog, [
     { target: t1, outcome: 'written' },
     { target: t2, outcome: 'declined' },
