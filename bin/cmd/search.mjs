@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { BANK } from '../paths.mjs';
+import { BANK, NO_BANK } from '../paths.mjs';
 
 export default {
   name: 'search',
@@ -15,7 +15,7 @@ export default {
     if (ki >= 0) { const v = a[ki + 1]; if (/^\d+$/.test(v ?? '') && +v >= 1) k = +v; else console.error(`bank: search: --k needs an integer >= 1 (got ${v ?? 'nothing'}); using 5`); }
     const q = a.filter((x, i) => !x.startsWith('--') && !(ki >= 0 && i === ki + 1)).join(' ');
     const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
-    if (!existsSync(BANK)) { const { NO_BANK } = await import('../registry.mjs'); console.error(NO_BANK); return 2; }
+    if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }
     try {
       const { searchFull, indexAll, formatPlain, hasTerms } = await import('../search.mjs');
       if (a.includes('--index')) { const r = await indexAll(BANK); console.log(`indexed ${r.notes} notes, ${r.chunks} chunks embedded`); return 0; }

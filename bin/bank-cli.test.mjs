@@ -95,11 +95,10 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(syncBg.status, 0);
 });
 
-test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order and byte-identical NO_BANK', async () => {
+test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
   assert.equal(mod.COMMANDS.length, 14);
-  assert.equal(typeof mod.NO_BANK, 'string');
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
     name: 'context',
@@ -132,4 +131,24 @@ test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS en
   assert.equal(fresh.status, 0, fresh.stderr);
   assert.equal(fresh.stdout.trim(), 'function');
 });
+
+test('bin/paths.mjs exports NO_BANK matching CLI missing-bank output and cmd files do not import registry.mjs', async () => {
+  const missing = join(tmp(), 'no-such-bank');
+  const mod = await import('./paths.mjs');
+  assert.equal(typeof mod.NO_BANK, 'string');
+  const sub = spawnSync(process.execPath, ['-e', "import('./bin/paths.mjs').then(m=>process.stdout.write(m.NO_BANK + '\\n'))"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, MEMORY_BANK: missing },
+    encoding: 'utf8',
+  });
+  assert.equal(sub.status, 0, sub.stderr);
+  const cli = runT(missing, 'backlog', 'list');
+  assert.equal(cli.status, 2);
+  assert.equal(cli.stderr, sub.stdout);
+  for (const cmd of ['context', 'recent', 'search']) {
+    const src = readFileSync(new URL(`./cmd/${cmd}.mjs`, import.meta.url), 'utf8');
+    assert.ok(!src.includes("import('../registry.mjs')"), `bin/cmd/${cmd}.mjs must not import ../registry.mjs`);
+  }
+});
+
 

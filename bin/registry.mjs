@@ -1,6 +1,3 @@
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { BANK } from './paths.mjs';
 import contextCmd from './cmd/context.mjs';
 import checkCmd from './cmd/check.mjs';
 import logStubCmd from './cmd/log-stub.mjs';
@@ -15,8 +12,6 @@ import syncCmd from './cmd/sync.mjs';
 import uiCmd from './cmd/ui.mjs';
 import setupCmd from './cmd/setup.mjs';
 import uninstallCmd from './cmd/uninstall.mjs';
-
-export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
 export const COMMANDS = [
   contextCmd,

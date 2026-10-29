@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { BANK, project, clip, cap } from '../paths.mjs';
+import { BANK, NO_BANK, project, clip, cap } from '../paths.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
 
 export default {
@@ -12,7 +12,7 @@ export default {
       console.error('usage: bank context <rules [--global] | index | glossary | protocol>');
       return 0;
     }
-    if (sub === 'rules' && !existsSync(BANK)) { const { NO_BANK } = await import('../registry.mjs'); console.log(NO_BANK); return 0; }
+    if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
     if ((sub === 'protocol' || sub === 'glossary') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol and glossary are useless without a bank
     try {
       const p = project();
