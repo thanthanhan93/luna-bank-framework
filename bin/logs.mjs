@@ -21,7 +21,7 @@ export const STUB_PREFIX_RE = new RegExp('^' + STUB_PREFIX); // true when a file
 export const stubName = (d, id) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`; };
 export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
 export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
-export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // moved from bin/curate-lib.mjs
+export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // sole owner of the session: line parse - no other module keeps a copy
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
