@@ -1,4 +1,4 @@
-// Backlog items (list/add/claim/done/release/drop) and claim keys. Used by: bin/bank.mjs backlog, bin/context.mjs, bin/curate-lib.mjs, bin/curate-todos.mjs, bin/guards.mjs, bin/serve.mjs; the only module that knows the backlog file layout (ADR 0034)
+// Backlog items (list/add/claim/done/release/drop) and claim keys. Used by: bin/bank.mjs backlog, bin/context.mjs, bin/curate-commit.mjs, bin/curate-todos.mjs, bin/curate-verify.mjs, bin/guards.mjs, bin/serve.mjs; the only module that knows the backlog file layout (ADR 0034)
 import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
@@ -23,6 +23,11 @@ export const doneChecker = proj => {
     const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
     return names.some(n => re.test(n));
   };
+};
+// todo targets with no open backlog file that are closed under backlog/done/
+export const closedTargets = (p, todos) => {
+  const isDone = doneChecker(p);
+  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
 // id of the open item whose claim content equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {

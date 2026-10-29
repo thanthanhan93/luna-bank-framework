@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
-import { pairUnits, unitText, writeJson } from './curate-lib.mjs';
+import { writeJson } from './util.mjs';
+import { pairUnits, unitText } from './curate-lib.mjs';
 
 export function prep(ctx) {
   const { o, cacheDir } = ctx;

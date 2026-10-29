@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { readJson } from '../../bin/curate-lib.mjs';
+import { readJson } from '../../bin/util.mjs';
 import { BANK } from '../../bin/paths.mjs';
 import { isStub, sessionOf } from '../../bin/logs.mjs';
 

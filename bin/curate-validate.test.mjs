@@ -1,9 +1,9 @@
 import { test } from 'node:test';
-import { readJson } from './curate-lib.mjs';
+import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateBatch, validateReport } from './curate.mjs';
+import { validateBatch, validateReport } from './curate-lib.mjs';
 import { runT as run, runDir, runId, prepBank } from './testkit.mjs';
 
 const U = [{ log: 'l1.md', lines: 10 }];

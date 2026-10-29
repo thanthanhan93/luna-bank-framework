@@ -4,8 +4,8 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlin
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { validateReport } from '../../bin/curate.mjs';
-import { unitText, validateBatch, writeJson } from '../../bin/curate-lib.mjs';
+import { writeJson } from '../../bin/util.mjs';
+import { unitText, validateBatch, validateReport } from '../../bin/curate-lib.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');

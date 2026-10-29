@@ -302,6 +302,8 @@ test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
   assert.deepEqual(q(`[b.isOpen('p','a'), b.isOpen('p','c'), b.isOpen('q','a')]`), [true, false, false]);
   assert.deepEqual(q(`(d => [d('c'), d('a'), d('d'), d('c-2026')])(b.doneChecker('p'))`), [true, false, false, false]);
   assert.equal(q(`b.doneChecker('none')('c')`), false);
+  assert.deepEqual(q(`[...b.closedTargets('p', [{ target: 'c' }, { target: 'a' }, { target: 'ghost' }, { target: 'd' }])]`), ['c']);
+  assert.deepEqual(q(`[...b.closedTargets('none', [{ target: 'c' }])]`), []);
   assert.deepEqual(q(`[b.claimedBy('p','feat-a'), b.claimedBy('p','feat-b'), b.claimedBy('p','x'), b.claimedBy('none','feat-a')]`), ['a', '', '', '']);
   // pure, BANK-independent
   assert.equal(itemRel('p', 'a'), 'work/p/backlog/a.md');

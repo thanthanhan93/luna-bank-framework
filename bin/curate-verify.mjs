@@ -2,22 +2,23 @@
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from './paths.mjs';
+import { readJson } from './util.mjs';
+import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
-  DRAFT_SKIPS,
-  readJson,
-  closedTargets,
   readReports,
   factGroups,
   unitProblems,
   groupErrors,
   validateReport,
-  reportPath,
   reportSlug,
   summaryLines,
   skipIds,
   claimText,
 } from './curate-lib.mjs';
+
+const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
+const reportPath = r => `knowledge/${r.target}.md`;
 
 export function verify(R, _ctx) {
   const p = R.project;

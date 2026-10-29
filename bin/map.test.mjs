@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { readJson } from './curate-lib.mjs';
+import { readJson } from './util.mjs';
 import { COMMANDS } from './registry.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';

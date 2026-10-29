@@ -1,26 +1,18 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { doneChecker, isOpen } from './backlog.mjs';
+import { one, readJson, writeJson } from './util.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'];
 const DROP_REASONS = ['in-repo', 'not-durable'];
 const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
-export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
-export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 const SLUG = '[a-z0-9][a-z0-9-]*';
-export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
-export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
-export const writeJson = (f, o) => {
-  mkdirSync(join(f, '..'), { recursive: true });
-  writeFileSync(f, JSON.stringify(o, null, 1) + '\n');
-};
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
@@ -93,8 +85,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
 export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
-export const reportPath = r => `knowledge/${r.target}.md`;
-export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
+const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
 
 // Writer reports + todo candidates -> summary lines (also the commit body head).
 // `closed`: todo targets closed under backlog/done/ -> printed `todo-closed`, not as applied.
@@ -133,16 +124,6 @@ export function validateReport(r) {
   return e;
 }
 
-// Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
-export function appendTodo(content, line) {
-  if (content.split('\n').includes(line)) return content;
-  const ls = content.split('\n'), i = ls.findIndex(l => /^Todo:\s*$/.test(l));
-  if (i < 0) return content.replace(/\n*$/, '\n') + `Todo:\n${line}\n`;
-  let j = i + 1; while (j < ls.length && /^(\s*-\s|\s+\S)/.test(ls[j])) j++;
-  ls.splice(j, 0, line);
-  return ls.join('\n');
-}
-
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
 export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()) {
   const { units, noise } = R;
@@ -160,12 +141,6 @@ export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()
   for (const n of noise) outs.push(`- ${n} -> noise`);
   return outs;
 }
-
-// todo targets with no open backlog file that are closed under backlog/done/
-export const closedTargets = (p, todos) => {
-  const isDone = doneChecker(p);
-  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
-};
 
 function readReportFiles(R) {
   const d = join(R.dir, 'writer');
