@@ -12,6 +12,7 @@ import contextGuardCmd from './cmd/context-guard.mjs';
 import gitGuardCmd from './cmd/git-guard.mjs';
 import backlogCmd from './cmd/backlog.mjs';
 import recentCmd from './cmd/recent.mjs';
+import curateCmd from './cmd/curate.mjs';
 
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
@@ -24,23 +25,7 @@ export const COMMANDS = [
   checkCmd,
   backlogCmd,
   recentCmd,
-  {
-    name: 'curate',
-    help: [
-      'curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>]',
-      'curate validate|verify|todos|apply|commit --run <id>',
-    ],
-    needsBank: 2,
-    stdin: false,
-    async run([sub, ...rest]) {
-      if (!['prep', 'validate', 'verify', 'todos', 'apply', 'commit'].includes(sub)) {
-        console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--latest N] [--skip-session <id>] | validate|verify|todos|apply|commit --run <id>');
-        return 2;
-      }
-      const { curateCmd } = await import('./curate.mjs'); // script layer, lazy
-      return await curateCmd(sub, rest);
-    },
-  },
+  curateCmd,
   {
     name: 'search',
     help: [

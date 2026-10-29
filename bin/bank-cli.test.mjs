@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +112,7 @@ test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order
 
 test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS entry', async () => {
   const reg = await import('./registry.mjs');
-  for (const name of ['check', 'log-stub', 'context-guard', 'git-guard', 'log-close', 'context', 'backlog', 'recent']) {
+  for (const name of ['check', 'log-stub', 'context-guard', 'git-guard', 'log-close', 'context', 'backlog', 'recent', 'curate']) {
     const mod = await import(`./cmd/${name}.mjs`).catch(() => null);
     assert.ok(mod && mod.default, `bin/cmd/${name}.mjs must default-export descriptor`);
     const entry = reg.COMMANDS.find(c => c.name === name);
@@ -119,6 +120,8 @@ test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS en
       { name: entry.name, help: entry.help, needsBank: entry.needsBank, stdin: entry.stdin }, `bin/cmd/${name}.mjs descriptor`);
     assert.equal(typeof mod.default.run, 'function', `bin/cmd/${name}.mjs run`);
   }
+  const curateSrc = readFileSync(new URL('./cmd/curate.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(curateSrc, /^import .*curate\.mjs/m);
   const fresh = spawnSync(process.execPath, ['-e', "import('./bin/cmd/context.mjs').then(m=>console.log(typeof m.default.run))"], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
