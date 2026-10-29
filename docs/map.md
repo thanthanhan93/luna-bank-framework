@@ -82,7 +82,9 @@ Entry points:
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `slug()`, `byTaken()`, `itemLine()`.
   - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `rulesOf()`, `protocol()`, `protocolOutput()`, `glossary()`, `glossaryOutput()`, `checkProtocolRefs()` (exempts `glossary.md`, which is printed, from the "not named" rule); budget constants `RULES_MAX`, `INDEX_MAX`, `ITEM_WARN`, `BACKLOG_MAX`, `OUT_WARN`, `OC_MAX` (`OUT_MAX` is in `bin/paths.mjs`).
   - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
-  - `bin/stub.mjs`: session-end stubs: `logStub()`, `SECRETS`; internal `stubRun()` (stub rewrite, keeps `curated:` while signals are unchanged) and `opencodeRecords()` (`opencode session export`).
+  - `bin/stub.mjs`: session-end stubs: `logStub()`; internal `stubRun()` (stub rewrite, keeps `curated:` while signals are unchanged) and `opencodeRecords()` (`opencode session export`).
+  - `bin/secrets.mjs`: secret-scan regexes: `SECRETS`; used by `bin/stub.mjs` (redaction) and `bin/check.mjs` (lint).
+  - `bin/time.mjs`: local date formatting helpers, zero dependencies: `today()`; used by `bin/sync.mjs`, `bin/curate-apply.mjs`, `bin/backlog.mjs`.
   - `bin/guards.mjs`: hook guards: `contextGuard()`, `gitGuard()`.
   - `bin/check.mjs`: bank validation: `check()`, `checkData()`, `lintLog()`.
   - `bin/sync.mjs`: bank commit and push: `syncBank()`, `snapshotBank()` (async local commit, no push; used by `bin/serve.mjs` `POST /api/commit`).
