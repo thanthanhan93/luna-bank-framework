@@ -6,9 +6,10 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './secrets.mjs';
+const RULES_MAX = 100; // check-only rules-line budget (D16)
 
 // refs dir derived from the PROTOCOL URL (same protocol/ directory; both files sit in bin/)
 const BANK_REF = fileURLToPath(new URL('../protocol/', PROTOCOL)).replace(/\/$/, '');

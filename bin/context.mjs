@@ -7,8 +7,9 @@ import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './ba
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 
-// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
-export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 28000, CURATE_AT = 5;
+// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
+export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
+const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
 
 export function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
