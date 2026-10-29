@@ -38,20 +38,24 @@ test('claude source: missing transcript file -> records [] no throw; command mar
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].type, 'user');
   assert.equal(r.records[0].message.content, '/curate now');
-  // (e) control command -> record dropped
+  // (e) control command -> record kept with its original markup: the writer's `<` guard makes it never-a-turn,
+  // while S.user still becomes true (old scan semantics: control commands continued but the session had user activity)
   writeFileSync(tr, jl(uRec('<command-name>/clear</command-name>')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
-  assert.deepEqual(r.records, []);
+  assert.equal(r.records.length, 1);
+  assert.equal(r.records[0].type, 'user');
+  assert.match(r.records[0].message.content, /^<command-name>/);
   // (e2) command markup inside array content -> plain `name args` text
   writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/curate</command-name><command-args>now</command-args>' }])));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].type, 'user');
   assert.equal(r.records[0].message.content[0].text, '/curate now');
-  // (e3) control command in array content -> record dropped
+  // (e3) control command in array content -> record kept with original markup (same ruling as (e))
   writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/clear</command-name>' }])));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
-  assert.deepEqual(r.records, []);
+  assert.equal(r.records.length, 1);
+  assert.equal(r.records[0].message.content[0].text, '<command-name>/clear</command-name>');
   // (f) applies truth table; read() fields exact
   assert.equal(applies({ transcript_path: '/x' }, 'uuid'), true);
   assert.equal(applies({}, 'ses_x'), false);

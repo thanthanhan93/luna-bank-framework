@@ -14,15 +14,16 @@ function subRecords(h) {
 }
 
 // Command markup `<command-name>X</command-name><command-args>Y</command-args>` becomes plain `X Y` text (string content
-// or text items inside array content; control commands are dropped — no task content). Non-text items and markup without
-// a command-name tag keep their shape: the writer's `<` guard owns it.
+// or text items inside array content). Control commands (/clear etc.) keep their original markup: the writer's `<`
+// guard makes them never-a-turn while the record still counts the session as having user activity. Non-text items
+// and markup without a command-name tag keep their shape: the writer's `<` guard owns it.
 const controlRe = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)\b|^\/goal\s+clear$/; // session control: no task content
 const cmdParse = tx => {
   const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/);
   if (!cm) return null;
   const ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
   const cmdTxt = `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim();
-  return controlRe.test(cmdTxt) ? '' : cmdTxt;
+  return controlRe.test(cmdTxt) ? null : cmdTxt; // null: keep the record as-is (no markup, or control markup the writer's `<` guard owns)
 };
 function parseCommand(o) {
   if (o.type !== 'user') return [o];
