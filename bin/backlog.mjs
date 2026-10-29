@@ -24,6 +24,11 @@ export const doneChecker = proj => {
     return names.some(n => re.test(n));
   };
 };
+// todo targets with no open backlog file that are closed under backlog/done/
+export const closedTargets = (p, todos) => {
+  const isDone = doneChecker(p);
+  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
+};
 // id of the open item whose claim content equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
   const d = bdir(proj);
