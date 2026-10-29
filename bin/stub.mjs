@@ -6,7 +6,6 @@ import { execFileSync } from 'node:child_process';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { SECRETS } from './secrets.mjs';
-export { SECRETS }; // re-export: sync.mjs imports it from here
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter } from './logs.mjs';
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)

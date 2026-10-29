@@ -67,7 +67,6 @@ removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
 const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
   removeLink(join(oc, 'plugins', 'memory-bank.js'), ROOT);
-  removeLink(join(oc, 'agents', 'critic.md'), ROOT);
   const ocAgents = join(oc, 'agents');
   if (existsSync(ocAgents)) {
     for (const f of readdirSync(ocAgents)) removeLink(join(ocAgents, f), ROOT);

@@ -42,7 +42,7 @@ const lb = join(HOME, '.local', 'bin');
 if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 // 4 skills, curate agents; 5 rules
 for (const s of dirs(join(ROOT, 'agent-skills'))) link(join(HOME, '.claude', 'skills', s), join(ROOT, 'agent-skills', s), true);
-const agentDirs = ['curate', 'orchestrate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
+const agentDirs = ['curate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
 link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));

@@ -1,4 +1,4 @@
-// Session log helpers: stub detection, close and signal extraction, log state. Used by: bin/bank.mjs `log-close`, stub, recent, context, check, curate-prep, curate-commit.
+// Session log helpers: stub detection, close and signal extraction, log state. Used by: bin/bank.mjs `log-close`, stub, recent, context, check, guards, curate-prep, curate-commit.
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
