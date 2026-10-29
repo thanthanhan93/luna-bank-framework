@@ -139,7 +139,8 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 ## Invariants and gotchas
 
-- `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs`, and `bin/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; none imports `bin/bank.mjs` or `bin/registry.mjs`.
+- `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs`, and `bin/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; no module imports `bin/bank.mjs`.
+- `bin/cmd/context.mjs`, `bin/cmd/recent.mjs`, and `bin/cmd/search.mjs` import `bin/registry.mjs` only dynamically inside `run` (for `NO_BANK`).
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.

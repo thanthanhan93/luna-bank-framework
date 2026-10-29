@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory bank CLI; usage: see end of file. Spec: docs/spec/memory/{README,adapters}.md.
+// Memory bank CLI; USAGE is built from COMMANDS in bin/registry.mjs. Spec: docs/spec/memory/{README,adapters}.md.
 import { readFileSync, existsSync } from 'node:fs';
 import { BANK } from './paths.mjs';
 import { COMMANDS, NO_BANK } from './registry.mjs';
