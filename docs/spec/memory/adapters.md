@@ -4,7 +4,7 @@ CLI specifics live in adapters; the logic is in one CLI-neutral script. Any CLI 
 
 ## Script
 
-One CLI, `$BANK_FRAMEWORK/bin/bank.mjs`, dispatching to modules in `bin/`. Budgets are constants in `bin/context.mjs`; there is no config file.
+One CLI, `$BANK_FRAMEWORK/bin/bank.mjs`, dispatching to modules in `bin/`. Budgets are constants in `bin/context.mjs` and `bin/check.mjs`; there is no config file.
 Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symlink made by `bank setup`), else `~/bank`. Code lives at `$BANK_FRAMEWORK`, else `~/.config/luna-bank/framework` (symlink). `bank setup [--dry]` creates the bank skeleton, these links, `~/.local/bin/bank`, skill/rules links, installs the plugin via `claude plugin` and, when `~/.config/opencode` exists, the opencode links; idempotent, never overwrites, exit 1 on conflict or failed `check`.
 
 | Subcommand | Does | Exit |
