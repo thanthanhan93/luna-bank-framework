@@ -13,16 +13,33 @@ function subRecords(h) {
   return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
 }
 
-// Command markup `<command-name>X</command-name><command-args>Y</command-args>` becomes plain `X Y` text; session-control commands are dropped
-// (no task content). Non-user records and non-string content keep their markup: the writer's `<` guard owns it.
+// Command markup `<command-name>X</command-name><command-args>Y</command-args>` becomes plain `X Y` text (string content
+// or text items inside array content; control commands are dropped — no task content). Non-text items and markup without
+// a command-name tag keep their shape: the writer's `<` guard owns it.
 const controlRe = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)\b|^\/goal\s+clear$/; // session control: no task content
-function parseCommand(o) {
-  if (o.type !== 'user' || typeof o.message?.content !== 'string') return [o];
-  const tx = o.message.content, cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/);
-  if (!cm) return [o];
+const cmdParse = tx => {
+  const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/);
+  if (!cm) return null;
   const ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
   const cmdTxt = `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim();
-  return controlRe.test(cmdTxt) ? [] : [{ ...o, message: { ...o.message, content: cmdTxt } }];
+  return controlRe.test(cmdTxt) ? '' : cmdTxt;
+};
+function parseCommand(o) {
+  if (o.type !== 'user') return [o];
+  const c = o.message?.content;
+  if (typeof c === 'string') {
+    const t = cmdParse(c);
+    if (t === null) return [o];
+    return t === '' ? [] : [{ ...o, message: { ...o.message, content: t } }];
+  }
+  if (!Array.isArray(c)) return [o];
+  const items = c.flatMap(x => {
+    if (x?.type !== 'text' || typeof x.text !== 'string') return [x];
+    const t = cmdParse(x.text);
+    if (t === null) return [x];
+    return t === '' ? [] : [{ ...x, text: t }];
+  });
+  return items.length ? [{ ...o, message: { ...o.message, content: items } }] : [];
 }
 
 // Reads the session's records: the main transcript JSONL (each line `_l`-tagged), command markup parsed, subagent records appended.

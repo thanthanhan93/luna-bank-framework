@@ -42,6 +42,16 @@ test('claude source: missing transcript file -> records [] no throw; command mar
   writeFileSync(tr, jl(uRec('<command-name>/clear</command-name>')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.deepEqual(r.records, []);
+  // (e2) command markup inside array content -> plain `name args` text
+  writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/curate</command-name><command-args>now</command-args>' }])));
+  r = read({ transcript_path: tr }, 'abcdef12-3456');
+  assert.equal(r.records.length, 1);
+  assert.equal(r.records[0].type, 'user');
+  assert.equal(r.records[0].message.content[0].text, '/curate now');
+  // (e3) control command in array content -> record dropped
+  writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/clear</command-name>' }])));
+  r = read({ transcript_path: tr }, 'abcdef12-3456');
+  assert.deepEqual(r.records, []);
   // (f) applies truth table; read() fields exact
   assert.equal(applies({ transcript_path: '/x' }, 'uuid'), true);
   assert.equal(applies({}, 'ses_x'), false);
