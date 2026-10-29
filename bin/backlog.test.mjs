@@ -4,6 +4,7 @@ import { rmSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync } 
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
+import { today as localToday } from './time.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -38,6 +39,17 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.equal(run(bank, repo, 'backlog', 'add', 'With Source', '--source', 'work/bl1/log/session.md').status, 0);
   const srcFile = readFileSync(join(bank, 'work/bl1/backlog/with-source.md'), 'utf8');
   assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nsource: work\/bl1\/log\/session\.md\n---/m);
+
+  // add writes local calendar date (not UTC): test with fixed TZ Pacific/Pago_Pago
+  const pagoBank = tmp(), pagoRepo = mkrepo('blpago');
+  const pagoProc = execFileSync('node', [SCRIPT, 'backlog', 'add', 'Pago Task', '--project', 'blpago'], {
+    env: { ...process.env, MEMORY_BANK: pagoBank, TZ: 'Pacific/Pago_Pago' },
+    encoding: 'utf8',
+  });
+  assert.equal(pagoProc.trim(), 'pago-task');
+  const pagoExpected = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Pago_Pago' }).format(new Date());
+  const pagoContent = readFileSync(join(pagoBank, 'work/blpago/backlog/pago-task.md'), 'utf8');
+  assert.match(pagoContent, new RegExp(`^created: ${pagoExpected}$`, 'm'));
   assert.equal(run(bank, repo, 'backlog', 'add', 'Src Inject', '--source', 'work/bl1/log/session.md\ninjected: true').status, 0);
   const injFile = readFileSync(join(bank, 'work/bl1/backlog/src-inject.md'), 'utf8');
   assert.doesNotMatch(injFile, /^injected:/m);
@@ -85,9 +97,9 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   run(bank, wt, 'backlog', 'claim', 'do-x');
   const cur = br;
   put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
-  const utc = () => new Date().toISOString().slice(0, 10), today = utc();
+  const today = localToday();
   const dn = run(bank, wt, 'backlog', 'done', 'do-x');
-  const sameDay = utc() === today; // UTC date rolled between calls: skip date-dependent assertions (flake)
+  const sameDay = localToday() === today; // local date rolled between calls: skip date-dependent assertions (flake)
   assert.equal(dn.status, 0); if (sameDay) assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
@@ -125,7 +137,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
   const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
-  if (sameDay && utc() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same UTC date for both calls, else the target name differs
+  if (sameDay && localToday() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same local date for both calls, else the target name differs
 });
 
 test('backlog clean: removed verb exits 2 with usage; item and claim files untouched', () => {
