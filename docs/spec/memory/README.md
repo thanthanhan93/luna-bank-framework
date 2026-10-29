@@ -2,7 +2,7 @@
 
 One memory bank shared by all projects and all coding CLIs. Markdown in a git repo is the source of truth; one Node.js ESM `.mjs` script (zero dependencies) loads it into a session and checks it. Claude Code is supported first, opencode next ([adapters](adapters.md)).
 
-Terms: [`glossary.md`](glossary.md). Not built yet: [`roadmap.md`](roadmap.md). Why: [`../../adr/0032-memory-bank.md`](../../adr/0032-memory-bank.md).
+Terms: [`protocol/glossary.md`](../../../protocol/glossary.md). Why: [`../../adr/0032-memory-bank.md`](../../adr/0032-memory-bank.md).
 
 ## Problem
 
@@ -175,7 +175,7 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 `bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
-`ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first ([roadmap](roadmap.md#fts5-index)); then semantic search on the same trigger.
+`ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first (shipped as `bank search`, [ADR 0036](../../adr/0036-ollama-embeddings.md)); then semantic search on the same trigger.
 
 ## Lesson lifecycle
 

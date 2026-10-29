@@ -1,2 +1,3 @@
 eval/results/
 .env
+.DS_Store

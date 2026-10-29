@@ -1,6 +1,6 @@
 # Curate agents dedup: one owner per rule
 
-Status: accepted; spec edits pending.
+Status: accepted; implemented (`docs/spec/memory/curator.md` describes `curate-dedup`).
 Backlog: `curate-agents-dedup-protocol-owns-rules-curate-roles-as-agen`.
 
 ## Problem
