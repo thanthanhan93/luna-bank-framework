@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK, isDir, project } from './paths.mjs';
-import { SECRETS } from './stub.mjs';
+import { SECRETS } from './secrets.mjs';
 import { today } from './time.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
