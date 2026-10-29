@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { readJson } from './curate-lib.mjs';
+import { COMMANDS } from './registry.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -8,7 +9,6 @@ import { execFileSync } from 'node:child_process';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mapPath = resolve(root, 'docs/map.md');
-const bankPath = resolve(root, 'bin/bank.mjs');
 const mapText = () => readFileSync(mapPath, 'utf8');
 const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 const topLevel = new Set(tracked.map(f => f.split('/')[0]));
@@ -35,8 +35,9 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
   for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
 });
 
-test('map.md: every backticked name() exists in bin/*.mjs or adapters/opencode/*.js', () => {
+test('map.md: every backticked name() exists in bin/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
   const files = [...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin', f)),
+    ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/cmd', f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
   const fns = [...new Set([...mapText().matchAll(/`([A-Za-z_$][\w$]*)\(\)`/g)].map(m => m[1]))];
@@ -47,10 +48,12 @@ test('map.md: every backticked name() exists in bin/*.mjs or adapters/opencode/*
 });
 
 test('map.md: every bank.mjs command is listed', () => {
-  const cmds = [...readFileSync(bankPath, 'utf8').matchAll(/^if \(cmd === '([a-z-]+)'/gm)].map(m => m[1]);
-  assert.ok(cmds.length > 8, 'expected dispatched commands in bin/bank.mjs');
+  const cmds = COMMANDS.map(c => c.name);
+  assert.ok(cmds.length > 8, 'expected dispatched commands in bin/registry.mjs');
   const m = mapText().match(/\n## Entry points and external dependencies\n([\s\S]*?)(?=\n## |$)/);
   assert.ok(m, 'Entry points section not found');
+  assert.ok(m[1].includes('`bin/registry.mjs`'), 'add bin/registry.mjs to docs/map.md Entry points');
+  assert.ok(m[1].includes('`bin/cmd/`'), 'add bin/cmd/ to docs/map.md Entry points');
   for (const c of cmds) assert.ok(m[1].includes(`\`${c}\``), `add to docs/map.md under bin/bank.mjs: - \`${c}\`: <function and what it does>`);
 });
 

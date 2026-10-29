@@ -33,20 +33,3 @@ if (entry.stdin) {
 }
 const code = await entry.run(args, { rawStdin });
 if (code !== undefined) process.exit(code);
-/*
-if (cmd === 'context')
-if (cmd === 'log-stub')
-if (cmd === 'log-close')
-if (cmd === 'context-guard')
-if (cmd === 'git-guard')
-if (cmd === 'check')
-if (cmd === 'backlog')
-if (cmd === 'recent')
-if (cmd === 'curate')
-if (cmd === 'search')
-if (cmd === 'sync')
-if (cmd === 'ui')
-if (cmd === 'setup')
-if (cmd === 'uninstall')
-*/
-
