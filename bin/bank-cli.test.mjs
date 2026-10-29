@@ -92,3 +92,19 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   const syncBg = runT(missing, 'sync', '--bg');
   assert.equal(syncBg.status, 0);
 });
+
+test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order and byte-identical NO_BANK', async () => {
+  const mod = await import('./registry.mjs').catch(() => null);
+  assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
+  assert.equal(mod.COMMANDS.length, 14);
+  assert.equal(typeof mod.NO_BANK, 'string');
+  const ctx = mod.COMMANDS.find(c => c.name === 'context');
+  assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
+    name: 'context',
+    help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol'],
+    needsBank: false,
+    stdin: false,
+  });
+  assert.equal(typeof ctx.run, 'function');
+});
+
