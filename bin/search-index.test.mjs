@@ -1,17 +1,13 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSync, symlinkSync, chmodSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, rmSync, readFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmp, mkput } from './testkit.mjs';
 import { spawnSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { search, searchFull, indexAll, chunkNote } from './search.mjs';
 
-// Teardown: every tmp() dir is removed after this file's run (also the ones per-test rmSync misses); they used to pile up in tmpdir.
-const made = [];
-const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-'))); made.push(d); return d; };
-after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
-const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
+const put = mkput(0);
 const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
 const mk = () => {
   const b = tmp();

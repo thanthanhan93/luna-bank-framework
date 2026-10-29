@@ -1,9 +1,11 @@
+// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/bank.mjs `sync`, bin/curate-commit.mjs, bin/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK, isDir, project } from './paths.mjs';
 import { SECRETS } from './stub.mjs';
+import { today } from './time.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
@@ -69,7 +71,7 @@ export async function snapshotBank(msgFile = '') {
   if (snap.status === 0 && held.length) snap = await runGit(['reset', '-q', '--', ...held]);
   let committed = false;
   if (snap.status === 0 && (await runGit(['diff', '--cached', '--quiet'])).status !== 0) {
-    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const day = today();
     snap = await runGit(['commit', '-q', ...(msgFile ? ['-F', msgFile] : ['-m', `bank: ${project() || 'snapshot'} ${day}`])]);
     if (snap.status === 0) committed = true;
   }

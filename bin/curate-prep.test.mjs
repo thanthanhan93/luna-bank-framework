@@ -71,8 +71,11 @@ test('prep: stub with closed skips the live-transcript wait', () => {
   assert.deepEqual(u.units, []);
 });
 
-test('prep: removed --units flag exits 2 with a message', () => {
-  const r = run(prepBank(), 'curate', 'prep', '--units', '--project', 'p'); assert.equal(r.status, 2); assert.match(r.stderr, /--units was removed/);
+test('prep: ignores unknown flags like --units and runs normally', () => {
+  const r = run(prepBank(), 'curate', 'prep', '--units', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /--units was removed/);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
 });
 
 test('prep --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {

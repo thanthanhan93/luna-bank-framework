@@ -1,6 +1,8 @@
+// Backlog items (list/add/claim/done/release/drop) and claim keys. Used by: bin/bank.mjs `backlog`, bin/context.mjs, bin/curate-todos.mjs, bin/serve.mjs.
 import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
+import { today } from './time.mjs';
 
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 
@@ -58,7 +60,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${new Date().toISOString().slice(0, 10)}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:${intent ? ` ${intent}` : ''}\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${today()}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:${intent ? ` ${intent}` : ''}\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
@@ -111,7 +113,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (verb === 'done') {
     const id = a;
-    const date = new Date().toISOString().slice(0, 10);
+    const date = today();
     const rel = join('done', `${id}-${date}.md`), dest = join(d, rel);
     if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });

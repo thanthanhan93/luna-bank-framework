@@ -1,3 +1,4 @@
+// Recent activity summary (logs, git) for session start and `bank recent`. Used by: bin/bank.mjs `recent`, bin/context.mjs.
 import { statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';

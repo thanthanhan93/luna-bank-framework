@@ -1,18 +1,12 @@
+// Context-size and git-branch guards run as hooks. Used by: bin/bank.mjs `context-guard` and git-guard (hooks/hooks.json).
 import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, closeSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, basename, dirname } from 'node:path';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { BANK } from './paths.mjs';
+import { BANK, project } from './paths.mjs';
+import { isStub } from './logs.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
-// Project = basename of the parent of the git common dir of cwd (paths.mjs project() parameterised; '' when not a repo).
-const projectOf = cwd => {
-  try {
-    const gd = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
-    if (!gd) return '';
-    return basename(gd) === '.git' ? basename(dirname(gd)) : basename(gd).replace(/\.git$/, '');
-  } catch { return ''; }
-};
 const say = (event, msg) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: msg } }));
 // Every 10 user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
 function turnNudge(h, san) {
@@ -22,11 +16,11 @@ function turnNudge(h, san) {
   if (prev.length === 2 && /^\d+$/.test(prev[0]) && /^\d+$/.test(prev[1])) { n = +prev[0]; born = +prev[1]; }
   writeFileSync(f, `${n + 1} ${born}`); // birth kept in content: birthtimeMs is unreliable on some filesystems
   if ((n + 1) % 10 !== 0) return;
-  const proj = projectOf(h.cwd);
+  const proj = project(h.cwd);
   if (!proj) return;
   const d = join(BANK, 'work', proj, 'log');
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
-  const logged = ents.filter(x => !x.includes('-stub-')).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
+  const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
   if (!logged) say(h.hook_event_name, `bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
 function contextGuard(input) {
@@ -108,7 +102,7 @@ function gitGuard(input) {
     const bi = args.findIndex(a => /^-[bB]$/.test(a));
     const wtBranch = bi >= 0 ? args[bi + 1] : '';
     if (wtBranch) {
-      const proj = projectOf(cwd);
+      const proj = project(cwd);
       if (proj) {
         const d = join(BANK, 'work', proj, 'backlog');
         let ents; try { ents = readdirSync(d); } catch { ents = []; }

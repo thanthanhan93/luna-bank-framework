@@ -8,10 +8,6 @@ import { pairUnits, unitText, writeJson, sessionOf } from './curate-lib.mjs';
 
 export function prep(ctx) {
   const { o, cacheDir } = ctx;
-  if (o.units !== undefined) {
-    console.error('bank: curate prep: --units was removed; plain `curate prep` runs the units pipeline');
-    return 2;
-  }
   const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
   if (!Number.isInteger(batch) || batch < 1) {
     console.error('bank: curate prep: --batch needs an integer >= 1');

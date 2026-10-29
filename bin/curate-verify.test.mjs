@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -162,7 +163,7 @@ test('verify: slug/path/src derived from target', () => {
 });
 
 test('verify: units.json without started fails (older run dir); malformed started too', () => {
-  const { b, id, d } = flow(), f = join(d, 'units.json'), u = JSON.parse(readFileSync(f, 'utf8'));
+  const { b, id, d } = flow(), f = join(d, 'units.json'), u = readJson(f);
   for (const bad of [undefined, 'x', null]) { writeFileSync(f, JSON.stringify({ ...u, started: bad })); const r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /run predates verify; rerun curate prep/); }
 });
 
