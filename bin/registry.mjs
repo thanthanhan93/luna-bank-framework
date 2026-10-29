@@ -4,7 +4,6 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from './paths.mjs';
 import { syncBank } from './sync.mjs';
-import { recent } from './recent.mjs';
 import contextCmd from './cmd/context.mjs';
 import checkCmd from './cmd/check.mjs';
 import logStubCmd from './cmd/log-stub.mjs';
@@ -12,6 +11,7 @@ import logCloseCmd from './cmd/log-close.mjs';
 import contextGuardCmd from './cmd/context-guard.mjs';
 import gitGuardCmd from './cmd/git-guard.mjs';
 import backlogCmd from './cmd/backlog.mjs';
+import recentCmd from './cmd/recent.mjs';
 
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
@@ -23,19 +23,7 @@ export const COMMANDS = [
   gitGuardCmd,
   checkCmd,
   backlogCmd,
-  {
-    name: 'recent',
-    help: ['recent [--days N]'],
-    needsBank: false,
-    stdin: false,
-    run([sub, ...rest]) {
-      const a = [sub, ...rest].filter(Boolean), i = a.indexOf('--days'), n = i >= 0 ? a[i + 1] : '2';
-      if (a.length !== (i >= 0 ? 2 : 0) || !/^[1-9]\d*$/.test(n ?? '')) { console.error('usage: bank.mjs recent [--days N]'); return 2; }
-      if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }
-      try { recent(Number(n)); } catch (e) { console.error(`bank: recent: ${e.message}`); return 1; }
-      return 0;
-    },
-  },
+  recentCmd,
   {
     name: 'curate',
     help: [

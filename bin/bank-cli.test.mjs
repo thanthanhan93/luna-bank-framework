@@ -111,7 +111,7 @@ test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order
 
 test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS entry', async () => {
   const reg = await import('./registry.mjs');
-  for (const name of ['check', 'log-stub', 'context-guard', 'git-guard', 'log-close', 'context', 'backlog']) {
+  for (const name of ['check', 'log-stub', 'context-guard', 'git-guard', 'log-close', 'context', 'backlog', 'recent']) {
     const mod = await import(`./cmd/${name}.mjs`).catch(() => null);
     assert.ok(mod && mod.default, `bin/cmd/${name}.mjs must default-export descriptor`);
     const entry = reg.COMMANDS.find(c => c.name === name);
