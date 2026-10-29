@@ -13,7 +13,7 @@
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
 With the eval pad shape, 50/100/200 stay under OUT_WARN (max ~8.6KB at 200), so nothing is shed; D18 shedding starts at ~400.
-Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/context.mjs`. (`bank.mjs check` warns on padded banks over 100 lines (D16); the real run does not call it.)
+Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/check.mjs`. (`bank.mjs check` warns on padded banks over 100 lines (D16); the real run does not call it.)
 Baseline 2026-10-24 (sonnet `--repeat 3`, protocol as of PR #94): 77/81, mean 95.1% sd 2.1%.
 Fails: change-1 0/3 (agent refuses the explicit delete order: the protocol said "never edit or delete the note yourself" and it only logged `CORRECTS`), work-1 2/3 (flaky: flag not in `cli.mjs`).
 After the protocol/ restructure 2026-10-24 (same run shape): 79/81, mean 97.5% sd 2.1%; change-1 3/3, write-1 3/3, guard-1 3/3.
