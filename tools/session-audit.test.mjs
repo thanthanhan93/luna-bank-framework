@@ -11,7 +11,7 @@ const root = tmp('sa-');
 const proj = path.join(root, '-x-proj'); fs.mkdirSync(proj, { recursive: true });
 const big = path.join(root, 'big.txt'); fs.writeFileSync(big, 'x\n'.repeat(400));
 const T = m => new Date(Date.UTC(2026, 9, 18, 12, m)).toISOString().replace('Z', '');
-const ts = m => new Date(2026, 9, 18, 12, m).toISOString();
+const ts = m => new Date(Date.UTC(2026, 9, 18, 12, m)).toISOString();
 const asst = (id, m, u, content = [], model = 'claude-opus-5-5') => ({ timestamp: ts(m), message: { id, role: 'assistant', model, usage: u, content } });
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const res = (id, text) => ({ timestamp: ts(0), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
