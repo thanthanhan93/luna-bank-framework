@@ -1,5 +1,5 @@
 // Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/bank.mjs `context`, bin/check.mjs.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
@@ -7,8 +7,9 @@ import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './ba
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 
-// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs.
-export const RULES_MAX = 100, INDEX_MAX = 120, ITEM_WARN = 20, BACKLOG_MAX = 30, OUT_WARN = 9000, OC_MAX = 28000, CURATE_AT = 5;
+// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
+export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
+const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
 
 export function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
@@ -19,16 +20,6 @@ export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
 const GLOSSARY = new URL('../protocol/glossary.md', import.meta.url); // printed at session start (own command, own cap), before the protocol
 const BANK_BIN = fileURLToPath(new URL('./bank.mjs', import.meta.url));
 const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
-export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
-  const bad = [], named = new Set();
-  for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
-    named.add(ref);
-    if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
-  }
-  // a ref no trigger names is never read
-  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && f !== 'glossary.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
-  return bad;
-};
 const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF); // print the resolved path
 export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));

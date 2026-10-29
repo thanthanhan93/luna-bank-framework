@@ -55,7 +55,7 @@ knowledge/<project>/<slug>.md             # facts, decisions for one project (ex
 Default 2 days, current project first.
 Session-start context prints one `recent (2d): ...` slug line.
 
-No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/context.mjs`.
+No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/context.mjs` and `bin/check.mjs`.
 
 ## Layers
 
