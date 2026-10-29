@@ -6,10 +6,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { backlogCmd, slug, okId, doneChecker, isOpen, itemPath } from './backlog.mjs';
+import { one, readJson, writeJson } from './util.mjs';
 import {
-  one,
-  readJson,
-  writeJson,
   logOf,
   appendTodo,
   groupErrors,

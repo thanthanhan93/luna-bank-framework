@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson, lessonGroups, groupSrc } from './curate-lib.mjs';
+import { readJson, writeJson } from './util.mjs';
+import { lessonGroups, groupSrc } from './curate-lib.mjs';
 import { today } from './time.mjs';
 
 function showDrafts(R, ctx) {
