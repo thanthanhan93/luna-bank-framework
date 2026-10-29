@@ -4,25 +4,25 @@ import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 
-export const LABELS = ['fact', 'lesson', 'todo', 'drop'];
-export const DROP_REASONS = ['in-repo', 'not-durable'];
-export const STATUSES = ['new', 'updated', 'dup', 'skip'];
+const LABELS = ['fact', 'lesson', 'todo', 'drop'];
+const DROP_REASONS = ['in-repo', 'not-durable'];
+const STATUSES = ['new', 'updated', 'dup', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
-export const SLUG = '[a-z0-9][a-z0-9-]*';
+const SLUG = '[a-z0-9][a-z0-9-]*';
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
-export const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, JSON.stringify(o, null, 1) + '\n');
 };
 export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
+const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----
 
@@ -180,7 +180,7 @@ export const closedTargets = (p, todos) => {
   );
 };
 
-export function readReportFiles(R) {
+function readReportFiles(R) {
   const d = join(R.dir, 'writer');
   if (!existsSync(d)) return [];
   return readdirSync(d)

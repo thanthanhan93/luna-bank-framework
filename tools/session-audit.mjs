@@ -9,7 +9,7 @@ const TOP_SOURCES = 12, TOP_ITEMS = 8, TOP_RUNS = 5, TOP_FILES = 5, CHARS_PER_TO
 const IMG_EXT = /\.(png|jpe?g|gif|webp|pdf)$/i;
 const USAGE = 'node tools/session-audit.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project <substr>] [--session <id prefix>] [--forks] [--json] [--root <dir>] [--router-db <path>]';
 
-export function parseArgs(argv) {
+function parseArgs(argv) {
   const o = { json: false, forks: false }; const t = new Date();
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   for (let i = 0; i < argv.length; i++) {

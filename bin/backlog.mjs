@@ -1,3 +1,4 @@
+// Backlog items (list/add/claim/done/release/drop) and claim keys. Used by: bin/bank.mjs `backlog`, bin/context.mjs, bin/curate-todos.mjs, bin/serve.mjs.
 import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
