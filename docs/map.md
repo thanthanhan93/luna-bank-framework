@@ -80,11 +80,13 @@ Entry points:
 - Modules (flat in `bin/`; leaf first, imports go downward):
   - `bin/paths.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout) consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
   - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
-  - `bin/logs.mjs`: log files and signals; owns the log/stub name format and the `session:` field, consumed by `bin/stub.mjs` and `bin/curate-prep.mjs`: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `isStub()`, `STUB_PREFIX`, `STUB_PREFIX_RE`, `stubId()`, `stubName()`, `sessionOf()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
+  - `bin/logs.mjs`: log files and signals; owns the log/stub name format and the `session:` field, consumed by `bin/stub.mjs` and `bin/curate-prep.mjs`: `logs()`, `logState()` (live-transcript check skips `opencode ` pointer stubs), `extractSignals()`, `stubNoise()`, `isStub()`, `STUB_PREFIX`, `STUB_PREFIX_RE`, `stubId()`, `stubName()`, `sessionOf()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `itemPath()`, `claimPath()`, `itemRel()`, `bdirRel()`, `isOpen()`, `okId()`, `doneChecker()`, `claimedBy()`, `backlogOf()`, `slug()`, `byTaken()`, `itemLine()`, `closedTargets()`; sole owner of the backlog file layout; other modules ask it.
   - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `rulesOf()`, `protocol()`, `protocolOutput()`, `glossary()`, `glossaryOutput()`; budget constants `INDEX_MAX`, `OUT_WARN`, `OC_MAX` exported (check imports them; `OUT_MAX` is in `bin/paths.mjs`); `ITEM_WARN`, `BACKLOG_MAX`, `CURATE_AT` internal to `rulesOutput()`.
   - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
-  - `bin/stub.mjs`: session-end stubs: `logStub()`; internal `stubRun()` (stub rewrite, keeps `curated:` while signals are unchanged) and `opencodeRecords()` (`opencode session export`).
+  - `bin/stub-claude.mjs` (leaf): Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup; exports `applies(h, sid)` and `read(h, sid)` (normalized records).
+  - `bin/stub-opencode.mjs` (leaf): opencode session source for the log stub: `ses_` ids, `opencode session export`, export to normalized records; exports `applies(h, sid)` and `read(h, sid)`.
+  - `bin/stub.mjs`: generic stub writer + `SOURCES` pick of a session source: `logStub()`; internal `stubRun()` (stub rewrite, keeps `curated:` while signals are unchanged); sources hand it normalized records per the contract in its header comment.
   - `bin/secrets.mjs`: secret-scan regexes: `SECRETS`; used by `bin/stub.mjs` (redaction), `bin/check.mjs` (lint) and `bin/sync.mjs` (snapshot hold-back).
   - `bin/time.mjs`: local date formatting helpers, zero dependencies: `today()`; used by `bin/sync.mjs`, `bin/curate-apply.mjs`, `bin/backlog.mjs`.
   - `bin/guards.mjs`: hook guards: `contextGuard()`, `gitGuard()`.
@@ -118,7 +120,7 @@ Entry points:
 External CLIs shelled out to:
 - `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup (`git()`, `gitBank()` in `bin/paths.mjs`), `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
 - `gh`: `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
-- `opencode`: `opencodeRecords()` runs `opencode session export` for stubs.
+- `opencode`: `bin/stub-opencode.mjs` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
 
 Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test).
