@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
+import { doneChecker, isOpen } from './backlog.mjs';
 
 const LABELS = ['fact', 'lesson', 'todo', 'drop'];
 const DROP_REASONS = ['in-repo', 'not-durable'];
@@ -15,7 +16,6 @@ export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
@@ -162,22 +162,10 @@ export function outcomeLines(R, reports, todos, drops, rules, closed = new Set()
   return outs;
 }
 
-// id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
-export const doneChecker = p => {
-  const d = join(BANK, 'work', p, 'backlog', 'done');
-  const names = existsSync(d) ? readdirSync(d) : [];
-  return id => {
-    const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
-    return names.some(n => re.test(n));
-  };
-};
-
 // todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
-  return new Set(
-    todos.map(t => t.target).filter(id => !existsSync(join(BANK, `work/${p}/backlog/${id}.md`)) && isDone(id))
-  );
+  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
 
 function readReportFiles(R) {
