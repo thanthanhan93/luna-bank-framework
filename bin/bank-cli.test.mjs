@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmp, mkbank, mkrepo, run, runT } from './testkit.mjs';
+
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const r = runT(tmp(), flag);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, EXPECTED_USAGE);
+    assert.equal(r.stderr, '');
+  }
+});
+
+test('bank.mjs unknown or missing command prints exact USAGE to stderr and exits 2', () => {
+  for (const args of [[], ['nonexistent-cmd']]) {
+    const r = runT(tmp(), ...args);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.equal(r.stderr, EXPECTED_USAGE);
+  }
+});
+
+test('bank.mjs NO_BANK exit codes and byte-identical output per command', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  const expectedNoBank = `bank: no bank at ${missing}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${REPO_ROOT}/bin/bank.mjs setup\n`;
+  const c1 = runT(missing, 'check');
+  assert.equal(c1.status, 1);
+  assert.equal(c1.stderr, expectedNoBank);
+
+  for (const cmd of [['backlog', 'list', '--project', 'p'], ['recent'], ['curate', 'prep'], ['search', 'term']]) {
+    const r = runT(missing, ...cmd);
+    assert.equal(r.status, 2, `expected exit 2 for ${cmd[0]}`);
+    assert.equal(r.stderr, expectedNoBank);
+  }
+
+  const sBadK = runT(missing, 'search', '--k', 'bad', 'term');
+  assert.equal(sBadK.status, 2);
+  assert.equal(sBadK.stderr, `bank: search: --k needs an integer >= 1 (got bad); using 5\n${expectedNoBank}`);
+
+  const ctxRules = runT(missing, 'context', 'rules');
+  assert.equal(ctxRules.status, 0);
+  assert.equal(ctxRules.stdout, expectedNoBank);
+
+  for (const sub of ['protocol', 'glossary']) {
+    const r = runT(missing, 'context', sub);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  }
+});
+
+test('bank.mjs usage errors and happy paths for context, log-close, recent, backlog, sync', () => {
+  const b = mkbank();
+  const repo = mkrepo('proj');
+  const missing = join(tmp(), 'no-such-bank');
+
+  const ctxBad = run(b, repo, 'context', 'bad');
+  assert.equal(ctxBad.status, 0);
+  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | index | glossary | protocol>\n');
+
+  const lcBad = run(b, repo, 'log-close');
+  assert.equal(lcBad.status, 0);
+  assert.equal(lcBad.stderr, 'usage: bank.mjs log-close <file>\n');
+
+  const logFile = join(b, 'work/proj/log/2026-01-01-0100-x.md');
+  const lcOk = run(b, repo, 'log-close', logFile);
+  assert.equal(lcOk.status, 0);
+
+  const recBadMissingBank = runT(missing, 'recent', '--days', '0');
+  assert.equal(recBadMissingBank.status, 2);
+  assert.equal(recBadMissingBank.stderr, 'usage: bank.mjs recent [--days N]\n');
+
+  const recBad = run(b, repo, 'recent', '--days', '0');
+  assert.equal(recBad.status, 2);
+  assert.equal(recBad.stderr, 'usage: bank.mjs recent [--days N]\n');
+
+  const recOk = run(b, repo, 'recent', '--days', '1');
+  assert.equal(recOk.status, 0);
+
+  const blBad = run(b, repo, 'backlog', 'invalid-verb');
+  assert.equal(blBad.status, 2);
+  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|drop> [args]\n');
+
+  const syncBad = run(b, repo, 'sync', '--msg');
+  assert.equal(syncBad.status, 1);
+  assert.equal(syncBad.stderr, 'bank sync: cannot read --msg file: missing path\n');
+
+  const syncBg = runT(missing, 'sync', '--bg');
+  assert.equal(syncBg.status, 0);
+});
