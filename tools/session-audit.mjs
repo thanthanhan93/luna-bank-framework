@@ -34,8 +34,8 @@ const lineCache = new Map();
 const lines = f => { if (!lineCache.has(f)) { let n = 0; try { n = fs.readFileSync(f, 'utf8').split('\n').length; } catch {} lineCache.set(f, n); } return lineCache.get(f); };
 
 export function collect(o) {
-  const lo = new Date(o.since + 'T00:00:00Z').getTime();
-  const hi = o.until ? new Date(o.until + 'T23:59:59.999Z').getTime() : Infinity;
+  const lo = new Date(o.since + 'T00:00:00').getTime();
+  const hi = o.until ? new Date(o.until + 'T23:59:59.999').getTime() : Infinity;
   const mainFiles = [], subFiles = [];
   for (const d of fs.readdirSync(o.root)) {
     const p = path.join(o.root, d); if (!fs.statSync(p).isDirectory() || (o.project && !d.includes(o.project))) continue;

@@ -10,7 +10,7 @@ import { collect, render, forkGuard, collectForks, renderForks } from './session
 const root = tmp('sa-');
 const proj = path.join(root, '-x-proj'); fs.mkdirSync(proj, { recursive: true });
 const big = path.join(root, 'big.txt'); fs.writeFileSync(big, 'x\n'.repeat(400));
-const ts = m => new Date(Date.UTC(2026, 9, 18, 12, m)).toISOString();
+const ts = m => new Date(2026, 9, 18, 12, m).toISOString();
 const asst = (id, m, u, content = [], model = 'claude-opus-5-5') => ({ timestamp: ts(m), message: { id, role: 'assistant', model, usage: u, content } });
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const res = (id, text) => ({ timestamp: ts(0), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
@@ -74,11 +74,11 @@ test('growth: base share and sources attributed, no negative', () => {
 // (the 40c6bbdd / c861dd71 trap, audit 2026-10-22 item 4). Fixtures only; never real transcripts.
 const froot = tmp('saf-');
 const fp = path.join(froot, '-x-fproj'); fs.mkdirSync(fp, { recursive: true });
-const TF = m => new Date(Date.UTC(2026, 9, 21, 20, m)).toISOString(); // minute 113 rolls over to 21:53Z
+const TF = m => new Date(2026, 9, 21, 12, m).toISOString(); // minute 113 rolls over to 13:53 local
 const fmsg = (uuid, m, extra = {}) => ({ timestamp: TF(m), uuid, type: 'user', message: { role: 'user', content: 'hi' }, ...extra });
 const fam = (id, m) => ({ timestamp: TF(m), uuid: id + '-u', type: 'assistant', message: { id, role: 'assistant', model: 'claude-opus-5-5', usage: U(10, 0, 0, 5), content: [] } });
-w(path.join(fp, 'dead1111.jsonl'), [fmsg('u1', 0), fam('m1', 30)]); // stops at 20:30Z
-w(path.join(fp, 'live2222.jsonl'), [ // same first record, forkedFrom the dead copy, continues to 21:53Z
+w(path.join(fp, 'dead1111.jsonl'), [fmsg('u1', 0), fam('m1', 30)]); // stops at 12:30 local
+w(path.join(fp, 'live2222.jsonl'), [ // same first record, forkedFrom the dead copy, continues to 13:53 local
   fmsg('u1', 0, { forkedFrom: { sessionId: 'dead1111', messageUuid: 'u1' } }), fam('m1', 30), fam('m2', 113)]);
 w(path.join(fp, 'solo3333.jsonl'), [fmsg('u9', 0), fam('m3', 30)]); // unrelated session: never paired
 
@@ -103,7 +103,7 @@ test('collect: dead fork copy skipped (shared prefix not counted twice), rendere
 // ambiguity: both copies continue to the same moment
 const froot2 = tmp('saf-');
 const fp2 = path.join(froot2, '-x-fp2'); fs.mkdirSync(fp2, { recursive: true });
-const TG = m => new Date(Date.UTC(2026, 9, 21, 21, m)).toISOString();
+const TG = m => new Date(2026, 9, 21, 12, m).toISOString();
 const gmsg = (uuid, m) => ({ timestamp: TG(m), uuid, type: 'user', message: { role: 'user', content: 'x' } });
 w(path.join(fp2, 'ambA.jsonl'), [gmsg('v1', 0), gmsg('v2', 30)]);
 w(path.join(fp2, 'ambB.jsonl'), [gmsg('v1', 0), gmsg('v2', 30)]); // same last ts, same length
@@ -136,7 +136,7 @@ test('CLI --forks: dead id resolves to the live copy, live id confirmed, stand-a
   const run = args => spawnSync(process.execPath, [SCRIPT, '--forks', '--root', froot, ...args], { encoding: 'utf8' });
   const dead = run(['--session', 'dead1111']);
   assert.equal(dead.status, 0);
-  assert.match(dead.stdout, /dead1111: dead fork copy - read live2222 instead \(continues to 2026-10-21T21:53:00Z\)/);
+  assert.match(dead.stdout, new RegExp(`dead1111: dead fork copy - read live2222 instead \\(continues to ${TF(113).slice(0, 19)}Z\\)`));
   assert.match(dead.stdout, /pick live2222\.jsonl/);
   const live = run(['--session', 'live2222']);
   assert.match(live.stdout, /live2222: live copy of family u1/);
