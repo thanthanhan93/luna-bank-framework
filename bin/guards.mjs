@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BANK, project } from './paths.mjs';
+import { isStub } from './logs.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 const say = (event, msg) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: msg } }));
@@ -19,7 +20,7 @@ function turnNudge(h, san) {
   if (!proj) return;
   const d = join(BANK, 'work', proj, 'log');
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
-  const logged = ents.filter(x => !x.includes('-stub-')).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
+  const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
   if (!logged) say(h.hook_event_name, `bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
 function contextGuard(input) {

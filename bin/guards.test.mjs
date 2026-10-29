@@ -101,6 +101,17 @@ test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log
   try {
     for (let i = 1; i <= 10; i++) assert.equal(turn(sid2), '', `turn ${i} silent with session-fresh log`);
   } finally { rmSync(tf2, { force: true }); }
+  rmSync(lf, { force: true });
+
+  // A real log whose slug contains "-stub-" should count as a log and not be ignored as a stub
+  const sid3 = `stubslug${process.pid}`, tf3 = join(tmpdir(), `bank-turns-${sid3}`);
+  rmSync(tf3, { force: true });
+  const lf3 = join(logdir, '2026-10-29-1200-my-stub-notes.md');
+  writeFileSync(lf3, 'log');
+  utimesSync(lf3, fut, fut);
+  try {
+    for (let i = 1; i <= 10; i++) assert.equal(turn(sid3), '', `turn ${i} silent with log having -stub- in slug`);
+  } finally { rmSync(tf3, { force: true }); }
 });
 
 test('context-guard: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {

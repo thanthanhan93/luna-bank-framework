@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/curate-lib.mjs';
 import { BANK } from '../../bin/paths.mjs';
+import { isStub } from '../../bin/logs.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -31,7 +32,6 @@ const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
 const gt = readJson(GT_PATH);
-const isStub = f => f.includes('-stub-');
 
 function units(sb) { // unit = log + its stub (matched by session:), or an orphan stub
   const d = join(sb, 'work', PROJECT, 'log'), files = readdirSync(d).filter(f => f.endsWith('.md')).sort();
