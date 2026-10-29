@@ -1,3 +1,4 @@
+// Context-size and git-branch guards run as hooks. Used by: bin/bank.mjs `context-guard` and git-guard (hooks/hooks.json).
 import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, closeSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename, dirname } from 'node:path';

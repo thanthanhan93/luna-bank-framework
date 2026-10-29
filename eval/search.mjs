@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bank search eval: rg baseline vs fts / sem / hybrid on eval/search-queries.jsonl. Usage: see README.md
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -51,7 +51,7 @@ export async function evaluate(queries, runners, k = 5) {
 }
 
 // What agents do today: files under knowledge/ ranked by number of query words matched by `rg -i -l -F`.
-export function rgBaseline(bank, k) {
+function rgBaseline(bank, k) {
   try { execFileSync('rg', ['--version'], { stdio: 'ignore' }); } catch { return null; }
   return async q => {
     const counts = new Map();
@@ -71,7 +71,7 @@ export const queryFiles = argv => {
 };
 
 const pct = x => (x * 100).toFixed(0).padStart(3);
-export function table(summary, groups) {
+function table(summary, groups) {
   const names = Object.keys(summary), lines = [];
   for (const g of groups) {
     lines.push(`${g}`.padEnd(16) + 'recall@k  hit@1  MRR   (n / answered-of-empty)');

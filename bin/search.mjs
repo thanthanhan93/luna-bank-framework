@@ -9,10 +9,10 @@ import { mdsDeep } from './paths.mjs';
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
 const BUDGET_MS = 5000; // total embedding time per search call; BANK_EMBED_BUDGET_MS overrides
-export const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
+const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
 
 // Default embed: ollama /api/embed, batched. Throws when unreachable, slow (timeoutMs total) or model missing.
-export async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel() } = {}) {
+async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel() } = {}) {
   const host = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
   const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
@@ -30,7 +30,7 @@ export async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel
   return out;
 }
 
-export function cosine(a, b) {
+function cosine(a, b) {
   let d = 0, x = 0, y = 0;
   for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; }
   return x && y ? d / Math.sqrt(x * y) : 0;
@@ -288,7 +288,7 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
 
 // Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>strength<TAB>summary` and an indented `  > snippet`.
 // strength = `cos=0.612` (best-chunk cosine) when via includes sem, else `bm25=4.31`. `# no matches` when empty. RRF score only in --json.
-export const strength = h => h.via.includes('sem') && h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
+const strength = h => h.via.includes('sem') && h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
 export const formatPlain = ({ status, hits }) => [
   ...(status ? [`# mode: ${status}`] : []),
   ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),

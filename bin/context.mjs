@@ -1,3 +1,4 @@
+// Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/bank.mjs `context`, bin/check.mjs.
 import { existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +16,9 @@ export function rulesOf(scope) {
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
-export const GLOSSARY = new URL('../protocol/glossary.md', import.meta.url); // printed at session start (own command, own cap), before the protocol
+const GLOSSARY = new URL('../protocol/glossary.md', import.meta.url); // printed at session start (own command, own cap), before the protocol
 const BANK_BIN = fileURLToPath(new URL('./bank.mjs', import.meta.url));
-export const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
+const BANK_REF = fileURLToPath(new URL('../protocol/', import.meta.url)).replace(/\/$/, '');
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   const bad = [], named = new Set();
   for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
