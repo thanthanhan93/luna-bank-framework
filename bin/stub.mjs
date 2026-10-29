@@ -17,7 +17,7 @@ import * as opencodeSource from './stub-opencode.mjs';
 // - user text starting '[Request interrupted' - interrupt; arms the after-interrupt window, never a turn.
 // - user text starting '<' - markup, never a turn (covers <system-reminder>).
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
-// Claude-only command markup (<command-name>, <command-args>, the slash-command control list) never reaches the writer: the claude source parses it.
+// Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [claudeSource, opencodeSource];
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
