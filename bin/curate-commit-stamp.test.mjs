@@ -1,11 +1,12 @@
 import { test } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { unitHash } from './curate.mjs';
-import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, todos } from './testkit.mjs';
+import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, todos, mkrepo } from './testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();
@@ -30,7 +31,7 @@ test('curated log edited after commit is uncurated again (prep, nudge count); un
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
-  const nudge = () => { const repo = join(tmp(), 'p'); mkdirSync(repo); g(repo, 'init', '-q'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
+  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
   assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);

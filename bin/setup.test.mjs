@@ -1,19 +1,12 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT } from './testkit.mjs';
 
-const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
-// Teardown: every tmp() dir is removed after this file's run; they used to pile up in tmpdir.
-const made = [];
-const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'setup-t-'))); made.push(d); return d; };
-after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
-const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
-const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
-const mk = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; return { ...env, ...extra }; };
-const run = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
+const tmp = () => kitTmp('setup-t-');
+const mk = mkEnv, run = runEnv;
 const stubClaude = (dir, log, listOut = '') => { mkdirSync(dir, { recursive: true }); const f = join(dir, 'claude'); writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\nexit 0\n`); chmodSync(f, 0o755); };
 // PATH without claude: BASE may hold a real one; filter by checking
 const cleanPath = () => { const d = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(d, n)]); return d; }; // only node+git: no claude

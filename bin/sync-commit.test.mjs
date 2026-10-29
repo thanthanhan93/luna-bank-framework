@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -219,14 +220,14 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
 });
 
 test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
-  const h = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionEnd[0].hooks.map(x => x.command);
+  const h = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks.SessionEnd[0].hooks.map(x => x.command);
   assert.equal(h.length, 2);
   assert.ok(h[0].endsWith('bank.mjs" log-stub'));
   assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
 });
 
 test('hooks.json: SessionStart runs context glossary, protocol, rules, index in order', () => {
-  const h = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart[0].hooks.map(x => x.command);
+  const h = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks.SessionStart[0].hooks.map(x => x.command);
   assert.equal(h.length, 4);
   assert.ok(h[0].endsWith('bank.mjs" context glossary'));
   assert.ok(h[1].endsWith('bank.mjs" context protocol'));

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -61,7 +62,7 @@ test('map.md: every top-level repo dir is listed', () => {
 });
 
 test('map.md: every hook event is in the Mental model section', () => {
-  const events = Object.keys(JSON.parse(readFileSync(resolve(root, 'hooks/hooks.json'), 'utf8')).hooks);
+  const events = Object.keys(readJson(resolve(root, 'hooks/hooks.json')).hooks);
   const m = mapText().match(/\n## Mental model and main flows\n([\s\S]*?)(?=\n## |$)/);
   assert.ok(m, 'Mental model section not found');
   for (const e of events) assert.ok(m[1].includes(`\`${e}\``), `add \`${e}\` (backticked) to docs/map.md Mental model and main flows`);

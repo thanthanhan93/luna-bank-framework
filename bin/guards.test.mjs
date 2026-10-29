@@ -49,9 +49,7 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
 });
 
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
-  const repo = join(tmp(), 'r'); mkdirSync(repo);
-  g(repo, 'init', '-q', '-b', 'main');
-  g(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  const repo = mkrepo('r', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
   const gg = input => spawnSync('node', [SCRIPT, 'git-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });

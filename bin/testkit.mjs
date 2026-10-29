@@ -1,15 +1,16 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
+import { readJson } from './curate-lib.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
-export const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-t-'))); made.push(d); return d; };
+export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
 after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
 // mkput(age): put() writes a file and sets its mtime to `age` seconds ago (default per factory); put(..., age) overrides.
 export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); const t = Date.now() / 1000 - age; utimesSync(f, t, t); };
@@ -17,7 +18,12 @@ export const put = mkput(2 * 3600);
 export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
 export const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
 export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
-export const mkrepo = name => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q'); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
+export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q', ...(branch ? ['-b', branch] : [])); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
+// setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
+export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
+export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
+export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; return { ...env, ...extra }; };
+export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
 
@@ -61,7 +67,7 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, todo with ba
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'dedup-in-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
+  dedupFact(d, [{ target: 'p/note-one', claims: readJson(join(d, 'dedup-in-fact.json')).map(x => x.id) }]); // every fact id under p/note-one
   return { b, id, d, A, B, C };
 }
 
@@ -69,5 +75,5 @@ export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').tr
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
 // todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
-export const todos = (b, id, d, grp = { target: 'new', title: 'Item X', intent: 'Item X needs doing because Y breaks; do Z.' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: JSON.parse(readFileSync(join(d, 'dedup-in-todo.json'), 'utf8')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
+export const todos = (b, id, d, grp = { target: 'new', title: 'Item X', intent: 'Item X needs doing because Y breaks; do Z.' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: readJson(join(d, 'dedup-in-todo.json')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);

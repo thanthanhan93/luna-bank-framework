@@ -55,7 +55,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   put(bank, 'work/bl1/backlog/do-x.claim', mb + '\n');
   assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 1);
   unlinkSync(join(bd, 'do-x.claim'));
-  const dm = join(tmp(), 'dm'); mkdirSync(dm); g(dm, 'init', '-q'); g(dm, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i'); g(dm, 'checkout', '-q', '--detach');
+  const dm = mkrepo('dm'); g(dm, 'checkout', '-q', '--detach');
   assert.equal(run(bank, dm, 'backlog', 'claim', 'do-x', '--project', 'bl1').status, 1);
   assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);
   assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);

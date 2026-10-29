@@ -7,7 +7,7 @@ import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
-import { tmp, put, g, runT as run, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
+import { tmp, put, g, runT as run, mkbank, mkrepo, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
@@ -44,7 +44,7 @@ test('outcomeLines: stub-attributed report and rule decision land in the unit ou
 });
 
 test('logs() count and recent skip curated; check lint skips curated logs; stubRun drops curated on changed signals', () => {
-  const b = mkbank(), repo = join(tmp(), 'cur'); mkdirSync(repo); g(repo, 'init', '-q'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'i');
+  const b = mkbank(), repo = mkrepo('cur');
   put(b, 'work/cur/log/2026-10-20-0900-new.md', 'x\n', 60); put(b, 'work/cur/log/2026-10-20-0901-old.md', '---\ncurated: r1\n---\nx\n', 60);
   put(b, 'work/cur/log/2026-10-20-0902-stub-abcd1234.md', '---\ncurated: r1\n---\n# stub\n', 60);
   const o = spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
@@ -84,7 +84,7 @@ test('unitHash: closing the session after the curated: stamp keeps the log curat
 });
 
 test('stubRun: curated marker kept when signals unchanged, dropped when they change', () => {
-  const b = mkbank(), repo = join(tmp(), 'cur'); mkdirSync(repo); g(repo, 'init', '-q'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'i');
+  const b = mkbank(), repo = mkrepo('cur');
   const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
   const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
   const hook = { session_id: 'abcd1234-ffff', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };

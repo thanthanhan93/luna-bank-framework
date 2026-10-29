@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, checkRuleEdit, checkLayers, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
 import * as Q from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
+import { tmp } from '../bin/testkit.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
-  const root = mkdtempSync(join(tmpdir(), 'qt-')), repo = join(root, 'repo'), bank = join(root, 'bank');
+  const root = tmp('qt-'), repo = join(root, 'repo'), bank = join(root, 'bank');
   mkdirSync(repo); mkdirSync(bank);
   for (const [r, fs] of [[repo, files], [bank, bankFiles]]) for (const [f, s] of Object.entries(fs)) { mkdirSync(dirname(join(r, f)), { recursive: true }); writeFileSync(join(r, f), s); }
   return { repo, bank, text };
