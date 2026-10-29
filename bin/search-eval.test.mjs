@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { evaluate, score, searchRunner, queryFiles } from '../eval/search.mjs';
+import { tmp } from './testkit.mjs';
 
 test('score: recall, hit@1, mrr', () => {
   const s = score(['x', 'a', 'b'], ['a', 'c'], 3);
@@ -42,4 +46,16 @@ test('evaluate: any kind value (mixed) gets its own group; --queries repeats', a
   assert.equal(summary.r['kind:mixed'].recall, 1); assert.equal(summary.r['kind:weird-kind'].recall, 0);
   assert.deepEqual(queryFiles(['--k', '5', '--queries', 'a.jsonl', '--queries', 'b.jsonl']), ['a.jsonl', 'b.jsonl']);
   assert.equal(queryFiles([]).length, 1);
+});
+
+test('eval/search default bank resolves via ~/.config/luna-bank/bank symlink when MEMORY_BANK unset', () => {
+  const home = tmp('eval-home-');
+  const target = join(home, 'my-other-bank');
+  mkdirSync(target);
+  mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
+  symlinkSync(target, join(home, '.config', 'luna-bank', 'bank'));
+  const env = { ...process.env, HOME: home };
+  delete env.MEMORY_BANK;
+  const r = spawnSync('node', ['-e', "import('../eval/search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), target);
 });

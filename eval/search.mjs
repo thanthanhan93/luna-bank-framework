@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Bank search eval: rg baseline vs fts / sem / hybrid on eval/search-queries.jsonl. Usage: see README.md
 import { readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BANK } from '../bin/paths.mjs';
+
+export const defaultBank = () => BANK;
 
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
 
@@ -94,7 +96,7 @@ async function main() {
   const argv = process.argv.slice(2);
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const k = +flag('k', 5);
-  const bank = flag('bank', process.env.MEMORY_BANK || join(homedir(), 'bank'));
+  const bank = flag('bank', BANK);
   const qfiles = queryFiles(argv);
   const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
   const { search } = await import('../bin/search.mjs');

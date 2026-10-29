@@ -4,9 +4,9 @@
 // cwd inside /tmp/curate-pilot. The real bank is never passed to a call; the Write tool is scoped to /tmp/curate-pilot.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { homedir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/curate-lib.mjs';
+import { BANK } from '../../bin/paths.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -28,7 +28,7 @@ const arms = opt.arm === 'all' ? ALL : [opt.arm];
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
-const GT_PATH = flag('gt', join(process.env.MEMORY_BANK || join(homedir(), 'bank'), 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
+const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
 const gt = readJson(GT_PATH);
 const isStub = f => f.includes('-stub-');
