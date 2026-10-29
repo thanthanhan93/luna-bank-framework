@@ -15,11 +15,6 @@ import { todos } from './curate-todos.mjs';
 import { apply } from './curate-apply.mjs';
 import { commit } from './curate-commit.mjs';
 
-export {
-  pairUnits, unitText, validateBatch,
-  summaryLines, validateReport,
-  appendTodo, outcomeLines,
-} from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests
 
 // ---- command ----

@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
-import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
+import { unitHash } from './curate.mjs';
+import { pairUnits, unitText, outcomeLines, summaryLines } from './curate-lib.mjs';
 import { tmp, put, g, runT as run, mkbank, mkrepo, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
