@@ -70,7 +70,7 @@ export function todos(R) {
         continue;
       }
       const closedTag = kind === 'new' && tag && !isOpen(p, tag) && isDone(tag) ? tag : null;
-      if (kind === 'new' && !existsSync(openFile(id))) {
+      if (kind === 'new' && !isOpen(p, id)) {
         const o = console.log;
         console.log = () => {};
         let rc;
