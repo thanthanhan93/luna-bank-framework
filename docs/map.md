@@ -51,7 +51,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`. `bank:knowledge/<p>/overview.md` holds project pointers (Purpose, Aliases, Repo path, Docs, Entry points, Related; template in `protocol/knowledge.md`), updated by sessions, /curate and /overview.
 - `bank:work/<p>/log/`: session logs and stubs; never deleted, `curated: <run-id> <hash12>` marks the processed logs, stubs carry `curated: <run-id>` (hash and re-curation: Invariants).
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
-- `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`.
+- `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/backlog.mjs` reads this layout; exceptions: `bin/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: handoff notes.
 - `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
@@ -79,7 +79,7 @@ Entry points:
   - `bin/paths.mjs` (leaf): `BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout) consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
   - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `isStub()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
-  - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `slug()`, `byTaken()`, `itemLine()`.
+  - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `itemPath()`, `claimPath()`, `itemRel()`, `bdirRel()`, `isOpen()`, `doneChecker()`, `claimedBy()`, `backlogOf()`, `slug()`, `byTaken()`, `itemLine()`; sole owner of the backlog file layout; other modules ask it.
   - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `rulesOf()`, `protocol()`, `protocolOutput()`, `glossary()`, `glossaryOutput()`, `checkProtocolRefs()` (exempts `glossary.md`, which is printed, from the "not named" rule); budget constants `RULES_MAX`, `INDEX_MAX`, `ITEM_WARN`, `BACKLOG_MAX`, `OUT_WARN`, `OC_MAX` (`OUT_MAX` is in `bin/paths.mjs`).
   - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
   - `bin/stub.mjs`: session-end stubs: `logStub()`; internal `stubRun()` (stub rewrite, keeps `curated:` while signals are unchanged) and `opencodeRecords()` (`opencode session export`).
@@ -89,7 +89,7 @@ Entry points:
   - `bin/check.mjs`: bank validation: `check()`, `checkData()`, `lintLog()`.
   - `bin/sync.mjs`: bank commit and push: `syncBank()`, `snapshotBank()` (async local commit, no push; used by `bin/serve.mjs` `POST /api/commit`).
   - `bin/curate.mjs`: curate dispatcher: `curateCmd(sub, args)` builds ctx `{o, git, has, cacheDir}`, loads run `R`, dispatches; re-exports pure helpers and `unitHash` for tests.
-    - `bin/curate-lib.mjs`: constants, pure helpers (`pairUnits`, `unitText`, `validateBatch`, `validateReport`, `appendTodo`, `outcomeLines`, `summaryLines`, `reportSlug`/`Path`/`Src`, `groupSrc`) and shared run helpers (`readReports`, `factGroups`, `lessonGroups`, `unitProblems`, `groupErrors`, `doneChecker`, `closedTargets`, `readJson`, `writeJson`).
+    - `bin/curate-lib.mjs`: constants, pure helpers (`pairUnits`, `unitText`, `validateBatch`, `validateReport`, `appendTodo`, `outcomeLines`, `summaryLines`, `reportSlug`/`Path`/`Src`, `groupSrc`) and shared run helpers (`readReports`, `factGroups`, `lessonGroups`, `unitProblems`, `groupErrors`, `closedTargets`, `readJson`, `writeJson`).
     - `bin/curate-{prep,validate,verify,todos,apply,commit}.mjs`: per-command modules: `prep(ctx)`, `validate(R, ctx)`, `verify(R, ctx)` (also `verifyDedup`), `todos(R, ctx)`, `apply(R, ctx)`, `commit(R, ctx)`.
   - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
   - `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`: `setup`, `uninstall` and `ui`; import leaf modules directly.

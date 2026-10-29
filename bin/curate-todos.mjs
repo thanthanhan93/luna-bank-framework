@@ -17,7 +17,7 @@ import {
   sameText,
 } from './curate-lib.mjs';
 
-export function todos(R, ctx) {
+export function todos(R) {
   const p = R.project,
     fin = join(R.dir, 'dedup-in-todo.json'),
     fout = join(R.dir, 'dedup-todo.json');
