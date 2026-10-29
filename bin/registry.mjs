@@ -2,8 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK, project } from './paths.mjs';
-import { backlogCmd } from './backlog.mjs';
+import { BANK } from './paths.mjs';
 import { syncBank } from './sync.mjs';
 import { recent } from './recent.mjs';
 import contextCmd from './cmd/context.mjs';
@@ -12,6 +11,7 @@ import logStubCmd from './cmd/log-stub.mjs';
 import logCloseCmd from './cmd/log-close.mjs';
 import contextGuardCmd from './cmd/context-guard.mjs';
 import gitGuardCmd from './cmd/git-guard.mjs';
+import backlogCmd from './cmd/backlog.mjs';
 
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
@@ -22,23 +22,7 @@ export const COMMANDS = [
   contextGuardCmd,
   gitGuardCmd,
   checkCmd,
-  {
-    name: 'backlog',
-    help: ['backlog list|add|claim|release|drop|done [--project p]'],
-    needsBank: 2,
-    stdin: false,
-    run([sub, ...rest]) {
-      const allRest = [sub, ...rest].filter(Boolean);
-      const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
-      const verb = allRest[0];
-      if (!verb || !['list', 'add', 'claim', 'done', 'release', 'drop'].includes(verb)) {
-        console.error('usage: bank backlog <list|add|claim|done|release|drop> [args]');
-        return 2;
-      }
-      if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
-      try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
-    },
-  },
+  backlogCmd,
   {
     name: 'recent',
     help: ['recent [--days N]'],
