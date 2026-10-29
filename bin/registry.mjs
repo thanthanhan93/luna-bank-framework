@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { BANK, project, clip, cap } from './paths.mjs';
 import { backlogCmd } from './backlog.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from './context.mjs';
-import { contextGuard, gitGuard } from './guards.mjs';
-import { check } from './check.mjs';
 import { syncBank } from './sync.mjs';
-import { logStub } from './stub.mjs';
-import { closeLogFile } from './logs.mjs';
 import { recent } from './recent.mjs';
+import checkCmd from './cmd/check.mjs';
+import logStubCmd from './cmd/log-stub.mjs';
+import logCloseCmd from './cmd/log-close.mjs';
+import contextGuardCmd from './cmd/context-guard.mjs';
+import gitGuardCmd from './cmd/git-guard.mjs';
 
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
@@ -38,63 +39,11 @@ export const COMMANDS = [
       return 0;
     },
   },
-  {
-    name: 'log-stub',
-    help: ['log-stub < hook.json'],
-    needsBank: false,
-    stdin: true,
-    run(_args, { rawStdin }) {
-      try { logStub(rawStdin); } catch (e) { console.error(`bank: log-stub: ${e.message}`); }
-      return 0;
-    },
-  },
-  {
-    name: 'log-close',
-    help: ['log-close <file>'],
-    needsBank: false,
-    stdin: false,
-    run([file]) {
-      if (!file) {
-        console.error('usage: bank.mjs log-close <file>');
-        return 0;
-      }
-      try {
-        closeLogFile(file);
-      } catch (e) {
-        console.error(`bank: log-close: ${e.message}`);
-      }
-      return 0;
-    },
-  },
-  {
-    name: 'context-guard',
-    help: ['context-guard < hook.json'],
-    needsBank: false,
-    stdin: true,
-    run(_args, { rawStdin }) {
-      try { contextGuard(rawStdin); } catch (e) { console.error(`bank: context-guard: ${e.message}`); }
-      return 0;
-    },
-  },
-  {
-    name: 'git-guard',
-    help: ['git-guard < hook.json'],
-    needsBank: false,
-    stdin: true,
-    run(_args, { rawStdin }) {
-      try { gitGuard(rawStdin); } catch (e) { console.error(`bank: git-guard: ${e.message}`); }
-      return 0;
-    },
-  },
-  {
-    name: 'check',
-    help: ['check'],
-    needsBank: 1,
-    stdin: false,
-    run() {
-      return check();
-    },
-  },
+  logStubCmd,
+  logCloseCmd,
+  contextGuardCmd,
+  gitGuardCmd,
+  checkCmd,
   {
     name: 'backlog',
     help: ['backlog list|add|claim|release|drop|done [--project p]'],
