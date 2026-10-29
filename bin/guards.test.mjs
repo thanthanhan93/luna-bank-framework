@@ -132,3 +132,32 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
   assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
 });
+
+test('git-guard: resolves project name inside a git submodule', () => {
+  const bank = tmp(), root = tmp('submod-');
+  const gitdir = join(root, 'repo', '.git', 'modules', 'my-submod.git');
+  mkdirSync(gitdir, { recursive: true });
+  const worktree = join(root, 'subwork');
+  mkdirSync(worktree);
+  const gitRun = (d, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: d, encoding: 'utf8' });
+  gitRun(gitdir, 'init', '--bare', '-q');
+  writeFileSync(join(gitdir, 'config'), '[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = ' + worktree + '\n');
+  writeFileSync(join(worktree, '.git'), 'gitdir: ' + gitdir + '\n');
+
+  const gg = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: worktree }),
+      env: { ...process.env, MEMORY_BANK: bank },
+      encoding: 'utf8'
+    });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  // paths.project() returns basename(g), which for '.../.git/modules/my-submod.git' is 'my-submod.git'
+  const subBd = join(bank, 'work', 'my-submod.git', 'backlog');
+  mkdirSync(subBd, { recursive: true });
+  writeFileSync(join(subBd, 'feat-sub.md'), '---\n---\n# feat sub\n');
+  writeFileSync(join(subBd, 'feat-sub.claim'), 'feat-sub\n');
+  assert.equal(gg('git worktree add .worktrees/feat-sub -b feat-sub'), '', 'open claim under submodule project silences reminder');
+});
+
