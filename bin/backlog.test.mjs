@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 import { today as localToday } from './time.mjs';
+import { itemRel, bdirRel, backlogOf } from './backlog.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -282,3 +283,31 @@ test('backlog add: --intent newline does not inject a line', () => {
   assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
 });
 
+
+test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/a.md', '# a\n'); put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
+  put(bank, 'work/p/backlog/b.claim', 'feat-b\n'); // leftover claim, no open b.md
+  put(bank, 'work/p/backlog/done/c-2026-10-01.md', 'closed\n'); put(bank, 'work/p/backlog/done/d.md', 'undated\n');
+  const href = new URL('./backlog.mjs', import.meta.url).href;
+  const q = expr => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as b from ${JSON.stringify(href)}; console.log(JSON.stringify(${expr}))`], {
+      cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    return JSON.parse(r.stdout.trim());
+  };
+  assert.equal(q(`b.itemPath('p','a')`), join(bank, 'work/p/backlog/a.md'));
+  assert.equal(q(`b.claimPath('p','a')`), join(bank, 'work/p/backlog/a.claim'));
+  assert.deepEqual(q(`[b.isOpen('p','a'), b.isOpen('p','c'), b.isOpen('q','a')]`), [true, false, false]);
+  assert.deepEqual(q(`(d => [d('c'), d('a'), d('d'), d('c-2026')])(b.doneChecker('p'))`), [true, false, false, false]);
+  assert.equal(q(`b.doneChecker('none')('c')`), false);
+  assert.deepEqual(q(`[b.claimedBy('p','feat-a'), b.claimedBy('p','feat-b'), b.claimedBy('p','x'), b.claimedBy('none','feat-a')]`), ['a', '', '', '']);
+  // pure, BANK-independent
+  assert.equal(itemRel('p', 'a'), 'work/p/backlog/a.md');
+  assert.equal(bdirRel('p'), 'work/p/backlog/');
+  assert.deepEqual(backlogOf('work/p/backlog/a.md'), { proj: 'p', done: false });
+  assert.deepEqual(backlogOf('work/p/backlog/done/c-2026-10-01.md'), { proj: 'p', done: true });
+  assert.equal(backlogOf('work/p/log/x.md'), null);
+  assert.equal(backlogOf('knowledge/p/backlog/x.md'), null);
+});
