@@ -1,15 +1,18 @@
 // Leaf module: bank location and generic git/fs/path/text helpers. Imports nothing from bank.mjs.
 import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { join, basename, dirname, sep } from 'node:path';
+import { join, basename, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { parse } from './frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
 export { OUT_MAX };
+export const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank'); // CFG: `bank setup` links live here
+export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..')); // framework checkout
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
-const cfgBank = () => { try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return ''; } };
-export const BANK = process.env.MEMORY_BANK || cfgBank() || join(homedir(), 'bank');
+const cfgBank = () => { try { return realpathSync(join(CFG, 'bank')); } catch { return ''; } };
+export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
 
 export const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; } };
 export const branch = () => { const b = git('symbolic-ref', '--short', '-q', 'HEAD'); return b && !b.split('/').includes('..') ? b : ''; };
