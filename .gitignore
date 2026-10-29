@@ -1,3 +1,6 @@
 eval/results/
 .env
 .DS_Store
+
+# graphify code graph (regenerate: graphify extract . --code-only)
+graphify-out/
