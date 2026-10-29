@@ -75,10 +75,10 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 Entry points:
 - `bin/bank.mjs`: builds `USAGE` from `COMMANDS`, `printUsage()`, handles `--help`/`-h`, unknown command, the `NO_BANK` pre-check, the stdin TTY check, then calls the command's `run`; no module imports it (no cycle).
-- `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, needsBank, stdin, run}`) and `NO_BANK`; cmd files must not statically import it, to avoid an import cycle.
+- `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, needsBank, stdin, run}`); cmd files do not import it (no cycle).
 - `bin/cmd/`: one default-export descriptor file per command (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them.
 - Modules (flat in `bin/`; leaf first, imports go downward):
-  - `bin/paths.mjs` (leaf): `BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout) consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
+  - `bin/paths.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout) consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
   - `bin/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals: `logs()`, `logState()`, `extractSignals()`, `stubNoise()`, `isStub()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `itemPath()`, `claimPath()`, `itemRel()`, `bdirRel()`, `isOpen()`, `okId()`, `doneChecker()`, `claimedBy()`, `backlogOf()`, `slug()`, `byTaken()`, `itemLine()`; sole owner of the backlog file layout; other modules ask it.
@@ -142,7 +142,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 ## Invariants and gotchas
 
 - `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs`, and `bin/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; no module imports `bin/bank.mjs`.
-- `bin/cmd/context.mjs`, `bin/cmd/recent.mjs`, and `bin/cmd/search.mjs` import `bin/registry.mjs` only dynamically inside `run` (for `NO_BANK`).
+- `NO_BANK` lives in `bin/paths.mjs`, so `bin/cmd/context.mjs`, `bin/cmd/recent.mjs`, and `bin/cmd/search.mjs` import it statically without touching `bin/registry.mjs`.
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.

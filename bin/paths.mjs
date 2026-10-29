@@ -13,6 +13,8 @@ export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url))
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
 const cfgBank = () => { try { return realpathSync(join(CFG, 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
+export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
+
 
 export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};
