@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BANK, project } from './paths.mjs';
 import { isStub } from './logs.mjs';
+import { claimedBy } from './backlog.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 const say = (event, msg) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: msg } }));
@@ -104,10 +105,7 @@ function gitGuard(input) {
     if (wtBranch) {
       const proj = project(cwd);
       if (proj) {
-        const d = join(BANK, 'work', proj, 'backlog');
-        let ents; try { ents = readdirSync(d); } catch { ents = []; }
-        const claimed = ents.some(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
-          && readFileSync(join(d, f), 'utf8').trim() === wtBranch);
+        const claimed = !!claimedBy(proj, wtBranch);
         if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no claimed backlog item. If it serves one, run "node bin/bank.mjs backlog claim <id>" from inside it; if it is a new topic, run "node bin/bank.mjs backlog add <title>" first.`);
       }
     }

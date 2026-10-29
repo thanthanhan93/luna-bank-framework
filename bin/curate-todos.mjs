@@ -5,22 +5,19 @@
 // (appendTodo skips an existing line, `new` reuses the open item). Writes todos-done.json.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK } from './paths.mjs';
-import { backlogCmd, slug, okId } from './backlog.mjs';
+import { backlogCmd, slug, okId, doneChecker, isOpen, itemPath } from './backlog.mjs';
 import {
   one,
   readJson,
   writeJson,
   logOf,
   appendTodo,
-  doneChecker,
   groupErrors,
   TAG,
   sameText,
 } from './curate-lib.mjs';
 
-export function todos(R, ctx) {
-  const { has } = ctx;
+export function todos(R) {
   const p = R.project,
     fin = join(R.dir, 'dedup-in-todo.json'),
     fout = join(R.dir, 'dedup-todo.json');
@@ -30,7 +27,7 @@ export function todos(R, ctx) {
   }
   const ins = new Map(readJson(fin).map(x => [x.id, x])),
     isDone = doneChecker(p),
-    openFile = id => join(BANK, 'work', p, 'backlog', `${id}.md`);
+    openFile = id => itemPath(p, id);
   const out = existsSync(fout) ? readJson(fout) : ins.size ? null : [];
   const plan = [],
     bad = out === null ? ['dedup-todo.json missing'] : groupErrors(new Set(ins.keys()), out, (g, e) => {
@@ -54,7 +51,7 @@ export function todos(R, ctx) {
         return;
       }
       if (!okId(g.target)) e(`bad todo target '${g.target}'`);
-      else if (has(`work/${p}/backlog/${g.target}.md`)) plan.push({ kind: 'open', g, items, id: g.target });
+      else if (isOpen(p, g.target)) plan.push({ kind: 'open', g, items, id: g.target });
       else if (isDone(g.target)) plan.push({ kind: 'closed', g, items });
       else e(`unknown backlog item '${g.target}'`);
     });
@@ -72,8 +69,8 @@ export function todos(R, ctx) {
         done.push({ id: x.id, target: tag || g.target, log, claim, outcome: 'todo-closed' });
         continue;
       }
-      const closedTag = kind === 'new' && tag && !has(`work/${p}/backlog/${tag}.md`) && isDone(tag) ? tag : null;
-      if (kind === 'new' && !existsSync(openFile(id))) {
+      const closedTag = kind === 'new' && tag && !isOpen(p, tag) && isDone(tag) ? tag : null;
+      if (kind === 'new' && !isOpen(p, id)) {
         const o = console.log;
         console.log = () => {};
         let rc;
