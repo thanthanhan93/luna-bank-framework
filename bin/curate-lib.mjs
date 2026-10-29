@@ -21,7 +21,6 @@ export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, JSON.stringify(o, null, 1) + '\n');
 };
-export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
 // ---- pure helpers (exported for tests) ----

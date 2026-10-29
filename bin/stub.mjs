@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { SECRETS } from './secrets.mjs';
-import { isStub, extractSignals, closeLogFile, setClosedFrontmatter } from './logs.mjs';
+import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
@@ -31,7 +31,7 @@ const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(h, proj, dir) {
   const sid = String(h.session_id || '');
-  const logPath = `${esc(dir + '/')}(?!\\d{4}-\\d\\d-\\d\\d-\\d{4}-stub-)[^\\s'"]*\\.md`;
+  const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
   // Bash `>`/tee into the bank: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/...` with `VAR=<bank path>` in the same
   // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no write: a false match loses the session.
   const rel = BANK.startsWith(homedir() + '/') ? `|(?:~|\\$\\{?HOME\\}?)${esc(BANK.slice(homedir().length))}` : '';
@@ -42,7 +42,7 @@ function scanSession(h, proj, dir) {
     const a = cmd.match(new RegExp(`\\b${m[1]}=['"]?${root}(/[^\\s'";&|]*?)?/?['"]?(?:[\\s;&|]|$)`));
     return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
   }).filter(r => r && !r.startsWith('..'));
-  const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !/^\d{4}-\d\d-\d\d-\d{4}-stub-/.test(r.slice(logRel.length));
+  const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const oc = !h.transcript_path && sid.startsWith('ses_') ? opencodeRecords(sid) : null, inputs = [];
   const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
@@ -133,7 +133,7 @@ function scanSession(h, proj, dir) {
 function stubRun(h, proj) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
-  const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => f.endsWith(`-stub-${id}.md`));
+  const dir = join(BANK, 'work', proj, 'log'), id = sid.startsWith('ses_') ? sid.slice(-8) : sid.slice(0, 8), stub = mds(dir).find(f => stubId(f) === id);
   const S = scanSession(h, proj, dir), { oc, wrote, errCount, errLines } = S;
   // Session with no user text (missing transcript, empty, /clear right away): nothing to curate, no stub. Failed opencode export: pointer stub as before.
   if (!(h.transcript_path || oc) ? !sid.startsWith('ses_') : !S.user) return;
@@ -149,8 +149,7 @@ function stubRun(h, proj) {
   // Signals (SessionEnd, or every opencode turn end: it has no session end): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || oc) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  const name = stub || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
+  const d = new Date(), name = stub || stubName(d, id);
   mkdirSync(dir, { recursive: true });
   const tr = h.transcript_path ? one(h.transcript_path) : (sid.startsWith('ses_') ? `opencode session export ${sid}` : '?');
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
