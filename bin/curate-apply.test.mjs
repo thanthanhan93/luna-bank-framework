@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, put, flow } from './testkit.mjs';
+import { today } from './time.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => {
@@ -105,7 +106,7 @@ test('apply --yes: frontmatter added', () => {
   assert.match(content, /^---\n/);
   assert.match(content, /\nsource: quote from session\n/);
   assert.match(content, /\nsummary: my rule summary\n/);
-  assert.match(content, new RegExp(`\ncreated: ${new Date().toISOString().slice(0, 10)}\n`));
+  assert.match(content, new RegExp(`\ncreated: ${today()}\n`));
   assert.match(content, /---\n# My Rule\n\nrule body\n$/);
 
   const applyLog = readFileSync(join(d, 'apply.json'), 'utf8');
@@ -243,7 +244,7 @@ test('apply --yes: EDIT keeps existing created, NEW gets today', () => {
   const a = readFileSync(join(b, t1), 'utf8'), n = readFileSync(join(b, t2), 'utf8');
   assert.match(a, /^created: 2026-10-01$/m);
   assert.match(a, /^source: q1$/m);
-  assert.match(n, new RegExp(`^created: ${new Date().toISOString().slice(0, 10)}$`, 'm'));
+  assert.match(n, new RegExp(`^created: ${today()}$`, 'm'));
 });
 
 test('apply --yes: declined drafts append new and edit lines to rules/declined.jsonl, idempotent on rerun', () => {
@@ -280,12 +281,12 @@ test('apply --yes: declined drafts append new and edit lines to rules/declined.j
 
   const ledgerFile = join(b, 'rules', 'declined.jsonl');
   assert.ok(existsSync(ledgerFile));
-  const today = new Date().toISOString().slice(0, 10);
+  const tDay = today();
   const rows = readFileSync(ledgerFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(rows, [
-    { target: tNew, kind: 'new', summary: 'new declined summary', src: A, run: id, date: today },
-    { target: tEdit, kind: 'edit', summary: 'edit declined summary', src: B, run: id, date: today },
-    { target: tMove, kind: 'edit', summary: 'move declined summary', src: B, run: id, date: today },
+    { target: tNew, kind: 'new', summary: 'new declined summary', src: A, run: id, date: tDay },
+    { target: tEdit, kind: 'edit', summary: 'edit declined summary', src: B, run: id, date: tDay },
+    { target: tMove, kind: 'edit', summary: 'move declined summary', src: B, run: id, date: tDay },
   ]);
 });
 
