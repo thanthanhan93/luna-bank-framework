@@ -27,7 +27,7 @@ test('evaluate: aggregates by kind, n/a runner, empty expected', async () => {
 });
 
 test('searchRunner: noEmbed resets per query; only "embeddings unavailable" marks n/a', async () => {
-  const fake = async (b, q, { warn }) => {
+  const fake = async (_b, q, { warn }) => {
     if (q === 'down') warn('bank: search: embeddings unavailable (x); keyword only');
     if (q === 'busy') warn('bank: search: index busy (x); using existing index');
     return [{ path: `${q}.md` }];

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
@@ -41,7 +41,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nsource: work\/bl1\/log\/session\.md\n---/m);
 
   // add writes local calendar date (not UTC): test with fixed TZ Pacific/Pago_Pago
-  const pagoBank = tmp(), pagoRepo = mkrepo('blpago');
+  const pagoBank = tmp(); mkrepo('blpago');
   const pagoProc = execFileSync('node', [SCRIPT, 'backlog', 'add', 'Pago Task', '--project', 'blpago'], {
     env: { ...process.env, MEMORY_BANK: pagoBank, TZ: 'Pacific/Pago_Pago' },
     encoding: 'utf8',
