@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 // Aggregate judge outputs into /tmp/curate-pilot/report.md. Usage: node report.mjs [--arms P1,..] [--only substr,..] [--gt path]
 // --only: restrict every table to logs whose name contains one of the substrings (same semantics as run.mjs). A second table always covers the logs judged in ALL selected arms (common logs), so arms compare on identical logs.
-import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
+import { readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-const HERE = new URL('.', import.meta.url).pathname, RUNS = '/tmp/curate-pilot/runs';
+import { readJson } from '../../bin/curate-lib.mjs';
+const RUNS = '/tmp/curate-pilot/runs';
 const gi = process.argv.indexOf('--gt');
 const GT_PATH = gi > 0 ? process.argv[gi + 1] : join(process.env.MEMORY_BANK || join(homedir(), 'bank'), 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json');
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
-const gt = JSON.parse(readFileSync(GT_PATH, 'utf8'));
+const gt = readJson(GT_PATH);
 const i = process.argv.indexOf('--arms');
 const oi = process.argv.indexOf('--only'), only = oi > 0 ? process.argv[oi + 1].split(',') : null;
 const inOnly = l => !only || only.some(o => l.includes(o));
 const arms = i > 0 ? process.argv[i + 1].split(',') : ['P1', 'P2', 'P3', 'P2b', 'P3s', 'P5'].filter(a => existsSync(join(RUNS, a)));
-const rd = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(d, f), 'utf8'))) : [];
+const rd = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.json')).map(f => readJson(join(d, f))) : [];
 const status = Object.fromEntries(Object.entries(gt).flatMap(([l, ps]) => ps.map(p => [`${l}#${p.id}`, p.audit_status])));
 const judgedOf = (arm, set) => rd(join(RUNS, arm, 'judge')).filter(j => inOnly(j.log) && (!set || set.has(j.log)));
 function compute(set) {

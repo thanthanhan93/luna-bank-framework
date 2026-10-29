@@ -4,14 +4,10 @@
 // Never touches bank data, repo files, or foreign symlinks.
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkSync, rmdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
-import { homedir } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { BANK } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT } from './paths.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
-const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
-const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank');
 
 const say = (st, p) => console.log(`${st} ${p}`);
 

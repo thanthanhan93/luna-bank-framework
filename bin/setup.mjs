@@ -1,16 +1,12 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bank.mjs (hook startup cost).
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
-import { homedir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, dirs } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT, dirs } from './paths.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
-const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
-const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank');
 let conflicts = 0;
 const say = (st, p, t = '') => console.log(`${st} ${p}${t ? ' -> ' + t : ''}`);
 

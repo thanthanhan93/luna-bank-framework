@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { validateReport } from '../../bin/curate.mjs';
-import { unitText, validateBatch } from '../../bin/curate-lib.mjs';
+import { unitText, validateBatch, writeJson } from '../../bin/curate-lib.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -169,7 +169,7 @@ export function mkCaseBank(dir, c) {
   if (c.agent === 'dedup') {
     const dd = join(dir, '.cache/curate/eval/dedup'), dedupIn = join(dd, `${c.id}-in.json`), dedupOut = join(dd, `${c.id}-out.json`);
     mkdirSync(dd, { recursive: true });
-    writeFileSync(dedupIn, JSON.stringify(c.fixture.dedupIn, null, 1) + '\n');
+    writeJson(dedupIn, c.fixture.dedupIn);
     return { bank: dir, dedupIn, dedupOut, logs: [...new Set(c.fixture.dedupIn.map(x => x.id.replace(/:\d+:\d+$/, '')))] };
   }
   if (c.agent === 'extractor') {
@@ -184,8 +184,8 @@ export function mkCaseBank(dir, c) {
   const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
   mkdirSync(join(facts, '..'), { recursive: true }); mkdirSync(join(report, '..'), { recursive: true });
-  writeFileSync(facts, JSON.stringify(c.fixture.facts, null, 1) + '\n');
-  writeFileSync(join(dir, '.cache/curate/eval/facts/dedup-in-fact.json'), JSON.stringify(c.fixture.dedupIn, null, 1) + '\n');
+  writeJson(facts, c.fixture.facts);
+  writeJson(join(dir, '.cache/curate/eval/facts/dedup-in-fact.json'), c.fixture.dedupIn);
   return { bank: dir, slug: target, facts, report, logs: [...new Set(claims.map(x => x.replace(/:\d+:\d+$/, '')))] };
 }
 

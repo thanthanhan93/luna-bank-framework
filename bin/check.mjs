@@ -1,3 +1,4 @@
+// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bank.mjs (check), setup.mjs, curate-commit.mjs (checkData)
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -6,7 +7,7 @@ import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT
 import { parse, isCuratedText } from './frontmatter.mjs';
 import { checkProtocolRefs, protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
-import { SECRETS } from './stub.mjs';
+import { SECRETS } from './secrets.mjs';
 
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
 export const lintLog = (body, rel) => {
