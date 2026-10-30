@@ -113,3 +113,36 @@ export function recordDecisions(incoming, bank = BANK) {
   writeLedger(merged, bank);
   return changed;
 }
+
+// ---- Bounded slices for the curate agents (R4) ----
+
+export const SLICE_DAYS = 90, SLICE_MAX = 20000;
+
+// Free-text field: collapse newlines (util one) then clip to 80 chars with an ellipsis.
+const clip80 = s => {
+  s = one(s);
+  return s.length > 80 ? s.slice(0, 79) + '…' : s;
+};
+
+// Slice text for one layer: newest first, day-bounded, byte-bounded (whole lines; the oldest dropped past the cap).
+export function sliceFor(decisions, layer, now = new Date()) {
+  const cutoff = today(new Date(now.getTime() - SLICE_DAYS * 864e5));
+  const kept = decisions
+    .map((d, i) => ({ d, i }))
+    .filter(({ d }) => d.layer === layer && d.date >= cutoff)
+    .sort((a, b) => b.d.date.localeCompare(a.d.date) || b.i - a.i); // ties: later ledger line first
+  const lines = [`# decisions (layer=${layer}, last 90 days, newest first; one line each)`];
+  let size = Buffer.byteLength(lines[0] + '\n');
+  for (const { d } of kept) {
+    const line = d.kind === 'skip'
+      ? (layer === 'rule'
+        ? `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary || d.reason)}`
+        : `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary)} | ${clip80(d.reason)}`)
+      : `${d.date} declined-${d.kind} ${d.target} | ${clip80(d.summary)} | reason: ${clip80(d.reason)} | src: ${d.src} | run: ${d.run}`;
+    const n = Buffer.byteLength(line + '\n');
+    if (size + n > SLICE_MAX) break;
+    lines.push(line);
+    size += n;
+  }
+  return lines.join('\n') + '\n';
+}

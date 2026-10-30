@@ -1,7 +1,7 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
+import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './curate-ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from './testkit.mjs';
@@ -216,4 +216,74 @@ test('readLedger triggers the migration', () => {
   put(b, OLD_DECLINED_REL, OLD() + '\n');
   assert.equal(readLedger(b).length, 1);
   assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
+});
+
+// ---- Task 3: bounded slices ----
+
+const NOW = new Date('2026-10-30T12:00:00');
+const header = layer => `# decisions (layer=${layer}, last 90 days, newest first; one line each)`;
+const dataLines = out => out.split('\n').slice(1).filter(Boolean);
+
+test('sliceFor: only the requested layer', () => {
+  const out = sliceFor([ruleDecline(), noteSkip({ target: 'p/note-x' })], 'rule', NOW);
+  assert.ok(out.includes('rules/p/rule-x.md'));
+  assert.ok(!out.includes('p/note-x'));
+});
+
+test('sliceFor: drops lines older than 90 days, keeps day 90 (cutoff 2026-08-01)', () => {
+  const out = sliceFor([
+    noteSkip({ target: 'p/old', date: '2026-07-31' }),
+    noteSkip({ target: 'p/edge', date: '2026-08-01' }),
+  ], 'note', NOW);
+  assert.ok(!out.includes('p/old'));
+  assert.ok(out.includes('p/edge'));
+});
+
+test('sliceFor: newest first', () => {
+  const out = sliceFor([
+    noteSkip({ target: 'p/older', date: '2026-10-01' }),
+    noteSkip({ target: 'p/newer', date: '2026-10-29' }),
+  ], 'note', NOW);
+  assert.ok(dataLines(out)[0].includes('p/newer'));
+  assert.ok(dataLines(out)[1].includes('p/older'));
+});
+
+test('sliceFor: rule decline line carries src, run, reason (exact string)', () => {
+  assert.equal(sliceFor([ruleDecline()], 'rule', NOW),
+    header('rule') + '\n2026-10-30 declined-new rules/p/rule-x.md | Do the thing | reason: backed by log | src: work/p/log/a.md | run: 20261030-120000-p\n');
+});
+
+test('sliceFor: rule skip falls back to reason when summary is empty (exact string)', () => {
+  assert.equal(sliceFor([ruleSkip()], 'rule', NOW),
+    header('rule') + '\n2026-10-30 skip:no-evidence rules/p/c.md | lesson\n');
+});
+
+test('sliceFor: note skip line (exact string)', () => {
+  assert.equal(sliceFor([noteSkip()], 'note', NOW),
+    header('note') + '\n2026-10-30 skip:thin p/note-one | a note | thin\n');
+});
+
+test('sliceFor: clips long summary/reason to 80 chars and collapses newlines', () => {
+  const long = 'word '.repeat(30); // 150 chars, spaces only
+  const out = sliceFor([noteSkip({ summary: long, reason: `multi\nline\n${long}` })], 'note', NOW);
+  const line = dataLines(out)[0];
+  const summary = line.split(' | ')[1], reason = line.split(' | ')[2];
+  assert.ok(summary.length <= 80 && summary.endsWith('…'));
+  assert.ok(reason.length <= 80 && reason.endsWith('…'));
+  assert.ok(!line.includes('\n') || line.split('\n').length === 1);
+});
+
+test(`sliceFor: bounded to SLICE_MAX bytes, whole lines, newest first (SLICE_DAYS=${SLICE_DAYS})`, () => {
+  const many = Array.from({ length: 5000 }, (_, i) => noteSkip({ target: `p/note-${i}`, date: '2026-10-15' }));
+  const out = sliceFor(many, 'note', NOW);
+  assert.ok(Buffer.byteLength(out) <= SLICE_MAX);
+  assert.equal(out.split('\n')[0], header('note'));
+  assert.ok(dataLines(out)[0].includes('p/note-4999')); // ties: later ledger line first
+  assert.ok(out.endsWith('\n'));
+  for (const l of dataLines(out)) assert.match(l, /^\d{4}-\d{2}-\d{2} skip:/);
+});
+
+test('sliceFor: empty or all-old ledger -> header line only', () => {
+  assert.equal(sliceFor([], 'rule', NOW), header('rule') + '\n');
+  assert.equal(sliceFor([noteSkip({ date: '2026-01-01' })], 'note', NOW), header('note') + '\n');
 });
