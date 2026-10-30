@@ -14,7 +14,7 @@ export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
-const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 export { one, readJson, writeJson }; // owned by util.mjs (one owner per invariant); re-exported for the curate layer
