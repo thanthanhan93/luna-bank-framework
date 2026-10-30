@@ -174,6 +174,19 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
 });
 
+test('curate-drafter: reads decisions= slice, not the ledger', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  assert.match(dr, /decisions=.*decisions-rule\.txt/, 'decisions= input is decisions-rule.txt');
+  assert.ok(!dr.includes('rules/declined.jsonl'), 'drafter never reads the ledger itself');
+  assert.match(dr, /declined_before/, 'declined_before mechanism kept');
+  assert.match(sk, /decisions-rule\.txt/, 'SKILL.md lists decisions-rule.txt');
+  assert.ok(!sk.includes('rules/declined.jsonl'), 'SKILL.md no longer routes the drafter to the ledger');
+  const desc = dr.split('\n').find(l => l.startsWith('description:'));
+  assert.ok(desc && !desc.includes('declined ledger'), 'description line drops the declined ledger');
+});
+
 test('output cap: context truncated, check flags it', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));

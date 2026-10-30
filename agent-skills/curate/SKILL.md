@@ -43,15 +43,15 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Greps each fact claim against its project's repo; writes `claims-fact-grepped.json` (claims carry `grep` hits, or `ungrepped: true` when the repo is unknown or grep failed).
    Failure: stop, report the error.
 5. **Inputs**: `bank curate inputs --run <id>`.
-   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (skill names).
+   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (skill names), `decisions-rule.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
    Failure: stop, report the error.
 6. **Write knowledge and draft rules** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
      Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `out=<run dir>/writer/manifest.json`.
      Writes the knowledge note files and the manifest.
    - **Draft rules**: spawn ONE `curate-drafter`.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `out=<run dir>/drafts.json`.
-     The drafter reads the declined ledger `rules/declined.jsonl` in the bank itself; writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `out=<run dir>/drafts.json`.
+     Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
 7. **Verify**: only after the writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks the writer manifest (`writer/manifest.json`) against note mtimes, the draft staged files, and prints summary lines.
