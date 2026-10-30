@@ -1,6 +1,6 @@
 # Curate funnel redesign: read-time slicing, stable role sections, and accountable judgment
 
-Status: spec edits pending; amends [2026-10-25-curate-agents-dedup](2026-10-25-curate-agents-dedup.md).
+Status: implemented on branch `curate-funnel-a-d1-1028` (review and PR pending); amends [2026-10-25-curate-agents-dedup](2026-10-25-curate-agents-dedup.md).
 Date: 2026-10-28.
 Backlog: `curate-funnel-too-wide-189-claims-89-gate-drops-32-of-33-dra`.
 
@@ -73,10 +73,11 @@ All decisions are binding per the 2026-10-28 review.
 - `bin/curate-lib.mjs`: add `EXTRACT_SECTIONS` and `ROLE_SECTIONS` configuration; update `unitText` to slice sections; simplify `validateBatch` to `fact|lesson` and boolean `keep`; add writer manifest verification.
 - `bin/curate-prep.mjs`: record `startCommit` git SHA at run initialization (no slicing edit; slicing comes from `unitText` in `bin/curate-lib.mjs`).
 - `bin/curate-repo-grep.mjs`: extract claim terms and query project repo using `rg` and `git log`.
+- `bin/curate-inputs.mjs`: write per-run input files for the writer and drafter (`index.txt` INDEX rows, `rules.json` rule paths + summaries, `skills.txt` skill names); the drafter reads `rules/declined.jsonl` directly.
 - `bin/curate-apply.mjs`: display writer manifest in `--show`; support note veto via `startCommit` restore or deletion; prompt and store `reason` from `decline_hint` into `rules/declined.jsonl`.
 - `bin/curate-verify.mjs`: remove dedup set verification; verify writer manifest against note receipts, mtimes, claim id conservation, and summary length (<= 80 chars).
 - `bin/curate-todos.mjs`: delete script and corresponding tests.
-- `agent-skills/curate/SKILL.md`: update orchestrator steps to remove dedup and todos steps; spawn single writer and single drafter; present notes manifest and decline hints at step 7 (review/apply).
+- `agent-skills/curate/SKILL.md`: update orchestrator steps to remove dedup and todos steps; spawn single writer and single drafter; present notes manifest and decline hints at the approve step (step 8).
 - `agent-skills/curate/agents/curate-extractor.md`: narrow to `fact|lesson` classification, tool-error durability rule, and new schema; remove Read mandates and todo guidance.
 - `agent-skills/curate/agents/curate-dedup.md`: remove file.
 - `agent-skills/curate/agents/curate-writer.md`: rewrite for single tier-2 session consuming all facts, repo-grep hits, INDEX rows, and emitting manifest report.
@@ -84,6 +85,8 @@ All decisions are binding per the 2026-10-28 review.
 - `protocol/protocol.md`, `protocol/glossary.md`, `protocol/knowledge.md`: restructure into `##` heading sections for `ROLE_SECTIONS` anchoring.
 
 ## Expected Cost Effect
+
+- Implementation pins the extractor, writer, and drafter to haiku (user order 2026-10-28); the estimates below assume tier-2, so actual cost should come in lower — confirm on the first live run.
 
 - Subagent count drops from 37 agents to 12 per run (10 extractors + 1 writer + 1 drafter).
 - Run cost decreases from $8.64 to an estimated $4.50-$5.50.
