@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node
 import { join } from 'node:path';
 import { DRAFT_SKIPS, SKIP_REASONS, norm } from './curate-lib.mjs';
 import { BANK } from './paths.mjs';
-import { today } from './time.mjs';
+import { DATE_RE, today } from './time.mjs';
 import { one } from './util.mjs';
 
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
@@ -29,7 +29,7 @@ export function validateDecision(d) {
   if (typeof d.summary !== 'string') p.push('summary must be a string');
   if (!Array.isArray(d.claims) || !d.claims.every(c => typeof c === 'string' && c.trim())) p.push('claims must be an array of non-empty strings');
   for (const k of ['src', 'run']) if (typeof d[k] !== 'string' || !d[k].trim()) p.push(`${k} must be a non-empty string`);
-  if (typeof d.date !== 'string' || !/^(\d{4})-(\d{2})-(\d{2})$/.test(d.date)) p.push('date must match YYYY-MM-DD');
+  if (typeof d.date !== 'string' || !DATE_RE.test(d.date)) p.push('date must match YYYY-MM-DD');
   return p;
 }
 
@@ -62,23 +62,36 @@ function writeLedger(decisions, bank) {
   writeFileSync(f, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
 }
 
-// Strict read (R7): a bad line throws `curate/decisions.jsonl:<n>: <problem>`; data is never silently rewritten or dropped.
-function readLedgerRaw(bank) {
-  const f = join(bank, LEDGER_REL);
-  if (!existsSync(f)) return [];
+// Pure line parse (R7 shape), no IO and no migration: one entry per non-empty line,
+// {line, decision} or {line, problem}. readLedger throws on the first problem; bank check
+// (read-only, must not migrate) consumes the problems itself.
+export function parseLedgerLines(text) {
   const out = [];
-  readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+  text.split('\n').forEach((l, i) => {
     if (!l.trim()) return;
     let d;
     try {
       d = JSON.parse(l);
     } catch {
-      throw new Error(`${LEDGER_REL}:${i + 1}: invalid JSON`);
+      out.push({ line: i + 1, problem: 'invalid JSON' });
+      return;
     }
     const p = validateDecision(d);
-    if (p.length) throw new Error(`${LEDGER_REL}:${i + 1}: ${p[0]}`);
-    out.push(d);
+    if (p.length) out.push({ line: i + 1, problem: p[0] });
+    else out.push({ line: i + 1, decision: d });
   });
+  return out;
+}
+
+// Strict read (R7): a bad line throws `curate/decisions.jsonl:<n>: <problem>`; data is never silently rewritten or dropped.
+function readLedgerRaw(bank) {
+  const f = join(bank, LEDGER_REL);
+  if (!existsSync(f)) return [];
+  const out = [];
+  for (const { line, decision, problem } of parseLedgerLines(readFileSync(f, 'utf8'))) {
+    if (problem) throw new Error(`${LEDGER_REL}:${line}: ${problem}`);
+    out.push(decision);
+  }
   return out;
 }
 
@@ -86,9 +99,19 @@ function readLedgerRaw(bank) {
 export function migrateDeclined(bank = BANK) {
   const oldF = join(bank, OLD_DECLINED_REL);
   if (!existsSync(oldF)) return false;
-  const olds = readFileSync(oldF, 'utf8').split('\n').filter(l => l.trim()).map(l => {
-    const o = JSON.parse(l);
-    return { layer: 'rule', target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
+  const olds = [];
+  readFileSync(oldF, 'utf8').split('\n').forEach((l, i) => {
+    if (!l.trim()) return;
+    let o;
+    try {
+      o = JSON.parse(l);
+    } catch {
+      throw new Error(`${OLD_DECLINED_REL}:${i + 1}: invalid JSON`);
+    }
+    const d = { layer: 'rule', target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
+    const p = validateDecision(d);
+    if (p.length) throw new Error(`${OLD_DECLINED_REL}:${i + 1}: ${p[0]}`);
+    olds.push(d);
   });
   writeLedger(mergeDecisions(readLedgerRaw(bank), olds), bank);
   rmSync(oldF);
@@ -131,7 +154,7 @@ export function sliceFor(decisions, layer, now = new Date()) {
     .map((d, i) => ({ d, i }))
     .filter(({ d }) => d.layer === layer && d.date >= cutoff)
     .sort((a, b) => b.d.date.localeCompare(a.d.date) || b.i - a.i); // ties: later ledger line first
-  const lines = [`# decisions (layer=${layer}, last 90 days, newest first; one line each)`];
+  const lines = [`# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`];
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {
     const line = d.kind === 'skip'

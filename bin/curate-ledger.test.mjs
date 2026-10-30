@@ -1,7 +1,7 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './curate-ledger.mjs';
+import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './curate-ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from './testkit.mjs';
@@ -218,10 +218,41 @@ test('readLedger triggers the migration', () => {
   assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
 });
 
+test('migrateDeclined: a malformed legacy line throws naming rules/declined.jsonl and its line', () => {
+  const b = mkbank();
+  put(b, OLD_DECLINED_REL, OLD() + '\n{not json\n');
+  assert.throws(() => migrateDeclined(b), /rules\/declined\.jsonl:2: invalid JSON/);
+});
+
+test('migrateDeclined: a schema-invalid legacy line throws naming the line', () => {
+  const b = mkbank();
+  put(b, OLD_DECLINED_REL, OLD({ date: '2026-1-1' }) + '\n');
+  assert.throws(() => readLedger(b), /rules\/declined\.jsonl:1:.*date/s);
+});
+
+// ---- parseLedgerLines: pure parse shared by readLedger and bank check ----
+
+test('parseLedgerLines: decisions carry line numbers, blanks skipped', () => {
+  const out = parseLedgerLines(JSON.stringify(ruleDecline()) + '\n\n' + JSON.stringify(noteSkip()) + '\n');
+  assert.deepEqual(out, [
+    { line: 1, decision: ruleDecline() },
+    { line: 3, decision: noteSkip() },
+  ]);
+});
+
+test('parseLedgerLines: problems carry line numbers, one entry per bad line', () => {
+  const out = parseLedgerLines('{not json\n' + JSON.stringify(ruleSkip({ skip: undefined })) + '\n' + JSON.stringify(ruleDecline()) + '\n');
+  assert.deepEqual(out, [
+    { line: 1, problem: 'invalid JSON' },
+    { line: 2, problem: validateDecision(ruleSkip({ skip: undefined }))[0] },
+    { line: 3, decision: ruleDecline() },
+  ]);
+});
+
 // ---- Task 3: bounded slices ----
 
 const NOW = new Date('2026-10-30T12:00:00');
-const header = layer => `# decisions (layer=${layer}, last 90 days, newest first; one line each)`;
+const header = layer => `# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`;
 const dataLines = out => out.split('\n').slice(1).filter(Boolean);
 
 test('sliceFor: only the requested layer', () => {

@@ -349,6 +349,17 @@ test('commit: non-skip drafts and written notes add no ledger lines', () => {
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')), 'no ledger file');
 });
 
+test('commit: an invalid skip decision exits 1 naming the ledger problem, nothing written', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
+  const r = commitC(b, id);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bank: curate commit: ledger: decision rules\/p\/r1\.md: claims must be an array of non-empty strings/);
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')), 'no ledger file');
+});
+
 test('skipDecisions: pure mapping', () => {
   const R = { run: 'r1' }, lg = new Map();
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', summary: '', claims: ['c1'], decline_hint: 'h' }];

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { one, readJson, writeJson } from './util.mjs';
+import { DATE_RE } from './time.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -225,7 +226,7 @@ export function validateReport(r) {
   if (r.skipped_before !== undefined) {
     const sb = r.skipped_before;
     const ok = sb && typeof sb === 'object' && !Array.isArray(sb)
-      && typeof sb.date === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.test(sb.date)
+      && typeof sb.date === 'string' && DATE_RE.test(sb.date)
       && typeof sb.reason === 'string' && sb.reason.trim() !== '';
     if (!ok) e.push('skipped_before must be {date, reason}');
   }

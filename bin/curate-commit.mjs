@@ -20,7 +20,7 @@ import {
   outcomeLines,
   one,
 } from './curate-lib.mjs';
-import { recordDecisions, validateDecision } from './curate-ledger.mjs';
+import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 
 // Rule-decision body lines from apply.json
@@ -57,7 +57,7 @@ export function skipDecisions(R, drafts, reports, lg) {
   }
   for (const r of Array.isArray(reports) ? reports : []) {
     if (!r || typeof r !== 'object' || r.status !== 'skip') continue;
-    out.push({ layer: 'note', target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '?', run: R.run, date: today() });
+    out.push({ layer: 'note', target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '(none)', run: R.run, date: today() });
   }
   return out;
 }
@@ -115,20 +115,14 @@ export async function commit(R, ctx) {
   }
   // R2: commit records the run's drafter and writer skips in the ledger (apply writes the
   // user declines); bank sync then commits the ledger file. A rerun after a failed sync
-  // re-records: the merge key makes that idempotent (RF4).
+  // re-records: the merge key makes that idempotent (RF4). recordDecisions validates: a
+  // problem prints the ledger message and exits 1 before anything is stamped or committed.
   const reports = readReports(R);
   const sk = skipDecisions(R, drafts, reports, lg);
-  for (const d of sk) {
-    const p = validateDecision(d);
-    if (p.length) {
-      console.error(`bank: curate commit: ledger: ${d.target}: ${p.join('; ')}`);
-      return 1;
-    }
-  }
   try {
     recordDecisions(sk);
   } catch (e) {
-    console.error(`bank: curate commit: ${e.message}`);
+    console.error(`bank: curate commit: ledger: ${e.message}`);
     return 1;
   }
   const files = [
