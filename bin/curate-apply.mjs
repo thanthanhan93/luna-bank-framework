@@ -13,6 +13,21 @@ function showDrafts(R, ctx) {
   const draftsFile = join(R.dir, 'drafts.json');
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
+  // writer manifest block (E3 lite): titles+summaries for review and veto
+  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  if (existsSync(manifestFile)) {
+    const entries = readJson(manifestFile);
+    if (Array.isArray(entries) && entries.length) {
+      console.log('MANIFEST');
+      for (const e of entries) {
+        const claims = Array.isArray(e.claims) && e.claims.length ? e.claims.join(',') : '0';
+        let line = `${e.target}  ${e.status}  claims=${claims}  ${e.summary || ''}`;
+        if (e.reason) line += `  reason=${e.reason}`;
+        console.log(line);
+      }
+      console.log('---');
+    }
+  }
   const lg = lessonGroups(R);
   const skips = drafts.filter(d => d.skip);
   if (skips.length) {
@@ -20,6 +35,7 @@ function showDrafts(R, ctx) {
     for (const d of skips) {
       const s = groupSrc(lg, d.target);
       console.log(`- ${d.skip} ${d.target}: ${d.reason || ''} (src: ${s === '?' ? '-' : s})`);
+      if (d.decline_hint) console.log(`decline-hint: ${d.decline_hint}`);
     }
     console.log('---');
   }
@@ -48,7 +64,10 @@ function showDrafts(R, ctx) {
     } catch (e) {
       diffOut = e.stdout || '';
     }
-    if (diffOut) process.stdout.write(diffOut);
+    if (diffOut) {
+      process.stdout.write(diffOut.endsWith('\n') ? diffOut : diffOut + '\n');
+    }
+    if (d.decline_hint) console.log(`decline-hint: ${d.decline_hint}`);
   }
   return 0;
 }
@@ -71,6 +90,58 @@ function applyChosen(R, ctx) {
       return 1;
     }
   }
+  // Task 18: --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
+  // 1-based number from apply --show. Malformed input is a usage error.
+  let userReasons = null;
+  if (o['decline-reasons'] !== undefined) {
+    try {
+      userReasons = JSON.parse(String(o['decline-reasons']));
+      if (!userReasons || typeof userReasons !== 'object' || Array.isArray(userReasons)) {
+        throw new Error('not an object');
+      }
+    } catch {
+      console.error('bank: curate apply: --decline-reasons must be a JSON object {"<n>": "<reason>"}');
+      return 2;
+    }
+  }
+  // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
+  // that: new -> rm, updated -> restore from R.startCommit.
+  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
+  const vetoed = [];
+  if (o['veto-notes'] !== undefined) {
+    if (o['veto-notes'] === true) {
+      console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
+      return 2;
+    }
+    const byTarget = new Map(
+      (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
+    );
+    const found = [];
+    for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
+      const e = byTarget.get(t);
+      if (!e || (e.status !== 'new' && e.status !== 'updated')) {
+        console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
+        return 1;
+      }
+      found.push(e);
+    }
+    for (const e of found) {
+      if (e.status !== 'updated') continue;
+      const rel = join('knowledge', `${e.target}.md`);
+      // refuse when the note changed after run start for another reason
+      if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
+        console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
+        return 1;
+      }
+    }
+    for (const e of found) {
+      const rel = join('knowledge', `${e.target}.md`);
+      if (e.status === 'new') rmSync(join(BANK, rel));
+      else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
+      vetoed.push({ target: e.target, status: e.status });
+    }
+  }
   const chosen = new Set(
     String(o.yes)
       .split(',')
@@ -78,7 +149,9 @@ function applyChosen(R, ctx) {
       .filter(n => Number.isInteger(n) && n >= 1),
   );
   const now = today();
-  const applyLog = [];
+  // Task 18: apply.json pinned shape {"applied": [{"target", "kind", "status"}],
+  // "declined": [{"target", "reason"}], "vetoed": [{"target", "status"}]}
+  const applyLog = { applied: [], declined: [], vetoed };
   const lg = lessonGroups(R);
   const declinedRows = [];
   for (let i = 0; i < nonSkip.length; i++) {
@@ -88,6 +161,7 @@ function applyChosen(R, ctx) {
       const stagedFile = join(R.dir, d.target);
       const raw = readFileSync(stagedFile, 'utf8');
       const dest = join(BANK, d.target);
+      const existed = existsSync(dest);
       // an EDIT keeps the rule's creation date
       const oldCreated = existsSync(dest)
         ? readFileSync(dest, 'utf8').match(
@@ -113,14 +187,14 @@ function applyChosen(R, ctx) {
       });
       mkdirSync(join(dest, '..'), { recursive: true });
       writeFileSync(dest, content);
-      let outcome = 'written';
       if (d.from && existsSync(join(BANK, d.from))) {
         rmSync(join(BANK, d.from));
-        outcome = 'moved';
       }
-      applyLog.push({ target: d.target, outcome });
+      applyLog.applied.push({ target: d.target, kind: 'rule', status: existed ? 'updated' : 'new' });
     } else {
-      applyLog.push({ target: d.target, outcome: 'declined' });
+      const ur = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
+      const reason = ur;
+      applyLog.declined.push({ target: d.target, reason });
       declinedRows.push({
         target: d.target,
         kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
@@ -128,7 +202,17 @@ function applyChosen(R, ctx) {
         src: d.src || groupSrc(lg, d.target),
         run: R.run,
         date: now,
+        reason,
       });
+    }
+  }
+  if (declinedRows.length) {
+    const noReason = declinedRows.filter(r => !r.reason);
+    if (noReason.length) {
+      console.error(
+        `bank: curate apply: declined without a reason (pass --decline-reasons): ${noReason.map(r => r.target).join(', ')}`,
+      );
+      return 1;
     }
   }
   if (declinedRows.length) {
@@ -147,6 +231,14 @@ function applyChosen(R, ctx) {
       appendFileSync(ledger, fresh.map(r => JSON.stringify(r) + '\n').join(''));
     }
   }
+  // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
+  // vetoed lands in applied so the commit body reports notes from apply.json.
+  const vetoTargets = new Set(vetoed.map(v => v.target));
+  for (const e of Array.isArray(manifest) ? manifest : []) {
+    if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
+    if (vetoTargets.has(e.target)) continue;
+    applyLog.applied.push({ target: e.target, kind: 'note', status: e.status });
+  }
   writeJson(join(R.dir, 'apply.json'), applyLog);
   return 0;
 }
@@ -156,7 +248,7 @@ export function apply(R, ctx) {
   if (o.show) {
     return showDrafts(R, ctx);
   }
-  if (o.yes !== undefined) {
+  if (o.yes !== undefined || o['veto-notes'] !== undefined) {
     return applyChosen(R, ctx);
   }
   return 0;

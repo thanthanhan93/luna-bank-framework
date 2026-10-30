@@ -1,4 +1,5 @@
-// curate validate: checks batch JSONs from extractors and produces dedup input files.
+// curate validate: checks batch JSONs from extractors and writes claims-<kind>.json
+// (repo-grep/writer inputs) and drops.json for the run.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, load2 } from './paths.mjs';
@@ -10,7 +11,7 @@ export function validate(R, ctx) {
   const n = Math.ceil(R.units.length / R.batch);
   const errs = [];
   const failed = [];
-  const c = { fact: new Map(), lesson: [], todo: [], drop: [] };
+  const c = { fact: new Map(), lesson: [], drop: [] };
 
   for (let k = 1; k <= n; k++) {
     const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
@@ -51,19 +52,17 @@ export function validate(R, ctx) {
     return 1;
   }
 
-  const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
-  const todos = c.todo.map(x => ({ ...x, tag: x.claim.match(TAG)?.[1] || null }));
-  const din = x => ({ id: x.id, scope: x.scope, claim: x.claim });
+  const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
 
-  writeJson(join(R.dir, 'dedup-in-fact.json'), [...c.fact.values()].flat().map(din));
-  writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
-  writeJson(join(R.dir, 'dedup-in-todo.json'), todos.map(x => ({ ...din(x), tag: x.tag, intent: x.intent })));
+  const facts = [...c.fact.values()].flat();
+  writeJson(join(R.dir, 'claims-fact.json'), facts.map(claimObj));
+  writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(claimObj));
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
-  const factCount = [...c.fact.values()].flat().length;
+  const factCount = facts.length;
   console.log(
     `validated ${n} batches: ${factCount} facts in ${c.fact.size} scopes, ` +
-    `${c.lesson.length} lessons, ${c.todo.length} todos, ${c.drop.length} drops`
+    `${c.lesson.length} lessons, ${c.drop.length} drops`
   );
   return 0;
 }

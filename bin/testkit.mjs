@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -29,7 +29,9 @@ export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-
 
 export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
 export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
-export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), r = readdirSync(d).find(x => x.endsWith(`-${proj}`)); return join(d, r); };
+// Newest run dir for proj, by dir mtime. Run ids are `<stamp>-<proj>` or `<stamp>-<proj>-<n>`
+// (uniquified in prep), so match both shapes; mtime order beats unsorted readdir's first match.
+export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), re = new RegExp(`-${proj.replace(/[.\\]/g, '\\$&')}(?:-\\d+)?$`), hits = readdirSync(d).filter(x => re.test(x)).sort((a, b) => statSync(join(d, b)).mtimeMs - statSync(join(d, a)).mtimeMs); return join(d, hits[0]); };
 export const runId = out => out.match(/^run (\S+) /m)[1];
 
 // transcript builders
@@ -45,7 +47,7 @@ export function prepBank() {
   put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
   put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
-  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3'));                // orphan stub, real work
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- ran the test suite\n');  // orphan stub, real work
   put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
   put(b, L + '2026-01-01-0500-done.md', `---\ncurated: 20260101-000000-p\n---\nDone:\n`);
   put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
@@ -55,25 +57,70 @@ export function prepBank() {
 
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
-// writer report, new schema {target, status, summary}; override fields via o
-export const rep = (d, name, o) => { mkdirSync(join(d, 'writer'), { recursive: true }); writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'adds note one', ...o }])); };
+// writer report, single manifest or entry; override fields via o
+export const rep = (d, name, o = {}) => {
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const mf = join(d, 'writer', 'manifest.json');
+  let claims = o.claims;
+  if (!claims) {
+    const fDedup = join(d, 'dedup-fact.json');
+    if (existsSync(fDedup)) {
+      try {
+        const groups = JSON.parse(readFileSync(fDedup, 'utf8'));
+        const target = o.target || 'p/note-one';
+        const g = groups.find(x => x.target === target);
+        if (g && Array.isArray(g.claims)) claims = g.claims;
+      } catch {}
+    }
+  }
+  if (!claims) {
+    const fIn = join(d, 'claims-fact-grepped.json');
+    const fFact = join(d, 'claims-fact.json');
+    const fDedupIn = join(d, 'dedup-in-fact.json');
+    const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
+    claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
+  }
+  const entry = { target: 'p/note-one', status: 'new', summary: 'adds note one', claims, ...o };
+  let entries = [];
+  if (existsSync(mf)) {
+    try {
+      entries = JSON.parse(readFileSync(mf, 'utf8'));
+    } catch {}
+  }
+  // Update or append by report name (if provided) or target
+  const key = name || entry.target;
+  const idx = entries.findIndex(e => e._name === key);
+  const record = { ...entry, _name: key };
+  if (idx >= 0) {
+    entries[idx] = record;
+  } else {
+    entries.push(record);
+  }
+  writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
+  // Back-compat write legacy writer/<name>.json in case any test expects it
+  writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([entry]));
+};
 // dedup-fact.json: groups [{target, claims}]
 export const dedupFact = (d, groups) => writeFileSync(join(d, 'dedup-fact.json'), JSON.stringify(groups));
 
-export function flow(pre = () => {}) { // prep + valid batch (fact, todo with backlog tag, drop) -> validated run; pre(b) runs before prep (baseline state)
+export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', reason: 'why', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })], [B]: [c(B, { label: 'drop', reason: 'in-repo' })], [C]: [c(C, { label: 'todo', claim: 'do the thing (backlog item-x)', intent: 'i' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { keep: false })], [C]: [c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  dedupFact(d, [{ target: 'p/note-one', claims: readJson(join(d, 'dedup-in-fact.json')).map(x => x.id) }]); // every fact id under p/note-one
+  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
+  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  if (lessons.length) {
+    writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+      { target: 'rules/global/c.md', skip: 'no-evidence', reason: 'lesson', decline_hint: 'rules/global/c.md', claims: lessons.map(x => x.id) }
+    ], null, 1) + '\n');
+  }
   return { b, id, d, A, B, C };
 }
 
 export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
-// todos: group every dedup-in-todo.json id under one target (default: create item 'Item X'), run `curate todos`
-export const todos = (b, id, d, grp = { target: 'new', title: 'Item X', intent: 'Item X needs doing because Y breaks; do Z.' }) => { writeFileSync(join(d, 'dedup-todo.json'), JSON.stringify([{ ...grp, claims: readJson(join(d, 'dedup-in-todo.json')).map(x => x.id) }])); return runT(b, 'curate', 'todos', '--run', id); };
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);

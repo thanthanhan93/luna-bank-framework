@@ -4,13 +4,25 @@ Paths are relative to the bank.
 
 ## Places
 
-| Term | Meaning |
-|---|---|
-| Bank | The git repo that holds all memory, shared by every project and CLI. |
-| Project | The basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`: the checkout folder, same in every worktree. Not the remote repo name. Not a git repo: no project. |
-| Scope | The project a rule or note is about, or `global` (applies in any project, needs no specific repo's code or files). Set by folder: `rules/<scope>/`, `knowledge/<scope>/`. Default: the current project. |
-| Repo docs | `docs/` inside the checkout. Not in the bank. Written per the repo's own rules. |
-| Transcript | The CLI's own full record of a session (Claude Code JSONL, opencode session records). Not in the bank; a stub points to it. |
+### Bank
+
+The git repo that holds all memory, shared by every project and CLI.
+
+### Project
+
+The basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`: the checkout folder, same in every worktree. Not the remote repo name. Not a git repo: no project.
+
+### Scope
+
+The project a rule or note is about, or `global` (applies in any project, needs no specific repo's code or files). Set by folder: `rules/<scope>/`, `knowledge/<scope>/`. Default: the current project.
+
+### Repo docs
+
+`docs/` inside the checkout. Not in the bank. Written per the repo's own rules.
+
+### Transcript
+
+The CLI's own full record of a session (Claude Code JSONL, opencode session records). Not in the bank; a stub points to it.
 
 ## Layers
 
@@ -18,53 +30,116 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 ### Rules: `rules/<scope>/`
 
-| Term | Meaning |
-|---|---|
-| Rule | `rules/<scope>/<slug>.md`. How to behave. Loaded at session start. |
-| Lesson | A candidate rule: a line in a log's `Lessons:`. Becomes a rule once evidence backs it. |
-| Declined ledger | `rules/declined.jsonl`. Lessons the user declined. Written by /curate, never read by sessions. |
+#### Rule
+
+`rules/<scope>/<slug>.md`. How to behave. Loaded at session start.
+
+#### Lesson
+
+A candidate rule: a line in a log's `Lessons:`. Becomes a rule once evidence backs it.
+
+#### Declined ledger
+
+`rules/declined.jsonl`. Lessons the user declined. Written by /curate, never read by sessions.
 
 ### Knowledge: `knowledge/<scope>/`
 
-| Term | Meaning |
-|---|---|
-| Knowledge note | `knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test: still true next month; not in git history and not found in the current repo with one search; examples: measurements, eval results, observed tool behaviour, user quotes. Found by search, not loaded. |
-| Explaining fact | A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history. Lives in its own note, never in an overview note. |
-| Overview note | `knowledge/<project>/overview.md`. One per project. Holds Purpose and pointers only. Sections are defined in `knowledge.md` "Overview note". |
-| Pointer | One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related. It says where to open something or what it is called, not what is true. |
-| INDEX | One summary line per knowledge note of global + the current project, built at session start from each note's `summary:`. Never committed. |
-| Invalidate | Mark a knowledge note no longer true: add `invalid_at: <date>` to its frontmatter and keep the file. The note leaves the INDEX and search. |
+#### Knowledge note
+
+`knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test: still true next month; not in git history and not found in the current repo with one search; examples: measurements, eval results, observed tool behaviour, user quotes. Found by search, not loaded.
+
+#### Explaining fact
+
+A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history. Lives in its own note, never in an overview note.
+
+#### Overview note
+
+`knowledge/<project>/overview.md`. One per project. Holds Purpose and pointers only. Sections are defined in `knowledge.md` "Overview note".
+
+#### Pointer
+
+One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related. It says where to open something or what it is called, not what is true.
+
+#### INDEX
+
+One summary line per knowledge note of global + the current project, built at session start from each note's `summary:`. Never committed.
+
+#### Invalidate
+
+Mark a knowledge note no longer true: add `invalid_at: <date>` to its frontmatter and keep the file. The note leaves the INDEX and search.
 
 ### Work: `work/<project>/`
 
 Task and session state. Disposable.
 
-| Term | Meaning |
-|---|---|
-| Log | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md`. One per session: what happened, what was learned. |
-| Fact | A `Facts:` line in a log, with its source. Becomes a knowledge note only if it passes the knowledge test. |
-| Stub | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md`. A placeholder log the log-stub hook writes for a session that wrote no log, and keeps beside the log when the session had tool-error signals. It holds excerpts, the signals and the path of the transcript. |
-| Backlog item | `work/<project>/backlog/<id>.md`. Open work: title, Intent, Todo. |
-| Item id | The slug of the item's title, made by `backlog add`. |
-| Item claim | `work/<project>/backlog/<id>.claim`. Marks the item taken by the branch that ran `backlog claim`. |
-| Item status | Derived from files. Taken: an item claim exists. Blocked: the first Todo line says `(blocked: ...)`. Parked: every open line says `when ...`. Done: the item sits in `backlog/done/`. |
-| Handoff doc | `work/<project>/handoff/<branch>.md`. State a fresh session needs that the Todo does not hold. Written by /handoff and named in the claimed item's `Handoff:` line. |
-| Work doc | `work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session. |
+#### Log
+
+`work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md`. One per session: what happened, what was learned.
+
+#### Fact
+
+A `Facts:` line in a log, with its source. Becomes a knowledge note only if it passes the knowledge test.
+
+#### Stub
+
+`work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md`. A placeholder log the log-stub hook writes for a session that wrote no log, and keeps beside the log when the session had tool-error signals. It holds excerpts, the signals and the path of the transcript.
+
+#### Backlog item
+
+`work/<project>/backlog/<id>.md`. Open work: title, Intent, Todo.
+
+#### Item id
+
+The slug of the item's title, made by `backlog add`.
+
+#### Item claim
+
+`work/<project>/backlog/<id>.claim`. Marks the item taken by the branch that ran `backlog claim`.
+
+#### Item status
+
+Derived from files. Taken: an item claim exists. Blocked: the first Todo line says `(blocked: ...)`. Parked: every open line says `when ...`. Done: the item sits in `backlog/done/`.
+
+#### Handoff doc
+
+`work/<project>/handoff/<branch>.md`. State a fresh session needs that the Todo does not hold. Written by /handoff and named in the claimed item's `Handoff:` line.
+
+#### Work doc
+
+`work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session.
 
 ## Shared fields
 
-| Term | Meaning |
-|---|---|
-| Slug | Lowercase words joined by `-`. A note or log slug is chosen by its writer to name the topic; an item id is computed from the title. |
-| `summary:` | One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it. |
-| `source:` on a knowledge note | Where the fact was verified: file path or commit (preferred: anyone can re-check it), URL, or `user <date> "<quote>"` (weakest). |
-| `source:` on a rule | The evidence for the lesson: user quote with date, `file:line` or commit. Never a URL. |
+### Slug
+
+Lowercase words joined by `-`. A note or log slug is chosen by its writer to name the topic; an item id is computed from the title.
+
+### `summary:`
+
+One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it.
+
+### `source:` on a knowledge note
+
+Where the fact was verified: file path or commit (preferred: anyone can re-check it), URL, or `user <date> "<quote>"` (weakest).
+
+### `source:` on a rule
+
+The evidence for the lesson: user quote with date, `file:line` or commit. Never a URL.
 
 ## Writers
 
-| Term | Meaning |
-|---|---|
-| Session | The agent working with the user now. |
-| /curate | The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules. |
-| /handoff | The user-invoked skill that writes the handoff doc for the current branch and rewrites the claimed backlog item's Todo and `Handoff:` line. |
-| /overview | The user-invoked skill that rewrites an overview note and splits explaining facts out into separate notes. Only it writes Purpose. |
+### Session
+
+The agent working with the user now.
+
+### /curate
+
+The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules.
+
+### /handoff
+
+The user-invoked skill that writes the handoff doc for the current branch and rewrites the claimed backlog item's Todo and `Handoff:` line.
+
+### /overview
+
+The user-invoked skill that rewrites an overview note and splits explaining facts out into separate notes. Only it writes Purpose.

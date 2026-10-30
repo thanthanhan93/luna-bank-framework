@@ -1,5 +1,5 @@
 // Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bank.mjs (check), setup.mjs, curate-commit.mjs (checkData)
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -9,7 +9,10 @@ import { parse, isCuratedText } from './frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { SECRETS } from './secrets.mjs';
+import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 const RULES_MAX = 100; // check-only rules-line budget (D16)
+
+const FRAMEWORK_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 // refs dir derived from the PROTOCOL URL (same protocol/ directory; both files sit in bin/)
 const BANK_REF = fileURLToPath(new URL('../protocol/', PROTOCOL)).replace(/\/$/, '');
@@ -24,6 +27,29 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   return bad;
 };
 
+// Validates that each heading in ROLE_SECTIONS exists in its referenced file at any heading level 1-6 outside code fences.
+export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
+  const bad = [];
+  for (const [role, entries] of Object.entries(roleSections || {})) {
+    for (const entry of entries) {
+      const p = join(frameworkDir, entry.file);
+      let content;
+      try {
+        content = readFileSync(p, 'utf8');
+      } catch {
+        for (const h of entry.headings) bad.push(`${entry.file}: role ${role} heading '${h}' missing`);
+        continue;
+      }
+      for (const h of entry.headings) {
+        if (!sliceMarkdownSections(content, [h])) {
+          bad.push(`${entry.file}: role ${role} heading '${h}' missing`);
+        }
+      }
+    }
+  }
+  return bad;
+}
+
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
 export const lintLog = (body, rel) => {
   const b = body.replace(/\n$/, '').split('\n'), w = [];
@@ -37,6 +63,7 @@ export function checkData() {
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
+  bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   const projects = new Set();
   for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');

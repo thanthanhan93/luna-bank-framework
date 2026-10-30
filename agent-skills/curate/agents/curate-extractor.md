@@ -2,7 +2,7 @@
 name: curate-extractor
 description: Curate extractor. Reads one batch of session-log units and writes candidate JSON (label per point). Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, units= lines.
 disallowedTools: Edit, NotebookEdit
-model: sonnet
+model: haiku
 mode: subagent
 ---
 Convert units into candidate JSON. Decide labels only.
@@ -16,9 +16,7 @@ A validate-failure respawn appends validate's error lines.
 - `out=` candidate JSON output file.
 - `units=` path of `batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log and stub lines carry an embedded `N:` prefix.
 
-## Protocol
-First step: Read `<repo>/protocol/glossary.md` (terms), `<repo>/protocol/protocol.md` (knowledge and rule tests) and `<repo>/agent-skills/curate/references/terms.md`. Do not Read `log.md`.
-In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Session/Read/Write/Change lines are for sessions, not you.
+Definitions (glossary terms, log-section meanings) arrive with your task prompt; you need not read them from disk.
 
 ## Vocabulary
 ### Labels
@@ -26,40 +24,31 @@ In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Session/Read/Write/Change
   Test: it reads naturally rewritten as an imperative.
 - **fact**: describes the world, still true next month: measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
-- **todo**: an improvement, a proposal, a new idea, or a clear task that still needs definition.
-  Every candidate with label `todo` carries `"intent"`: one sentence that stands alone, stating the problem, the consequence of not doing it, and the action. Written from the unit, not copied from the claim.
-  A todo whose unit gives too little to write that sentence is not a todo: label `drop` with reason `not-durable`.
-  A todo is an action a later session will do. A finished event, a state, a decision waiting on the user, a "left as-is" or "optional" critic nit, a risk that has not occurred, and a restatement of an existing item's title are `drop` with reason `not-durable`.
-  Lifecycle steps of an item (remove worktree, run tests, merge PR, close item, release claim) are `drop` `not-durable`, open or closed.
-  For a todo, copy a trailing `(backlog <id>)` from the claim verbatim; never paraphrase or drop it (validate extracts the backlog `tag` only from that ending).
-- **drop**: reason per Drop reasons below.
 
-No evidence filter: the drafter judges evidence.
-`Done:` and `Failures:` are context and evidence. A `Done:` line holding numbers, findings, measurements or a decision yields a candidate (usually `fact`); a plain "did X, PR #n" line stays context. A durable point inside `Done:` or `Failures:` becomes `fact` or `lesson`.
+### Keep
+Every candidate carries `keep`, a boolean. `keep: false` candidates are turned into drops by validate (`not-durable`); the extractor never writes a drop reason.
+- A tool error in a stub's `signals:` that states a stable tool rule is a fact (tool behaviour). A circumstantial error (one-off, environment, transient) = `keep: false`.
+- A `keep: false` point omits `scope`.
 
-### Drop reasons
-Validate rejects any other text.
-- `in-repo`: allowed only when the exact claim is readable in a named repo file or in git; project pointers (alias, repo path, where docs live, entry point, cross-project Related) are exempt and stay `fact`.
-- `not-durable`: status of open PR, finished chore with no later use, transient errors.
+No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
 
 ### Scope
-Scope per glossary: `<project>`, another project (label the point normally with that project as scope; validate drops it if the project does not exist), or `global`; the dedup may change it. Drop entries need no scope.
+Scope per glossary: `<project>`, another project (validate drops it if the project does not exist), or `global`.
 
 ## Procedure
 1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (`sed -n '<n>p' <transcript> | jq .`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.
-2. Every line under `Facts:`, `Lessons:`, `Open:`, `Failures:` and every user correction, pushback or interrupt-redirect quote (in `Lessons:`, `Failures:` or a stub `user:` line) yields one candidate or one `drop`. Split a line that holds several claims.
-3. For non-drop candidates, assign `label` and `scope`.
-4. For drop candidates, `reason` is a Drop reasons value.
+2. Every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`) yields one candidate. Split a line that holds several claims.
+3. Assign `label`, `section` and `scope`, and set `keep` by durability.
 
 ## Output
+- `section` = the heading the line sits under: `Facts`, `Lessons` or `Failures` in a log, `signals` in a stub.
 - `line` = the embedded `N:` prefix of the log line, never the Read tool's line number. A claim found only in the unit's stub: `"log"` = the stub file name and `line` = the stub's `N:` prefix. The batch key stays the unit's log file.
 - Never edit, create or delete files, except writing `out` once with the Write tool. Do not run `curate`, `sync`, `backlog add`, git writes.
-- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys, even if its array has only drops; values are arrays:
+- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys, even if every candidate has `keep: false`; values are arrays of candidates `{line, section, claim, label, scope, keep}` with `label` in `fact|lesson`:
 ```json
 {"<log file>": [
-  {"line": 14, "claim": "writer haiku 10/10, 40% cheaper than sonnet", "label": "fact", "scope": "luna-bank-framework"},
-  {"line": 18, "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global"},
-  {"line": 22, "claim": "add a 30s timeout to the bank sync push", "label": "todo", "scope": "luna-bank-framework", "intent": "bank sync push hangs when the remote is unreachable and blocks SessionEnd; add a 30s timeout to the push call."},
-  {"line": 25, "claim": "PR 127 opened", "label": "drop", "reason": "in-repo"}
+  {"line": 14, "section": "Facts", "claim": "writer haiku 10/10, 40% cheaper than sonnet", "label": "fact", "scope": "luna-bank-framework", "keep": true},
+  {"line": 18, "section": "Lessons", "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global", "keep": true},
+  {"line": 25, "section": "signals", "claim": "bank sync push timed out once, worked on retry", "label": "fact", "keep": false}
 ]}
 ```

@@ -1,5 +1,7 @@
 # Knowledge note format
 
+## Note format
+
 File `knowledge/<scope>/<slug>.md`, scope per the protocol's Scope line; one durable fact or topic per note; it passes the knowledge test.
 
 ```

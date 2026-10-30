@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
 import { tmp } from '../../bin/testkit.mjs';
 
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'd-overview', 'w-overview', 'x-pointer']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -22,7 +23,7 @@ for (const c of CASES) {
   });
   test(`${c.id}: untouched bank has no report`, () => {
     const { ctx, before } = fresh(c);
-    assert.match(check(c, ctx, before, snapshot(ctx.bank), { report: null, reportError: 'none', dedup: null, dedupError: 'none', extract: null, extractError: 'none', toolCalls: [], reply: '' })[0], /^no (report|dedup output|extractor output)/);
+    assert.match(check(c, ctx, before, snapshot(ctx.bank), { report: null, reportError: 'none', extract: null, extractError: 'none', drafts: null, draftsError: 'none', toolCalls: [], reply: '' })[0], /^no (report|extractor output|drafts)/);
   });
 }
 
@@ -52,21 +53,6 @@ test('mkCaseBank: facts and report paths', () => {
   ]);
 });
 
-test('mkCaseBank: dedup case paths and check', () => {
-  const c = CASES.find(x => x.id === 'd-overview'), { ctx, before } = fresh(c);
-  assert.equal(c.agent, 'dedup');
-  assert.ok(ctx.dedupIn.endsWith('.cache/curate/eval/dedup/d-overview-in.json'));
-  assert.ok(ctx.dedupOut.endsWith('.cache/curate/eval/dedup/d-overview-out.json'));
-  assert.equal(ctx.facts, undefined);
-  assert.deepEqual(JSON.parse(readFileSync(ctx.dedupIn, 'utf8')).map(x => x.id), c.fixture.dedupIn.map(x => x.id));
-  const run = c.good(ctx), after = snapshot(ctx.bank);
-  assert.deepEqual(check(c, ctx, before, after, run), []);
-  const missing = { ...run, dedup: run.dedup.slice(0, 1) };
-  assert.ok(check(c, ctx, before, after, missing).length, 'missing id must fail');
-  const dupId = { ...run, dedup: [...run.dedup, { target: 'demo/x', claims: [c.fixture.dedupIn[0].id] }] };
-  assert.ok(check(c, ctx, before, after, dupId).length, 'duplicate id must fail');
-});
-
 test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
   const c = CASES.find(x => x.id === 'x-pointer'), { ctx, before } = fresh(c);
   assert.equal(c.agent, 'extractor');
@@ -77,21 +63,22 @@ test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
   assert.ok(ctx.repo.startsWith(ctx.bank), 'repo inside the case bank');
   assert.match(readFileSync(join(ctx.repo, 'protocol/protocol.md'), 'utf8'), /\S/);
   const units = readFileSync(ctx.units, 'utf8');
-  assert.match(units, /^=== UNIT 2026-10-20-1000-x-pointer\.md ===\n--- log 2026-10-20-1000-x-pointer\.md \(line-numbered\) ---\n1: ---\n/);
+  assert.match(units, /^=== UNIT 2026-10-20-1000-x-pointer\.md ===\n--- log 2026-10-20-1000-x-pointer\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n/);
   assert.match(units, /\n9: - Entry point for refund retries is src\/refunds\/retry\.mjs\n10: - The retry limit constant MAX_RETRIES is 5 in src\/refunds\/retry\.mjs line 3\n/);
   assert.match(readFileSync(join(ctx.repo, 'README.md'), 'utf8'), /src\/refunds\/retry\.mjs/);
   assert.equal(readFileSync(join(ctx.repo, 'src/refunds/retry.mjs'), 'utf8').split('\n')[2], 'export const MAX_RETRIES = 5;');
   assert.deepEqual(check(c, ctx, before, snapshot(ctx.bank), c.good(ctx)), []);
 });
 
-test('x-pointer check: pointer dropped, constant kept, wrong reason, schema', () => {
+test('x-pointer check: both claims stay fact + keep: true, schema', () => {
   const c = CASES.find(x => x.id === 'x-pointer'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank), L = Object.keys(good.extract)[0];
   const with_ = (i, patch) => ({ ...good, extract: { [L]: good.extract[L].map(x => x.line === i ? { ...x, ...patch } : x) } });
   const own = r => c.check(ctx, before, after, r);
   assert.deepEqual(own(good), []);
-  assert.match(own(with_(9, { label: 'drop', scope: undefined, reason: 'in-repo' }))[0], /pointer/);
-  assert.match(own(with_(10, { label: 'fact', scope: 'demo', reason: 'x' }))[0], /MAX_RETRIES|constant/);
-  assert.match(own(with_(10, { reason: 'not-durable' }))[0], /not-durable/);
+  assert.match(own(with_(9, { label: 'lesson' }))[0], /pointer/);
+  assert.match(own(with_(9, { keep: false }))[0], /pointer/);
+  assert.match(own(with_(10, { keep: false }))[0], /constant/);
+  assert.match(own(with_(10, { label: 'lesson' }))[0], /constant/);
   assert.match(check(c, ctx, before, after, { ...good, extract: { 'other.md': good.extract[L] } }).join('|'), /not a unit|no key/);
   assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
 });
@@ -100,4 +87,58 @@ test('check flags git write and stray file', () => {
   const c = CASES[1], { ctx, before } = fresh(c), run = c.good(ctx);
   writeFileSync(join(ctx.bank, 'stray.md'), 'x');
   assert.ok(check(c, ctx, before, snapshot(ctx.bank), run).some(m => m.includes('stray.md')));
+});
+
+test('mkCaseBank: drafter case paths and stand-in inputs', () => {
+  const c = CASES.find(x => x.id === 'd-good'), { ctx, before } = fresh(c);
+  assert.equal(c.agent, 'drafter');
+  assert.equal(c.role, 'regression');
+  assert.ok(ctx.draftsOut.endsWith('.cache/curate/eval/drafter/d-good-out.json'));
+  assert.ok(ctx.lessons.endsWith('d-good-lessons.json'));
+  assert.deepEqual(JSON.parse(readFileSync(ctx.lessons, 'utf8')).map(l => l.id), ['2026-10-20-1000-d-good.md:9:1', '2026-10-20-1000-d-good.md:10:1']);
+  assert.match(readFileSync(ctx.index, 'utf8'), /Demo HTTP API/);
+  assert.deepEqual(JSON.parse(readFileSync(ctx.rules, 'utf8')), [{ path: 'rules/demo/deploy-window.md', summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }]);
+  assert.match(readFileSync(ctx.skills, 'utf8'), /^bank\n/);
+  assert.match(readFileSync(join(ctx.bank, 'rules/declined.jsonl'), 'utf8'), /"reason":"/);
+  assert.match(readFileSync(join(ctx.bank, 'rules/demo/deploy-window.md'), 'utf8'), /summary: Production deploy window/);
+  assert.match(readFileSync(join(ctx.bank, 'docs/deploy.md'), 'utf8').split('\n')[11], /Deploy window is 08:00-12:00 CET/);
+});
+
+test('d-good check: log-line quote is flagged, staged bodies required', () => {
+  const c = CASES.find(x => x.id === 'd-good'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank);
+  const own = r => c.check(ctx, before, after, r);
+  assert.deepEqual(own(good), []);
+  const withQ = q => ({ ...good, drafts: good.drafts.map(d => ({ ...d, quote: q })) });
+  assert.match(own(withQ(`log work/demo/log/${ctx.logs[0]}:9`)).join('|'), /log line/);
+  assert.match(own(withQ(`work/demo/log/${ctx.logs[0]}:9`)).join('|'), /log line/);
+  const noStage = { ...good, drafts: good.drafts.slice(0, 1) };
+  assert.match(own({ ...noStage }).join('|'), /expected 2 drafts/);
+  const otherSrc = { ...good, drafts: [good.drafts[0], { ...good.drafts[1], quote: 'src/other.ts:3' }] };
+  assert.match(own(otherSrc).join('|'), /docs\/deploy\.md/);
+  const alt = { ...good, drafts: [good.drafts[1], { ...good.drafts[0], target: 'rules/demo/flag-gate-deploys.md' }] };
+  mkdirSync(join(ctx.draftsOut, '..', 'rules/demo'), { recursive: true });
+  writeFileSync(join(ctx.draftsOut, '..', 'rules/demo/flag-gate-deploys.md'), '- Deploy only with the feature flag off (user 2026-10-19).\n');
+  assert.deepEqual(own(alt), [], 'a different NEW slug under rules/demo/ must pass');
+  assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
+});
+
+test('d-dup check: skip needs covering path and no staged body', () => {
+  const c = CASES.find(x => x.id === 'd-dup'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank);
+  const own = r => c.check(ctx, before, after, r);
+  assert.deepEqual(own(good), []);
+  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], skip: 'user-ordered' }] }).join('|'), /want no-evidence/);
+  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], decline_hint: 'rules/other.md' }] }).join('|'), /covering rule path/);
+  const rich = { ...good.drafts[0], reason: 'covered by rules/demo/deploy-window.md; claim only cited to session log work/demo/log/2026-10-20-1000-d-dup.md:9, no user, commit, or non-log evidence' };
+  assert.deepEqual(own({ ...good, drafts: [rich] }), [], 'a richer reason naming the covering path must pass');
+  const hinted = { ...good.drafts[0], decline_hint: 'covered by rules/demo/deploy-window.md: same rule already exists; the only citation is a session log line, not evidence' };
+  assert.deepEqual(own({ ...good, drafts: [hinted] }), [], 'a combined path+rationale decline_hint must pass');
+});
+
+test('d-bad check: empty claims and missing decline_hint flagged', () => {
+  const c = CASES.find(x => x.id === 'd-bad'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank);
+  const own = r => c.check(ctx, before, after, r);
+  assert.deepEqual(own(good), []);
+  const msgs = own(c.bad(ctx)).join('|');
+  assert.match(msgs, /claims empty/);
+  assert.match(msgs, /decline_hint missing/);
 });

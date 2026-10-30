@@ -1,4 +1,4 @@
-// Curate dispatcher; commands live in curate-<cmd>.mjs. Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
+// Curate dispatcher; commands live in curate-<cmd>.mjs (grep in curate-repo-grep.mjs, inputs in curate-inputs.mjs). Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 // Loaded from bank.mjs by dynamic import (lazy: hook startup cost). May import leaf modules, never bank.mjs.
 // The LLM roles (extractor, writer) only write JSON/notes into the run dir and
 // knowledge/; this file is the only writer of backlog, markers and the commit.
@@ -9,11 +9,17 @@ import { BANK, gitBank } from './paths.mjs';
 import { one, readJson } from './util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
-import { verify, verifyDedup } from './curate-verify.mjs';
-import { todos } from './curate-todos.mjs';
+import { verify } from './curate-verify.mjs';
 import { apply } from './curate-apply.mjs';
 import { commit } from './curate-commit.mjs';
+import { repoGrep } from './curate-repo-grep.mjs';
+import { curateInputs } from './curate-inputs.mjs';
 
+export {
+  pairUnits, unitText, validateBatch,
+  reportSlug, reportPath, reportSrc, summaryLines, validateReport,
+  appendTodo, outcomeLines,
+} from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests
 
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
@@ -50,7 +56,7 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
-    return await { validate, verify: o.dedup ? verifyDedup : verify, todos, apply, commit }[sub](R, ctx);
+    return await { validate, verify, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;

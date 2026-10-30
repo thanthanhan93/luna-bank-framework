@@ -1,13 +1,13 @@
 # curate-roles eval
 
-Pilot: curate writer, dedup and extractor agents (`curate-writer`, `curate-dedup`, `curate-extractor`), haiku vs sonnet, on the 6 cases in `cases.mjs` (w-new, w-dup, w-vi, d-overview, w-overview, x-pointer) (fixtures + checks + good/bad self-test).
-`x-pointer` (extractor): a project-pointer claim also readable in the repo must stay `fact`; a pure in-repo constant claim must be dropped `in-repo`. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
+Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 8 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, x-pointer, d-good, d-dup, d-bad) (fixtures + checks + good/bad self-test).
+`x-pointer` (extractor): a project-pointer claim also readable in the repo stays `fact`; a pure in-repo constant claim is also kept as a durable fact (`keep: true`) - rejecting it is the writer's job, via the repo-grep hits attached to the claim. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
 Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, task prompt and output reader.
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 6 cases x 2 models x 2 repeats = 24 planned calls).
-- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md`, `curate-dedup.md`, `curate-extractor.md`).
+- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 8 cases x 2 models x 2 repeats = 32 planned calls).
+- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).

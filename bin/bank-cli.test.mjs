@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT } from './testkit.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|todos|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | context agent <role> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
@@ -62,7 +62,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const ctxBad = run(b, repo, 'context', 'bad');
   assert.equal(ctxBad.status, 0);
-  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | index | glossary | protocol>\n');
+  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | index | glossary | protocol | agent <role>>\n');
 
   const lcBad = run(b, repo, 'log-close');
   assert.equal(lcBad.status, 0);
@@ -102,7 +102,7 @@ test('bin/registry.mjs exports COMMANDS with 14 descriptors in exact USAGE order
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
     name: 'context',
-    help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol'],
+    help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol', 'context agent <role>'],
     needsBank: false,
     stdin: false,
   });
