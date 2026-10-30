@@ -13,11 +13,15 @@ import {
   readReports,
   lessonGroups,
   groupSrc,
+  reportPath,
+  reportSrc,
   unitProblems,
   summaryLines,
   outcomeLines,
   one,
 } from './curate-lib.mjs';
+import { recordDecisions, validateDecision } from './curate-ledger.mjs';
+import { today } from './time.mjs';
 
 // Rule-decision body lines from apply.json
 // (pinned shape {applied: [{target, kind: 'rule'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
@@ -40,6 +44,22 @@ export function applyLines(ap) {
   for (const d of declined) lines.push(`declined ${d?.target}: ${one(d?.reason || '?')}`);
   for (const v of vetoed) lines.push(`vetoed ${v?.target}: ${v?.status}`);
   return lines;
+}
+
+// Ledger decisions for this run's skips (R2): drafter skips from drafts.json, writer skips
+// from the reports (note lines store target = knowledge/<scope>/<slug>.md, R6). Exported for
+// tests. Pure: no IO; entries are validated by the caller / recordDecisions.
+export function skipDecisions(R, drafts, reports, lg) {
+  const out = [];
+  for (const d of Array.isArray(drafts) ? drafts : []) {
+    if (!d || typeof d !== 'object' || !d.skip) continue;
+    out.push({ layer: 'rule', target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
+  }
+  for (const r of Array.isArray(reports) ? reports : []) {
+    if (!r || typeof r !== 'object' || r.status !== 'skip') continue;
+    out.push({ layer: 'note', target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '?', run: R.run, date: today() });
+  }
+  return out;
 }
 
 export async function commit(R, ctx) {
@@ -93,6 +113,24 @@ export async function commit(R, ctx) {
       return 1;
     }
   }
+  // R2: commit records the run's drafter and writer skips in the ledger (apply writes the
+  // user declines); bank sync then commits the ledger file. A rerun after a failed sync
+  // re-records: the merge key makes that idempotent (RF4).
+  const reports = readReports(R);
+  const sk = skipDecisions(R, drafts, reports, lg);
+  for (const d of sk) {
+    const p = validateDecision(d);
+    if (p.length) {
+      console.error(`bank: curate commit: ledger: ${d.target}: ${p.join('; ')}`);
+      return 1;
+    }
+  }
+  try {
+    recordDecisions(sk);
+  } catch (e) {
+    console.error(`bank: curate commit: ${e.message}`);
+    return 1;
+  }
   const files = [
     ...new Set([
       ...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)),
@@ -114,7 +152,6 @@ export async function commit(R, ctx) {
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }
-  const reports = readReports(R);
   const shown = ap
     ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
     : reports;
