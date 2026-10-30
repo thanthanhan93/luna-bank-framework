@@ -104,7 +104,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     if (!transcript) return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
     detached(['log-stub'], input);
-    detached(['sync', '--bg'], input);
+    detached(['sync', '--bg'], null); // sync --bg never reads stdin; the null keeps detached()'s object signature
   });
 
   // ADR 0038 bullet 2 names both compaction events: before_compact and compact each write a 'pi compaction' stub and
@@ -129,7 +129,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
   pi.on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
-    if (event.tool !== 'bash') return undefined;
+    if (String(event.tool).toLowerCase() !== 'bash') return undefined;
     const command = event.input?.command;
     if (typeof command !== 'string' || !command) return undefined;
     const out = await bankFn(['git-guard'], { input: { tool_name: 'Bash', tool_input: { command }, cwd: process.cwd() } });

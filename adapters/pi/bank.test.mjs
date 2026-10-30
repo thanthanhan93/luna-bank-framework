@@ -82,6 +82,18 @@ test('bash tool_call denied by git-guard blocks with the reason', { skip: !canTs
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
 
+test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => {
+  let payload;
+  const h = await setup(null, async (args, opts) => {
+    assert.deepEqual(args, ['git-guard']);
+    payload = opts.input;
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
+  });
+  const res = await h.events.tool_call({ tool: 'Bash', input: { command: 'git push origin main' } });
+  assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
+  assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
+});
+
 test('allowed command or guard failure does not block', { skip: !canTs }, async () => {
   // allow reply: no permissionDecision
   let h = await setup(null, async () => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse' } }));
