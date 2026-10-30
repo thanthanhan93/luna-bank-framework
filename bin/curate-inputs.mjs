@@ -1,7 +1,8 @@
 // curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
 // index.txt = INDEX rows (global + project, via indexOutput); rules.json = [{path, summary}]
 // (global + project, via rulesOf); skills.txt = `name: <first description line>` per skill.
-// The declined ledger is read from rules/declined.jsonl by the drafter directly.
+// decisions-rule.txt / decisions-note.txt = bounded slices of the curate decision ledger
+// (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,7 @@ import { homedir } from 'node:os';
 import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
 import { writeJson } from './curate-lib.mjs';
+import { readLedger, sliceFor } from './curate-ledger.mjs';
 
 // First line of a SKILL.md frontmatter `description:` (inline, or the first line of a `>`/`|` block); '' when absent.
 export function firstDescLine(skillMd) {
@@ -50,12 +52,15 @@ export const skillLines = dirs => [...skillFiles(dirs)].sort(([a], [b]) => (a < 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
 export function curateInputs(R, ctx, opts = {}) {
+  const led = readLedger(); // throws on a bad ledger line: the dispatcher prints and exits 1
   const rules = [];
   for (const scope of [...new Set(['global', R.project].filter(Boolean))])
     for (const [path, p] of rulesOf(scope)) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(join(R.dir, 'rules.json'), rules);
   writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
+  writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
+  writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
   const skills = skillLines(opts.skillsDirs || [
     join(fileURLToPath(new URL('..', import.meta.url)), 'agent-skills'), // repo skills
     join(homedir(), '.claude', 'skills'), // installed skills (symlinked dirs count)

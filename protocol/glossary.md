@@ -38,9 +38,9 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 A candidate for a rule, a skill instruction or a knowledge note; routed by /curate. A line in a log's `Lessons:`.
 
-#### Declined ledger
+#### Decision ledger
 
-`rules/declined.jsonl`. Lessons the user declined. Written by /curate, never read by sessions.
+`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule draft the drafter skipped, a note the writer skipped. Written by /curate, never read whole: agents get bounded slices. `curate/` is a bank folder outside the three layers.
 
 ### Knowledge: `knowledge/<scope>/`
 

@@ -10,6 +10,7 @@ import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, 
 import { isStub } from './logs.mjs';
 import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
+import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
 const RULES_MAX = 100; // check-only rules-line budget (D16)
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -89,6 +90,15 @@ export function checkData() {
   for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
+  // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;
+  // parseLedgerLines is pure so check may call it). Secret scan stays on the raw lines.
+  const ledF = join(BANK, LEDGER_REL);
+  if (existsSync(ledF)) {
+    const raw = readFileSync(ledF, 'utf8');
+    for (const { line, problem } of parseLedgerLines(raw)) if (problem) bad.push(`${LEDGER_REL}:${line}: ${problem}`);
+    raw.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  }
+  if (existsSync(join(BANK, OLD_DECLINED_REL))) warn.push(`warn: ${OLD_DECLINED_REL}: legacy ledger; run bank curate inputs to migrate to ${LEDGER_REL}`);
   const pr = protocolOutput(), gl = glossaryOutput(); // scope-independent: checked once; CC hooks run `glossary` and `protocol`, opencode prints both too
   info.push(`size glossary: ${gl.length} chars`, `size protocol: ${pr.length} chars`);
   const bound = (label, o) => {

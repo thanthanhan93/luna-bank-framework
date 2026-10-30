@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow } from './testkit.mjs';
+import { skipDecisions } from './curate-commit.mjs';
+import { recordDecisions } from './curate-ledger.mjs';
+import { today } from './time.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 
@@ -123,7 +126,7 @@ test('commit: apply.json absent -> rule-decision sections omitted', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }]));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.doesNotMatch(body, /^applied:/m); assert.doesNotMatch(body, /^declined /m); assert.doesNotMatch(body, /^vetoed /m);
@@ -213,8 +216,8 @@ test('commit: no apply.json needed when all skipped', () => {
   assert.equal(verify(b, id).status, 0);
 
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
-    { target: 'rules/p/r1.md', skip: 'no-evidence' },
-    { target: 'rules/p/r2.md', skip: 'user-ordered' },
+    { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] },
+    { target: 'rules/p/r2.md', skip: 'user-ordered', reason: 'user ordered', claims: [] },
   ]));
 
   const r = commitC(b, id);
@@ -232,7 +235,7 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
   put(b, 'knowledge/p/note-two.md', KN(), 0); rep(d, 'w2', { target: 'p/note-two', summary: 'adds note two', claims: [ids[1]] });
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin', claims: [] }]));
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
     applied: [{ target: 'p/note-one', kind: 'note', status: 'new' }],
     declined: [],
@@ -281,3 +284,89 @@ test('commit: rule src derived from drafts.json claims', () => {
 });
 
 
+
+test('commit: writer skip lands in curate/decisions.jsonl and in the commit', () => {
+  const { b, id, d, A } = flow();
+  rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note', note: 'covered by knowledge/p/x.md', claims: [`${A}:2:1`] });
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(inHead(b).includes('curate/decisions.jsonl'), 'ledger committed');
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const w = rows.find(x => x.target === 'knowledge/p/note-one.md');
+  assert.equal(w.layer, 'note');
+  assert.equal(w.skip, 'dup-note');
+  assert.equal(w.kind, 'skip');
+  assert.equal(w.reason, 'covered by knowledge/p/x.md');
+  assert.equal(w.run, id);
+  assert.equal(w.src, A);
+});
+
+test('commit: drafter skip with no apply.json is recorded', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', decline_hint: 'h', claims: ids },
+  ]));
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const w = rows.find(x => x.target === 'rules/p/r1.md');
+  assert.equal(w.layer, 'rule');
+  assert.equal(w.kind, 'skip');
+  assert.equal(w.skip, 'no-evidence');
+});
+
+test('commit: rerun after a failed sync does not duplicate ledger lines', () => {
+  const { b } = flow();
+  const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
+  const sk = skipDecisions({ run: 'r1' }, drafts, [], new Map());
+  recordDecisions(sk, b);
+  recordDecisions(sk, b); // the rerun after a failed sync
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').filter(Boolean);
+  assert.equal(rows.length, 1);
+});
+
+test('commit: a skip repeated in a later run merges (run/date updated, one line)', () => {
+  const { b } = flow();
+  const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
+  recordDecisions(skipDecisions({ run: 'r1' }, drafts, [], new Map()), b);
+  recordDecisions(skipDecisions({ run: 'r2' }, drafts, [], new Map()), b);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].run, 'r2');
+  assert.equal(rows[0].date, today());
+});
+
+test('commit: non-skip drafts and written notes add no ledger lines', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' }]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] }));
+  put(b, 'rules/p/ok.md', RULE, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')), 'no ledger file');
+});
+
+test('commit: an invalid skip decision exits 1 naming the ledger problem, nothing written', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
+  const r = commitC(b, id);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bank: curate commit: ledger: decision rules\/p\/r1\.md: claims must be an array of non-empty strings/);
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')), 'no ledger file');
+});
+
+test('skipDecisions: pure mapping', () => {
+  const R = { run: 'r1' }, lg = new Map();
+  const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', summary: '', claims: ['c1'], decline_hint: 'h' }];
+  const reports = [{ target: 'p/n-one', status: 'skip', reason: 'thin', note: 'covered elsewhere', summary: 'sn', claims: ['L:1:1'] }];
+  assert.deepEqual(skipDecisions(R, drafts, reports, lg), [
+    { layer: 'rule', target: 'rules/p/r1.md', skip: 'no-evidence', kind: 'skip', reason: 'no evidence', summary: '', claims: ['c1'], src: '?', run: 'r1', date: today() },
+    { layer: 'note', target: 'knowledge/p/n-one.md', skip: 'thin', kind: 'skip', reason: 'covered elsewhere', summary: 'sn', claims: ['L:1:1'], src: 'L', run: 'r1', date: today() },
+  ]);
+  assert.deepEqual(skipDecisions(R, [{ target: 'rules/p/x.md', src: 'a.md' }], [{ target: 'p/y', status: 'new' }], lg), []);
+});

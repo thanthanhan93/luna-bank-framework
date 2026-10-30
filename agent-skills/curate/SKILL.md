@@ -44,15 +44,15 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Greps each fact claim against its project's repo; writes `claims-fact-grepped.json` (claims carry `grep` hits, or `ungrepped: true` when the repo is unknown or grep failed).
    Failure: stop, report the error.
 5. **Inputs**: `bank curate inputs --run <id>`.
-   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `name: <first description line>`).
+   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `name: <first description line>`), `decisions-rule.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
    Failure: stop, report the error.
 6. **Write knowledge and draft rules** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `out=<run dir>/writer/manifest.json`.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `decisions=<run dir>/decisions-note.txt`, `out=<run dir>/writer/manifest.json`.
      Writes the knowledge note files and the manifest.
    - **Draft rules**: spawn ONE `curate-drafter`.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `out=<run dir>/drafts.json`.
-     The drafter reads the declined ledger `rules/declined.jsonl` in the bank itself; writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `out=<run dir>/drafts.json`.
+     Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
 7. **Verify**: only after the writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks the writer manifest (`writer/manifest.json`) against note mtimes, the draft staged files, and prints summary lines.
@@ -67,10 +67,10 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render that draft, ask y/n again.
-   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (a veto undoes the note: `new` removes the file, `updated` restores it from the run's start commit).
+   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (a veto undoes the note: `new` removes the file, `updated` restores it from the run's start commit).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 9.
    No drafts (or all drafter-skipped): step 9.
 9. **Commit**: `bank curate commit --run <id>`.
-   Marks logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
+   Marks logs curated, also records this run's drafter and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.

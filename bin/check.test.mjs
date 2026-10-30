@@ -229,7 +229,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
   const groups = [
     { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
     { heading: '## Layers', terms: [] },
-    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Declined ledger'] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Decision ledger'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
     { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
@@ -294,3 +294,42 @@ test('check: ROLE_SECTIONS heading anchors validation', () => {
   assert.deepEqual(checkRoleSections(ROLE_SECTIONS, repoRoot), []);
 });
 
+
+// A valid ledger decision line (ledger schema per validateDecision).
+const ledLine = (o = {}) => JSON.stringify({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: '2026-10-30', ...o });
+
+test('check: valid curate/decisions.jsonl passes', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'curate/decisions.jsonl', ledLine() + '\n' + ledLine({ kind: 'skip', skip: 'no-evidence', summary: '', reason: 'no evidence', claims: [] }) + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /curate\/decisions\.jsonl/);
+});
+
+test('check: bad ledger lines are reported with line numbers', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'curate/decisions.jsonl', [ledLine(), '{not json', '{}'].join('\n') + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:2: invalid JSON/);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:3: /);
+});
+
+test('check: secret in the ledger is flagged', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'curate/decisions.jsonl', ledLine({ reason: `aws ${key}` }) + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:1: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCDEFGHIJKLMNOP/);
+});
+
+test('check: legacy rules/declined.jsonl warns', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'rules/declined.jsonl', ledLine() + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, /warn: rules\/declined\.jsonl: legacy ledger; run bank curate inputs to migrate to curate\/decisions\.jsonl/);
+});
