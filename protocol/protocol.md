@@ -42,7 +42,7 @@ Work doc `docs/`: session writes it.
 
 ## Write
 - Write the session's log when a piece of work is finished (PR opened, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
-- Before writing or updating a log, Read `${BANK_REF}/log.md` (format).
+- Before writing or updating a log, Read `${BANK_REF}/log.md` (plain headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:`, no `#`).
 - After each log write with a claimed backlog item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it.
 - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add "<title>"`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only.
 - Any bank write (log, handoff doc, work doc, note) references specs, PRs and commits by path or URL and redacts secrets and personal data (API keys, passwords, PII).
