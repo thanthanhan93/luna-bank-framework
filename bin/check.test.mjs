@@ -229,7 +229,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
   const groups = [
     { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
     { heading: '## Layers', terms: [] },
-    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Declined ledger'] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Decision ledger'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
     { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },

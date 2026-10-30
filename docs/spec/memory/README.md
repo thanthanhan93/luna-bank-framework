@@ -49,6 +49,7 @@ work/<project>/log/*.md                   # one short file per session, name in 
 work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
+curate/decisions.jsonl                    # /curate decision ledger: user declines + drafter/writer skips; committed, never loaded, not indexed
 ```
 
 `recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
@@ -65,7 +66,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 | WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item in full + list at session start; logs read by `recent` and the curator |
 | KNOWLEDGE | `knowledge/` | durable facts, decisions | still true next month, not readable from the current repo with one search, or git | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
-Scope is a second axis over RULES and KNOWLEDGE (definition in Principles); not in a git repo: global only.
+Scope is a second axis over RULES and KNOWLEDGE (definition in Principles); not in a git repo: global only. `curate/` is not a layer (no load, no search, no INDEX).
 
 Lessons of other projects are not loaded and `bank search` does not index them (it covers `knowledge/` only); find them with `rg -i` over `$MEMORY_BANK/rules/`.
 

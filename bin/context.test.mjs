@@ -339,6 +339,21 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   }
 });
 
+test('decision ledger: glossary and protocol name curate/decisions.jsonl; no stale rules/declined.jsonl references', () => {
+  const bank = tmp(), repo = mkrepo('p-ledger');
+  const gl = run(bank, repo, 'context', 'glossary').stdout;
+  assert.match(gl, /^#### Decision ledger\n\n`curate\/decisions\.jsonl`\./m);
+  assert.doesNotMatch(gl, /Declined ledger/);
+  const pr = run(bank, repo, 'context', 'protocol').stdout;
+  assert.match(pr, /curate\/decisions\.jsonl/);
+  assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const paths = ['protocol', 'agent-skills', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
+    ':(exclude)bin/curate-ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
+  const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
+  assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);
+});
+
 test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles and bank', () => {
   const bank = tmp(), repo = mkrepo('pa');
 

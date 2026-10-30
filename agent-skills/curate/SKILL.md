@@ -66,10 +66,10 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render that draft, ask y/n again.
-   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (a veto undoes the note: `new` removes the file, `updated` restores it from the run's start commit).
+   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (a veto undoes the note: `new` removes the file, `updated` restores it from the run's start commit).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 9.
    No drafts (or all drafter-skipped): step 9.
 9. **Commit**: `bank curate commit --run <id>`.
-   Marks logs curated, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
+   Marks logs curated, also records this run's drafter and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.

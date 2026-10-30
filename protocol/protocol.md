@@ -10,7 +10,7 @@
 Belongs: an evidence-backed lesson for later sessions; a user order to add a rule is evidence. A fact is Knowledge; an unbacked lesson stays in the log's `Lessons:`.
 Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
 File: the lesson as plain text, or frontmatter with required `source:` (user quote, file:line or commit, never a URL) and `created:`, optional `summary:` (one line).
-To reopen a declined lesson, delete its ledger line or order the rule in a session.
+To reopen a declined lesson, delete its line in `curate/decisions.jsonl` or order the rule in a session.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
