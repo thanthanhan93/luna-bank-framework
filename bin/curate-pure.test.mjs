@@ -6,40 +6,42 @@ import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
-import { unitHash } from './curate.mjs';
-import { pairUnits, unitText, outcomeLines, summaryLines } from './curate-lib.mjs';
-import { tmp, put, g, runT as run, mkbank, mkrepo, LOG, stub, SCRIPT } from './testkit.mjs';
+import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
+import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt } from './curate-lib.mjs';
+import { tmp, put, g, runT as run, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.equal(unitText({ log: 'l', stub: null }, 'a\nb', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n2: b\n');
-  assert.equal(unitText({ log: 'l', stub: 's' }, 'a', 'x\ny'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: a\n--- stub s (line-numbered) ---\n1: x\n2: y\n');
+  assert.equal(unitText({ log: 'l', stub: null }, 'Facts:\n- a\n- b', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n3: - b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a', 'signals:\n- x\n- y'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n--- stub s (line-numbered) ---\n1: signals:\n2: - x\n3: - y\n');
 });
 
-test('outcomeLines: stub-attributed todo and drop land in the unit outcome line', () => {
+test('outcomeLines: reports attribute by claim log, rule decisions by src', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [], [{ log: 's1.md', target: 'item-x' }], [{ log: 's1.md', reason: 'why' }], []);
-  assert.deepEqual(out, ['- l1.md -> todo:item-x, dropped:why', '- l2.md -> none']);
+  const out = outcomeLines(R, [], []);
+  assert.deepEqual(out, ['- l1.md -> none', '- l2.md -> none']);
 });
 
-test('summaryLines: skip report expands to off-topic lines from the claims map; other reports stay normal', () => {
+test('summaryLines: writes print one line each, skips print one count line per reason', () => {
   const reports = [
-    { target: 'p/note-one', status: 'skip', summary: 'off-topic: a.md:2:1, a.md:5:1' },
-    { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] }
+    { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'in repo', claims: ['a.md:2:1', 'a.md:5:1'] },
+    { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] },
+    { target: 'p/note-three', status: 'skip', reason: 'thin', summary: 'thin', claims: ['a.md:9:1'] },
+    { target: 'p/note-four', status: 'updated', summary: 'updates note four', claims: ['b.md:4:1'] }
   ];
-  const claims = new Map([['a.md:2:1', 'first claim'], ['a.md:5:1', 'second claim']]);
-  assert.deepEqual(summaryLines(reports, [], new Set(), claims), [
-    'off-topic a.md:2:1: first claim (src: a.md:2)',
-    'off-topic a.md:5:1: second claim (src: a.md:5)',
-    'new note-two: adds note two (src: b.md)'
+  assert.deepEqual(summaryLines(reports), [
+    'new note-two: adds note two (src: b.md)',
+    'updated note-four: updates note four (src: b.md)',
+    'skip in-repo: 1',
+    'skip thin: 1'
   ]);
-  assert.deepEqual(summaryLines([{ target: 'p/n', status: 'skip', summary: 'off-topic: a.md:9:1' }], [], new Set(), claims), ['off-topic a.md:9:1:  (src: a.md:9)']); // missing id: claim falls back to ''
+  assert.deepEqual(summaryLines([]), []);
 });
 
 test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [], [], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
   assert.equal(out[0], '- l1.md -> knowledge:note-one, rules:r.md(added)');
   assert.equal(out[1], '- l2.md -> none');
 });
@@ -100,3 +102,332 @@ test('stubRun: curated marker kept when signals unchanged, dropped when they cha
   writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st(); // 6 errors, 3 lines kept: the count line changes
   const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
 });
+
+test('sliceSections: multiline log slices allowed sections and keeps original line numbers', () => {
+  const text = [
+    '---',
+    'session: s1',
+    '---',
+    '# Log stub 2026-10-28',
+    'Done:',
+    '- completed task 1',
+    '',
+    'Failures:',
+    '- failure bullet 1',
+    'Lessons:',
+    '- lesson 1',
+    '  indented continuation line',
+    '- lesson 2',
+    'Facts:',
+    '- fact 1',
+    'Open:',
+    '- open item 1',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Lessons', 'Failures', 'Facts']);
+  assert.deepEqual(res, [
+    { section: 'Failures', line: 8, text: 'Failures:' },
+    { section: 'Failures', line: 9, text: '- failure bullet 1' },
+    { section: 'Lessons', line: 10, text: 'Lessons:' },
+    { section: 'Lessons', line: 11, text: '- lesson 1' },
+    { section: 'Lessons', line: 12, text: '  indented continuation line' },
+    { section: 'Lessons', line: 13, text: '- lesson 2' },
+    { section: 'Facts', line: 14, text: 'Facts:' },
+    { section: 'Facts', line: 15, text: '- fact 1' },
+  ]);
+});
+
+test('sliceSections: inline log retains inline headings and bullet lines', () => {
+  const text = [
+    'Done: a',
+    'Done: b',
+    'Failures: none',
+    'Lessons:',
+    '- lesson bullet',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Lessons', 'Failures', 'Facts']);
+  assert.deepEqual(res, [
+    { section: 'Failures', line: 3, text: 'Failures: none' },
+    { section: 'Lessons', line: 4, text: 'Lessons:' },
+    { section: 'Lessons', line: 5, text: '- lesson bullet' },
+  ]);
+});
+
+test('sliceSections: stub header lines and allowed signals section', () => {
+  const text = [
+    'session: s1',
+    'cwd: /repo',
+    'user:',
+    '- user query',
+    'signals:',
+    '- signal 1',
+    '- signal 2',
+  ].join('\n');
+
+  const res = sliceSections(text, ['signals']);
+  assert.deepEqual(res, [
+    { section: 'signals', line: 5, text: 'signals:' },
+    { section: 'signals', line: 6, text: '- signal 1' },
+    { section: 'signals', line: 7, text: '- signal 2' },
+  ]);
+});
+
+test('sliceSections: free heading ends previous section and excludes unallowed bullets', () => {
+  const text = [
+    'Facts:',
+    '- fact 1',
+    'Decisions:',
+    '- decision 1',
+  ].join('\n');
+
+  const res = sliceSections(text, ['Facts']);
+  assert.deepEqual(res, [
+    { section: 'Facts', line: 1, text: 'Facts:' },
+    { section: 'Facts', line: 2, text: '- fact 1' },
+  ]);
+});
+
+test('sliceMarkdownSections: protocol.md-shaped fixture extracts ## Rules section only', () => {
+  const text = [
+    '# Memory bank protocol',
+    '',
+    '## Bank',
+    'Bank text line.',
+    '',
+    '## Rules',
+    '- rule bullet 1',
+    '- rule bullet 2',
+    '',
+    '## Knowledge',
+    'Knowledge text.',
+    '',
+    '## Work',
+    'Work text.',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Rules']);
+  assert.equal(res, '## Rules\n- rule bullet 1\n- rule bullet 2');
+});
+
+test('sliceMarkdownSections: glossary-shaped fixture extracts ## Scope with table lines', () => {
+  const text = [
+    '# Glossary',
+    '',
+    '## Places',
+    '| Col | Val |',
+    '| --- | --- |',
+    '| p1  | v1  |',
+    '',
+    '## Scope',
+    '| Name | Description |',
+    '| --- | --- |',
+    '| global | everywhere |',
+    '',
+    '## Lesson',
+    '| Name | Description |',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Scope']);
+  assert.equal(res, '## Scope\n| Name | Description |\n| --- | --- |\n| global | everywhere |');
+});
+
+test('sliceMarkdownSections: ordering and multiple headings with blank line separator', () => {
+  const text = [
+    '## Scope',
+    'scope line',
+    '',
+    '## Lesson',
+    'lesson line',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['Lesson', 'Scope']);
+  assert.equal(res, '## Lesson\nlesson line\n\n## Scope\nscope line');
+});
+
+test('sliceMarkdownSections: subsections stay inside section and next ## ends it', () => {
+  const text = [
+    '## X',
+    'intro to x',
+    '',
+    '### Sub',
+    'sub line',
+    '',
+    '## Y',
+    'y line',
+  ].join('\n');
+
+  const res = sliceMarkdownSections(text, ['X']);
+  assert.equal(res, '## X\nintro to x\n\n### Sub\nsub line');
+});
+
+test('sliceMarkdownSections: fenced code block preserves inner ## lines and ignores them for lookups', () => {
+  const text = [
+    '## Overview note',
+    'some text',
+    '```markdown',
+    '## Purpose',
+    'nested template line',
+    '```',
+    'after fence',
+    '',
+    '## Next',
+    'next body',
+  ].join('\n');
+
+  const resOverview = sliceMarkdownSections(text, ['Overview note']);
+  assert.equal(resOverview, '## Overview note\nsome text\n```markdown\n## Purpose\nnested template line\n```\nafter fence');
+
+  const resPurpose = sliceMarkdownSections(text, ['Purpose']);
+  assert.equal(resPurpose, '');
+});
+
+test('sliceMarkdownSections: missing heading returns empty string; missing + existing returns existing', () => {
+  const text = [
+    '## Rules',
+    'rule body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Nope']), '');
+  assert.equal(sliceMarkdownSections(text, ['Nope', 'Rules']), '## Rules\nrule body');
+});
+
+test('sliceMarkdownSections: real-file smoke test on protocol.md and glossary.md', () => {
+  const protocolFile = join(import.meta.dirname, '..', 'protocol', 'protocol.md');
+  const glossaryFile = join(import.meta.dirname, '..', 'protocol', 'glossary.md');
+  const protocolText = readFileSync(protocolFile, 'utf8');
+  const glossaryText = readFileSync(glossaryFile, 'utf8');
+
+  const rulesSlice = sliceMarkdownSections(protocolText, ['Rules']);
+  assert.match(rulesSlice, /^## Rules\b/);
+  assert.match(rulesSlice, /rules\/<scope>\/<slug>\.md/);
+
+  const scopeSlice = sliceMarkdownSections(glossaryText, ['Scope']);
+  assert.match(scopeSlice, /^### Scope\b/);
+
+  const pointerSlice = sliceMarkdownSections(glossaryText, ['Pointer']);
+  assert.match(pointerSlice, /^#### Pointer\b/);
+  assert.ok(!pointerSlice.includes('INDEX'));
+});
+
+test('sliceMarkdownSections: ### Scope followed by body then ### Lesson slices Scope only', () => {
+  const text = [
+    '### Scope',
+    'scope body',
+    '',
+    '### Lesson',
+    'lesson body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Scope']), '### Scope\nscope body');
+});
+
+test('sliceMarkdownSections: #### Pointer ends at next #### or parent ###/##; ## parent includes children', () => {
+  const text = [
+    '## Parent',
+    'parent body',
+    '### Child',
+    'child body',
+    '#### Pointer',
+    'pointer body',
+    '#### NextPointer',
+    'next pointer body',
+    '### SiblingChild',
+    'sibling body',
+    '## NextParent',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Pointer']), '#### Pointer\npointer body');
+
+  const textPointerBeforeH3 = [
+    '#### Pointer',
+    'pointer body',
+    '### NextH3',
+    'h3 body',
+  ].join('\n');
+  assert.equal(sliceMarkdownSections(textPointerBeforeH3, ['Pointer']), '#### Pointer\npointer body');
+
+  const textPointerBeforeH2 = [
+    '#### Pointer',
+    'pointer body',
+    '## NextH2',
+    'h2 body',
+  ].join('\n');
+  assert.equal(sliceMarkdownSections(textPointerBeforeH2, ['Pointer']), '#### Pointer\npointer body');
+
+  const parentSlice = sliceMarkdownSections(text, ['Parent']);
+  assert.equal(parentSlice, [
+    '## Parent',
+    'parent body',
+    '### Child',
+    'child body',
+    '#### Pointer',
+    'pointer body',
+    '#### NextPointer',
+    'next pointer body',
+    '### SiblingChild',
+    'sibling body',
+  ].join('\n'));
+});
+
+test('sliceMarkdownSections: heading with backticks/colon matched by exact name', () => {
+  const text = [
+    '### `summary:`',
+    'summary body',
+    '',
+    '### `Rules: rules/<scope>/`',
+    'rules body',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['`summary:`']), '### `summary:`\nsummary body');
+  assert.equal(sliceMarkdownSections(text, ['`Rules: rules/<scope>/`']), '### `Rules: rules/<scope>/`\nrules body');
+});
+
+test('sliceMarkdownSections: fenced block with ### Fake inside #### Real does not end it and Fake not found', () => {
+  const text = [
+    '#### Real',
+    'real body',
+    '```markdown',
+    '### Fake',
+    'fake body',
+    '```',
+    'after fence',
+    '#### After',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Real']), '#### Real\nreal body\n```markdown\n### Fake\nfake body\n```\nafter fence');
+  assert.equal(sliceMarkdownSections(text, ['Fake']), '');
+});
+
+test('sliceMarkdownSections: first occurrence wins when heading name occurs twice', () => {
+  const text = [
+    '## Scope',
+    'first occurrence',
+    '## Scope',
+    'second occurrence',
+  ].join('\n');
+
+  assert.equal(sliceMarkdownSections(text, ['Scope']), '## Scope\nfirst occurrence');
+});
+
+test('buildRolePrompt: extractor, writer, drafter outputs slices with file markers and throws on unknown role', () => {
+  const frameworkDir = join(import.meta.dirname, '..');
+  const roles = ['extractor', 'writer', 'drafter'];
+
+  for (const role of roles) {
+    const prompt = buildRolePrompt(role, frameworkDir);
+    assert.equal(typeof prompt, 'string');
+    for (const entry of ROLE_SECTIONS[role]) {
+      assert.ok(prompt.includes(`<!-- ${entry.file} -->`), `missing file marker for ${entry.file} in role ${role}`);
+      for (const heading of entry.headings) {
+        const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`^#{1,6} ${escaped}$`, 'm');
+        assert.match(prompt, re, `missing heading "${heading}" in buildRolePrompt("${role}")`);
+      }
+    }
+  }
+
+  assert.throws(() => buildRolePrompt('unknown', frameworkDir), { message: 'unknown role: unknown' });
+});
+
+

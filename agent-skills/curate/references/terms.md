@@ -5,6 +5,6 @@ Terms of one /curate run. Bank terms (item claim, pointer, explaining fact, know
 - **Run**: one curated project's pass. Id `<UTC stamp>-<project>`; files in `$MEMORY_BANK/.cache/curate/<run>/` (the run dir).
 - **Unit**: one session's log paired with its stub by `session:`, or either alone.
 - **Batch**: the units given to one extractor (default 3).
-- **Curate claim**: one point the extractor takes from a unit, labelled `fact`, `lesson`, `todo` or `drop`. Not an item claim.
-- **Group**: curate claims the dedup judged to say the same thing.
-- **Target**: where a group goes, `<scope>/<slug>` (facts); `rules/<scope>/<slug>.md` (lessons); an open item id, `new` or `drop` (todos).
+- **Curate claim**: one point the extractor takes from a unit, labelled `fact` or `lesson`; `keep: false` drops it (reason `not-durable`, or `unknown-project:<scope>` when the scope's folders are absent). Not an item claim.
+- **Group**: claims of one kind that land on one target: a fact group -> one writer manifest entry (the note), a lesson group -> one rule draft.
+- **Target**: `<scope>/<slug>`: a note under `knowledge/` (facts, written by the writer) or a rule under `rules/` (lessons, drafted by the drafter).

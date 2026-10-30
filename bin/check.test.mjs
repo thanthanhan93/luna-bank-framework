@@ -4,7 +4,8 @@ import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { lintLog, checkProtocolRefs } from './check.mjs';
+import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
+import { ROLE_SECTIONS } from './curate-lib.mjs';
 import { OUT_MAX } from './paths.mjs';
 import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';
 
@@ -202,3 +203,94 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
 });
+
+test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, Read, Write, Change & delete)', () => {
+  const lines = readFileSync(fileURLToPath(new URL('../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
+  const want = ['## Bank', '## Rules', '## Knowledge', '## Work', '## Read', '## Write', '## Change & delete'];
+  const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
+  assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
+});
+
+test('protocol: knowledge.md has ## Note format before ## Overview note', () => {
+  const lines = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
+  const note = lines.indexOf('## Note format');
+  const overview = lines.indexOf('## Overview note');
+  assert.ok(note >= 0, 'missing heading line: ## Note format');
+  assert.ok(overview >= 0, 'missing heading line: ## Overview note');
+  assert.ok(note < overview, '## Note format must come before ## Overview note');
+});
+
+test('protocol: glossary.md headings follow original layering without tables', () => {
+  const text = readFileSync(fileURLToPath(new URL('../protocol/glossary.md', import.meta.url)), 'utf8');
+  const lines = text.split('\n');
+
+  assert.ok(!lines.some(l => l.startsWith('|')), 'tables must be gone: no line should start with |');
+
+  const groups = [
+    { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
+    { heading: '## Layers', terms: [] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Declined ledger'] },
+    { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
+    { heading: '## Writers', level: '###', terms: ['Session', '/curate', '/handoff', '/overview'] },
+  ];
+
+  let prevIdx = -1;
+  const groupIndices = [];
+  for (const g of groups) {
+    const idx = lines.findIndex((l, i) => i > prevIdx && (g.prefix ? l.startsWith(g.prefix) : l === g.heading));
+    assert.ok(idx > prevIdx, `missing or out-of-order group heading: ${g.heading}`);
+    groupIndices.push(idx);
+    prevIdx = idx;
+  }
+
+  const allTermHeadings = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    if (!g.terms || g.terms.length === 0) continue;
+    const startIdx = groupIndices[gi];
+    const endIdx = gi + 1 < groupIndices.length ? groupIndices[gi + 1] : lines.length;
+
+    let termPrevIdx = startIdx;
+    for (const term of g.terms) {
+      const expectedHeading = `${g.level} ${term}`;
+      allTermHeadings.push(expectedHeading);
+      const tIdx = lines.findIndex((l, i) => i > termPrevIdx && i < endIdx && l === expectedHeading);
+      assert.ok(tIdx > termPrevIdx && tIdx < endIdx, `missing heading line: ${expectedHeading}`);
+      termPrevIdx = tIdx;
+    }
+  }
+
+  const uniqueHeadings = new Set(allTermHeadings);
+  assert.strictEqual(uniqueHeadings.size, allTermHeadings.length, 'term headings must be unique');
+});
+
+test('check: ROLE_SECTIONS heading anchors validation', () => {
+  const d = tmp();
+  put(d, 'protocol/doc.md', '### H3Only\nsome body\n```\n## InFence\n```\n# Top\ntop body\n');
+
+  const missingRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'MissingHeading', 'InFence'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingRoleSections, d), [
+    "protocol/doc.md: role testRole heading 'MissingHeading' missing",
+    "protocol/doc.md: role testRole heading 'InFence' missing",
+  ]);
+
+  const missingFileRoleSections = {
+    testRole: [{ file: 'protocol/nonexistent.md', headings: ['AnyHeading'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingFileRoleSections, d), [
+    "protocol/nonexistent.md: role testRole heading 'AnyHeading' missing",
+  ]);
+
+  const okRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'Top'] }],
+  };
+  assert.deepEqual(checkRoleSections(okRoleSections, d), []);
+
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  assert.deepEqual(checkRoleSections(ROLE_SECTIONS, repoRoot), []);
+});
+

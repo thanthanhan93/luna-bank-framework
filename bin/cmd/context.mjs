@@ -1,15 +1,28 @@
 import { existsSync } from 'node:fs';
-import { BANK, NO_BANK, project, clip, cap } from '../paths.mjs';
+import { BANK, NO_BANK, ROOT, project, clip, cap } from '../paths.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
+import { buildRolePrompt } from '../curate-lib.mjs';
 
 export default {
   name: 'context',
-  help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol'],
+  help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol', 'context agent <role>'],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {
+    if (sub === 'agent') {
+      const role = rest[0];
+      if (!['extractor', 'writer', 'drafter'].includes(role)) {
+        console.error('usage: bank context agent <extractor|writer|drafter>');
+        return 0;
+      }
+      if (!existsSync(BANK)) return 0;
+      try {
+        process.stdout.write(cap(buildRolePrompt(role, ROOT)));
+      } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
+      return 0;
+    }
     if (!['rules', 'index', 'glossary', 'protocol'].includes(sub)) {
-      console.error('usage: bank context <rules [--global] | index | glossary | protocol>');
+      console.error('usage: bank context <rules [--global] | index | glossary | protocol | agent <role>>');
       return 0;
     }
     if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }

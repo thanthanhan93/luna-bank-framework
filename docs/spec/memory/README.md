@@ -23,9 +23,9 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context protocol | context rules | context index | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
+bin/bank.mjs                              # context protocol | context rules | context index | context agent <role> | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
-bin/curate.mjs                            # curate dispatcher + bin/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|todos|apply|commit>.mjs
+bin/curate.mjs                            # curate dispatcher + bin/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
@@ -149,7 +149,7 @@ Context is about 5-6k tokens:
 | Type | Path | Create | Read | Change | Delete |
 |---|---|---|---|---|---|
 | Knowledge note | `knowledge/<project\|global>/<slug>.md` | session / /curate | session / /curate | explicit user order / /curate | explicit user order / /curate (`invalid_at`) |
-| Overview | `knowledge/<project>/overview.md` | session / /curate / /overview | session / /curate | session (add or replace pointers) / /curate / /overview / explicit user order | explicit user order / /curate (`invalid_at`) |
+| Overview | `knowledge/<project>/overview.md` | session / /overview | session / /curate (for the repo path) | session (add or replace pointers) / /overview / explicit user order | explicit user order / /curate (`invalid_at`) |
 | Log | `work/<project>/log/<date>-<hhmm>-<slug>.md` | session | /curate / `recent` | session (own, in place); /curate marks `curated: <run-id> <hash12>` (archived later) | never (kept after /curate) |
 | Stub | `work/<project>/log/<date>-<hhmm>-stub-<id>.md` | log-stub hook | /curate / `recent` | log-stub hook; /curate marks `curated: <run-id>` (archived later) | never (kept after /curate) |
 | Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) |
@@ -169,7 +169,7 @@ Where a project's ADRs and specs live is per project or company. WORK is always 
 - When the repo does not hold them (e.g. it forbids docs): proposals, specs, reports, and design notes go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge; `rg` searches it alongside repo `docs/`); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
 - In Confluence or Jira: the URLs go in the overview `## Docs` section.
 
-Every project has `knowledge/<project>/overview.md` (folder = bank project name): `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed by the user (`/overview` or explicit order), by /curate, and by sessions (pointers only); shape defined in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `bank search <name>` (protocol Read); an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
+Every project has `knowledge/<project>/overview.md` (folder = bank project name): `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed by the user (`/overview` or explicit order) and by sessions (pointers only); /curate reads it for the repo path and never writes it; shape defined in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `bank search <name>` (protocol Read); an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.
 
 ## Retrieval
 
