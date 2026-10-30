@@ -15,7 +15,7 @@ const TIMEOUT_MS = 5000;
 type ExecOptions = { timeout: number; cwd?: string };
 type ExecResult = { stdout?: string; code?: number };
 type PiExec = (command: string, args: string[], options: ExecOptions) => Promise<ExecResult>;
-type Ctx = { sessionManager: { getSessionId: () => string } };
+type Ctx = { sessionManager: { getSessionId: () => string }; getContextUsage?: () => { tokens?: number } | undefined };
 type BeforeAgentStartEvent = { systemPrompt: string };
 type ToolCallEvent = { tool: string; input?: { command?: string } };
 type BlockResult = { block: boolean; reason: string };
@@ -56,6 +56,8 @@ export function detached(args: string[], input: object): void {
 export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const injected = new Set<string>(); // sessions whose context commands already ran; no re-read at compaction
+  const guards = new Map<string, string>(); // per-session context-guard warning; rides the system prompt until compaction clears it
+  const CTX_WARN = 150000; // mirrors bin/guards.mjs:9 (process boundary: no import); the guard owns the message, this only gates the call
 
   pi.on('session_start', (_event: unknown, ctx: Ctx): void => {
     injected.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
@@ -63,14 +65,31 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
 
   pi.on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
     const sid = ctx.sessionManager.getSessionId();
-    if (injected.has(sid)) return undefined; // once per session
+    const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
+    if (injected.has(sid)) return guard ? { systemPrompt: `${event.systemPrompt}\n\n${guard}` } : undefined; // once per session
     const [glossary, protocol, rules, index] = await Promise.all([
       bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
       bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
     ]);
     injected.add(sid);
-    const joined = [glossary, protocol, rules, index].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
+    const joined = [glossary, protocol, rules, index, guard].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
     return { systemPrompt: joined ? `${event.systemPrompt}\n\n${joined}` : event.systemPrompt };
+  });
+
+  // ADR 0038 bullet 2: at agent_settled, read ctx.getContextUsage() and run `bank.mjs context-guard` (same stdin
+  // contract as the UserPromptSubmit hook, bin/guards.mjs:27-42) once per session when tokens are present and no
+  // warning is stored; a warning reply is appended to the system prompt by before_agent_start (pi's verified
+  // injection channel) until compaction clears it.
+  pi.on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
+    const sid = ctx.sessionManager.getSessionId();
+    if (guards.has(sid)) return;
+    const tokens = ctx.getContextUsage?.()?.tokens;
+    if (typeof tokens !== 'number' || tokens < CTX_WARN) return;
+    const out = await bankFn(['context-guard'], { input: { hook_event_name: 'pi', session_id: sid, tokens } });
+    let reply: { hookSpecificOutput?: { additionalContext?: string } };
+    try { reply = JSON.parse(out); } catch { return; }
+    const extra = reply?.hookSpecificOutput?.additionalContext;
+    if (extra) guards.set(sid, extra);
   });
 
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the

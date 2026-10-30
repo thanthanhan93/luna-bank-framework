@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 const canTs = !!process.features.typescript;
 
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index').
-// bankImpl (optional) fakes the bank() spawn layer for stdin-piped calls (git-guard); register(pi, bankImpl).
-async function setup(execImpl, bankImpl) {
+// bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
+// usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
+async function setup(execImpl, bankImpl, usage) {
   const { default: register } = await import('./bank.ts');
   const events = {}, calls = [];
   const pi = {
@@ -16,7 +17,7 @@ async function setup(execImpl, bankImpl) {
     exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return execImpl ? execImpl(cmd, args, opts) : { stdout: '' }; },
   };
   register(pi, bankImpl);
-  const ctx = sid => ({ sessionManager: { getSessionId: () => sid } });
+  const ctx = sid => ({ sessionManager: { getSessionId: () => sid }, getContextUsage: () => usage });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
 }
@@ -96,4 +97,52 @@ test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
   assert.equal(res, undefined);
   assert.equal(called, 0);
   assert.equal(h.calls.length, 0); // nothing through pi.exec either
+});
+
+// ADR 0038 bullet 2: agent_settled reads ctx.getContextUsage() and pipes { hook_event_name: 'pi', session_id, tokens }
+// to `bank.mjs context-guard` (guards.mjs answers hookSpecificOutput.additionalContext; the 'context-guard: ' prefix
+// is opencode-only, so the pi reply is unprefixed).
+const GUARD_MSG = 'Context 160k tokens. Write bank log, then ask user to run /handoff and /clear.';
+const guardBankImpl = (guardCalls, reply = GUARD_MSG) => async (args, opts) => {
+  if (opts?.input) { guardCalls.push(opts.input); return JSON.stringify({ hookSpecificOutput: { hookEventName: 'pi', additionalContext: reply } }); }
+  return CANNED[args[1]] ?? ''; // context commands still flow through the faked spawn layer
+};
+
+test('tokens at or above the guard threshold surface a warning in the next system prompt', { skip: !canTs }, async () => {
+  const guardCalls = [];
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  await h.run('s-guard'); // first run injects bank context
+  await h.events.agent_settled({}, h.ctx('s-guard'));
+  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', tokens: 160000 }]);
+  const res = await h.run('s-guard'); // next before_agent_start rides the warning on the prompt
+  assert.ok(res.systemPrompt.includes(GUARD_MSG));
+});
+
+test('below threshold or a second settled event adds nothing', { skip: !canTs }, async () => {
+  const guardCalls = [];
+  // below threshold: context-guard is not called at all
+  let h = await setup(null, guardBankImpl(guardCalls), { tokens: 40000 });
+  await h.run('s-low');
+  await h.events.agent_settled({}, h.ctx('s-low'));
+  assert.equal(guardCalls.length, 0);
+  assert.equal(await h.run('s-low'), undefined);
+  // two settled events in a row call context-guard once
+  const twice = [];
+  h = await setup(null, guardBankImpl(twice), { tokens: 160000 });
+  await h.run('s-twice');
+  await h.events.agent_settled({}, h.ctx('s-twice'));
+  await h.events.agent_settled({}, h.ctx('s-twice'));
+  assert.equal(twice.length, 1);
+});
+
+test('warning repeats in the prompt until compaction clears it', { skip: !canTs }, async t => {
+  const guardCalls = [];
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  if (!h.events.session_before_compact) return t.skip('pending Task 6 compaction handlers');
+  await h.run('s-compact');
+  await h.events.agent_settled({}, h.ctx('s-compact'));
+  assert.ok((await h.run('s-compact')).systemPrompt.includes(GUARD_MSG));
+  await h.events.session_before_compact({}, h.ctx('s-compact'));
+  const res = await h.run('s-compact');
+  assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
 });
