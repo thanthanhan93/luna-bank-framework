@@ -21,7 +21,7 @@ export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
 export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
-export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; return { ...env, ...extra }; };
+export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
 export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;

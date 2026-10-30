@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, lstatSync, readlinkSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from './testkit.mjs';
+import { tmp, mkEnv, runEnv } from './testkit.mjs';
 import * as P from './paths.mjs';
 const { HOME, ROOT } = P;
 import * as S from './skills.mjs';
@@ -104,4 +104,62 @@ test('isOurs follows a symlinked bank', () => {
   assert.equal(S.isOurs(join(dest, 'a'), tmp()), false);
   mkdirSync(join(dest, 'dir'));
   assert.equal(S.isOurs(join(dest, 'dir'), via), false);
+});
+
+test('mkEnv drops CLAUDE_CONFIG_DIR and pins HOME', () => {
+  const home = tmp(), prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = '/sentinel/cfg';
+  try {
+    const env = mkEnv(home);
+    assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
+    assert.equal(env.HOME, home);
+  } finally { if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev; }
+});
+
+test('skills-sync links global skills into CLAUDE_CONFIG_DIR/skills', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  mkSkill(bank, 'alpha');
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'skills-sync');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^created /);
+  assert.equal(realpathSync(join(cfg, 'skills', 'alpha')), join(realpathSync(bank), 'skills', 'global', 'alpha'));
+  assert.equal(existsSync(join(home, '.claude', 'skills')), false);
+});
+
+test('skills-sync without CLAUDE_CONFIG_DIR uses HOME/.claude/skills', () => {
+  const home = tmp(), bank = tmp();
+  mkSkill(bank, 'alpha');
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank }), 'skills-sync');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /created /);
+  assert.equal(lstatSync(join(home, '.claude', 'skills', 'alpha')).isSymbolicLink(), true);
+});
+
+test('skills-sync second run prints nothing', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  mkSkill(bank, 'alpha');
+  const env = mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg });
+  runEnv(env, 'skills-sync');
+  const r = runEnv(env, 'skills-sync');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, '');
+});
+
+test('skills-sync with no bank exits 0 silently', () => {
+  const home = tmp(), cfg = tmp();
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: join(tmp(), 'missing'), CLAUDE_CONFIG_DIR: cfg }), 'skills-sync');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(existsSync(join(cfg, 'skills')), false);
+});
+
+test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  mkSkill(bank, 'alpha');
+  mkdirSync(join(cfg, 'skills', 'alpha'), { recursive: true });
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'skills-sync');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^conflict .*alpha/);
+  assert.equal(lstatSync(join(cfg, 'skills', 'alpha')).isDirectory(), true);
 });
