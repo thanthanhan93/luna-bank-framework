@@ -3,7 +3,7 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
@@ -227,4 +227,14 @@ test("compaction leaves a 'pi compaction' stub and clears the guard warning", { 
     const res = await h.run('s-compaction'); // guard entry cleared: the warning is gone from the prompt
     assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
   });
+});
+
+// Task 7 (ADR 0038 bullet 5): the bank's skills reach pi through resources_discover (skillPaths), not
+// symlinks. ROOT in bank.ts is the realpath'd checkout root, so the served dir is <checkout>/agent-skills.
+test('resources_discover returns the bank skills dir', { skip: !canTs }, async () => {
+  const h = await setup();
+  assert.ok('resources_discover' in h.events);
+  const repo = realpathSync(join(import.meta.dirname, '..', '..'));
+  const res = await h.events.resources_discover({}, h.ctx('s-skills'));
+  assert.deepEqual(res.skillPaths, [join(repo, 'agent-skills')]);
 });

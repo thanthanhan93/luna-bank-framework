@@ -121,6 +121,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   pi.on('session_before_compact', compact);
   pi.on('session_compact', compact);
 
+  // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —
+  // the served dir is the checkout's agent-skills/, loaded from ROOT like every other bank path.
+  pi.on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => ({ skillPaths: [join(ROOT, 'agent-skills')] }));
+
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
