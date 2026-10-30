@@ -20,6 +20,15 @@ test('check: clean bank passes, long backlog item is fine', () => {
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /backlog\/item\.md/);
 });
 
+test('check: invalid_at knowledge notes are not path-linted, live notes are', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/dead.md', note('stale', 'invalid_at: 2026-02-01\n').replace('src/a.ts', 'src/gone.ts'));
+  put(bank, 'knowledge/p/live.md', note('live').replace('src/a.ts', 'src/gone.ts'));
+  const r = run(bank, repo, 'check');
+  assert.doesNotMatch(r.stdout, /dead\.md.*missing path/);
+  assert.match(r.stdout, /live\.md.*missing path/);
+});
+
 test('check: scopes to the cwd repo project, global still checked', () => {
   const bank = tmp(), repo = mkrepo('p');
   put(bank, 'knowledge/p/a.md', note('ok'));
