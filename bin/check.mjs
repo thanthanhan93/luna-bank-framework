@@ -143,6 +143,8 @@ function staleRefs(projects) {
   const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
   for (const p of ['global', ...projects]) for (const f of mds(join(BANK, 'knowledge', p))) {
     const rel = join('knowledge', p, f), mine = p === cur;
+    // Invalidated notes left out of INDEX and search (protocol): stale refs inside are expected, not warned.
+    if (parse(load2(join(BANK, rel))).fm?.invalid_at) continue;
     let fence = false;
     load2(join(BANK, rel)).split('\n').forEach((l, i) => {
       if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }
