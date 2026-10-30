@@ -1,7 +1,10 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionKey, validateDecision, mergeDecisions } from './curate-ledger.mjs';
+import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
+import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
+import { mkbank, put } from './testkit.mjs';
 
 // Fixtures: one valid example per producer shape.
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };
@@ -119,4 +122,98 @@ test('mergeDecisions does not mutate its inputs', () => {
   mergeDecisions(ex, inc);
   assert.deepEqual(ex, exCopy);
   assert.deepEqual(inc, incCopy);
+});
+
+// ---- Task 2: IO and migration ----
+
+test('readLedger: missing file -> []', () => {
+  assert.deepEqual(readLedger(mkbank()), []);
+});
+
+test('recordDecisions writes curate/decisions.jsonl, one JSON per line, creates curate/, return 1', () => {
+  const b = mkbank();
+  assert.equal(recordDecisions([ruleDecline()], b), 1);
+  const f = join(b, LEDGER_REL);
+  assert.ok(existsSync(f));
+  const ls = readFileSync(f, 'utf8').split('\n');
+  assert.deepEqual(ls.slice(-1), ['']); // \n terminated
+  assert.deepEqual(JSON.parse(ls[0]), ruleDecline());
+  assert.deepEqual(readLedger(b), [ruleDecline()]);
+});
+
+test('recordDecisions rerun with the same lines changes nothing: return 0, bytes identical, mtime untouched', () => {
+  const b = mkbank();
+  recordDecisions([ruleDecline()], b);
+  const f = join(b, LEDGER_REL);
+  utimesSync(f, 1000000, 1000000); // pin a distinctive mtime
+  const bytes = readFileSync(f, 'utf8');
+  assert.equal(recordDecisions([ruleDecline()], b), 0);
+  assert.equal(readFileSync(f, 'utf8'), bytes);
+  assert.equal(statSync(f).mtimeMs, 1000000 * 1000); // seconds -> ms
+});
+
+test('recordDecisions: same key later run merges instead of appending', () => {
+  const b = mkbank();
+  recordDecisions([ruleDecline({ run: 'r1', date: '2026-10-01', claims: ['x:1:1'] })], b);
+  assert.equal(recordDecisions([ruleDecline({ run: 'r2', date: '2026-10-30', claims: ['y:2:1'] })], b), 1);
+  const out = readLedger(b);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].run, 'r2');
+  assert.deepEqual(out[0].claims, ['x:1:1', 'y:2:1']);
+});
+
+test('recordDecisions: invalid incoming line throws and writes nothing', () => {
+  const b = mkbank();
+  assert.throws(() => recordDecisions([ruleDecline({ reason: '' })], b), /decision .*reason/);
+  assert.ok(!existsSync(join(b, 'curate')));
+});
+
+test('readLedger: malformed JSON line throws naming line 2', () => {
+  const b = mkbank();
+  put(b, LEDGER_REL, JSON.stringify(ruleDecline()) + '\n{not json\n');
+  assert.throws(() => readLedger(b), /curate\/decisions\.jsonl:2:/);
+});
+
+test('readLedger: schema-invalid line throws naming the line', () => {
+  const b = mkbank();
+  const bad = ruleSkip({ skip: undefined });
+  put(b, LEDGER_REL, JSON.stringify(ruleDecline()) + '\n' + JSON.stringify(bad) + '\n');
+  assert.throws(() => readLedger(b), /curate\/decisions\.jsonl:2:.*skip/s);
+});
+
+const OLD = (o = {}) => JSON.stringify({ target: 'rules/p/rule-a.md', kind: 'edit', summary: 'Rule a', src: 'work/p/log/a.md', run: '20261029-100000-p', date: '2026-10-29', reason: 'user declined', ...o });
+
+test('migrateDeclined: old lines become layer:rule decisions, old file removed', () => {
+  const b = mkbank();
+  put(b, OLD_DECLINED_REL, OLD() + '\n' + OLD({ target: 'rules/p/rule-b.md', kind: 'new', summary: 'Rule b', reason: undefined }) + '\n');
+  assert.equal(migrateDeclined(b), true);
+  const out = readLedger(b);
+  assert.equal(out.length, 2);
+  for (const d of out) {
+    assert.equal(d.layer, 'rule');
+    assert.deepEqual(d.claims, []);
+  }
+  assert.equal(out[0].reason, 'user declined');
+  assert.equal(out[1].reason, '(no reason recorded)');
+  assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
+});
+
+test('migrateDeclined merges into an existing ledger and is idempotent', () => {
+  const b = mkbank();
+  recordDecisions([ruleDecline({ target: 'rules/p/rule-a.md', summary: 'Rule a', kind: 'edit', run: 'r1' })], b);
+  put(b, OLD_DECLINED_REL, OLD({ run: 'r2' }) + '\n' + OLD({ target: 'rules/p/rule-c.md', summary: 'Rule c' }) + '\n');
+  assert.equal(migrateDeclined(b), true);
+  const out = readLedger(b);
+  assert.equal(out.length, 2);
+  assert.equal(out.find(d => d.target === 'rules/p/rule-a.md').run, 'r2'); // merged, not appended
+  const f = join(b, LEDGER_REL), bytes = readFileSync(f, 'utf8');
+  assert.equal(migrateDeclined(b), false); // old file gone: no-op
+  assert.equal(readFileSync(f, 'utf8'), bytes);
+});
+
+test('readLedger triggers the migration', () => {
+  const b = mkbank();
+  put(b, OLD_DECLINED_REL, OLD() + '\n');
+  assert.equal(readLedger(b).length, 1);
+  assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
 });

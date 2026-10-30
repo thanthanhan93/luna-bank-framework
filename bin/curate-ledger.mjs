@@ -1,5 +1,7 @@
 // Curate decision ledger: line format, validation, merge, IO, migration, bounded slices.
 // One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { DRAFT_SKIPS, SKIP_REASONS, norm } from './curate-lib.mjs';
 import { BANK } from './paths.mjs';
 import { today } from './time.mjs';
@@ -47,4 +49,67 @@ export function mergeDecisions(existing, incoming) {
     for (const c of inc.claims) if (!cur.claims.includes(c)) cur.claims.push(c);
   }
   return out;
+}
+
+// ---- IO (one JSON decision per line) ----
+
+export const LEDGER_REL = 'curate/decisions.jsonl';
+export const OLD_DECLINED_REL = 'rules/declined.jsonl';
+
+function writeLedger(decisions, bank) {
+  const f = join(bank, LEDGER_REL);
+  mkdirSync(join(f, '..'), { recursive: true });
+  writeFileSync(f, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
+}
+
+// Strict read (R7): a bad line throws `curate/decisions.jsonl:<n>: <problem>`; data is never silently rewritten or dropped.
+function readLedgerRaw(bank) {
+  const f = join(bank, LEDGER_REL);
+  if (!existsSync(f)) return [];
+  const out = [];
+  readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+    if (!l.trim()) return;
+    let d;
+    try {
+      d = JSON.parse(l);
+    } catch {
+      throw new Error(`${LEDGER_REL}:${i + 1}: invalid JSON`);
+    }
+    const p = validateDecision(d);
+    if (p.length) throw new Error(`${LEDGER_REL}:${i + 1}: ${p[0]}`);
+    out.push(d);
+  });
+  return out;
+}
+
+// Convert rules/declined.jsonl into the ledger (write before remove, so a crash is rerunnable); true when converted.
+export function migrateDeclined(bank = BANK) {
+  const oldF = join(bank, OLD_DECLINED_REL);
+  if (!existsSync(oldF)) return false;
+  const olds = readFileSync(oldF, 'utf8').split('\n').filter(l => l.trim()).map(l => {
+    const o = JSON.parse(l);
+    return { layer: 'rule', target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
+  });
+  writeLedger(mergeDecisions(readLedgerRaw(bank), olds), bank);
+  rmSync(oldF);
+  return true;
+}
+
+export function readLedger(bank = BANK) {
+  migrateDeclined(bank);
+  return readLedgerRaw(bank);
+}
+
+// Merge incoming decisions into the ledger; writes only when the merged array differs; returns lines added or changed.
+export function recordDecisions(incoming, bank = BANK) {
+  for (const d of incoming) {
+    const p = validateDecision(d);
+    if (p.length) throw new Error(`decision ${d.target}: ${p.join('; ')}`);
+  }
+  const existing = readLedger(bank);
+  const merged = mergeDecisions(existing, incoming);
+  if (JSON.stringify(merged) === JSON.stringify(existing)) return 0;
+  const changed = merged.filter((d, i) => JSON.stringify(d) !== JSON.stringify(existing[i])).length;
+  writeLedger(merged, bank);
+  return changed;
 }
