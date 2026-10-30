@@ -43,7 +43,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Greps each fact claim against its project's repo; writes `claims-fact-grepped.json` (claims carry `grep` hits, or `ungrepped: true` when the repo is unknown or grep failed).
    Failure: stop, report the error.
 5. **Inputs**: `bank curate inputs --run <id>`.
-   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (skill names).
+   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `name: <first description line>`).
    Failure: stop, report the error.
 6. **Write knowledge and draft rules** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
