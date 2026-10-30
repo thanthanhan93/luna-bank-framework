@@ -199,7 +199,7 @@ export function summaryLines(reports) {
   return lines;
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -221,6 +221,13 @@ export function validateReport(r) {
   }
   if (r.ungrepped !== undefined && typeof r.ungrepped !== 'boolean') {
     e.push('ungrepped must be boolean');
+  }
+  if (r.skipped_before !== undefined) {
+    const sb = r.skipped_before;
+    const ok = sb && typeof sb === 'object' && !Array.isArray(sb)
+      && typeof sb.date === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.test(sb.date)
+      && typeof sb.reason === 'string' && sb.reason.trim() !== '';
+    if (!ok) e.push('skipped_before must be {date, reason}');
   }
   return e;
 }

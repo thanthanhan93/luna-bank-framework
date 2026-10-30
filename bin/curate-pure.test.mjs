@@ -7,7 +7,7 @@ import { isCuratedText } from './frontmatter.mjs';
 import { setClosedFrontmatter } from './logs.mjs';
 import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
-import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt } from './curate-lib.mjs';
+import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt, validateReport } from './curate-lib.mjs';
 import { tmp, put, g, runT as run, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -428,6 +428,15 @@ test('buildRolePrompt: extractor, writer, drafter outputs slices with file marke
   }
 
   assert.throws(() => buildRolePrompt('unknown', frameworkDir), { message: 'unknown role: unknown' });
+});
+
+test('validateReport: skipped_before accepted when {date, reason}; rejected when a string, missing date, bad date, or empty reason', () => {
+  const base = { target: 'p/n', status: 'new', claims: ['a:1:1'], summary: 's' };
+  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-10-01', reason: 'thin: one-off' } }), []);
+  assert.deepEqual(validateReport({ ...base, skipped_before: '2026-10-01' }), ['skipped_before must be {date, reason}']);
+  assert.deepEqual(validateReport({ ...base, skipped_before: { reason: 'r' } }), ['skipped_before must be {date, reason}']);
+  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-1-1', reason: 'r' } }), ['skipped_before must be {date, reason}']);
+  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-10-01', reason: '  ' } }), ['skipped_before must be {date, reason}']);
 });
 
 

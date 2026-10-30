@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson } from './util.mjs';
+import { readJson, writeJson, one } from './util.mjs';
 import { lessonGroups, groupSrc } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
@@ -24,6 +24,7 @@ function showDrafts(R, ctx) {
         const claims = Array.isArray(e.claims) && e.claims.length ? e.claims.join(',') : '0';
         let line = `${e.target}  ${e.status}  claims=${claims}  ${e.summary || ''}`;
         if (e.reason) line += `  reason=${e.reason}`;
+        if (e.skipped_before) line += `  skipped-before=${e.skipped_before.date} ${one(e.skipped_before.reason)}`;
         console.log(line);
       }
       console.log('---');

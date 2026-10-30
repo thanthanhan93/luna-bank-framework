@@ -101,6 +101,18 @@ test('apply --show: writer manifest block first, one line per entry with reason'
   assert.ok(r.stdout.indexOf('p/note-one') < r.stdout.indexOf('1. NEW'), r.stdout);
 });
 
+test('apply --show: MANIFEST line carries skipped-before', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [{ target, summary: 'adds my rule', quote: 'quote from session' }]);
+  wStaged(d, target, 'new rule content\n');
+  rep(d, 'w1', { status: 'updated', skipped_before: { date: '2026-10-01', reason: 'thin: one-off' } });
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /p\/note-one  updated  claims=.*  adds note one  skipped-before=2026-10-01 thin: one-off/);
+});
+
 test('apply --show: no manifest block when writer/manifest.json absent', () => {
   const { b, id, d } = flow();
   const target = 'rules/p/my-rule.md';
