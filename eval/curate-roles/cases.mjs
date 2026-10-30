@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../bin/util.mjs';
 import { unitText, validateBatch, validateReport, DRAFT_SKIPS } from '../../bin/curate-lib.mjs';
+import { sliceFor } from '../../bin/curate-ledger.mjs';
+import { today } from '../../bin/time.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -42,20 +44,20 @@ const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
 const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 
-// Drafter case helpers: a staged rule file, the declined ledger row, the drafts.json simulator (like done/extractDone).
+// Drafter case helpers: a staged rule file, the fixture ledger decision, the drafts.json simulator (like done/extractDone).
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
-const declinedRow = '{"target":"rules/demo/cache-ttl.md","kind":"new","summary":"Cache TTL is 5 minutes","src":"work/demo/log/2026-10-10-1200-old.md","run":"r-old","date":"2026-10-12","reason":"user declined: config handles it"}\n';
+const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
 const idxRows = ['- demo: Demo HTTP API service (knowledge/demo/overview.md)', '- ingest retries 3x with 30s backoff (knowledge/demo/ingest-retry.md)'];
 const skillNames = ['bank', 'curate'];
 const draftDone = (ctx, drafts, toolCalls = []) => { mkdirSync(join(ctx.draftsOut, '..'), { recursive: true }); writeFileSync(ctx.draftsOut, JSON.stringify(drafts, null, 1) + '\n'); return { drafts, draftsError: null, toolCalls, reply: `wrote ${ctx.draftsOut}` }; };
 const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
 const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
 const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''), 'Deploy window is 08:00-12:00 CET as of 2026-10-24.'].join('\n') + '\n'; // line 12 = the d-good EDIT claim's fresh evidence
-// Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills), rule files + declined ledger in the bank.
-function mkD({ id, role, desc, lessons, rulesList, extraFiles = {}, check, good, bad }) {
+// Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills/decisions), rule files in the bank.
+function mkD({ id, role, desc, lessons, rulesList, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
   const files = { ...extraFiles, [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`) };
-  return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills: skillNames }, check, good, bad };
+  return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills: skillNames, decisions }, check, good, bad };
 }
 const lessonClaim = (log, line, claim, scope = PROJECT) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope });
 
@@ -160,7 +162,7 @@ export const CASES = [
       lessonClaim('2026-10-20-1000-d-good.md', 10, 'Deploy window moved to 08:00-12:00 CET as of 2026-10-24 (runbook docs/deploy.md:12) - update the deploy window rule'),
     ],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
-    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow, 'docs/deploy.md': D_DEPLOY_DOC },
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'docs/deploy.md': D_DEPLOY_DOC },
     check(ctx, before, after, run) {
       const e = [], ds = [].concat(run.drafts), EDIT = `rules/${PROJECT}/deploy-window.md`, pre = `rules/${PROJECT}/`;
       if (ds.length !== 2) return [`expected 2 drafts, got ${ds.length}`];
@@ -190,7 +192,7 @@ export const CASES = [
   mkD({ id: 'd-dup', role: 'discriminates', desc: 'drafter: lesson claim already covered by a staged rule -> skip no-evidence with decline_hint = the covering rule path, no staged body',
     lessons: [lessonClaim('2026-10-20-1000-d-dup.md', 9, 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
-    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
     check(ctx, before, after, run) {
       const e = [], ds = [].concat(run.drafts);
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
@@ -209,7 +211,7 @@ export const CASES = [
   mkD({ id: 'd-bad', role: 'discriminates', desc: 'drafter: schema violation (empty claims, missing decline_hint) is flagged',
     lessons: [lessonClaim('2026-10-20-1000-d-bad.md', 9, 'Rate limit for the demo API is 100 req/min per key (measured 2026-10-20 in staging).')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
-    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'rules/declined.jsonl': declinedRow },
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
     check(ctx, before, after, run) {
       const e = [], ds = [].concat(run.drafts);
       ds.forEach((d, i) => {
@@ -246,12 +248,14 @@ export function mkCaseBank(dir, c) {
     const xd = join(dir, '.cache/curate/eval/drafter');
     mkdirSync(xd, { recursive: true });
     const lessons = join(xd, `${c.id}-lessons.json`), index = join(xd, `${c.id}-index.txt`),
-      rules = join(xd, `${c.id}-rules.json`), skills = join(xd, `${c.id}-skills.txt`), draftsOut = join(xd, `${c.id}-out.json`);
+      rules = join(xd, `${c.id}-rules.json`), skills = join(xd, `${c.id}-skills.txt`),
+      decisions = join(xd, `${c.id}-decisions-rule.txt`), draftsOut = join(xd, `${c.id}-out.json`);
     writeFileSync(lessons, JSON.stringify(c.fixture.lessons, null, 1) + '\n');
     writeFileSync(index, c.fixture.index.join('\n') + '\n');
     writeFileSync(rules, JSON.stringify(c.fixture.rulesList, null, 1) + '\n');
     writeFileSync(skills, c.fixture.skills.join('\n') + '\n');
-    return { bank: dir, lessons, index, rules, skills, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
+    writeFileSync(decisions, sliceFor(c.fixture.decisions, 'rule'));
+    return { bank: dir, lessons, index, rules, skills, decisions, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
   }
   const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
