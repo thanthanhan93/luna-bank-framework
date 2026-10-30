@@ -166,12 +166,19 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'agent-skills/curate/references/report-format.md'), 'utf8');
   assert.match(wr, /^model: haiku$/m, 'writer is one haiku session (user order 2026-10-28: all 3 curate agents on haiku)');
   assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
   assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
   assert.ok(!wr.includes('First step: Read'), 'no Read mandates: protocol slices arrive with the task prompt');
   assert.match(wr, /facts=.*claims-fact-grepped\.json/, 'facts= input is claims-fact-grepped.json');
   assert.match(wr, /index=/, 'index= input: INDEX rows');
+  assert.match(wr, /decisions=.*decisions-note\.txt/, 'decisions= input is the note-layer decisions slice');
+  assert.match(sk, /decisions-note\.txt/, 'SKILL.md writer line lists decisions-note.txt');
+  assert.match(wr, /skipped_before/, 'manifest gains skipped_before (weighed past skip)');
+  assert.match(rf, /skipped_before/, 'report-format manifest field list gains skipped_before');
+  assert.match(rf, /Skipped before <date>: <reason>/, 'report block note lines gain the optional Skipped before line');
   assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
   assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
   assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
@@ -180,6 +187,19 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /writer\/manifest\.json/, 'manifest output path');
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
+});
+
+test('curate-drafter: reads decisions= slice, not the ledger', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  assert.match(dr, /decisions=.*decisions-rule\.txt/, 'decisions= input is decisions-rule.txt');
+  assert.ok(!dr.includes('rules/declined.jsonl'), 'drafter never reads the ledger itself');
+  assert.match(dr, /declined_before/, 'declined_before mechanism kept');
+  assert.match(sk, /decisions-rule\.txt/, 'SKILL.md lists decisions-rule.txt');
+  assert.ok(!sk.includes('rules/declined.jsonl'), 'SKILL.md no longer routes the drafter to the ledger');
+  const desc = dr.split('\n').find(l => l.startsWith('description:'));
+  assert.ok(desc && !desc.includes('declined ledger'), 'description line drops the declined ledger');
 });
 
 test('output cap: context truncated, check flags it', () => {
@@ -325,6 +345,21 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
     const r = run(bank, repo, 'context', ...args);
     assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| glossary \| protocol \| agent <role>>/);
   }
+});
+
+test('decision ledger: glossary and protocol name curate/decisions.jsonl; no stale rules/declined.jsonl references', () => {
+  const bank = tmp(), repo = mkrepo('p-ledger');
+  const gl = run(bank, repo, 'context', 'glossary').stdout;
+  assert.match(gl, /^#### Decision ledger\n\n`curate\/decisions\.jsonl`\./m);
+  assert.doesNotMatch(gl, /Declined ledger/);
+  const pr = run(bank, repo, 'context', 'protocol').stdout;
+  assert.match(pr, /curate\/decisions\.jsonl/);
+  assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const paths = ['protocol', 'agent-skills', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
+    ':(exclude)bin/curate-ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
+  const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
+  assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);
 });
 
 test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles and bank', () => {

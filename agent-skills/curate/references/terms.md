@@ -9,3 +9,4 @@ Terms of one /curate run. Bank terms (item claim, pointer, explaining fact, know
 - **Group**: claims of one kind that land on one target: a fact group -> one writer manifest entry (the note), a lesson group -> one rule draft.
 - **Target**: `<scope>/<slug>`: a note under `knowledge/` (facts, written by the writer) or a rule under `rules/` (lessons, drafted by the drafter).
 - **Skip**: a group the funnel writes nothing for. Writer manifest `reason`: `in-repo|dup-note|thin|pointer|unstable|procedure`; drafter `skip`: `no-evidence|not-rule|user-ordered`.
+- **Decision slice**: bounded view of `curate/decisions.jsonl` for one layer, written by `bank curate inputs`; agents never read the ledger itself.

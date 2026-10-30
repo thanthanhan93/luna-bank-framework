@@ -195,6 +195,15 @@ test('verify: missing claims or ungrepped non-boolean rejected in report schema'
   assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 'ok', claims: ['c1'], ungrepped: true }), []);
 });
 
+test('verify: entry with bad skipped_before fails', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', { skipped_before: '2026-10-01' });
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /bad writer report p\/note-one: skipped_before/);
+});
+
 test('verify: skip-only target listing subset of 2-claim group fails and names missing id', () => {
   const { b, id, d } = flow();
   const id1 = '2026-01-01-0100-a.md:2:1', id2 = '2026-01-01-0100-a.md:5:1';

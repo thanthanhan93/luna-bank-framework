@@ -50,12 +50,13 @@ test('AGENTS: one config per case agent kind (system file, prompt builder, outpu
 
 test('AGENTS.drafter: prompt lines and output reader', () => {
   const A = runner.AGENTS, d = mkdtempSync(join(tmpdir(), 'roles-ag-')), out = join(d, 'o.json');
-  const ctx = { bank: '/b', lessons: '/b/l.json', index: '/b/i.txt', rules: '/b/r.json', skills: '/b/s.txt', draftsOut: out };
+  const ctx = { bank: '/b', lessons: '/b/l.json', index: '/b/i.txt', rules: '/b/r.json', skills: '/b/s.txt', decisions: '/b/d.txt', draftsOut: out };
   const lines = A.drafter.prompt(ctx).trim().split('\n');
-  assert.deepEqual(lines.map(l => l.split('=')[0]), ['bank', 'repo', 'project', 'out', 'lessons', 'index', 'rules', 'skills']);
+  assert.deepEqual(lines.map(l => l.split('=')[0]), ['bank', 'repo', 'project', 'out', 'lessons', 'index', 'rules', 'skills', 'decisions']);
   assert.equal(lines[0], 'bank=/b');
   assert.equal(lines[3], `out=${out}`);
   assert.equal(lines[4], 'lessons=/b/l.json');
+  assert.equal(lines[8], 'decisions=/b/d.txt');
   assert.deepEqual(A.drafter.read(ctx), { drafts: null, draftsError: 'drafter file missing' });
   writeFileSync(out, '[{"a":1}]');
   assert.deepEqual(A.drafter.read(ctx), { drafts: [{ a: 1 }], draftsError: null });

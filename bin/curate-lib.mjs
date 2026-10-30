@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { one, readJson, writeJson } from './util.mjs';
+import { DATE_RE } from './time.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -14,7 +15,7 @@ export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
-const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 export { one, readJson, writeJson }; // owned by util.mjs (one owner per invariant); re-exported for the curate layer
@@ -199,7 +200,7 @@ export function summaryLines(reports) {
   return lines;
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -221,6 +222,13 @@ export function validateReport(r) {
   }
   if (r.ungrepped !== undefined && typeof r.ungrepped !== 'boolean') {
     e.push('ungrepped must be boolean');
+  }
+  if (r.skipped_before !== undefined) {
+    const sb = r.skipped_before;
+    const ok = sb && typeof sb === 'object' && !Array.isArray(sb)
+      && typeof sb.date === 'string' && DATE_RE.test(sb.date)
+      && typeof sb.reason === 'string' && sb.reason.trim() !== '';
+    if (!ok) e.push('skipped_before must be {date, reason}');
   }
   return e;
 }

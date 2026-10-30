@@ -11,7 +11,7 @@ Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the 
 A fact is Knowledge; a moment-of-use lesson edits a skill (a new skill: /curate proposes, the user approves); the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
 Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
 File: frontmatter with required `source:` — a user quote `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` (never a URL; a user order stands in for the miss) — plus `created:`, optional `summary:` (one line).
-To reopen a declined lesson, delete its ledger line or order the rule in a session.
+To reopen a declined lesson, delete its line in `curate/decisions.jsonl` or order the rule in a session.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
