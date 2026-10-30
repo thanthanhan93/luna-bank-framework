@@ -79,7 +79,7 @@ test('bash tool_call denied by git-guard blocks with the reason', { skip: !canTs
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
@@ -91,26 +91,33 @@ test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => 
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ tool: 'Bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call({ toolName: 'Bash', input: { command: 'git push origin main' } });
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
+});
+
+test('git-guard reads toolName, not the legacy tool field', { skip: !canTs }, async () => {
+  let called = 0;
+  const h = await setup(null, async () => { called++; return ''; });
+  await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  assert.equal(called, 0); // pi 1.4 sends toolName; a payload without it is not bash
 });
 
 test('allowed command or guard failure does not block', { skip: !canTs }, async () => {
   // allow reply: no permissionDecision
   let h = await setup(null, async () => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse' } }));
-  let res = await h.events.tool_call({ tool: 'bash', input: { command: 'git status' } });
+  let res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git status' } });
   assert.equal(res, undefined);
   // guard failure: bank() resolves '' (spawn error, timeout, non-zero exit)
   h = await setup(null, async () => '');
-  res = await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
   assert.equal(res, undefined);
 });
 
 test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
   let called = 0;
   const h = await setup(null, async () => { called++; return ''; });
-  const res = await h.events.tool_call({ tool: 'read', input: { path: 'notes/log.md' } });
+  const res = await h.events.tool_call({ toolName: 'read', input: { path: 'notes/log.md' } });
   assert.equal(res, undefined);
   assert.equal(called, 0);
   assert.equal(h.calls.length, 0); // nothing through pi.exec either
