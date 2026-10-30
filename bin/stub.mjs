@@ -6,6 +6,7 @@ import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { SECRETS } from './secrets.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
+import * as piSource from './stub-pi.mjs';
 import * as claudeSource from './stub-claude.mjs';
 import * as opencodeSource from './stub-opencode.mjs';
 
@@ -18,7 +19,7 @@ import * as opencodeSource from './stub-opencode.mjs';
 // - user text starting '<' - markup, never a turn (covers <system-reminder>).
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
-const SOURCES = [claudeSource, opencodeSource];
+const SOURCES = [piSource, claudeSource, opencodeSource];
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
@@ -142,7 +143,7 @@ function stubRun(h, proj) {
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
   if (read.records !== null && !S.user) return;
-  const isSessionEnd = h.hook_event_name === 'SessionEnd';
+  const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
   const iso = new Date().toISOString(), cwd = one(process.cwd());
   if (isSessionEnd) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }

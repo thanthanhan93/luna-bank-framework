@@ -36,7 +36,7 @@ Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symli
 - A `PreToolUse` hook (matcher `Bash`) runs `node "$BANK_FRAMEWORK/bin/bank.mjs" git-guard`: denies `git push` if its PR is merged and denies `git checkout`/`switch` to another branch in the main checkout.
 - `bank.mjs check` enforces the INDEX and backlog line budgets (rules over budget (`RULES_MAX` in code) warns) and that each CC-hook `context` output (`protocol`, `rules`, `index`) stays under 10,000 chars (warns at 9,000) and that opencode `glossary` + `protocol` + `rules --global` + `index` stays under 28,000 total; it prints one `size glossary:` and one `size protocol:` info line (checked once, scope-independent) and a `size <scope>:` info line per scope (context rules, index, opencode total).
 - Auto-memory is a second, CLI-specific writer. Turn it off (`autoMemoryEnabled: false` or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) only after the bank is live.
-- `/curate` is the standalone skill `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked to `~/.claude/skills/curate` (Claude Code; opencode also reads that dir). Not in the plugin: plugin skills are namespaced (`/luna-bank:curate`) and Claude Code-only; `agent-skills/` is outside the plugin's auto-scanned `skills/`. pi reads `~/.agents/skills` (link there when adopted). It runs the [curator](curator.md).
+- `/curate` is the standalone skill `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked to `~/.claude/skills/curate` (Claude Code; opencode also reads that dir). Not in the plugin: plugin skills are namespaced (`/luna-bank:curate`) and Claude Code-only; `agent-skills/` is outside the plugin's auto-scanned `skills/`. pi serves the same dir through the adapter's `resources_discover` `skillPaths` — no symlink (see [pi](#pi)). It runs the [curator](curator.md).
 
 ## opencode
 
@@ -57,6 +57,28 @@ Parity (opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`):
 Live opencode tests use only `-m jet-helix/bedrock/eu.anthropic.claude-haiku-5-5`.
 
 A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`) via detached spawn on compaction and on `session.execution.succeeded` (turn end; v2 has no `session.idle`), read via `ctx.event.subscribe()`. Stubs skip subagent sessions (`parentID` set), write `transcript: opencode session export <id>`, and remove the stub if the export shows the agent wrote a log (unless signals keep it). Context guard: the adapter keeps the last `session.step.ended` tokens (input + cache read + cache write) and, at turn end, runs `context-guard` with `{tokens}`; a warning stays in the system prompt until compaction. Verified 2026-10-17 (2.0.26, threshold lowered in a copy). Shared agents: `agents/*.md` carry both formats (Claude `name`/`disallowedTools`, opencode `mode: subagent`/`permission`); opencode drops an agent whose frontmatter has `tools:` as a list string or lacks `mode` (probed 2026-10-17).
+
+## pi
+
+Parity (pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-coding-agent-adapter.md); adapter: `adapters/pi/bank.ts`):
+
+| Claude Code | pi | Status |
+|---|---|---|
+| SessionStart context (four commands) | `before_agent_start`, first run per session: `context glossary`, `context protocol`, `context rules --global`, `context index` appended to the returned `systemPrompt`; no re-read at compaction | done |
+| `log-stub` at SessionEnd/PreCompact | `session_shutdown` spawns log-stub (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn log-stub (`pi compaction`), deduped to one stub by session id | done |
+| log-stub `signals:` (transcript) | session JSONL read directly via `ctx.sessionManager.getSessionFile()` (`bin/stub-pi.mjs`), no export step | done |
+| `context-guard` at UserPromptSubmit/Stop | `agent_settled`, tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it | done |
+| `git-guard` at PreToolUse | `tool_call` on bash; a deny reply maps to `{ block: true, reason }` | done |
+| skills (`~/.claude/skills/curate`) | `resources_discover` returns `skillPaths: [<checkout>/agent-skills]`, no symlinks; user-only via `disable-model-invocation: true` | done |
+| subagents `~/.claude/agents/*.md` | none: pi has no bank adapter for subagent sessions — they get no context and write no stubs | gap |
+
+Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/setup.mjs:71-72`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
+
+Budgets: pi injects the same four outputs as opencode (glossary + protocol + `rules --global` + index); the opencode total and `OC_MAX` cover it, no new check budget (`bin/check.mjs:104-112`).
+
+Package pin: `@earendil-works/pi-coding-agent`; the npm names `pi` and `@mariozechner/pi` are unrelated packages (ADR 0038).
+
+The adapter spawns `node bin/bank.mjs` per event, never imports (process boundary); every context command self-bounds at 5 s, log-stub and `sync --bg` spawn detached and unref'd. Stub input carries `hook_event_name: 'pi SessionEnd'` or `'pi compaction'` plus the transcript path; `bin/stub.mjs` picks the pi source (`bin/stub-pi.mjs`) and `isSessionEnd` treats `'pi SessionEnd'` like Claude's `SessionEnd`.
 
 ## Reference
 

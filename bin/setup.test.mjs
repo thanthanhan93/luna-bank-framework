@@ -71,6 +71,22 @@ test('no claude: commands printed', () => {
   const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
 });
 
+test('pi extension linked when ~/.pi exists, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.pi'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'adapters/pi/bank.ts');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const p = join(home, '.pi/agent/extensions/bank.ts');
+  assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(src));
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.pi\/agent\/extensions\/bank\.ts/m);
+});
+
+test('no ~/.pi: setup stays green, no link', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(home, '.pi/agent/extensions/bank.ts')), false);
+});
+
 test('bank resolved via config link; MEMORY_BANK overrides', () => {
   const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });

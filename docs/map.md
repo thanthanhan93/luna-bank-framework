@@ -14,6 +14,7 @@ Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` 
 | change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
 | recall what was done recently | `bin/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
+| port a change to pi | `adapters/pi/bank.ts`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
@@ -44,6 +45,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `bank setup`: `bin/setup.mjs` creates the bank skeleton (`git init`), links `~/.config/luna-bank/{framework,bank}`, `~/.local/bin/bank`, skills into `~/.claude/skills/`, the curate agents and `implementer.md` into `~/.claude/agents/`, rules into `~/.claude/rules/bank`, installs the Claude plugin, links the opencode plugin, critic, implementer, curate agents and commands (`handoff`, `log`, `overview`); ends with `check()`.
 - `bank ui`: `bin/serve.mjs` serves `bin/serve.html` on 127.0.0.1; page has project filter, semantic search (knowledge only, button or Enter), chips for curated/state/dead; `POST /api/commit` creates a local snapshot commit (no push, secrets held back); delete moves a file to `BANK_TRASH` (restorable). After a UI change, verify interactively: render a sample doc containing inline code and click each control through its values - headless screenshots alone miss layout bugs (flex container turning each text node and inline `<code>` into its own column) and value mismatches (`<option value=mtime>` vs sort key `modified`).
 - opencode: `adapters/opencode/bank.js` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start it runs `context glossary`, `context protocol`, `context rules --global` and `context index`, once per session.
+- pi: `adapters/pi/bank.ts` calls the same `bin/bank.mjs` per event (`docs/spec/memory/adapters.md`); at session start (first `before_agent_start` run) it appends `context glossary`, `context protocol`, `context rules --global` and `context index` to the system prompt, once per session.
 
 ## Data and storage layout
 
@@ -61,7 +63,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 ## Annotated directory tree
 
-- `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity.
+- `adapters/`: opencode and pi ports (`adapters/opencode/`, `adapters/pi/`); touch when changing hook behavior, to keep parity.
 - `agent-skills/`: skills (list: `ls agent-skills/`; `changelog` updates CHANGELOG.md, `map` refreshes this map, `pr` is the PR body template, `redesign` opens the option space before constraints, `writing-plans` writes plans for /orchestrate); touch to change an agent workflow.
 - `agents/`: shared subagent definitions `agents/critic.md` and `agents/implementer.md`; touch to change the reviewer or implementer. Curate agents live in `agent-skills/curate/agents/*.md`. The plugin does not ship them; `bank setup` links the curate agents and `implementer.md` into `~/.claude/agents/`, and `critic.md` and `implementer.md` into opencode.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
@@ -128,7 +130,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 ## Boundaries and conventions
 
-- `adapters/opencode/bank.js` talks to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout applies to the `execFile` calls only; `log-stub` is spawned detached without a timeout.
+- `adapters/opencode/bank.js` and `adapters/pi/bank.ts` talk to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout applies to the `execFile` calls only; `log-stub` is spawned detached without a timeout.
 - Hook commands (`log-stub`, `context-guard`, `git-guard`) read JSON from stdin; `git-guard` answers by JSON on stdout.
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
