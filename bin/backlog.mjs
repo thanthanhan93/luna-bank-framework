@@ -73,6 +73,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   const d = bdir(proj), p = id => itemPath(proj, id), c = id => claimPath(proj, id);
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
+  // unknown flags are skipped but their values are not: `add --prio 1 "T"` titles the item "1" (kept by user choice, 2026-10-25)
   for (let i = 0; i < args.length; i++) {
     if (args[i].startsWith('--')) { if (['--id', '--source', '--intent'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
@@ -102,6 +103,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (!okId(a) || !existsSync(p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
   if (verb === 'claim') {
+    // no --force here (checked only for release/drop/done below): a stale claim is cleared by `release <id> --force`, then claim again
     const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
     // two sessions in the same linked worktree); upgrade: per-session key
     if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return 1; }
@@ -123,6 +125,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     }
   }
   const prev = load2(c(a)).trim();
+  // checks the claim file, not the branch: deleting a stale branch does not clear the claim, --force stays required
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
   const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
   const rmHandoff = () => {
@@ -145,6 +148,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     return 0;
   }
   if (verb === 'done') {
+    // no reopen verb: reopen = move the file back from done/ by hand, then claim again
     const id = a;
     const date = today();
     const rel = join('done', `${id}-${date}.md`), dest = join(d, rel);

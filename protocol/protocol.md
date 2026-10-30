@@ -52,4 +52,4 @@
 - Unsure whether the user ordered a change: ask.
 - You find a stale or wrong note or rule: tell the user; add a `CORRECTS` line (format in `log.md`), source = your evidence (file:line or cmd+output).
 - Close a backlog item when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>` (other commands: `backlog.md`).
-- A session never runs git in the bank; the SessionEnd hook and /curate snapshot it; `bank sync` pushes.
+- A session never runs git in the bank on its own initiative (the SessionEnd hook and /curate snapshot it; `bank sync` pushes); a commit the user explicitly approves is the exception.

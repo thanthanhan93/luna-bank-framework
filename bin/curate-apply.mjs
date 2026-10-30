@@ -14,6 +14,7 @@ function showDrafts(R, ctx) {
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
   const lg = lessonGroups(R);
+  // skip decisions live only in the gitignored run dir (no declined.jsonl entry): a later run can re-draft the same lesson
   const skips = drafts.filter(d => d.skip);
   if (skips.length) {
     console.log(`SKIPPED ${skips.length}`);

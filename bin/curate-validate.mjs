@@ -58,6 +58,7 @@ export function validate(R, ctx) {
   writeJson(join(R.dir, 'dedup-in-fact.json'), [...c.fact.values()].flat().map(din));
   writeJson(join(R.dir, 'dedup-in-lesson.json'), c.lesson.map(din));
   writeJson(join(R.dir, 'dedup-in-todo.json'), todos.map(x => ({ ...din(x), tag: x.tag, intent: x.intent })));
+  // drops are never re-read: the commit step stamps the source logs curated, so a wrong drop is unrecoverable
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
   const factCount = [...c.fact.values()].flat().length;

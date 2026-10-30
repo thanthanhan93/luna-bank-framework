@@ -15,6 +15,7 @@ function link(path, target, isDir = false) {
   try { st = lstatSync(path); } catch {}
   if (st) {
     let same = false;
+    // a dangling symlink (main checkout not pulled after a merge) makes realpathSync throw: conflict, never relinked - rm the link and re-run setup
     try { same = st.isSymbolicLink() && realpathSync(path) === realpathSync(target); } catch {}
     if (same) return say('ok', path, target);
     conflicts++; return say('conflict', path, target);
