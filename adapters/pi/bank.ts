@@ -19,7 +19,7 @@ type ExecResult = { stdout?: string; code?: number };
 type PiExec = (command: string, args: string[], options: ExecOptions) => Promise<ExecResult>;
 type Ctx = { sessionManager: { getSessionId: () => string; getSessionFile?: () => string | undefined }; getContextUsage?: () => { tokens?: number } | undefined };
 type BeforeAgentStartEvent = { systemPrompt: string };
-type ToolCallEvent = { tool: string; input?: { command?: string } };
+type ToolCallEvent = { toolName: string; input?: { command?: string } }; // pi names the field toolName (ToolCallEventBase)
 type BlockResult = { block: boolean; reason: string };
 
 // pi.exec, bound when a pi host registers (its process management, no stdio handle to pipe through).
@@ -134,7 +134,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
   pi.on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
-    if (String(event.tool).toLowerCase() !== 'bash') return undefined;
+    if (String(event.toolName).toLowerCase() !== 'bash') return undefined;
     const command = event.input?.command;
     if (typeof command !== 'string' || !command) return undefined;
     const out = await bankFn(['git-guard'], { input: { tool_name: 'Bash', tool_input: { command }, cwd: process.cwd() } });
