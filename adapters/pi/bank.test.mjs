@@ -3,6 +3,9 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 
@@ -17,7 +20,7 @@ async function setup(execImpl, bankImpl, usage) {
     exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return execImpl ? execImpl(cmd, args, opts) : { stdout: '' }; },
   };
   register(pi, bankImpl);
-  const ctx = sid => ({ sessionManager: { getSessionId: () => sid }, getContextUsage: () => usage });
+  const ctx = (sid, file) => ({ sessionManager: { getSessionId: () => sid, getSessionFile: () => file }, getContextUsage: () => usage });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
 }
@@ -145,4 +148,83 @@ test('warning repeats in the prompt until compaction clears it', { skip: !canTs 
   await h.events.session_before_compact({}, h.ctx('s-compact'));
   const res = await h.run('s-compact');
   assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
+});
+
+// Task 6 (ADR 0038 bullet 2): shutdown and compaction stubs. detached() is the real child_process spawn layer, so
+// these tests point MEMORY_BANK at a tmp bank and cwd at a tmp repo (both under tmpdir: stub.mjs's temp guard passes)
+// and poll work/<proj>/log/ for real stub files — the opencode stub-test pattern.
+// Fixture pi JSONL: SessionHeader (type:'session' with cwd), then one user message; stub.mjs writes nothing without user text.
+function stubEnv() {
+  const bank = tmp();
+  process.env.MEMORY_BANK = bank;
+  const repo = mkrepo('px');
+  const file = join(tmp(), 'pi-session.jsonl');
+  writeFileSync(file, [
+    JSON.stringify({ type: 'session', version: 3, id: 'pi-fixture', cwd: repo }),
+    JSON.stringify({ type: 'message', timestamp: '2026-01-01T00:00:00Z', message: { role: 'user', content: 'hello from pi', timestamp: 1767225600000 } }),
+  ].join('\n') + '\n');
+  return { bank, repo, file };
+}
+
+const stubs = async (bank, n = 1) => {
+  for (let i = 0; i < 100; i++) {
+    const d = join(bank, 'work', 'px', 'log');
+    const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
+    if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return [];
+};
+
+// anyStub: any stub under work/, whatever project it landed in (the ephemeral test asserts none anywhere).
+const anyStub = bank => existsSync(join(bank, 'work')) ? readdirSync(join(bank, 'work'), { recursive: true }).filter(x => x.includes('-stub-')) : [];
+
+// The handler reads cwd from process.cwd() (pi has no session-dir API; in production pi's cwd IS the project),
+// so the test chdirs to the fixture repo around the handler calls, like a real pi session.
+async function withCwd(dir, f) {
+  const prev = process.cwd();
+  process.chdir(dir);
+  try { return await f(); } finally { process.chdir(prev); }
+}
+
+test('shutdown leaves one stub with session id, cwd and transcript path; repeat does not duplicate', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup();
+  const sid = 'shutdown1234';
+  await withCwd(env.repo, async () => {
+    h.events.session_shutdown({}, h.ctx(sid, env.file));
+    const [s] = await stubs(env.bank);
+    assert.match(s, new RegExp(`session: ${sid}`));
+    assert.ok(s.includes(`cwd: ${env.repo}`));
+    assert.ok(s.includes(`transcript: ${env.file}`));
+    h.events.session_shutdown({}, h.ctx(sid, env.file)); // repeat: same session, one stub
+    await new Promise(r => setTimeout(r, 500));
+    assert.equal((await stubs(env.bank)).length, 1);
+  });
+});
+
+test('shutdown without a session file (ephemeral) spawns no log-stub', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup();
+  await withCwd(env.repo, async () => {
+    h.events.session_shutdown({}, h.ctx('ephemeral123'));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
+  });
+});
+
+test("compaction leaves a 'pi compaction' stub and clears the guard warning", { skip: !canTs }, async () => {
+  const guardCalls = [];
+  const env = stubEnv();
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  await withCwd(env.repo, async () => {
+    await h.run('s-compaction'); // first run injects bank context
+    await h.events.agent_settled({}, h.ctx('s-compaction'));
+    assert.ok((await h.run('s-compaction')).systemPrompt.includes(GUARD_MSG));
+    h.events.session_before_compact({}, h.ctx('s-compaction', env.file));
+    const [s] = await stubs(env.bank);
+    assert.match(s, /# Log stub \(pi compaction\)/);
+    const res = await h.run('s-compaction'); // guard entry cleared: the warning is gone from the prompt
+    assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
+  });
 });

@@ -8,14 +8,16 @@ import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
 // realpath: the extension is symlinked into pi's extensions dir; the script sits in the same bank checkout.
-const ROOT: string = dirname(dirname(realpathSync(fileURLToPath(import.meta.url))));
+// The resolved file is always <checkout>/adapters/pi/bank.ts (setup.mjs links exactly that path), so three
+// dirnames up is the checkout root, home of bin/bank.mjs.
+const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
 const TIMEOUT_MS = 5000;
 
 type ExecOptions = { timeout: number; cwd?: string };
 type ExecResult = { stdout?: string; code?: number };
 type PiExec = (command: string, args: string[], options: ExecOptions) => Promise<ExecResult>;
-type Ctx = { sessionManager: { getSessionId: () => string }; getContextUsage?: () => { tokens?: number } | undefined };
+type Ctx = { sessionManager: { getSessionId: () => string; getSessionFile?: () => string | undefined }; getContextUsage?: () => { tokens?: number } | undefined };
 type BeforeAgentStartEvent = { systemPrompt: string };
 type ToolCallEvent = { tool: string; input?: { command?: string } };
 type BlockResult = { block: boolean; reason: string };
@@ -91,6 +93,33 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     const extra = reply?.hookSpecificOutput?.additionalContext;
     if (extra) guards.set(sid, extra);
   });
+
+  // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics) then immediately detached
+  // `sync --bg` — both spawned up front, in that order, unref'd and never awaited. No chaining on the log-stub child's
+  // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
+  // quit path (and `sync --bg` is itself fire-and-forget per adapters.md); order alone keeps the sync from committing
+  // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
+  pi.on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
+    const transcript = ctx.sessionManager.getSessionFile?.();
+    if (!transcript) return;
+    const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
+    detached(['log-stub'], input);
+    detached(['sync', '--bg'], input);
+  });
+
+  // ADR 0038 bullet 2 names both compaction events: before_compact and compact each write a 'pi compaction' stub and
+  // clear the context-guard warning (opencode parity, compaction hook). bin/stub.mjs dedupes repeated stubs by session
+  // id, so a compaction firing both handlers writes one stub, and a cancelled compaction (before_compact without
+  // compact) still leaves one. Transcript via ctx.sessionManager.getSessionFile() (ADR 0038).
+  const compact = (_event: unknown, ctx: Ctx): void => {
+    const sid = ctx.sessionManager.getSessionId();
+    guards.delete(sid); // the warning rode the system prompt until compaction; the next run is post-compaction
+    const transcript = ctx.sessionManager.getSessionFile?.();
+    if (!transcript) return;
+    detached(['log-stub'], { session_id: sid, cwd: process.cwd(), hook_event_name: 'pi compaction', transcript_path: transcript });
+  };
+  pi.on('session_before_compact', compact);
+  pi.on('session_compact', compact);
 
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
