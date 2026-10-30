@@ -81,7 +81,7 @@ Every `knowledge/` note has frontmatter:
 | `invalid_at` | optional; date the note stopped being true |
 
 A lesson (a note under `rules/`) uses the same fields, with:
-- `source` must be external evidence: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts.
+- `source` is the witness for the lesson: a test or CI failure, a user correction written `user <date> "<quote>"`, a review comment; written as commit or `file:line`. A url never counts. An explicit user order in a session stands in when the witness is missing; membership is decided by the four conditions in [ADR 0037](../../adr/0037-layer-membership-definitions.md), not by the source.
 - No `paths:` frontmatter. `bank.mjs check` errors on a rule that has it. Every lesson loads at session start, so its text states when it applies.
 
 A session log (`work/<project>/log/*.md`, stubs included) may carry frontmatter `closed: <ISO timestamp>`, set by `bank.mjs log-stub` at `SessionEnd` or `bank.mjs log-close <file>` (`/log final`).

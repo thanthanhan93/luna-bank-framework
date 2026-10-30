@@ -28,8 +28,8 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 | Term | Meaning |
 |---|---|
-| Knowledge note | `knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test (four clauses in `knowledge.md`): external and stable, re-checkable, atomic declarative, not cheaply recoverable. Found by search, not loaded. |
-| Explaining fact | A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history. Lives in its own note, never in an overview note. |
+| Knowledge note | `knowledge/<scope>/<slug>.md`. One durable fact. Passes the knowledge test (four clauses in `knowledge.md`): external and stable, re-checkable, atomic declarative, not cheaply recoverable. Found by search, not loaded. |
+| Explaining fact | A knowledge note about how or why, a number, undocumented behaviour, or history. A procedure is a skill, not a knowledge note. Lives in its own note, never in an overview note. |
 | Overview note | `knowledge/<project>/overview.md`. One per project. Holds Purpose and pointers only. Sections are defined in `knowledge.md` "Overview note". |
 | Pointer | One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related. It says where to open something or what it is called, not what is true. |
 | INDEX | One summary line per knowledge note of global + the current project, built at session start from each note's `summary:`. Never committed. |

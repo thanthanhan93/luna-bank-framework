@@ -28,7 +28,7 @@ In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Session/Read/Write/Change
 2. Per group in `lessons=`:
    - First, user-ordered: log line contains `(bank: <target>)` and `<bank>/<target>` exists on disk -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "user-ordered", "reason": "<date and source of the user order, one line>"}`, stage no file.
      A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
-   - Then evidence: user quote, commit, or file:line. None -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "no-evidence", "reason": "<what evidence is missing>"}`, stage no file.
+   - Then membership: the claim meets all four rule conditions of ADR 0037 (behaviour; trigger statable as one description line; testable; a user order stands in for a missing witness). Fail -> draft `{"target": "rules/<scope>/<slug>.md", "skip": "no-evidence", "reason": "<which condition fails, or what evidence is missing>"}`, stage no file.
    - Evidence-backed:
      Write full rule body to staging `<run>/<target>`.
      Write the rule body only, no frontmatter (the script adds it); body short, dense, one imperative per line, no filler.
