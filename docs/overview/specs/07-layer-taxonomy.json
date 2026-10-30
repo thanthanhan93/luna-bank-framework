@@ -1,0 +1,526 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Phân loại tầng bộ nhớ — ADR 0037 Layer Taxonomy",
+    "output": "docs/overview/07-layer-taxonomy.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/thanthanhan93/luna-bank-framework",
+      "provider": "github",
+      "revision": "07a33b4a068648747c2cf9797a0fe17263d4c0e0"
+    }
+  },
+  "lanes": [
+    {
+      "id": "work_lane",
+      "label": "1 · WORK (work/<p>/ — Task & Session State · Disposable)",
+      "variant": "normal"
+    },
+    {
+      "id": "knowledge_lane",
+      "label": "2 · KNOWLEDGE (knowledge/ — Declarative Truth · Search / 1 INDEX line)",
+      "variant": "normal"
+    },
+    {
+      "id": "skills_lane",
+      "label": "3 · SKILLS (Outside Bank — Known-Moment Procedure · Load-on-Demand)",
+      "variant": "normal"
+    },
+    {
+      "id": "rules_lane",
+      "label": "4 · RULES (rules/ — Self-Hidden Trigger Behaviour · Always-Loaded)",
+      "variant": "normal"
+    }
+  ],
+  "phases": [
+    {
+      "id": "ph_axis1",
+      "label": "Trục 1 · State vs Bền",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "ph_axis2",
+      "label": "Trục 2 · Cổng Nội tại & Trigger",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "ph_home",
+      "label": "Đích Không Chồng lấn (Homes)",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "security"
+    }
+  ],
+  "groups": [
+    {
+      "id": "grp_know_gates",
+      "label": "Kiểm định Fact & Actor",
+      "lane": "knowledge_lane",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "grp_know_homes",
+      "label": "Repo Docs vs Bank Knowledge",
+      "lane": "knowledge_lane",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "default"
+    },
+    {
+      "id": "grp_work_homes",
+      "label": "Trạng thái & Sổ Quyết định",
+      "lane": "work_lane",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "default"
+    }
+  ],
+  "mainPath": [
+    "session_capture",
+    "state_axis",
+    "nature_axis",
+    "trigger_axis",
+    "rule_gate",
+    "rule_target"
+  ],
+  "nodes": [
+    {
+      "id": "session_capture",
+      "lane": "work_lane",
+      "col": 0,
+      "type": "frontend",
+      "label": "Thu thập từ Phiên",
+      "sublabel": "Log (Fact/Lesson) & Task",
+      "tag": "log.md:10-32",
+      "sources": [
+        {
+          "path": "protocol/log.md",
+          "line": 10,
+          "end_line": 32,
+          "label": "Session log format: Facts and Lessons"
+        },
+        {
+          "path": "protocol/protocol.md",
+          "line": 8,
+          "end_line": 26,
+          "label": "Bank layers and log capture"
+        }
+      ]
+    },
+    {
+      "id": "state_axis",
+      "lane": "work_lane",
+      "col": 1,
+      "type": "backend",
+      "label": "Trục 1: State hay Bền?",
+      "sublabel": "Phụ thuộc date/branch?",
+      "tag": "ADR-0037:32",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 30,
+          "end_line": 36,
+          "label": "State-independence vs snapshots"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 71,
+          "end_line": 110,
+          "label": "Work layer: task and session state"
+        }
+      ]
+    },
+    {
+      "id": "work_target",
+      "lane": "work_lane",
+      "col": 4,
+      "type": "database",
+      "label": "WORK: work/<project>/",
+      "sublabel": "log · backlog · handoff",
+      "tag": "glossary.md:71-110",
+      "sources": [
+        {
+          "path": "protocol/glossary.md",
+          "line": 71,
+          "end_line": 110,
+          "label": "Work layer: log, backlog, handoff, docs"
+        },
+        {
+          "path": "protocol/knowledge.md",
+          "line": 25,
+          "end_line": 31,
+          "label": "State snapshots stay in session log"
+        }
+      ]
+    },
+    {
+      "id": "decision_ledger",
+      "lane": "work_lane",
+      "col": 5,
+      "type": "database",
+      "label": "curate/decisions.jsonl",
+      "sublabel": "Ghi skip / decline cause",
+      "tag": "glossary.md:41-44",
+      "sources": [
+        {
+          "path": "protocol/glossary.md",
+          "line": 41,
+          "end_line": 44,
+          "label": "Decision ledger definition"
+        },
+        {
+          "path": "protocol/protocol.md",
+          "line": 14,
+          "end_line": 14,
+          "label": "Reopen declined lesson when new source arrives"
+        }
+      ]
+    },
+    {
+      "id": "nature_axis",
+      "lane": "knowledge_lane",
+      "col": 1,
+      "type": "backend",
+      "label": "Sự thật hay Hành vi?",
+      "sublabel": "What is true vs to do",
+      "tag": "ADR-0037:15-35",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 15,
+          "end_line": 35,
+          "label": "Declarative truth vs agent behaviour"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 27,
+          "end_line": 54,
+          "label": "Layers: Rules vs Knowledge"
+        }
+      ]
+    },
+    {
+      "id": "knowledge_gate",
+      "lane": "knowledge_lane",
+      "col": 2,
+      "type": "security",
+      "label": "4 Câu Knowledge",
+      "sublabel": "Stable · Source · Atomic",
+      "tag": "ADR-0037:30-36",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 30,
+          "end_line": 36,
+          "label": "4-clause Knowledge test"
+        },
+        {
+          "path": "protocol/knowledge.md",
+          "line": 21,
+          "end_line": 30,
+          "label": "The knowledge test in protocol"
+        }
+      ]
+    },
+    {
+      "id": "home_actor_gate",
+      "lane": "knowledge_lane",
+      "col": 3,
+      "type": "backend",
+      "label": "Ai làm sai Fact?",
+      "sublabel": "Repo mình vs Thế giới",
+      "tag": "ADR-0037:37",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 37,
+          "end_line": 37,
+          "label": "Home colocated with actor that can falsify fact"
+        },
+        {
+          "path": "protocol/knowledge.md",
+          "line": 28,
+          "end_line": 35,
+          "label": "Where facts about system behaviour live"
+        }
+      ]
+    },
+    {
+      "id": "repo_docs_target",
+      "lane": "knowledge_lane",
+      "col": 4,
+      "type": "external",
+      "label": "Repo Docs / Code",
+      "sublabel": "Cạnh code mình sở hữu",
+      "tag": "ADR-0037:37",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 37,
+          "end_line": 37,
+          "label": "Repo docs and code comments for own repos"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 19,
+          "end_line": 22,
+          "label": "Repo docs: outside the bank"
+        }
+      ]
+    },
+    {
+      "id": "knowledge_target",
+      "lane": "knowledge_lane",
+      "col": 5,
+      "type": "database",
+      "label": "KNOWLEDGE: note",
+      "sublabel": "overview (Pointer) · <slug>",
+      "tag": "knowledge.md:21-62",
+      "sources": [
+        {
+          "path": "protocol/knowledge.md",
+          "line": 21,
+          "end_line": 62,
+          "label": "Knowledge notes vs Overview pointers"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 45,
+          "end_line": 62,
+          "label": "Knowledge note, Overview note, and Pointer"
+        }
+      ]
+    },
+    {
+      "id": "trigger_axis",
+      "lane": "skills_lane",
+      "col": 2,
+      "type": "backend",
+      "label": "Trục 2: Loại Trigger?",
+      "sublabel": "Known vs Self-hidden",
+      "tag": "ADR-0037:21-28",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 21,
+          "end_line": 28,
+          "label": "Self-hidden trigger vs moment-of-use skill"
+        },
+        {
+          "path": "docs/proposals/2026-10-30-rule-skill-knowledge-definitions.md",
+          "line": 20,
+          "end_line": 34,
+          "label": "Cost model and trigger applicability"
+        }
+      ]
+    },
+    {
+      "id": "skill_target",
+      "lane": "skills_lane",
+      "col": 4,
+      "type": "cloud",
+      "label": "SKILLS: Sửa / Tạo Skill",
+      "sublabel": "1 dòng trigger · On-demand",
+      "tag": "ADR-0037:28",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 28,
+          "end_line": 28,
+          "label": "Skill definition and creation guards"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 111,
+          "end_line": 114,
+          "label": "Skill: outside the bank, load-on-demand"
+        }
+      ]
+    },
+    {
+      "id": "rule_gate",
+      "lane": "rules_lane",
+      "col": 3,
+      "type": "security",
+      "label": "4 Điều kiện Rule {P}C{Q}",
+      "sublabel": "Hidden P · Action C · Witness",
+      "tag": "ADR-0037:19-26",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 19,
+          "end_line": 26,
+          "label": "4-clause Rule bar and scope routing"
+        },
+        {
+          "path": "protocol/protocol.md",
+          "line": 8,
+          "end_line": 14,
+          "label": "Rules section in protocol"
+        }
+      ]
+    },
+    {
+      "id": "rule_target",
+      "lane": "rules_lane",
+      "col": 5,
+      "type": "database",
+      "label": "RULES: rules/<scope>/",
+      "sublabel": "Always-loaded · Scope",
+      "tag": "ADR-0037:19-26",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 19,
+          "end_line": 26,
+          "label": "Rule definition and scope routing"
+        },
+        {
+          "path": "protocol/glossary.md",
+          "line": 31,
+          "end_line": 36,
+          "label": "Rule: resident lesson loaded at session start"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_capture_state",
+      "from": "session_capture",
+      "to": "state_axis",
+      "label": "phân loại",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_state_work",
+      "from": "state_axis",
+      "to": "work_target",
+      "label": "Snapshot / Task",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_work_ledger",
+      "from": "work_target",
+      "to": "decision_ledger",
+      "label": "skip / decline",
+      "variant": "dashed",
+      "role": "error"
+    },
+    {
+      "id": "edge_state_nature",
+      "from": "state_axis",
+      "to": "nature_axis",
+      "label": "Ứng viên bền",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_nature_knowgate",
+      "from": "nature_axis",
+      "to": "knowledge_gate",
+      "label": "What is true",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_knowgate_actor",
+      "from": "knowledge_gate",
+      "to": "home_actor_gate",
+      "label": "Đạt / Pointer",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "edge_actor_repodocs",
+      "from": "home_actor_gate",
+      "to": "repo_docs_target",
+      "label": "Repo mình",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_actor_knowledge",
+      "from": "home_actor_gate",
+      "to": "knowledge_target",
+      "label": "External / User",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "edge_nature_trigger",
+      "from": "nature_axis",
+      "to": "trigger_axis",
+      "label": "What to do",
+      "variant": "emphasis",
+      "role": "main",
+      "fromSide": "bottom",
+      "toSide": "left"
+    },
+    {
+      "id": "edge_trigger_skill",
+      "from": "trigger_axis",
+      "to": "skill_target",
+      "label": "Known moment",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_trigger_rulegate",
+      "from": "trigger_axis",
+      "to": "rule_gate",
+      "label": "Self-hidden",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "edge_rulegate_ruletarget",
+      "from": "rule_gate",
+      "to": "rule_target",
+      "label": "Đủ 4 điều kiện",
+      "variant": "emphasis",
+      "role": "main"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Ma trận Không Chồng lấn: WORK vs KNOWLEDGE vs SKILLS vs RULES",
+      "items": [
+        "1. WORK (work/<p>/): trạng thái phiên & tác vụ phụ thuộc ngày/branch/code hiện tại (disposable) — gồm log/, backlog/, handoff/, docs/",
+        "2. KNOWLEDGE (knowledge/<scope>/): sự thật khai báo ('what is true', external & stable, re-checkable, atomic, !1-search). Chi phí: 1 dòng INDEX, 0 body load, tìm qua bank search",
+        "3. SKILLS (ngoài bank): quy trình kích hoạt đúng lúc ('what to do at a known moment'). Chi phí: 1 dòng trigger description mỗi phiên, chỉ nạp body khi khớp",
+        "4. RULES (rules/<scope>/): hành vi có tình huống tự ẩn ('self-hidden recurring trigger', {P} C {Q} + witness source:, không demote sang Skill được). Chi phí: always-loaded mỗi phiên"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "KNOWLEDGE vs Repo Docs vs Pointer (ADR 0037)",
+      "items": [
+        "Home-of-behaviour: đặt cạnh tác nhân có thể làm sai sự thật — repo mình sở hữu -> Repo Docs hoặc code comment; repo không tài liệu -> note ghim commit ('at commit X, module Y does Z')",
+        "Hệ thống bên ngoài hoặc sở thích user không cần nạp thường trực -> lưu vào knowledge/<scope>/<slug>.md",
+        "Pointer (knowledge/<p>/overview.md): chỉ nơi mở tài nguyên (Aliases, Repo, Docs, Entry points, Related) chứ không khẳng định sự thật nên được miễn điều kiện 1-search",
+        "Explaining Fact (cách hoạt động, lý do, con số, lịch sử): tách thành note riêng, mỗi note 1 sự thật nguyên tử kèm source: kiểm chứng lại được"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "RULES vs SKILLS & Quản lý Chi phí Ngữ cảnh",
+      "items": [
+        "Hoare triple {P} C {Q}: kiểm toán 36 rules cho thấy mọi lỗi đều ở phía điều kiện kích hoạt P (applicability), không phải ở nguồn gốc bằng chứng",
+        "Nếu bài học phát biểu được thành dòng description gọi đúng lúc -> sửa Skill hiện có (hoặc đề xuất Skill mới cần user duyệt), tuyệt đối không nạp thường trực làm Rule",
+        "Định tuyến Scope sau khi qua 4 điều kiện: chỉ thuộc 1 dự án -> project; mọi dự án -> global; khi phân vân bắt buộc chọn project để tránh lãng phí ngân sách toàn cục",
+        "Ứng viên trượt cổng được giữ ở Session Log và ghi nguyên nhân gốc vào curate/decisions.jsonl; phát hiện trôi lệch (drift occasions) gắn trực tiếp vào bước Read/Change trong protocol"
+      ]
+    }
+  ]
+}
