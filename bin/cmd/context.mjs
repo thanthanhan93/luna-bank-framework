@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { BANK, NO_BANK, ROOT, project, clip, cap } from '../paths.mjs';
-import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
+import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
 import { buildRolePrompt } from '../curate-lib.mjs';
 
 export default {
   name: 'context',
-  help: ['context rules [--global]', 'context index', 'context glossary', 'context protocol', 'context agent <role>'],
+  help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>'],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {
@@ -21,8 +21,8 @@ export default {
       } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
       return 0;
     }
-    if (!['rules', 'index', 'glossary', 'protocol'].includes(sub)) {
-      console.error('usage: bank context <rules [--global] | index | glossary | protocol | agent <role>>');
+    if (!['rules', 'index', 'skills', 'glossary', 'protocol'].includes(sub)) {
+      console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role>>');
       return 0;
     }
     if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
@@ -33,6 +33,7 @@ export default {
         process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
       } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
       else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
+      else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
       else process.stdout.write(cap(indexOutput(p)));
     } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
     return 0;
