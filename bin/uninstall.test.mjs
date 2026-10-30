@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp as kitTmp, BASE, mkEnv, runEnv } from './testkit.mjs';
@@ -83,4 +83,70 @@ test('plugin not installed: uninstall skips claude plugin commands and exits 0',
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(readFileSync(log, 'utf8'), /uninstall|marketplace remove/);
+});
+
+// Bank skill links: bank with skills/global/<name>, linked by skills-sync, then uninstall.
+const skillEnv = (extra = {}) => {
+  const home = tmp(), sd = join(tmp(), 's'), bank = tmp();
+  stubClaude(sd, join(tmp(), 'l.txt'), 'other-plugin');
+  mkdirSync(join(bank, 'skills/global/mine'), { recursive: true });
+  writeFileSync(join(bank, 'skills/global/mine/SKILL.md'), '---\nname: mine\n---\n');
+  return { home, bank, env: mk(home, { MEMORY_BANK: bank, ...extra }, `${sd}:${BASE}`) };
+};
+
+test('uninstall removes bank skill links in CLAUDE_CONFIG_DIR/skills', () => {
+  const cfg = tmp(), { home, env } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
+  assert.equal(run(env, 'skills-sync').status, 0);
+  assert.ok(lstatSync(join(cfg, 'skills/mine')).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(cfg, 'skills/mine')), false);
+  assert.match(r.stdout, new RegExp(`removed ${join(cfg, 'skills/mine')}\n`));
+  assert.equal(existsSync(join(home, '.claude/skills')), false);
+});
+
+test('uninstall removes a dangling bank skill link', () => {
+  const cfg = tmp(), { env, bank } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
+  assert.equal(run(env, 'skills-sync').status, 0);
+  rmSync(join(bank, 'skills/global/mine'), { recursive: true });
+  assert.equal(existsSync(join(cfg, 'skills/mine')), false); // dangling
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(join(cfg, 'skills/mine')));
+  assert.match(r.stdout, /removed .*skills\/mine/);
+});
+
+test('uninstall keeps a foreign skill link and a real dir', () => {
+  const cfg = tmp(), { env } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
+  const foreign = join(tmp(), 'f'); mkdirSync(foreign);
+  mkdirSync(join(cfg, 'skills/realdir'), { recursive: true });
+  symlinkSync(foreign, join(cfg, 'skills/foreignlink'));
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(join(cfg, 'skills/foreignlink')).isSymbolicLink());
+  assert.ok(existsSync(join(cfg, 'skills/realdir')));
+  assert.match(r.stdout, /skip .*skills\/foreignlink/);
+  assert.match(r.stdout, /skip .*skills\/realdir/);
+});
+
+test('uninstall without CLAUDE_CONFIG_DIR cleans HOME/.claude/skills, one line per entry', () => {
+  const { home, env } = skillEnv();
+  assert.equal(run(env, 'skills-sync').status, 0);
+  const foreign = join(tmp(), 'f'); mkdirSync(foreign);
+  symlinkSync(foreign, join(home, '.claude/skills/foreignlink'));
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(home, '.claude/skills/mine')), false);
+  const lines = r.stdout.split('\n');
+  assert.equal(lines.filter(l => /skills\/mine$/.test(l)).length, 1);
+  assert.equal(lines.filter(l => /skills\/foreignlink$/.test(l)).length, 1);
+});
+
+test('uninstall still removes framework skill links under HOME/.claude/skills', () => {
+  const cfg = tmp(), { home, env } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
 });

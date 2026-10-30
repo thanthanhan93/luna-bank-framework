@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkS
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from './paths.mjs';
+import { skillsHome, isOurs } from './skills.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
@@ -25,12 +26,12 @@ function pointsTo(path, expectedRoot) {
   return false;
 }
 
-function removeLink(path, expectedRoot) {
+function removeLink(path, expectedRoot, owned = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
   if (!st) return; // not found, nothing to do
   if (!st.isSymbolicLink()) return say('skip', path);
-  if (!pointsTo(path, expectedRoot)) return say('skip', path);
+  if (!owned && !pointsTo(path, expectedRoot)) return say('skip', path);
 
   if (DRY) return say('would remove', path);
   try {
@@ -51,9 +52,10 @@ const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK);
 removeLink(join(CFG, 'bank'), bankTarget);
 
 // 3. Claude skills and agents pointing into ROOT
-const skillsDir = join(HOME, '.claude', 'skills');
-if (existsSync(skillsDir)) {
-  for (const f of readdirSync(skillsDir)) removeLink(join(skillsDir, f), ROOT);
+// Bank skill links (ours, dangling included) live in skillsHome(); framework links in ~/.claude/skills.
+for (const skillsDir of new Set([join(HOME, '.claude', 'skills'), skillsHome()])) {
+  if (!existsSync(skillsDir)) continue;
+  for (const f of readdirSync(skillsDir)) { const p = join(skillsDir, f); removeLink(p, ROOT, isOurs(p)); }
 }
 const agentsDir = join(HOME, '.claude', 'agents');
 if (existsSync(agentsDir)) {
