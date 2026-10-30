@@ -29,6 +29,7 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
    - `unstable`: the fact is a state snapshot, not durable (knowledge clause 1).
    - `procedure`: the claim is a procedure, which is a skill, not a note (knowledge clause 3).
    - A claim whose topic matches a skip line in `decisions=` is weighed in the judgment: a past `thin` with no new anchor stays a skip; fresh evidence can overturn it. Never auto-skip on a past skip line alone.
+3. Write the kept groups directly into the bank: `new` creates `knowledge/<target>.md`; `updated` edits the existing note in place, only changed lines. Frontmatter and body per the Note format slice: `source` comes from the Fact line's own `(source: …)` (a repo path, commit or user quote), never the log path itself (a log is disposable, not re-checkable); `summary` one line of at most 80 chars; body short, dense, one fact per line.
 4. Write the manifest to `out=` (JSON array, one entry per target group, status `new|updated|skip`, no prose, no code fence), then reply exactly: `wrote <out>`.
 ```json
 [
