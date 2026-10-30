@@ -300,7 +300,7 @@ test('apply --yes: EDIT keeps existing created, NEW gets today', () => {
   assert.match(n, new RegExp(`^created: ${today()}$`, 'm'));
 });
 
-test('apply --yes: declined drafts append new and edit lines to rules/declined.jsonl, idempotent on rerun', () => {
+test('apply --yes: declined drafts append new and edit lines to curate/decisions.jsonl, idempotent on rerun', () => {
   const { b, id, d, A, B } = flow();
   const tKeep = 'rules/p/keep.md';
   const tNew = 'rules/global/new-declined.md';
@@ -322,22 +322,41 @@ test('apply --yes: declined drafts append new and edit lines to rules/declined.j
 
   const r1 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--decline-reasons', JSON.stringify({ 2: 'user declined new', 3: 'user declined edit', 4: 'user declined move' }));
   assert.equal(r1.status, 0, r1.stdout + r1.stderr);
-  // Rerun same command: must not duplicate lines for (run, target)
-  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--decline-reasons', JSON.stringify({ 2: 'user declined new', 3: 'user declined edit', 4: 'user declined move' }));
-  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
 
-  const ledgerFile = join(b, 'rules', 'declined.jsonl');
+  const ledgerFile = join(b, 'curate', 'decisions.jsonl');
   assert.ok(existsSync(ledgerFile));
   const tDay = today();
-  const rows = readFileSync(ledgerFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const text1 = readFileSync(ledgerFile, 'utf8');
+  const rows = text1.trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(rows, [
-    { target: tNew, kind: 'new', summary: 'new declined summary', src: A, run: id, date: tDay, reason: 'user declined new' },
-    { target: tEdit, kind: 'edit', summary: 'edit declined summary', src: B, run: id, date: tDay, reason: 'user declined edit' },
-    { target: tMove, kind: 'edit', summary: 'move declined summary', src: B, run: id, date: tDay, reason: 'user declined move' },
+    { layer: 'rule', target: tNew, kind: 'new', summary: 'new declined summary', src: A, run: id, date: tDay, reason: 'user declined new', claims: [`${A}:4:1`] },
+    { layer: 'rule', target: tEdit, kind: 'edit', summary: 'edit declined summary', src: B, run: id, date: tDay, reason: 'user declined edit', claims: [`${B}:3:1`] },
+    { layer: 'rule', target: tMove, kind: 'edit', summary: 'move declined summary', src: B, run: id, date: tDay, reason: 'user declined move', claims: [`${B}:5:1`] },
   ]);
+  // Rerun same command: the merge key makes it idempotent, the file is unchanged
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--decline-reasons', JSON.stringify({ 2: 'user declined new', 3: 'user declined edit', 4: 'user declined move' }));
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(readFileSync(ledgerFile, 'utf8'), text1, 'no duplicates on rerun');
 });
 
-test('apply --yes: all approved creates no rules/declined.jsonl', () => {
+test('apply --yes: a decline of the same target+summary in a later run merges into one line (run/date updated)', () => {
+  const { b, id, d, A } = flow();
+  const t = 'rules/p/mer.md';
+  put(b, 'curate/decisions.jsonl', JSON.stringify({ layer: 'rule', target: t, kind: 'new', summary: 'same summary', reason: 'old reason', claims: ['old:1:1'], src: A, run: '20260101-000000-p', date: '2026-01-01' }) + '\n');
+  wDrafts(d, [{ target: t, summary: 'same summary', quote: 'q', claims: [`${A}:2:1`] }]);
+  wStaged(d, t, 'c\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'user declined now' }));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].run, id);
+  assert.equal(rows[0].date, today());
+  assert.equal(rows[0].reason, 'user declined now');
+  assert.deepEqual(rows[0].claims, ['old:1:1', `${A}:2:1`]);
+});
+
+test('apply --yes: all approved creates no curate/decisions.jsonl', () => {
   const { b, id, d } = flow();
   const t1 = 'rules/p/r1.md';
   wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
@@ -345,7 +364,7 @@ test('apply --yes: all approved creates no rules/declined.jsonl', () => {
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')));
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 });
 
 test('apply --veto-notes: new note file removed, vetoed section in apply.json, unvetoed note in applied', () => {
@@ -414,17 +433,37 @@ test('apply --yes: declined rows carry the user reason only, decline_hint ignore
   assert.equal(r.status, 0, r.stdout + r.stderr);
 
   const today = new Date().toISOString().slice(0, 10);
-  const rows = readFileSync(join(b, 'rules', 'declined.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const ledgerFile = join(b, 'curate', 'decisions.jsonl');
+  const text = readFileSync(ledgerFile, 'utf8');
+  const rows = text.trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(rows, [
-    { target: t1, kind: 'new', summary: 's1', src: A, run: id, date: today, reason: 'user declined one' },
-    { target: t2, kind: 'new', summary: 's2', src: B, run: id, date: today, reason: 'user declined two' },
+    { layer: 'rule', target: t1, kind: 'new', summary: 's1', src: A, run: id, date: today, reason: 'user declined one', claims: [`${A}:2:1`] },
+    { layer: 'rule', target: t2, kind: 'new', summary: 's2', src: B, run: id, date: today, reason: 'user declined two', claims: [`${B}:3:1`] },
   ]);
+  assert.doesNotMatch(text, /hint one|hint two/);
   const aj = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
   assert.deepEqual(aj, {
     applied: [],
     declined: [{ target: t1, reason: 'user declined one' }, { target: t2, reason: 'user declined two' }],
     vetoed: [],
   });
+});
+
+test('apply --yes: legacy rules/declined.jsonl is migrated when a decline is recorded', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'rules/declined.jsonl', JSON.stringify({ target: 'rules/p/legacy.md', kind: 'new', summary: 'legacy s', reason: 'legacy reason', src: A, run: '20260101-000000-p', date: '2026-01-01' }) + '\n');
+  wDrafts(d, [{ target: 'rules/p/new-dec.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }]);
+  wStaged(d, 'rules/p/new-dec.md', 'c\n');
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'user declined' }));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')), 'legacy file migrated away');
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(x => x.target).sort(), ['rules/p/legacy.md', 'rules/p/new-dec.md']);
+  assert.ok(rows.every(x => x.layer === 'rule'));
+  const legacy = rows.find(x => x.target === 'rules/p/legacy.md');
+  assert.equal(legacy.reason, 'legacy reason');
 });
 
 test('apply --yes: declined draft with no reason exits 1, nothing appended', () => {
@@ -435,7 +474,7 @@ test('apply --yes: declined draft with no reason exits 1, nothing appended', () 
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0');
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')));
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
   assert.ok(!existsSync(join(d, 'apply.json')));
 });
 
@@ -447,7 +486,7 @@ test('apply --yes: declined with only decline_hint (no user reason) exits 1, not
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0');
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')));
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
   assert.ok(!existsSync(join(d, 'apply.json')));
 });
 
@@ -459,5 +498,5 @@ test('apply --yes: malformed --decline-reasons exits 2', () => {
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', '{not json');
   assert.equal(r.status, 2);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')));
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 });

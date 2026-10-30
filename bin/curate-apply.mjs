@@ -1,11 +1,12 @@
 // curate apply: inspect and apply rule drafts to the bank.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson } from './util.mjs';
 import { lessonGroups, groupSrc } from './curate-lib.mjs';
+import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 
 function showDrafts(R, ctx) {
@@ -196,6 +197,7 @@ function applyChosen(R, ctx) {
       const reason = ur;
       applyLog.declined.push({ target: d.target, reason });
       declinedRows.push({
+        layer: 'rule',
         target: d.target,
         kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
         summary: d.summary || '',
@@ -203,6 +205,7 @@ function applyChosen(R, ctx) {
         run: R.run,
         date: now,
         reason,
+        claims: d.claims || [],
       });
     }
   }
@@ -215,22 +218,7 @@ function applyChosen(R, ctx) {
       return 1;
     }
   }
-  if (declinedRows.length) {
-    const ledger = join(BANK, 'rules', 'declined.jsonl');
-    const seen = new Set();
-    if (existsSync(ledger)) {
-      for (const l of readFileSync(ledger, 'utf8').split('\n')) {
-        if (!l.trim()) continue;
-        const row = JSON.parse(l);
-        seen.add(`${row.run}\0${row.target}`);
-      }
-    }
-    const fresh = declinedRows.filter(r => !seen.has(`${r.run}\0${r.target}`));
-    if (fresh.length) {
-      mkdirSync(join(ledger, '..'), { recursive: true });
-      appendFileSync(ledger, fresh.map(r => JSON.stringify(r) + '\n').join(''));
-    }
-  }
+  if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
   // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
   // vetoed lands in applied so the commit body reports notes from apply.json.
   const vetoTargets = new Set(vetoed.map(v => v.target));
