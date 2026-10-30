@@ -22,12 +22,13 @@ Definitions (glossary terms, log-section meanings) arrive with your task prompt;
 ### Labels
 - **lesson**: "when X, do or avoid Y", about how a future session behaves.
   Test: it reads naturally rewritten as an imperative.
-- **fact**: describes the world, still true next month: measurements, tool behaviour, decisions the user settled.
+- **fact**: describes the external world or the user, external and stable: measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
 
 ### Keep
 Every candidate carries `keep`, a boolean. `keep: false` candidates are turned into drops by validate (`not-durable`); the extractor never writes a drop reason.
-- A tool error in a stub's `signals:` that states a stable tool rule is a fact (tool behaviour). A circumstantial error (one-off, environment, transient) = `keep: false`.
+- `keep: false` only for a stub `signals:` line that is circumstantial (one-off, environment, transient error). A tool error there that states a stable tool rule is a fact (tool behaviour), `keep: true`.
+- Every `Facts:` and `Lessons:` line is `keep: true`; the writer and drafter judge membership.
 - A `keep: false` point omits `scope`.
 
 No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
@@ -38,7 +39,7 @@ Scope per glossary: `<project>`, another project (validate drops it if the proje
 ## Procedure
 1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (`sed -n '<n>p' <transcript> | jq .`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.
 2. Every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`) yields one candidate. Split a line that holds several claims.
-3. Assign `label`, `section` and `scope`, and set `keep` by durability.
+3. Assign `label`, `section` and `scope`, and set `keep` per Keep.
 
 ## Output
 - `section` = the heading the line sits under: `Facts`, `Lessons` or `Failures` in a log, `signals` in a stub.

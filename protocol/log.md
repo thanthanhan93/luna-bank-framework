@@ -21,7 +21,7 @@
 
 ## Lessons
 
-- `- (user <YYYY-MM-DD> "<quote>"|self, <scope>) <lesson>`, scope per the protocol's Scope line. List every user correction, pushback and interrupt-then-redirect; lessons are candidates for /curate.
+- `- (user <YYYY-MM-DD> "<quote>"|self, <scope>) <lesson>`, scope per the glossary's Scope entry. List every user correction, pushback and interrupt-then-redirect; lessons are candidates for /curate.
 
 ## Facts
 

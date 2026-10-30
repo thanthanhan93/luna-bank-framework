@@ -1,20 +1,33 @@
 // curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
 // index.txt = INDEX rows (global + project, via indexOutput); rules.json = [{path, summary}]
-// (global + project, via rulesOf); skills.txt = skill names one per line.
+// (global + project, via rulesOf); skills.txt = `name: <first description line>` per skill.
 // decisions-rule.txt / decisions-note.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
 
-// Pure: names of directories (at any depth under dirs) holding a SKILL.md; symlinked dirs
-// count (statSync follows); deduped, sorted. Exported for tests.
-export function skillNames(dirs) {
-  const names = new Set();
+// First line of a SKILL.md frontmatter `description:` (inline, or the first line of a `>`/`|` block); '' when absent.
+export function firstDescLine(skillMd) {
+  const m = skillMd.match(FM_RE);
+  if (!m) return '';
+  const ls = m[1].split(/\r?\n/), i = ls.findIndex(l => /^description:/.test(l));
+  if (i < 0) return '';
+  const inline = ls[i].replace(/^description:\s*/, '').trim();
+  if (inline && !/^[>|][+-]?$/.test(inline)) return inline.replace(/^(["'])(.*)\1$/, '$2');
+  for (let j = i + 1; j < ls.length && /^\s/.test(ls[j]); j++) if (ls[j].trim()) return ls[j].trim();
+  return '';
+}
+
+// Pure: directories (at any depth under dirs) holding a SKILL.md, as Map name -> SKILL.md path;
+// symlinked dirs count (statSync follows); deduped by name.
+function skillFiles(dirs) {
+  const names = new Map();
   const walk = (d, depth) => {
     if (depth > 5) return;
     let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch { return; }
@@ -22,12 +35,19 @@ export function skillNames(dirs) {
       const p = join(d, e.name);
       let dir; try { dir = statSync(p).isDirectory(); } catch { continue; }
       if (!dir) continue;
-      if (existsSync(join(p, 'SKILL.md'))) names.add(e.name); else walk(p, depth + 1);
+      if (existsSync(join(p, 'SKILL.md'))) names.set(e.name, join(p, 'SKILL.md')); else walk(p, depth + 1);
     }
   };
   for (const d of dirs) walk(d, 0);
-  return [...names].sort();
+  return names;
 }
+
+// Names of installed skills, deduped, sorted. Exported for tests.
+export const skillNames = dirs => [...skillFiles(dirs).keys()].sort();
+
+// skills.txt lines `name: <first description line>`, sorted by name. Exported for tests.
+export const skillLines = dirs => [...skillFiles(dirs)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([name, f]) => `${name}: ${firstDescLine(readFileSync(f, 'utf8'))}`);
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
@@ -41,7 +61,7 @@ export function curateInputs(R, ctx, opts = {}) {
   writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
-  const skills = skillNames(opts.skillsDirs || [
+  const skills = skillLines(opts.skillsDirs || [
     join(fileURLToPath(new URL('..', import.meta.url)), 'agent-skills'), // repo skills
     join(homedir(), '.claude', 'skills'), // installed skills (symlinked dirs count)
   ]);

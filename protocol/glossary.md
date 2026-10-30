@@ -32,11 +32,11 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 #### Rule
 
-`rules/<scope>/<slug>.md`. How to behave. Loaded at session start.
+`rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Rules section (self-hidden recurring trigger, changes what the agent does, verifiable outcome with a witness `source:`, not demotable). Loaded at session start.
 
 #### Lesson
 
-A candidate rule: a line in a log's `Lessons:`. Becomes a rule once evidence backs it.
+A candidate for a rule, a skill instruction or a knowledge note; routed by /curate. A line in a log's `Lessons:`.
 
 #### Decision ledger
 
@@ -46,11 +46,11 @@ A candidate rule: a line in a log's `Lessons:`. Becomes a rule once evidence bac
 
 #### Knowledge note
 
-`knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test: still true next month; not in git history and not found in the current repo with one search; examples: measurements, eval results, observed tool behaviour, user quotes. Found by search, not loaded.
+`knowledge/<scope>/<slug>.md`. One durable fact. Passes the knowledge test (four clauses in `knowledge.md`): external and stable, re-checkable, atomic declarative, not cheaply recoverable. Found by search, not loaded.
 
 #### Explaining fact
 
-A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history. Lives in its own note, never in an overview note.
+A knowledge note about how or why, a number, undocumented behaviour, or history. A procedure is a skill, not a knowledge note. Lives in its own note, never in an overview note.
 
 #### Overview note
 
@@ -108,6 +108,10 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 `work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session.
 
+### Skill: outside the bank
+
+Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Skills live outside the bank (repo skills folder, `~/.agents/skills/`); a moment-of-use lesson edits one, and a new skill is proposed by /curate for the user to approve.
+
 ## Shared fields
 
 ### Slug
@@ -124,7 +128,7 @@ Where the fact was verified: file path or commit (preferred: anyone can re-check
 
 ### `source:` on a rule
 
-The evidence for the lesson: user quote with date, `file:line` or commit. Never a URL.
+A witness to the trigger: a recorded miss (user quote with date, `file:line` or commit) — or a user order in its place. Never a URL.
 
 ## Writers
 
@@ -134,7 +138,7 @@ The agent working with the user now.
 
 ### /curate
 
-The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules.
+The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules, and routes a moment-of-use lesson to a skill edit or a new-skill proposal for the user to approve.
 
 ### /handoff
 

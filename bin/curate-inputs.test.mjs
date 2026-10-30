@@ -25,6 +25,17 @@ test('curate-inputs: skillNames dedupes, sorts, counts symlinked skill dirs', ()
   assert.deepEqual(skillNames([d, d]), ['a-link', 'a-real', 'b-skill']);
 });
 
+test('curate-inputs: skills.txt line is name plus first description line (folded or missing too)', async () => {
+  const dir = join(b, '.cache', 'curate', '20260101-140000-p');
+  mkdirSync(dir, { recursive: true });
+  const sd = tmp();
+  const mk = (n, body) => { mkdirSync(join(sd, n), { recursive: true }); writeFileSync(join(sd, n, 'SKILL.md'), body); };
+  mk('folded', '---\nname: folded\ndescription: >\n  First folded line.\n  Second line.\n---\nbody\n');
+  mk('nodesc', '---\nname: nodesc\n---\nbody\n');
+  await curateInputs({ run: '20260101-140000-p', dir, project: 'p' }, {}, { skillsDirs: [sd] });
+  assert.equal(readFileSync(join(dir, 'skills.txt'), 'utf8'), 'folded: First folded line.\nnodesc: \n');
+});
+
 test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir', async () => {
   put(b, 'knowledge/p/note-one.md', KN('note one summary'));
   put(b, 'knowledge/global/g-note.md', KN('global note summary'));
@@ -34,7 +45,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   mkdirSync(dir, { recursive: true });
   const skillsDir = tmp();
   mkdirSync(join(skillsDir, 'my-fixture-skill'), { recursive: true });
-  writeFileSync(join(skillsDir, 'my-fixture-skill', 'SKILL.md'), 'x');
+  writeFileSync(join(skillsDir, 'my-fixture-skill', 'SKILL.md'), '---\nname: my-fixture-skill\ndescription: Use when fixing fixtures.\n---\nbody\n');
 
   const code = await curateInputs({ run: RUN_ID, dir, project: 'p' }, {}, { skillsDirs: [skillsDir] });
   assert.equal(code, 0);
@@ -55,7 +66,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   assert.deepEqual(rules.find(r => r.path === 'rules/p/two.md'), { path: 'rules/p/two.md', summary: '' });
 
   const skills = readFileSync(join(dir, 'skills.txt'), 'utf8').split('\n').filter(Boolean);
-  assert.ok(skills.includes('my-fixture-skill'), skills.join(','));
+  assert.ok(skills.includes('my-fixture-skill: Use when fixing fixtures.'), skills.join(','));
 });
 
 test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
