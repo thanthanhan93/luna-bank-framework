@@ -68,6 +68,8 @@ if (existsSync(oc)) {
   link(join(oc, 'commands', 'log.md'), join(ROOT, 'agent-skills', 'log', 'SKILL.md'));
   link(join(oc, 'commands', 'overview.md'), join(ROOT, 'agent-skills', 'overview', 'SKILL.md'));
 }
-// 8 check
+// 8 pi (user level only: gated on ~/.pi, ADR 0038)
+if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
+// 9 check
 const bad = existsSync(BANK) ? check() : 0;
 process.exit(conflicts || bad ? 1 : 0);
