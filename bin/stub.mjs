@@ -143,7 +143,7 @@ function stubRun(h, proj) {
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
   if (read.records !== null && !S.user) return;
-  const isSessionEnd = h.hook_event_name === 'SessionEnd';
+  const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
   const iso = new Date().toISOString(), cwd = one(process.cwd());
   if (isSessionEnd) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
