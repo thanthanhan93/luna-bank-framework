@@ -88,6 +88,9 @@ export function verify(R, _ctx) {
             if (!fm.source || typeof fm.source !== 'string' || !fm.source.trim()) {
               bad.push(`note frontmatter source missing in ${path}`);
             }
+            if (typeof fm.source === 'string' && fm.source.trim().startsWith('work/')) {
+              bad.push(`note frontmatter source is a log path (not re-checkable) in ${path}`);
+            }
             if (!fm.created || typeof fm.created !== 'string' || !fm.created.trim()) {
               bad.push(`note frontmatter created missing in ${path}`);
             }

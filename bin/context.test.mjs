@@ -155,6 +155,11 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   const root = fileURLToPath(new URL('..', import.meta.url));
   const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
+  assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
+  assert.match(ext, /`keep: false` only for a stub `signals:` line/, 'keep:false limited to circumstantial stub signals');
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
+  assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
   assert.ok(!existsSync(join(root, 'agent-skills/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
@@ -170,6 +175,9 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
   assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
   assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
+  assert.match(wr, /`unstable`[\s\S]*`procedure`/, 'skip reasons unstable | procedure');
+  assert.match(wr, /one durable fact per note/, 'atomic notes (knowledge clause 3)');
+  assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /writer\/manifest\.json/, 'manifest output path');
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
 });
