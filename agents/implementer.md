@@ -23,6 +23,7 @@ Call `Skill tdd` first, then write brief's test applying it.
 - Record seam in report; replaces tdd's user confirmation (tdd `SKILL.md:22-24`); don't ask.
 - Run test at current code: must fail on assertion, not missing module or import. Paste first failing line in report (docs-only call: none).
 - Then implement until project's tests pass.
+- Before reporting done: when the change has a runnable path (CLI, hook, pipeline), run it once on real inputs, not only test fixtures; a fixture-only pass is not done.
 
 ## Commit
 `git add <your files>` (never `-A` or `.`). Fix call commits on top, never amends. Never `git stash`.

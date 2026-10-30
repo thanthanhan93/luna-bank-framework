@@ -11,6 +11,8 @@ metadata:
 
 Write the PR body from this template:
 
+Before writing the body: `git fetch` and merge `origin/main` into the branch, resolve conflicts first (parallel sessions move `main` under long-running worktrees); the body describes the diff the reviewer will see.
+
 ```markdown
 ## Summary
 
