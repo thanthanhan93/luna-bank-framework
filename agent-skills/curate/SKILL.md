@@ -47,7 +47,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Failure: stop, report the error.
 6. **Write knowledge and draft rules** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `out=<run dir>/writer/manifest.json`.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `decisions=<run dir>/decisions-note.txt`, `out=<run dir>/writer/manifest.json`.
      Writes the knowledge note files and the manifest.
    - **Draft rules**: spawn ONE `curate-drafter`.
      Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `out=<run dir>/drafts.json`.

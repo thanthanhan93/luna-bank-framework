@@ -161,12 +161,19 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'agent-skills/curate/references/report-format.md'), 'utf8');
   assert.match(wr, /^model: haiku$/m, 'writer is one haiku session (user order 2026-10-28: all 3 curate agents on haiku)');
   assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
   assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
   assert.ok(!wr.includes('First step: Read'), 'no Read mandates: protocol slices arrive with the task prompt');
   assert.match(wr, /facts=.*claims-fact-grepped\.json/, 'facts= input is claims-fact-grepped.json');
   assert.match(wr, /index=/, 'index= input: INDEX rows');
+  assert.match(wr, /decisions=.*decisions-note\.txt/, 'decisions= input is the note-layer decisions slice');
+  assert.match(sk, /decisions-note\.txt/, 'SKILL.md writer line lists decisions-note.txt');
+  assert.match(wr, /skipped_before/, 'manifest gains skipped_before (weighed past skip)');
+  assert.match(rf, /skipped_before/, 'report-format manifest field list gains skipped_before');
+  assert.match(rf, /Skipped before <date>: <reason>/, 'report block note lines gain the optional Skipped before line');
   assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
   assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
   assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
