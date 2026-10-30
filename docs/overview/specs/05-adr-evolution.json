@@ -8,7 +8,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "38f3451608efd824e073de666282d56fc64fd536"
+      "revision": "7032112c262102730345d39f58c75125dbea4576"
     },
     "quality_profile": "showcase",
     "locale": "en"
@@ -50,7 +50,7 @@
       "id": "ev_adr0033",
       "at": "2026-10-17T09:30:00Z",
       "title": "ADR 0033: Curate Traces & Signals",
-      "detail": "Đưa vào commit kép (snapshot rồi curate), tín hiệu ma sát cơ học trong pointer stub (REPEAT_AT=3, DENY_AT=3) và phê duyệt y/n tương tác. Quyết định 4 sau đó được sửa đổi bởi ADR 0035 (text lỗi thực tế).",
+      "detail": "Đưa vào truy vết ứng viên và tín hiệu ma sát cơ học trong pointer stub (REPEAT_AT=3, DENY_AT=3) và phê duyệt y/n tương tác. Cấu trúc commit kép sau này gọn còn 1 commit duy nhất với marker `curated: <run-id>` (proposal curate-role-split). Quyết định 4 sau đó được sửa đổi bởi ADR 0035 (text lỗi thực tế).",
       "lane": "curation",
       "kind": "action",
       "sources": [
@@ -115,8 +115,8 @@
       "kind": "action",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 140
+          "path": "bin/curate-prep.mjs",
+          "line": 10
         }
       ]
     },
@@ -124,7 +124,7 @@
       "id": "ev_adr0035",
       "at": "2026-10-19T11:06:00Z",
       "title": "ADR 0035: Error Signals & Fixed Log Template",
-      "detail": "Sửa đổi ADR 0033: stub mang text lỗi công cụ thực tế (classes 1-4, ERROR_AT=3) thay vì chỉ đếm số lượng; chuẩn hóa session log theo template 5 đề mục cố định (Done, Failures, Lessons, Facts, Open).",
+      "detail": "Sửa đổi ADR 0033: stub mang text lỗi công cụ thực tế thay vì chỉ đếm số lượng (sau thu hẹp còn CHỈ text lỗi công cụ, ERROR_AT=1, 160 chars, theo proposal 2026-10-25); chuẩn hóa session log theo template 5 đề mục cố định (Done, Failures, Lessons, Facts, Open).",
       "lane": "curation",
       "kind": "change",
       "sources": [
@@ -207,6 +207,34 @@
           "line": 1
         }
       ]
+    },
+    {
+      "id": "ev_adr0037",
+      "at": "2026-10-30T10:00:00Z",
+      "title": "ADR 0037: Layer Membership theo Đặc tính Nội tại",
+      "detail": "Chấp thuận (2026-10-30): tư cách thành viên layer (rule/skill/knowledge) được xác định bằng đặc tính nội tại của nội dung, định giá bằng chi phí load; sửa đổi định nghĩa RULES và KNOWLEDGE của ADR 0032.",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0037-layer-membership-definitions.md",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "ev_adr0038",
+      "at": "2026-10-30T17:00:00Z",
+      "title": "ADR 0038: Adapter pi Coding Agent",
+      "detail": "Chấp thuận (2026-10-30): hỗ trợ pi coding agent qua extension cấp user (adapters/pi/bank.ts) — inject context tại before_agent_start, context-guard tại agent_settled, git-guard chặn bash qua tool_call, log-stub tại shutdown/compaction (PR #184).",
+      "lane": "architecture",
+      "kind": "change",
+      "sources": [
+        {
+          "path": "docs/adr/0038-pi-coding-agent-adapter.md",
+          "line": 1
+        }
+      ]
     }
   ],
   "cards": [
@@ -224,7 +252,7 @@
       "title": "Điểm căng thẳng: Nút thắt Curate Tương tác",
       "items": [
         "ADR 0033 đưa vào truy vết ứng viên và lời nhắc y/n tương tác bắt buộc để tạo rule",
-        "PR #51 ngừng parse transcript để tiết kiệm token; ADR 0035 khắc phục bằng cách đưa text lỗi công cụ vào stub signals",
+        "PR #51 ngừng parse transcript để tiết kiệm token; ADR 0035 khắc phục bằng cách đưa text lỗi công cụ vào stub signals (sau thu hẹp còn CHỈ lỗi công cụ, ERROR_AT=1),",
         "Cổng phê duyệt tương tác ngăn chặn việc đánh giá tự động hàng đêm và các swarm agent chạy nền"
       ]
     },
@@ -242,6 +270,7 @@
       "title": "Điểm căng thẳng: Phân kỳ Thích ứng Harness",
       "items": [
         "ADR 0032 nhắm đến hook của Claude Code; bản port Opencode hiện thực hóa việc can thiệp tool trong bộ nhớ",
+        "ADR 0038 bổ sung adapter thứ ba (pi extension cấp user) với guard đầy đủ nhất: git-guard chặn bash qua tool_call",
         "Việc thiếu đặc tả hợp nhất giữa các harness dẫn đến tư thế bảo mật và cơ chế cache trạng thái bị phân kỳ"
       ]
     }

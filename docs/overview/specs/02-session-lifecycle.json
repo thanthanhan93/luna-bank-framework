@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "d27e1c8d0a4a5b641db9e922d67b86c1324294e7"
+      "revision": "7032112c262102730345d39f58c75125dbea4576"
     }
   },
   "participants": [
@@ -32,20 +32,26 @@
     {
       "id": "bank_cli",
       "type": "backend",
-      "label": "bank.mjs",
-      "sublabel": "CLI core",
+      "label": "bank CLI",
+      "sublabel": "bin/ modules",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 408,
-          "end_line": 531,
-          "label": "context"
+          "path": "bin/context.mjs",
+          "line": 18,
+          "end_line": 72,
+          "label": "context outputs"
         },
         {
-          "path": "bin/bank.mjs",
-          "line": 700,
-          "end_line": 824,
-          "label": "stub & guards"
+          "path": "bin/stub.mjs",
+          "line": 29,
+          "end_line": 168,
+          "label": "log stub"
+        },
+        {
+          "path": "bin/guards.mjs",
+          "line": 27,
+          "end_line": 113,
+          "label": "guards"
         }
       ]
     },
@@ -57,8 +63,8 @@
       "sources": [
         {
           "path": "agent-skills/log/SKILL.md",
-          "line": 1,
-          "end_line": 26,
+          "line": 8,
+          "end_line": 19,
           "label": "/log skill"
         }
       ]
@@ -76,7 +82,7 @@
       "sublabel": "$MEMORY_BANK (~/bank)",
       "sources": [
         {
-          "path": "docs/spec/memory/protocol.md",
+          "path": "protocol/protocol.md",
           "line": 1,
           "end_line": 16,
           "label": "protocol"
@@ -107,7 +113,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart hook: context rules & index",
+      "label": "SessionStart hook: glossary, protocol, rules, index",
       "variant": "emphasis"
     },
     {
@@ -115,7 +121,7 @@
       "from": "bank_cli",
       "to": "bank_fs",
       "y": 210,
-      "label": "Đọc rules, INDEX, backlog, recent từ Bank",
+      "label": "Đọc glossary, protocol, rules, INDEX, backlog claim từ Bank",
       "variant": "default"
     },
     {
@@ -123,7 +129,7 @@
       "from": "bank_cli",
       "to": "harness",
       "y": 290,
-      "label": "Trả stdout context (rules, index, claim, recent)",
+      "label": "Trả stdout context (mỗi lệnh cap 10.000 chars)",
       "variant": "return"
     },
     {
@@ -139,7 +145,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 380,
-      "label": "UserPromptSubmit hook: context-guard (kiểm tra tokens)",
+      "label": "UserPromptSubmit hook: context-guard + turn nudge",
       "variant": "security"
     },
     {
@@ -171,7 +177,7 @@
       "from": "bank_cli",
       "to": "harness",
       "y": 540,
-      "label": "Phản hồi allow/deny (chặn main switch, PR merged, co-author)",
+      "label": "Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)",
       "variant": "security"
     },
     {
@@ -187,7 +193,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 630,
-      "label": "Stop hook: context-guard (cảnh báo token >= 150k ở turn end)",
+      "label": "Stop hook: cảnh báo token >= 150k (1 lần/session)",
       "variant": "security"
     },
     {
@@ -195,7 +201,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 680,
-      "label": "PreCompact hook: log-stub + context-guard (chưa đóng log)",
+      "label": "PreCompact hook: log-stub + xoá marker guard",
       "variant": "default"
     },
     {
@@ -203,7 +209,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 720,
-      "label": "SessionEnd hook: log-stub kết thúc phiên",
+      "label": "SessionEnd hook: log-stub kết thúc phiên rồi sync --bg",
       "variant": "default"
     },
     {
@@ -318,26 +324,28 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
       "items": [
-        "docs/spec/memory/protocol.md:10-12 & agent-skills/log/SKILL.md:8-21: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file",
-        "bin/bank.mjs:711-724 & docs/adr/0035-session-error-signals.md: Nếu agent quên /log, stub tự động lưu signals cơ học (tool errors, outage, denials, repeats, interrupts) & assistant final excerpt",
+        "protocol/log.md:10 & agent-skills/log/SKILL.md:8-21: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file",
+        "bin/stub.mjs:29,155-156 & docs/adr/0035-session-error-signals.md: Nếu agent quên /log, stub tự động lưu signals cơ học (chỉ tool error text, ERROR_AT=1, 160 chars) & assistant final excerpt",
+        "bin/stub.mjs:9-22: Seam nguồn session — stub-claude, stub-opencode, stub-pi cung cấp records chuẩn hoá; stubRun chọn source đầu tiên khớp applies()",
         "Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; thông tin ngữ cảnh đầy đủ phụ thuộc hoàn toàn vào ý thức của agent"
       ]
     },
     {
       "dot": "amber",
-      "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard & Vùng mù Regex",
+      "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:62-72: git-guard gắn hook PreToolUse cho Bash; client Opencode không có hook PreToolUse tương đương",
-        "bin/bank.mjs:784-823: Regex bẫy git push/checkout/switch/commit; chặn chuyển nhánh main (checkout stays), push vào PR đã MERGED, và trailer Co-Authored-By: Claude",
-        "Hạn chế: Regex có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ; Opencode session không được bảo vệ"
+        "hooks/hooks.json:74-84: git-guard gắn hook PreToolUse cho Bash; opencode không có tool hook nên không được bảo vệ",
+        "adapters/pi/bank.ts:131-142: pi chặn bash qua sự kiện tool_call — deny của git-guard thành block",
+        "bin/guards.mjs:55-113: Regex bẫy git checkout/switch/push/worktree add; chặn checkout nhánh khác ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext",
+        "Hạn chế: Regex có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 150k",
       "items": [
-        "bin/bank.mjs:13,761-766: CTX_WARN = 150000; context-guard chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear",
-        "bin/bank.mjs:769-772: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens; cắt thô buffer ngược có thể làm đứt gãy dòng JSON đầu buffer",
+        "bin/guards.mjs:9: CTX_WARN = 150000; context-guard chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear; pi mirror ngưỡng tại adapters/pi/bank.ts:62",
+        "bin/guards.mjs:43-52: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens; dòng JSON đầu bị cắt giữa chừng được bỏ qua (skip parse)",
         "Hành vi: Agent nhận được thông báo nhắc nhở ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM"
       ]
     }

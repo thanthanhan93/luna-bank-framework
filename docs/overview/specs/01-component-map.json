@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "76123c7831fc52fc5dcd4cc4a6cdfbd39c4e34b4"
+      "revision": "7032112c262102730345d39f58c75125dbea4576"
     }
   },
   "components": [
@@ -23,10 +23,10 @@
         100
       ],
       "size": [
-        160,
+        150,
         68
       ],
-      "tag": "hooks.json:3-73"
+      "tag": "hooks.json:1-86"
     },
     {
       "id": "opencode_cli",
@@ -38,14 +38,35 @@
         250
       ],
       "size": [
-        160,
+        150,
         68
       ],
-      "tag": "adapters/opencode/bank.js:18",
+      "tag": "adapters/opencode/bank.js:10-73",
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 18
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "pi_cli",
+      "type": "frontend",
+      "label": "pi Extension",
+      "sublabel": "adapters/pi/bank.ts (user-level)",
+      "pos": [
+        40,
+        400
+      ],
+      "size": [
+        150,
+        68
+      ],
+      "tag": "ADR 0038",
+      "sources": [
+        {
+          "path": "adapters/pi/bank.ts",
+          "line": 64
         }
       ]
     },
@@ -53,13 +74,13 @@
       "id": "agent_skills",
       "type": "backend",
       "label": "Agent Skills",
-      "sublabel": "curate, log, map, pr, redesign +2",
+      "sublabel": "10 skills + curate agents",
       "pos": [
         40,
-        420
+        560
       ],
       "size": [
-        170,
+        150,
         68
       ],
       "tag": "Liên kết symlink ~/.claude"
@@ -68,20 +89,20 @@
       "id": "eval_runner",
       "type": "external",
       "label": "Eval Runner",
-      "sublabel": "eval/run.mjs (23 câu hỏi)",
+      "sublabel": "33 câu; đo recall context inject",
       "pos": [
         40,
-        580
+        720
       ],
       "size": [
-        160,
+        150,
         68
       ],
-      "tag": "eval/run.mjs:9",
+      "tag": "eval/run.mjs:7, questions.mjs",
       "sources": [
         {
           "path": "eval/run.mjs",
-          "line": 9
+          "line": 7
         }
       ]
     },
@@ -89,16 +110,16 @@
       "id": "bank_context",
       "type": "backend",
       "label": "Context Provider",
-      "sublabel": "rules | index | paths",
+      "sublabel": "5 subcommands",
       "pos": [
-        270,
+        265,
         80
       ],
       "size": [
-        170,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:412"
+      "tag": "bin/context.mjs:18-72"
     },
     {
       "id": "bank_guards",
@@ -106,59 +127,59 @@
       "label": "Runtime Guards",
       "sublabel": "context-guard | git-guard",
       "pos": [
-        270,
+        265,
         190
       ],
       "size": [
-        170,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:755"
+      "tag": "bin/guards.mjs"
     },
     {
       "id": "bank_capture",
       "type": "backend",
       "label": "Capture & Signals",
-      "sublabel": "log-stub (JSONL/export + signals)",
+      "sublabel": "log-stub + 3 session sources",
       "pos": [
-        270,
+        265,
         300
       ],
       "size": [
-        170,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:576"
+      "tag": "bin/stub.mjs:29"
     },
     {
       "id": "bank_backlog",
       "type": "backend",
       "label": "Backlog Engine",
-      "sublabel": "claim | done | list | clean",
+      "sublabel": "list | add | claim | release | drop | done",
       "pos": [
-        270,
+        265,
         410
       ],
       "size": [
-        170,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:283"
+      "tag": "bin/backlog.mjs:72"
     },
     {
       "id": "bank_curate",
       "type": "backend",
-      "label": "Curate Prep Engine",
-      "sublabel": "prep --dry --all",
+      "label": "Curate Pipeline",
+      "sublabel": "7 subcommands",
       "pos": [
-        270,
+        265,
         520
       ],
       "size": [
-        170,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:139"
+      "tag": "bin/cmd/curate.mjs + curate-*.mjs"
     },
     {
       "id": "bank_search",
@@ -166,11 +187,11 @@
       "label": "Search Engine",
       "sublabel": "hybrid FTS5 BM25 + embeddings",
       "pos": [
-        270,
+        265,
         630
       ],
       "size": [
-        170,
+        160,
         68
       ],
       "tag": "bin/search.mjs:1"
@@ -179,16 +200,16 @@
       "id": "bank_admin",
       "type": "backend",
       "label": "Admin & Setup",
-      "sublabel": "check | sync | recent | ui (:4777)",
+      "sublabel": "check | sync | ui | setup",
       "pos": [
-        270,
+        265,
         740
       ],
       "size": [
-        180,
+        160,
         68
       ],
-      "tag": "bin/bank.mjs:826"
+      "tag": "bin/cmd/*.mjs descriptors"
     },
     {
       "id": "bank_rules_data",
@@ -196,11 +217,11 @@
       "label": "Tầng RULES",
       "sublabel": "rules/global & <project>",
       "pos": [
-        570,
+        515,
         80
       ],
       "size": [
-        180,
+        160,
         68
       ],
       "tag": "Ngân sách: 100 dòng"
@@ -211,11 +232,11 @@
       "label": "Tầng WORK",
       "sublabel": "backlog/ & log/ & handoff/",
       "pos": [
-        570,
+        515,
         280
       ],
       "size": [
-        180,
+        160,
         88
       ],
       "tag": "Trạng thái tạm thời"
@@ -226,11 +247,11 @@
       "label": "Tầng KNOWLEDGE",
       "sublabel": "knowledge/global & <project>",
       "pos": [
-        570,
+        515,
         480
       ],
       "size": [
-        180,
+        160,
         68
       ],
       "tag": "Ghi chú đã lập chỉ mục"
@@ -241,11 +262,11 @@
       "label": "Search index (cache)",
       "sublabel": ".cache/bank.db - dẫn xuất, gitignored",
       "pos": [
-        570,
+        515,
         640
       ],
       "size": [
-        180,
+        160,
         68
       ],
       "tag": "Tự sinh, gitignored"
@@ -256,11 +277,11 @@
       "label": "Git Worktree / Repo",
       "sublabel": "HEAD, branches, info/exclude",
       "pos": [
-        860,
+        740,
         190
       ],
       "size": [
-        170,
+        150,
         68
       ],
       "tag": "Git repo dự án"
@@ -271,11 +292,11 @@
       "label": "Git Repo của Bank",
       "sublabel": "git commit / git push",
       "pos": [
-        860,
+        740,
         450
       ],
       "size": [
-        170,
+        150,
         68
       ],
       "tag": "luna-knowledge-bank"
@@ -286,11 +307,11 @@
       "label": "Ollama Embeddings API",
       "sublabel": "localhost:11434 (bge-m3)",
       "pos": [
-        860,
+        740,
         640
       ],
       "size": [
-        170,
+        150,
         68
       ],
       "tag": "docs/adr/0036"
@@ -299,7 +320,7 @@
   "boundaries": [
     {
       "kind": "region",
-      "label": "Bank Core Engine (Điều phối CLI bin/bank.mjs)",
+      "label": "Bank Core Engine (bin/bank.mjs điều phối qua bin/cmd/, registry.mjs)",
       "wraps": [
         "bank_context",
         "bank_guards",
@@ -333,35 +354,54 @@
       "id": "claude-to-guards",
       "from": "claude_code",
       "to": "bank_guards",
-      "label": "Prompt/Stop/PreToolUse",
       "variant": "security"
     },
     {
       "id": "claude-to-capture",
       "from": "claude_code",
       "to": "bank_capture",
-      "label": "PreCompact / SessionEnd (log-stub)",
       "variant": "default"
     },
     {
       "id": "opencode-to-context",
       "from": "opencode_cli",
       "to": "bank_context",
-      "label": "context hook",
       "variant": "emphasis"
     },
     {
       "id": "opencode-to-guards",
       "from": "opencode_cli",
       "to": "bank_guards",
-      "label": "Guard token mỗi lượt",
       "variant": "security"
     },
     {
       "id": "opencode-to-capture",
       "from": "opencode_cli",
       "to": "bank_capture",
-      "label": "Kết thúc lượt / compaction",
+      "label": "Turn end",
+      "variant": "default",
+      "labelAt": [
+        276,
+        382
+      ]
+    },
+    {
+      "id": "pi-to-context",
+      "from": "pi_cli",
+      "to": "bank_context",
+      "label": "system prompt inject",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pi-to-guards",
+      "from": "pi_cli",
+      "to": "bank_guards",
+      "variant": "security"
+    },
+    {
+      "id": "pi-to-capture",
+      "from": "pi_cli",
+      "to": "bank_capture",
       "variant": "default"
     },
     {
@@ -384,13 +424,6 @@
       "to": "bank_search",
       "label": "Tra cứu tri thức",
       "variant": "default"
-    },
-    {
-      "id": "eval-to-context",
-      "from": "eval_runner",
-      "to": "bank_context",
-      "label": "Đo benchmark recall",
-      "variant": "dashed"
     },
     {
       "id": "context-to-rules",
@@ -435,15 +468,22 @@
       "id": "curate-to-work",
       "from": "bank_curate",
       "to": "bank_work_data",
-      "label": "Snapshot & xoá stub",
+      "label": "Stamp curated:",
       "variant": "default"
     },
     {
       "id": "curate-to-git",
       "from": "bank_curate",
       "to": "git_bank_repo",
-      "label": "snapshot commit",
+      "label": "1 commit + sync",
       "variant": "emphasis"
+    },
+    {
+      "id": "curate-to-know",
+      "from": "bank_curate",
+      "to": "bank_know_data",
+      "label": "Writer ghi notes",
+      "variant": "default"
     },
     {
       "id": "search-to-know",
@@ -477,7 +517,7 @@
       "id": "admin-to-bank",
       "from": "bank_admin",
       "to": "bank_work_data",
-      "label": "check (rules/work/know) / UI trash",
+      "label": "check / UI trash",
       "variant": "dashed"
     },
     {
@@ -493,27 +533,27 @@
       "dot": "amber",
       "title": "Điểm căng thẳng: Cơ chế Claim bằng POSIX Hardlink",
       "items": [
-        "bin/bank.mjs:359 linkSync() cung cấp tính nguyên tử cấp OS nhưng thất bại khi vượt ranh giới filesystem",
+        "bin/backlog.mjs:111 linkSync() cung cấp tính nguyên tử cấp OS nhưng thất bại khi vượt ranh giới filesystem",
         "Giả định máy đơn: các agent phân tán dùng chung git remote không thể điều phối claim",
-        "bin/bank.mjs:355 cho phép tiếp tục (fail open) nếu git rev-parse bị timeout hoặc lỗi"
+        "bin/backlog.mjs:105 cho phép tiếp tục (fail open) nếu git rev-parse bị timeout hoặc lỗi"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Bất đối xứng Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:62-72 git-guard chạy ở PreToolUse trong Claude Code",
-        "Adapter Opencode 2.0.26 không có hook PreToolUse cho Bash (hoàn toàn thiếu git-guard)",
-        "git-guard của Claude Code kiểm tra regex trên Bash (chặn checkout/switch main, push đã merge, commit có co-author)"
+        "hooks/hooks.json:74-84 git-guard chạy ở PreToolUse trong Claude Code; bin/guards.mjs:55-113 chặn checkout/switch ở main checkout và push vào PR đã MERGED",
+        "adapters/pi/bank.ts:131-142: pi có guard tương đương qua tool_call bash; Adapter Opencode không có hook PreToolUse (hoàn toàn thiếu git-guard)",
+        "worktree add thiếu backlog claim không bị chặn: chỉ nhận lời nhắc additionalContext"
       ]
     },
     {
       "dot": "cyan",
       "title": "Điểm căng thẳng: Chi phí khi Export Transcript & Signals",
       "items": [
-        "bin/bank.mjs:730 opencodeRecords() gọi 'opencode session export <sid>' ra file /tmp",
+        "bin/stub-opencode.mjs:11-14 gọi 'opencode session export <sid>' ra file tạm (os.tmpdir)",
         "Piped stdout bị cắt ngắn ở 300-450KB; toàn bộ nội dung export được buffer trong bộ nhớ",
-        "bin/bank.mjs:592-700 scanSession() parse transcript JSONL; ADR 0035 bổ sung capture lỗi tool & outage"
+        "bin/stub.mjs:45 scanSession() parse records chuẩn hoá từ 3 session sources; ADR 0035 thu tín hiệu còn CHỈ lỗi công cụ (ERROR_AT=1)"
       ]
     }
   ]

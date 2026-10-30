@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "d27e1c8d0a4a5b641db9e922d67b86c1324294e7"
+      "revision": "7032112c262102730345d39f58c75125dbea4576"
     }
   },
   "stages": [
@@ -38,12 +38,12 @@
       "sublabel": "PreCompact & End",
       "stage": 0,
       "row": 0,
-      "tag": "hooks.json:18-40",
+      "tag": "hooks.json:26-53",
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 18,
-          "end_line": 40,
+          "line": 26,
+          "end_line": 53,
           "label": "log-stub hooks"
         }
       ]
@@ -55,12 +55,12 @@
       "sublabel": "context startup",
       "stage": 0,
       "row": 3,
-      "tag": "hooks.json:3-16",
+      "tag": "hooks.json:3-25",
       "sources": [
         {
           "path": "hooks/hooks.json",
           "line": 3,
-          "end_line": 16,
+          "end_line": 25,
           "label": "context hooks"
         }
       ]
@@ -72,12 +72,12 @@
       "sublabel": "trích signal & close",
       "stage": 1,
       "row": 0,
-      "tag": "bank.mjs:693, 748",
+      "tag": "bin/stub.mjs:29",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 693,
-          "end_line": 754,
+          "path": "bin/stub.mjs",
+          "line": 29,
+          "end_line": 168,
           "label": "log stub & close"
         }
       ]
@@ -89,12 +89,12 @@
       "sublabel": "lọc fresh & noise",
       "stage": 1,
       "row": 1,
-      "tag": "bank.mjs:145-200",
+      "tag": "bin/curate-prep.mjs:10-101",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 145,
-          "end_line": 200,
+          "path": "bin/curate-prep.mjs",
+          "line": 10,
+          "end_line": 101,
           "label": "curate prep filter"
         }
       ]
@@ -106,12 +106,12 @@
       "sublabel": "secrets, budget, sync",
       "stage": 1,
       "row": 2,
-      "tag": "bank.mjs:850, 930",
+      "tag": "bin/check.mjs, bin/sync.mjs",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 850,
-          "end_line": 948,
+          "path": "bin/check.mjs",
+          "line": 62,
+          "end_line": 135,
           "label": "check & sync"
         }
       ]
@@ -123,12 +123,12 @@
       "sublabel": "rules & INDEX (cap 10k)",
       "stage": 1,
       "row": 3,
-      "tag": "bank.mjs:412, 543",
+      "tag": "bin/context.mjs:28-90",
       "sources": [
         {
-          "path": "bin/bank.mjs",
-          "line": 412,
-          "end_line": 561,
+          "path": "bin/context.mjs",
+          "line": 28,
+          "end_line": 90,
           "label": "context rules & index"
         }
       ]
@@ -140,12 +140,12 @@
       "sublabel": "FTS5 + embeddings",
       "stage": 1,
       "row": 4,
-      "tag": "search.mjs:147",
+      "tag": "search.mjs:206",
       "sources": [
         {
           "path": "bin/search.mjs",
-          "line": 147,
-          "end_line": 185,
+          "line": 206,
+          "end_line": 252,
           "label": "search engine"
         }
       ]
@@ -154,15 +154,15 @@
       "id": "skill_log",
       "type": "backend",
       "label": "Agent /log",
-      "sublabel": "ghi log ≤30 dòng",
+      "sublabel": "ghi log 5 đề mục",
       "stage": 2,
       "row": 0,
-      "tag": "agent-skills/log:10",
+      "tag": "agent-skills/log:8",
       "sources": [
         {
           "path": "agent-skills/log/SKILL.md",
-          "line": 10,
-          "end_line": 26,
+          "line": 8,
+          "end_line": 19,
           "label": "log skill"
         }
       ]
@@ -179,7 +179,7 @@
         {
           "path": "agent-skills/curate/SKILL.md",
           "line": 36,
-          "end_line": 104,
+          "end_line": 76,
           "label": "curate skill"
         }
       ]
@@ -191,12 +191,12 @@
       "sublabel": "search & ghi fact",
       "stage": 2,
       "row": 3,
-      "tag": "protocol.md:6-16",
+      "tag": "protocol/protocol.md:16-26",
       "sources": [
         {
-          "path": "docs/spec/memory/protocol.md",
-          "line": 6,
-          "end_line": 16,
+          "path": "protocol/protocol.md",
+          "line": 16,
+          "end_line": 26,
           "label": "session protocol"
         }
       ]
@@ -208,12 +208,12 @@
       "sublabel": "phê duyệt đổi rules",
       "stage": 3,
       "row": 1,
-      "tag": "curator.md:53-85",
+      "tag": "curator.md:90-96",
       "sources": [
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 53,
-          "end_line": 85,
+          "line": 75,
+          "end_line": 96,
           "label": "curate approval"
         }
       ]
@@ -239,7 +239,7 @@
       "id": "bank_rules",
       "type": "database",
       "label": "Tầng rules/",
-      "sublabel": "global & <p> (≤100L)",
+      "sublabel": "global & <p> (warn >100L)",
       "stage": 4,
       "row": 1,
       "tag": "rules/{global,<p>}",
@@ -309,7 +309,7 @@
       "from": "skill_log",
       "to": "bank_work",
       "label": "ghi session log",
-      "classification": "≤30 dòng, 5 mục",
+      "classification": "5 đề mục",
       "variant": "emphasis"
     },
     {
@@ -356,17 +356,9 @@
       "id": "f_write_know",
       "from": "skill_curate",
       "to": "bank_knowledge",
-      "label": "ghi fact/invalid",
-      "classification": "CORRECTS & facts",
+      "label": "curate-writer ghi notes",
+      "classification": "new | updated | skip",
       "variant": "emphasis"
-    },
-    {
-      "id": "f_clean_backlog",
-      "from": "skill_curate",
-      "to": "bank_work",
-      "label": "clean backlog",
-      "classification": "backlog clean --apply",
-      "variant": "default"
     },
     {
       "id": "f_curate_check",
@@ -380,16 +372,16 @@
       "id": "f_clean_logs",
       "from": "cli_check_sync",
       "to": "bank_work",
-      "label": "xóa log đã xử lý",
-      "classification": "git rm log đã duyệt",
+      "label": "stamp curated: <run-id>",
+      "classification": "không bao giờ xóa log",
       "variant": "emphasis"
     },
     {
       "id": "f_check_rules",
       "from": "cli_check_sync",
       "to": "bank_rules",
-      "label": "soát budget ≤100",
-      "classification": "RULES_MAX ≤ 100",
+      "label": "warn budget >100 dòng",
+      "classification": "RULES_MAX=100 chỉ warn",
       "variant": "security"
     },
     {
@@ -462,36 +454,36 @@
       "dot": "rose",
       "title": "Tín hiệu Ma sát & Lọc Bỏ Stub Tự động",
       "items": [
-        "bin/bank.mjs:693-742 & docs/adr/0035: Session không ghi /log để lại pointer stub mang trích đoạn lỗi tool, ngắt ngang và lặp lệnh (ERROR_AT=3, REPEAT_AT=3)",
-        "bin/bank.mjs:145-200: curate prep bỏ qua log fresh (LOG_FRESH=45m, TRANSCRIPT_FRESH=1h, trừ khi có closed: với CLOSED_TOLERANCE=5s)",
-        "bin/bank.mjs:196 & 238: prep tự động lọc và commit xóa noise stub (turns <= 1, tool uses == 0, không có bank writes hoặc signals)"
+        "bin/stub.mjs:24,155-156 & docs/adr/0035: Session không ghi /log để lại pointer stub mang CHỈ text lỗi công cụ (ERROR_AT=1, 160 chars) và assistant final excerpt",
+        "bin/curate-prep.mjs:10-101 & bin/logs.mjs:8-9: curate prep bỏ qua log fresh (LOG_FRESH=45m, TRANSCRIPT_FRESH=1h, CLOSED_TOLERANCE=5s)",
+        "bin/curate-prep.mjs:60,72: prep chỉ gạch noise stub vào danh sách noise để commit stamp; không file nào trong bank bị xóa"
       ]
     },
     {
       "dot": "amber",
       "title": "Giới hạn Ngân sách Cứng & Cơ chế Sụp đổ INDEX",
       "items": [
-        "bin/bank.mjs:10 & 59: Chốt chặn cứng RULES_MAX=100 dòng, INDEX_MAX=120 dòng và OUT_MAX=10000 ký tự (áp dụng trên từng lệnh stdout, không phải tổng)",
-        "bin/bank.mjs:556: Khi toàn bộ ghi chú vượt 120 dòng, INDEX tự sụp đổ gộp theo thư mục phạm vi (- knowledge/<scope>: N notes (...))",
-        "bin/bank.mjs:420: Thân task đã claim tại session start bị cắt gọn ở 20 dòng (ITEM_WARN=20) kèm thông báo '… (rest in the file)'"
+        "bin/paths.mjs:9 & bin/context.mjs:11-12: OUT_MAX=10000 ký tự là cap cứng mỗi lệnh hook (cap() tại bin/paths.mjs:45); RULES_MAX=100 (bin/check.mjs:14) và INDEX_MAX=120 chỉ là warn",
+        "bin/context.mjs:87: Khi toàn bộ ghi chú vượt 120 dòng, INDEX tự sụp đổ gộp theo thư mục phạm vi (- knowledge/<scope>: N notes (...))",
+        "bin/context.mjs:12,36: Thân task đã claim tại session start bị cắt gọn ở 20 dòng (ITEM_WARN=20) kèm thông báo '… (rest in the file)'"
       ]
     },
     {
       "dot": "violet",
       "title": "Cổng Duyệt Tương tác & Phân nhánh Ghi Bền vững",
       "items": [
-        "docs/spec/memory/curator.md:53-85: Đổi rules bắt buộc qua cổng duyệt tương tác User y / n / e; rules/ tuyệt đối không sửa ngoài /curate",
-        "docs/spec/memory/protocol.md:15: Agent trong session có thể ghi fact bền vững trực tiếp vào knowledge/ (bỏ qua curate) khi đủ frontmatter source",
-        "agent-skills/curate/SKILL.md:100-104: Curator xóa log đã xử lý, chạy bank check soát secret/budget, tạo commit curate: rồi bank sync"
+        "docs/spec/memory/curator.md:90-96: Đổi rules mặc định qua cổng duyệt /curate (y / n / e); user vẫn có thể ra lệnh sửa rules/ trực tiếp trong session (protocol/protocol.md:51)",
+        "protocol/protocol.md:20: Agent trong session có thể ghi fact bền vững trực tiếp vào knowledge/ (bỏ qua curate) khi đủ frontmatter source",
+        "agent-skills/curate/SKILL.md:73-74: Curator stamp curated: <run-id> lên log/stub (không bao giờ xóa), chạy bank check chỉ để cảnh báo, tạo 1 commit rồi bank sync"
       ]
     },
     {
       "dot": "cyan",
       "title": "Cơ chế Staleness & Chỉ mục Phái sinh Rebuildable",
       "items": [
-        "bin/bank.mjs:549 & bin/search.mjs:152: Ghi chú lỗi thời không bao giờ bị xóa; chúng nhận invalid_at và tự động biến mất khỏi INDEX lẫn SQLite search",
-        "agent-skills/log/SKILL.md:20 & curate/SKILL.md:57: Dòng CORRECTS knowledge/<p>/<note>.md từ log session là kênh nạp sửa đổi và invalid_at cho curate",
-        "docs/map.md:42 & docs/adr/0032: Git Markdown là chân lý duy nhất; .cache/bank.db hoàn toàn phái sinh từ hash file và có thể tạo lại bất kỳ lúc nào"
+        "bin/context.mjs:80 & bin/search.mjs:144: Ghi chú lỗi thời không bao giờ bị xóa; chúng nhận invalid_at và tự động biến mất khỏi INDEX lẫn SQLite search",
+        "protocol/log.md:28 & protocol/protocol.md:55: Dòng CORRECTS knowledge/<p>/<note>.md từ log session ghi nhận sửa đổi cho /curate tổng hợp; không có code path tự động sửa",
+        "bin/check.mjs:146-147: check bỏ qua path linting cho note đã có invalid_at (PR #185); .cache/bank.db hoàn toàn phái sinh, rebuild bất kỳ lúc nào"
       ]
     }
   ]
