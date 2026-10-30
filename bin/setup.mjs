@@ -29,7 +29,7 @@ function link(path, target, isDir = false) {
 if (existsSync(BANK)) say('ok', BANK);
 else if (DRY) say('would create', BANK);
 else {
-  for (const d of ['rules/global', 'knowledge/global', 'work']) mkdirSync(join(BANK, d), { recursive: true });
+  for (const d of ['rules/global', 'knowledge/global', 'skills/global', 'work']) mkdirSync(join(BANK, d), { recursive: true });
   spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
   say('created', BANK);
 }
