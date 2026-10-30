@@ -2,7 +2,7 @@
 
 ## Note format
 
-File `knowledge/<scope>/<slug>.md`, scope per the protocol's Scope line; one durable fact per note; it passes the knowledge test.
+File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one durable fact per note; it passes the knowledge test.
 
 ```
 ---

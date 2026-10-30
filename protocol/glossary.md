@@ -32,7 +32,7 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 #### Rule
 
-`rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Rules section (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable). Loaded at session start.
+`rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Rules section (self-hidden recurring trigger, changes what the agent does, verifiable outcome with a witness `source:`, not demotable). Loaded at session start.
 
 #### Lesson
 
@@ -108,6 +108,10 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 `work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session.
 
+### Skill: outside the bank
+
+Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Skills live outside the bank (repo skills folder, `~/.agents/skills/`); a moment-of-use lesson edits one, and a new skill is proposed by /curate for the user to approve.
+
 ## Shared fields
 
 ### Slug
@@ -134,7 +138,7 @@ The agent working with the user now.
 
 ### /curate
 
-The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules.
+The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules, and routes a moment-of-use lesson to a skill edit or a new-skill proposal for the user to approve.
 
 ### /handoff
 
