@@ -20,15 +20,15 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 | Term | Meaning |
 |---|---|
-| Rule | `rules/<scope>/<slug>.md`. How to behave. Loaded at session start. |
-| Lesson | A candidate rule: a line in a log's `Lessons:`. Becomes a rule once evidence backs it. |
+| Rule | `rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Bank section (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable). Loaded at session start. |
+| Lesson | A candidate for a rule, a skill instruction or a knowledge note; routed by /curate. A line in a log's `Lessons:`. |
 | Declined ledger | `rules/declined.jsonl`. Lessons the user declined. Written by /curate, never read by sessions. |
 
 ### Knowledge: `knowledge/<scope>/`
 
 | Term | Meaning |
 |---|---|
-| Knowledge note | `knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test: still true next month; not in git history and not found in the current repo with one search; examples: measurements, eval results, observed tool behaviour, user quotes. Found by search, not loaded. |
+| Knowledge note | `knowledge/<scope>/<slug>.md`. One durable fact or topic. Passes the knowledge test (four clauses in `knowledge.md`): external and stable, re-checkable, atomic declarative, not cheaply recoverable. Found by search, not loaded. |
 | Explaining fact | A knowledge note about how or why, a number, a non-obvious procedure, undocumented behaviour, or history. Lives in its own note, never in an overview note. |
 | Overview note | `knowledge/<project>/overview.md`. One per project. Holds Purpose and pointers only. Sections are defined in `knowledge.md` "Overview note". |
 | Pointer | One line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related. It says where to open something or what it is called, not what is true. |
@@ -58,7 +58,7 @@ Task and session state. Disposable.
 | Slug | Lowercase words joined by `-`. A note or log slug is chosen by its writer to name the topic; an item id is computed from the title. |
 | `summary:` | One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it. |
 | `source:` on a knowledge note | Where the fact was verified: file path or commit (preferred: anyone can re-check it), URL, or `user <date> "<quote>"` (weakest). |
-| `source:` on a rule | The evidence for the lesson: user quote with date, `file:line` or commit. Never a URL. |
+| `source:` on a rule | A witness to the trigger: a recorded miss (user quote with date, `file:line` or commit) — or a user order in its place. Never a URL. |
 
 ## Writers
 

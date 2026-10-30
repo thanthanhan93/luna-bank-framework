@@ -61,9 +61,9 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 
 | Layer | Folder | Purpose | Belongs-test | Load |
 |---|---|---|---|---|
-| RULES | `rules/` | how to behave | an evidence-backed lesson that applies to later sessions (a user order to add a rule counts as evidence; a fact is KNOWLEDGE; an unbacked lesson stays in the log's `Lessons:`) | session start (global + current project) |
+| RULES | `rules/` | how to behave | a resident lesson passing the four conditions in `protocol/protocol.md` (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable); a fact is KNOWLEDGE; a moment-of-use lesson edits a skill | session start (global + current project) |
 | WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item in full + list at session start; logs read by `recent` and the curator |
-| KNOWLEDGE | `knowledge/` | durable facts, decisions | still true next month, not readable from the current repo with one search, or git | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
+| KNOWLEDGE | `knowledge/` | durable facts | passes the knowledge test in `protocol/knowledge.md` (external and stable, re-checkable, atomic declarative, not cheaply recoverable) | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
 Scope is a second axis over RULES and KNOWLEDGE (definition in Principles); not in a git repo: global only.
 

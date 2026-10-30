@@ -24,7 +24,7 @@ In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Session/Read/Write/Change
 ### Labels
 - **lesson**: "when X, do or avoid Y", about how a future session behaves.
   Test: it reads naturally rewritten as an imperative.
-- **fact**: describes the world, still true next month: measurements, tool behaviour, decisions the user settled.
+- **fact**: describes the external world or the user, external and stable (the knowledge test, `protocol/knowledge.md`): measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
 - **todo**: an improvement, a proposal, a new idea, or a clear task that still needs definition.
   Every candidate with label `todo` carries `"intent"`: one sentence that stands alone, stating the problem, the consequence of not doing it, and the action. Written from the unit, not copied from the claim.

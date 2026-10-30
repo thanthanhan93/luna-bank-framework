@@ -16,6 +16,21 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 - Invalidate (explicit user order, or /curate): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
+## The knowledge test
+
+A fact becomes a note iff all four hold:
+
+1. **External and stable.** Truth changes only by events outside our own activity — the external world or the user — and slowly enough to outlive the tasks that need it; no claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
+2. **Re-checkable.** The note carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
+3. **Atomic declarative fact.** One fact per note; it states what is true (a procedure is a skill; resident behaviour is a rule).
+4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers — a line saying where to open something, not what is true — are exempt.
+
+Cheap first check: still true next month. Dated past events ("on D, X scored Y") are fixed facts and pass; present-tense "X passing" is a state snapshot → log.
+
+## Where behaviour facts live
+
+Home = colocated with the actor that can make the fact false: repo docs for repos we document, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems, knowledge notes for user preferences. A user-declared docless repo gets a commit-pinned bank note — pinning turns it into a dated claim ("at commit X, module Y does Z"). Two-actor facts: prefer the home this session can write to now. A preference that must change every action unprompted (e.g. reply language) is resident — CLAUDE.md or a rule; the rest are knowledge notes.
+
 ## Overview note
 
 Path `knowledge/<project>/overview.md`, one per project; the remote `org/repo` goes only in Aliases; no local checkout -> folder = repo name, stated in Aliases. Creating a missing overview: README and repo structure are enough.
