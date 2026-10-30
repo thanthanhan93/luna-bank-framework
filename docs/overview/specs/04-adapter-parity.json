@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Tính Tương đương Adapter & Bất đối xứng Kiến trúc: Claude Code vs Opencode",
+    "title": "Tính Tương đương Adapter & Bất đối xứng Kiến trúc: Claude Code, Opencode, pi",
     "output": "04-adapter-parity.html",
     "quality_profile": "showcase",
     "locale": "en"
@@ -12,7 +12,7 @@
       "id": "cc_context",
       "type": "frontend",
       "label": "Context Claude Code",
-      "sublabel": "rules global + SessionStart",
+      "sublabel": "glossary, protocol, rules, index",
       "pos": [
         40,
         80
@@ -21,13 +21,13 @@
         240,
         68
       ],
-      "tag": "setup.mjs:48, hooks.json:3-16"
+      "tag": "setup.mjs:48, hooks.json:3-25"
     },
     {
       "id": "core_context",
       "type": "backend",
       "label": "Bộ tạo Context",
-      "sublabel": "rules, index, backlog",
+      "sublabel": "glossary | protocol | rules | index | agent",
       "pos": [
         420,
         80
@@ -36,7 +36,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:412"
+      "tag": "bin/context.mjs:18-72"
     },
     {
       "id": "oc_context",
@@ -51,13 +51,28 @@
         240,
         68
       ],
-      "tag": "adapters/opencode:33-44"
+      "tag": "adapters/opencode:29-40"
+    },
+    {
+      "id": "pi_context",
+      "type": "frontend",
+      "label": "Context pi",
+      "sublabel": "before_agent_start, 1 lần/session",
+      "pos": [
+        1180,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/pi:68-79"
     },
     {
       "id": "cc_git_guard",
       "type": "security",
       "label": "Git Guard CC",
-      "sublabel": "PreToolUse chặn push/switch/commit",
+      "sublabel": "PreToolUse chặn push/switch",
       "pos": [
         40,
         320
@@ -66,13 +81,13 @@
         240,
         68
       ],
-      "tag": "hooks.json:62-72"
+      "tag": "hooks.json:74-84"
     },
     {
       "id": "core_guards",
       "type": "security",
       "label": "Engine Git Guard",
-      "sublabel": "deny push PR merged, switch main, co-author",
+      "sublabel": "deny push PR merged, checkout ở main",
       "pos": [
         420,
         320
@@ -81,7 +96,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:781-825"
+      "tag": "bin/guards.mjs:55-113"
     },
     {
       "id": "oc_missing_guard",
@@ -99,6 +114,21 @@
       "tag": "khoảng cách tính năng: thiếu"
     },
     {
+      "id": "pi_git_guard",
+      "type": "security",
+      "label": "Git Guard pi",
+      "sublabel": "tool_call bash: deny → block",
+      "pos": [
+        1180,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/pi:131-142"
+    },
+    {
       "id": "cc_ctx_guard",
       "type": "backend",
       "label": "Context Guard CC",
@@ -111,7 +141,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:28-61, bank.mjs:757"
+      "tag": "hooks.json:40-73, guards.mjs:27-53"
     },
     {
       "id": "core_tokens",
@@ -126,7 +156,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:755-779"
+      "tag": "bin/guards.mjs:9,43-52"
     },
     {
       "id": "oc_token_guard",
@@ -141,7 +171,22 @@
         240,
         68
       ],
-      "tag": "adapters/opencode:67-76"
+      "tag": "adapters/opencode:66-71"
+    },
+    {
+      "id": "pi_token_guard",
+      "type": "backend",
+      "label": "Token Guard pi",
+      "sublabel": "agent_settled, 1 lần/session",
+      "pos": [
+        1180,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/pi:85-95"
     },
     {
       "id": "cc_log_stub",
@@ -156,13 +201,13 @@
         240,
         68
       ],
-      "tag": "hooks.json:18-40, bank.mjs:703"
+      "tag": "hooks.json:26-53"
     },
     {
       "id": "core_capture",
       "type": "database",
       "label": "Ghi nhận Ma sát & Stub",
-      "sublabel": "stubRun & opencodeRecords export",
+      "sublabel": "stubRun + 3 session sources",
       "pos": [
         420,
         560
@@ -171,7 +216,7 @@
         240,
         68
       ],
-      "tag": "bin/bank.mjs:576-749"
+      "tag": "bin/stub.mjs:29-168"
     },
     {
       "id": "oc_log_stub",
@@ -186,7 +231,22 @@
         240,
         68
       ],
-      "tag": "adapters/opencode:48-58"
+      "tag": "adapters/opencode:43-57"
+    },
+    {
+      "id": "pi_log_stub",
+      "type": "database",
+      "label": "Hook Log Stub pi",
+      "sublabel": "shutdown đóng log + sync --bg",
+      "pos": [
+        1180,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/pi:102-122"
     },
     {
       "id": "cc_skills",
@@ -201,7 +261,7 @@
         240,
         68
       ],
-      "tag": "bin/setup.mjs:47, adapters.md:55"
+      "tag": "bin/setup.mjs:47, adapters.md:54"
     },
     {
       "id": "core_setup",
@@ -231,7 +291,22 @@
         240,
         68
       ],
-      "tag": "bin/setup.mjs:60-66, adapters.md:56"
+      "tag": "bin/setup.mjs:60-66, adapters.md:52"
+    },
+    {
+      "id": "pi_skills",
+      "type": "frontend",
+      "label": "Skills pi",
+      "sublabel": "resources_discover, không symlink",
+      "pos": [
+        1180,
+        680
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "adapters/pi:126"
     }
   ],
   "boundaries": [
@@ -264,6 +339,17 @@
         "oc_token_guard",
         "oc_log_stub",
         "oc_commands"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Extension pi (adapters/pi/bank.ts, ADR 0038)",
+      "wraps": [
+        "pi_context",
+        "pi_git_guard",
+        "pi_token_guard",
+        "pi_log_stub",
+        "pi_skills"
       ]
     }
   ],
@@ -325,6 +411,34 @@
       "variant": "default"
     },
     {
+      "id": "c_pi_ctx",
+      "from": "pi_context",
+      "to": "core_context",
+      "label": "inject vào system prompt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_pi_git",
+      "from": "pi_git_guard",
+      "to": "core_guards",
+      "label": "tool_call bash: deny → block",
+      "variant": "security"
+    },
+    {
+      "id": "c_pi_token",
+      "from": "pi_token_guard",
+      "to": "core_tokens",
+      "label": "getContextUsage >= CTX_WARN",
+      "variant": "default"
+    },
+    {
+      "id": "c_pi_stub",
+      "from": "pi_log_stub",
+      "to": "core_capture",
+      "label": "spawn log-stub + sync --bg",
+      "variant": "default"
+    },
+    {
       "id": "c_cc_skills",
       "from": "core_setup",
       "to": "cc_skills",
@@ -337,24 +451,32 @@
       "to": "oc_commands",
       "label": "symlink commands & agents",
       "variant": "dashed"
+    },
+    {
+      "id": "c_pi_skills",
+      "from": "core_setup",
+      "to": "pi_skills",
+      "label": "setup links extension user-level",
+      "variant": "dashed"
     }
   ],
   "cards": [
     {
       "dot": "rose",
-      "title": "Điểm căng thẳng: Thiếu Git Guard trong Opencode",
+      "title": "Điểm căng thẳng: Bất đối xứng Git Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:62-72 & bin/bank.mjs:781-825: Claude Code chặn git push vào PR đã merge, checkout chuyển nhánh ở main checkout và commit co-author",
-        "Opencode 2.0.26 không có hook PreToolUse cho Bash (docs/spec/memory/adapters.md:48-58 bỏ trống git-guard)",
-        "Bất đối xứng bảo mật: Claude Code chặn ngay tại CLI trước khi shell chạy; Opencode hoàn toàn dựa vào prompt tuân thủ của model"
+        "hooks/hooks.json:74-84 & bin/guards.mjs:55-113: Claude Code chặn git push vào PR đã merge và checkout chuyển nhánh ở main checkout; worktree add thiếu backlog claim chỉ được nhắc",
+        "adapters/pi/bank.ts:131-142: pi có guard tương đương qua sự kiện tool_call — deny của git-guard thành block; opencode không có tool hook nên không được bảo vệ",
+        "Bất đối xứng bảo mật: Claude Code và pi chặn ngay trước khi shell chạy; Opencode hoàn toàn dựa vào prompt tuân thủ của model"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Marker Tạm thời vs Heap In-Memory",
       "items": [
-        "bin/bank.mjs:757-763: Claude Code ghi marker /tmp/bank-ctx-guard-<sid> khi Stop và xóa tại PreCompact; đọc 1MB đuôi JSONL transcript",
-        "adapters/opencode/bank.js:21, :70-76: Opencode lưu tokens từ session.step.ended trong Map heap JS; cảnh báo context-guard tại session.execution.succeeded",
+        "bin/guards.mjs:9,27-53: Claude Code ghi marker /tmp/bank-ctx-guard-<sid> khi Stop và xóa tại PreCompact; đọc 1MB đuôi JSONL transcript",
+        "adapters/opencode/bank.js:17,65-71: Opencode lưu tokens từ session.step.ended trong Map heap JS; cảnh báo context-guard tại session.execution.succeeded",
+        "adapters/pi/bank.ts:62,85-95: pi đọc getContextUsage tại agent_settled, cảnh báo 1 lần mỗi session, cảnh báo nằm trong system prompt đến khi compaction",
         "Stateful khác nhau: Claude Code dựa vào file marker đĩa + transcript; Opencode mất trạng thái nếu server restart hoặc chạy opencode run --standalone"
       ]
     },
@@ -362,9 +484,10 @@
       "dot": "cyan",
       "title": "Điểm căng thẳng: Vòng đời Log Stub và Giới hạn CLI Export",
       "items": [
-        "bin/bank.mjs:703-706 & :730-749: Claude Code đóng log (closed:) tại SessionEnd; core bank.mjs tự gọi opencode session export ra file tạm /tmp vì stdout bị cắt ở 300-450KB",
-        "adapters/opencode/bank.js:52 & adapters.md:52: Opencode không có hook SessionEnd; adapter chỉ spawn log-stub ở turn end/compaction; closed: chỉ có khi user gõ /log final",
-        "Chi phí subshell: Mỗi cuối lượt Opencode phải export toàn bộ session JSON qua CLI; Claude Code scan trực tiếp transcript JSONL có sẵn"
+        "hooks/hooks.json:26-39 & bin/stub.mjs:145-156: Claude Code đóng log (closed:) tại SessionEnd; log-stub chọn session source đầu tiên khớp applies() trong stub-claude/stub-opencode/stub-pi",
+        "bin/stub-opencode.mjs:11-14 & adapters/opencode/bank.js:47-51: Opencode không có hook SessionEnd; adapter spawn log-stub ở turn end/compaction; export session JSON ra file tạm vì stdout bị cắt ở 300-450KB",
+        "adapters/pi/bank.ts:102-122: pi detach log-stub tại session_shutdown (đóng log, có closed semantics) rồi sync --bg; trước/sau compaction cũng ghi stub pi compaction",
+        "Chi phí subshell: Opencode và pi phải export session JSON qua CLI; Claude Code scan trực tiếp transcript JSONL có sẵn"
       ]
     }
   ]
