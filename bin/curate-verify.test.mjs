@@ -425,7 +425,7 @@ test('verify: skip requires valid skip value and non-empty reason; skip declined
 });
 
 test('verify: declined_before validation and commit body has no (declined-skip)', () => {
-  const { b, id, d, A } = flow();
+  const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   rep(d, 'w1', {});
   const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;

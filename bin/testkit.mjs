@@ -5,7 +5,6 @@ import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
-import { readJson } from './util.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).

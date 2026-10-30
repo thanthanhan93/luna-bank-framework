@@ -1,12 +1,11 @@
 import { test } from 'node:test';
-import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
 import { unitHash } from './curate.mjs';
-import { tmp, put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from './testkit.mjs';
+import { put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from './testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();
