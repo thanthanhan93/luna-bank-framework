@@ -32,7 +32,7 @@ The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A 
 
 #### Rule
 
-`rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Bank section (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable). Loaded at session start.
+`rules/<scope>/<slug>.md`. A resident lesson: passes the four conditions in the protocol's Rules section (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable). Loaded at session start.
 
 #### Lesson
 
