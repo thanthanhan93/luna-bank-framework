@@ -386,7 +386,7 @@ export function groupErrors(want, out, each = () => {}) {
 
 export const ROLE_SECTIONS = {
   extractor: [
-    { file: 'protocol/log.md', headings: ['Lessons', 'Facts'] },
+    { file: 'protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
     { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
   ],
   writer: [

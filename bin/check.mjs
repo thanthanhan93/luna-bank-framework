@@ -54,9 +54,9 @@ export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
 // Per-log format lint (warn strings): Done/Failures/Lessons/Facts/Open lines in order, no markdown headings. body = text after frontmatter.
 export const lintLog = (body, rel) => {
   const b = body.replace(/\n$/, '').split('\n'), w = [];
-  const at = ['Done:', 'Failures:', 'Lessons:', 'Facts:', 'Open:'].map(h => b.findIndex(l => l.startsWith(h) || l.startsWith(`## ${h}`)));
+  const at = ['Done', 'Failures', 'Lessons', 'Facts', 'Open'].map(h => b.findIndex(l => new RegExp(`^(?:#+\\s+)?${h}:`).test(l)));
   if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
-  if (b.some(l => /^##+ (Done|Failures|Lessons|Facts|Open):/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
+  if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
 export function checkData() {

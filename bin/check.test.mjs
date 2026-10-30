@@ -65,6 +65,7 @@ test('lintLog: valid log clean; markdown heading, missing or out-of-order headin
   const ok = 'Done:\n- x\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- f\n\nOpen:\n- none\n';
   assert.deepEqual(lintLog(ok, 'r'), []);
   assert.deepEqual(lintLog(ok.replace('Done:', '## Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
+  assert.deepEqual(lintLog(ok.replace('Done:', '# Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
   assert.match(lintLog(ok.replace(/Lessons:\nnone\n\n/, ''), 'r')[0], /^warn: r headings: need Done:/);
   assert.match(lintLog(ok.replace('Facts:', 'Fact:').replace('Failures:', 'Facts:'), 'r')[0], /headings/);
 });
