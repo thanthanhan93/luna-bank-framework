@@ -1,5 +1,4 @@
 import test from 'node:test';
-import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
