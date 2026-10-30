@@ -444,13 +444,12 @@ test('apply --yes: declined rows carry the user reason only, decline_hint ignore
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'user declined one', 2: 'user declined two' }));
   assert.equal(r.status, 0, r.stdout + r.stderr);
 
-  const today = new Date().toISOString().slice(0, 10);
   const ledgerFile = join(b, 'curate', 'decisions.jsonl');
   const text = readFileSync(ledgerFile, 'utf8');
   const rows = text.trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(rows, [
-    { layer: 'rule', target: t1, kind: 'new', summary: 's1', src: A, run: id, date: today, reason: 'user declined one', claims: [`${A}:2:1`] },
-    { layer: 'rule', target: t2, kind: 'new', summary: 's2', src: B, run: id, date: today, reason: 'user declined two', claims: [`${B}:3:1`] },
+    { layer: 'rule', target: t1, kind: 'new', summary: 's1', src: A, run: id, date: today(), reason: 'user declined one', claims: [`${A}:2:1`] },
+    { layer: 'rule', target: t2, kind: 'new', summary: 's2', src: B, run: id, date: today(), reason: 'user declined two', claims: [`${B}:3:1`] },
   ]);
   assert.doesNotMatch(text, /hint one|hint two/);
   const aj = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
