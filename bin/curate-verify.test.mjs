@@ -78,6 +78,24 @@ test('verify: summary >80 chars fails in manifest or note frontmatter', () => {
   assert.match(r.stdout, /note frontmatter summary exceeds 80 chars/);
 });
 
+test('verify: note source under work/ (a log path) is rejected as not re-checkable', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'ok summary', claims: fids }]));
+  const f = join(b, 'knowledge/p/note-one.md');
+  mkdirSync(join(f, '..'), { recursive: true });
+  writeFileSync(f, KN().replace('source: src/a.ts', 'source: work/p/log/2026-01-01-0900-x.md'));
+  utimesSync(f, (started(d) + 5000) / 1000, (started(d) + 5000) / 1000);
+  let r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /note frontmatter source is a log path \(not re-checkable\) in knowledge\/p\/note-one\.md/);
+  writeFileSync(f, KN());
+  utimesSync(f, (started(d) + 5000) / 1000, (started(d) + 5000) / 1000);
+  r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+});
+
 test('verify: new note written after started passes; unreported knowledge file does not halt', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); touch(b, 'knowledge/p/sneaky.md', started(d) + 5000);
@@ -164,7 +182,7 @@ test('verify: skip without reason rejected, skip with each valid reason passes',
   assert.match(r.stdout, /skip needs reason in in-repo\|dup-note\|thin\|pointer/);
 
   // Each valid reason passes
-  for (const reason of ['in-repo', 'dup-note', 'thin', 'pointer']) {
+  for (const reason of ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure']) {
     rep(d, 'w1', { status: 'skip', reason, summary: `skipped because ${reason}` });
     r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   }
@@ -410,7 +428,7 @@ test('verify: skip requires valid skip value and non-empty reason; skip declined
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'declined'/);
 
-  for (const skip of ['no-evidence', 'user-ordered']) {
+  for (const skip of ['no-evidence', 'not-rule', 'user-ordered']) {
     wDrafts(d, [{ target, skip, decline_hint: 'h', claims: [lid] }]);
     r = verify(b, id); assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, new RegExp(`draft rules/p/my-rule\\.md: skip ${skip} needs reason`));
@@ -525,6 +543,22 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
     wDrafts(d, [{ target, summary: 's', quote: goodQuote, decline_hint: 'rules/global/x.md', claims: [lid] }]);
     r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   }
+
+  // log miss-record citation: allowed when the cited line carries its own (source: …)
+  put(b, 'work/p/log/2026-01-01-0700-miss.md', `---\nsession: sess-m7\n---\nDone:\nnone\nFailures:\n- push went straight to main, 20 min lost (source: bin/git.mjs:42)\nLessons:\n- (user 2026-01-01 "always PR") push via PR\nFacts:\n- none\nOpen:\n- none\n`);
+  wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:7', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+
+  // citing the claim's own log line is not a witness
+  const own = lid.split(':');
+  wDrafts(d, [{ target, summary: 's', quote: `work/p/log/${own[0]}:${own[1]}`, decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /quote cites the claim's own log line/);
+
+  // a log line without its own (source: …) is not a recorded miss
+  wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:9', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /cited log line has no \(source: /);
 });
 
 test('verify: draft claims invariant vs claims-lesson.json', () => {

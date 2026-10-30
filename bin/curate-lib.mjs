@@ -9,8 +9,8 @@ export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
-export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer'];
-export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
+export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
+export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
@@ -199,7 +199,7 @@ export function summaryLines(reports) {
   return lines;
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure', ungrepped?: boolean, note?: string}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -382,7 +382,7 @@ export const ROLE_SECTIONS = {
     { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
   ],
   writer: [
-    { file: 'protocol/knowledge.md', headings: ['Note format'] },
+    { file: 'protocol/knowledge.md', headings: ['Note format', 'The knowledge test'] },
     { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
   ],
   drafter: [

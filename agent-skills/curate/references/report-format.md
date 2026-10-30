@@ -10,7 +10,8 @@ The writer wrote one entry per fact group into `<run dir>/writer/manifest.json`;
 - `status`: `new` (note created), `updated` (note edited) or `skip` (nothing written).
 - `claims`: non-empty array of the group's claim ids (`<log>:<line>:<k>`).
 - `summary`: one line, at most 80 chars, mirrored into the note frontmatter.
-- `reason` (skip only): one of `in-repo` (the repo's own docs already hold the fact), `dup-note` (an existing note says it), `thin` (too thin to be a note), `pointer` (a pointer, not an explaining fact).
+- `reason` (skip only): one of `in-repo` (the repo's own docs already hold the fact), `dup-note` (an existing note says it), `thin` (too thin to be a note), `pointer` (a pointer, not an explaining fact), `unstable` (a state snapshot, not durable), `procedure` (a procedure is a skill, not a note).
+- Rule drafts carry their own skip values in `drafts.json`: `no-evidence`, `not-rule` (fails a rule condition), `user-ordered`.
 - `note`: optional free text from the writer; not printed by `--show`.
 - `ungrepped`: optional boolean, true when a claim of the group could not be placed by the repo-grep pre-step; not printed by `--show`.
 
