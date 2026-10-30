@@ -167,8 +167,28 @@ export function verify(R, _ctx) {
               const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
               const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
               const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
-              const isNonLogPathLine = pathLineMatch !== null && !pathLineMatch[1].startsWith('work/') && !pathLineMatch[1].includes('/log/');
-              const isEvidence = (isUser || isCommit || isNonLogPathLine) && !q.startsWith('log ');
+              let isEvidence = (isUser || isCommit) && !q.startsWith('log ');
+              if (!isEvidence && pathLineMatch !== null && !q.startsWith('log ')) {
+                const [, pth, lineStr] = pathLineMatch;
+                const logLine = Number(lineStr);
+                const claims = Array.isArray(d.claims) ? d.claims : [];
+                const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
+                const base = pth.split('/').pop();
+                if (ownLogLine.has(`${base}:${logLine}`)) {
+                  bad.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
+                } else if (pth.startsWith('work/') || pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth))) {
+                  const rel = pth.startsWith('work/') ? pth : join('work', p, 'log', pth);
+                  try {
+                    const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
+                    if (line.includes('(source: ')) isEvidence = true;
+                    else bad.push(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
+                  } catch {
+                    bad.push(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
+                  }
+                } else {
+                  isEvidence = true;
+                }
+              }
               if (!isEvidence) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }

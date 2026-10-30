@@ -543,6 +543,22 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
     wDrafts(d, [{ target, summary: 's', quote: goodQuote, decline_hint: 'rules/global/x.md', claims: [lid] }]);
     r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   }
+
+  // log miss-record citation: allowed when the cited line carries its own (source: …)
+  put(b, 'work/p/log/2026-01-01-0700-miss.md', `---\nsession: sess-m7\n---\nDone:\nnone\nFailures:\n- push went straight to main, 20 min lost (source: bin/git.mjs:42)\nLessons:\n- (user 2026-01-01 "always PR") push via PR\nFacts:\n- none\nOpen:\n- none\n`);
+  wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:7', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+
+  // citing the claim's own log line is not a witness
+  const own = lid.split(':');
+  wDrafts(d, [{ target, summary: 's', quote: `work/p/log/${own[0]}:${own[1]}`, decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /quote cites the claim's own log line/);
+
+  // a log line without its own (source: …) is not a recorded miss
+  wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:9', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /cited log line has no \(source: /);
 });
 
 test('verify: draft claims invariant vs claims-lesson.json', () => {
