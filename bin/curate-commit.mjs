@@ -6,9 +6,10 @@ import { BANK } from './paths.mjs';
 import { checkData } from './check.mjs';
 import { isStub } from './logs.mjs';
 import { syncBank } from './sync.mjs';
+import { readJson } from './util.mjs';
+import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
-  readJson,
   readReports,
   lessonGroups,
   groupSrc,

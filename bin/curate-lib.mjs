@@ -1,8 +1,9 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
+import { one, readJson, writeJson } from './util.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -12,17 +13,11 @@ export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer'];
 export const DRAFT_SKIPS = ['no-evidence', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
-export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
-export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
-export const writeJson = (f, o) => {
-  mkdirSync(join(f, '..'), { recursive: true });
-  writeFileSync(f, JSON.stringify(o, null, 1) + '\n');
-};
-export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
+export { one, readJson, writeJson }; // owned by util.mjs (one owner per invariant); re-exported for the curate layer
 
 // ---- pure helpers (exported for tests) ----
 

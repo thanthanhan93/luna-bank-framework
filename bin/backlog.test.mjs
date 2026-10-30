@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
+import { today as localToday } from './time.mjs';
+import { itemRel, bdirRel, backlogOf } from './backlog.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -38,6 +40,17 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.equal(run(bank, repo, 'backlog', 'add', 'With Source', '--source', 'work/bl1/log/session.md').status, 0);
   const srcFile = readFileSync(join(bank, 'work/bl1/backlog/with-source.md'), 'utf8');
   assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nsource: work\/bl1\/log\/session\.md\n---/m);
+
+  // add writes local calendar date (not UTC): test with fixed TZ Pacific/Pago_Pago
+  const pagoBank = tmp(); mkrepo('blpago');
+  const pagoProc = execFileSync('node', [SCRIPT, 'backlog', 'add', 'Pago Task', '--project', 'blpago'], {
+    env: { ...process.env, MEMORY_BANK: pagoBank, TZ: 'Pacific/Pago_Pago' },
+    encoding: 'utf8',
+  });
+  assert.equal(pagoProc.trim(), 'pago-task');
+  const pagoExpected = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Pago_Pago' }).format(new Date());
+  const pagoContent = readFileSync(join(pagoBank, 'work/blpago/backlog/pago-task.md'), 'utf8');
+  assert.match(pagoContent, new RegExp(`^created: ${pagoExpected}$`, 'm'));
   assert.equal(run(bank, repo, 'backlog', 'add', 'Src Inject', '--source', 'work/bl1/log/session.md\ninjected: true').status, 0);
   const injFile = readFileSync(join(bank, 'work/bl1/backlog/src-inject.md'), 'utf8');
   assert.doesNotMatch(injFile, /^injected:/m);
@@ -55,7 +68,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   put(bank, 'work/bl1/backlog/do-x.claim', mb + '\n');
   assert.equal(run(bank, repo, 'backlog', 'claim', 'do-x').status, 1);
   unlinkSync(join(bd, 'do-x.claim'));
-  const dm = join(tmp(), 'dm'); mkdirSync(dm); g(dm, 'init', '-q'); g(dm, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i'); g(dm, 'checkout', '-q', '--detach');
+  const dm = mkrepo('dm'); g(dm, 'checkout', '-q', '--detach');
   assert.equal(run(bank, dm, 'backlog', 'claim', 'do-x', '--project', 'bl1').status, 1);
   assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);
   assert.equal(run(bank, wt, 'backlog', 'claim', 'do-x').status, 0);
@@ -85,9 +98,9 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   run(bank, wt, 'backlog', 'claim', 'do-x');
   const cur = br;
   put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
-  const utc = () => new Date().toISOString().slice(0, 10), today = utc();
+  const today = localToday();
   const dn = run(bank, wt, 'backlog', 'done', 'do-x');
-  const sameDay = utc() === today; // UTC date rolled between calls: skip date-dependent assertions (flake)
+  const sameDay = localToday() === today; // local date rolled between calls: skip date-dependent assertions (flake)
   assert.equal(dn.status, 0); if (sameDay) assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
@@ -125,7 +138,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
   const dn2 = run(bank, wt, 'backlog', 'done', 'do-x');
-  if (sameDay && utc() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same UTC date for both calls, else the target name differs
+  if (sameDay && localToday() === today) { assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); } // same local date for both calls, else the target name differs
 });
 
 test('backlog clean: removed verb exits 2 with usage; item and claim files untouched', () => {
@@ -270,3 +283,33 @@ test('backlog add: --intent newline does not inject a line', () => {
   assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
 });
 
+
+test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/a.md', '# a\n'); put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
+  put(bank, 'work/p/backlog/b.claim', 'feat-b\n'); // leftover claim, no open b.md
+  put(bank, 'work/p/backlog/done/c-2026-10-01.md', 'closed\n'); put(bank, 'work/p/backlog/done/d.md', 'undated\n');
+  const href = new URL('./backlog.mjs', import.meta.url).href;
+  const q = expr => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as b from ${JSON.stringify(href)}; console.log(JSON.stringify(${expr}))`], {
+      cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    return JSON.parse(r.stdout.trim());
+  };
+  assert.equal(q(`b.itemPath('p','a')`), join(bank, 'work/p/backlog/a.md'));
+  assert.equal(q(`b.claimPath('p','a')`), join(bank, 'work/p/backlog/a.claim'));
+  assert.deepEqual(q(`[b.isOpen('p','a'), b.isOpen('p','c'), b.isOpen('q','a')]`), [true, false, false]);
+  assert.deepEqual(q(`(d => [d('c'), d('a'), d('d'), d('c-2026')])(b.doneChecker('p'))`), [true, false, false, false]);
+  assert.equal(q(`b.doneChecker('none')('c')`), false);
+  assert.deepEqual(q(`[...b.closedTargets('p', [{ target: 'c' }, { target: 'a' }, { target: 'ghost' }, { target: 'd' }])]`), ['c']);
+  assert.deepEqual(q(`[...b.closedTargets('none', [{ target: 'c' }])]`), []);
+  assert.deepEqual(q(`[b.claimedBy('p','feat-a'), b.claimedBy('p','feat-b'), b.claimedBy('p','x'), b.claimedBy('none','feat-a')]`), ['a', '', '', '']);
+  // pure, BANK-independent
+  assert.equal(itemRel('p', 'a'), 'work/p/backlog/a.md');
+  assert.equal(bdirRel('p'), 'work/p/backlog/');
+  assert.deepEqual(backlogOf('work/p/backlog/a.md'), { proj: 'p', done: false });
+  assert.deepEqual(backlogOf('work/p/backlog/done/c-2026-10-01.md'), { proj: 'p', done: true });
+  assert.equal(backlogOf('work/p/log/x.md'), null);
+  assert.equal(backlogOf('knowledge/p/backlog/x.md'), null);
+});

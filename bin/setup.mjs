@@ -1,16 +1,12 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bank.mjs (hook startup cost).
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
-import { homedir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, dirs } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT, dirs } from './paths.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
-const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
-const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank');
 let conflicts = 0;
 const say = (st, p, t = '') => console.log(`${st} ${p}${t ? ' -> ' + t : ''}`);
 
@@ -46,9 +42,10 @@ const lb = join(HOME, '.local', 'bin');
 if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 // 4 skills, curate agents; 5 rules
 for (const s of dirs(join(ROOT, 'agent-skills'))) link(join(HOME, '.claude', 'skills', s), join(ROOT, 'agent-skills', s), true);
-const agentDirs = ['curate', 'orchestrate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
+const agentDirs = ['curate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
+link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
 link(join(HOME, '.claude', 'rules', 'bank'), join(BANK, 'rules', 'global'), true);
 // 6 plugin
 const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
@@ -65,6 +62,7 @@ const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
   link(join(oc, 'agents', 'critic.md'), join(ROOT, 'agents', 'critic.md'));
+  link(join(oc, 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   link(join(oc, 'commands', 'handoff.md'), join(ROOT, 'agent-skills', 'handoff', 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(ROOT, 'agent-skills', 'log', 'SKILL.md'));

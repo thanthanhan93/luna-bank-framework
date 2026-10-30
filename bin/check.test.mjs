@@ -4,8 +4,7 @@ import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { lintLog, checkRoleSections } from './check.mjs';
-import { checkProtocolRefs } from './context.mjs';
+import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
 import { ROLE_SECTIONS } from './curate-lib.mjs';
 import { OUT_MAX } from './paths.mjs';
 import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';

@@ -1,18 +1,15 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, symlinkSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
+import { tmp, mkput, mkbank, g } from './testkit.mjs';
+
+const put = mkput(0);
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
-// Teardown: every tmp() dir is removed after this file's run; they used to pile up in tmpdir.
-const made = [];
-const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-s-'))); made.push(d); return d; };
-after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
-const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
 test('serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations', async () => {
@@ -170,10 +167,7 @@ test('serve: POST /api/commit without x-bank header returns 403', async () => {
 });
 
 test('serve: POST /api/commit creates snapshot commit and clears dirty count', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
-  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
-  g('init', '-q');
-  g('commit', '-q', '--allow-empty', '-m', 'init');
+  const bank = mkbank(), trash = join(tmp(), 'trash');
 
   put(bank, 'knowledge/x/note.md', '# Note\n');
 
@@ -192,7 +186,7 @@ test('serve: POST /api/commit creates snapshot commit and clears dirty count', a
     assert.equal(body.code, 0);
     assert.deepEqual(body.held, []);
 
-    const log = g('log', '-1', '--pretty=%s').trim();
+    const log = g(bank, 'log', '-1', '--pretty=%s').trim();
     assert.ok(log.startsWith('bank:'));
 
     const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
@@ -201,10 +195,7 @@ test('serve: POST /api/commit creates snapshot commit and clears dirty count', a
 });
 
 test('serve: POST /api/commit on clean bank returns committed: false', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
-  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
-  g('init', '-q');
-  g('commit', '-q', '--allow-empty', '-m', 'init');
+  const bank = mkbank(), trash = join(tmp(), 'trash');
 
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
   try {
@@ -220,10 +211,7 @@ test('serve: POST /api/commit on clean bank returns committed: false', async () 
 });
 
 test('serve: POST /api/commit holds back file with secret', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
-  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: bank, encoding: 'utf8' });
-  g('init', '-q');
-  g('commit', '-q', '--allow-empty', '-m', 'init');
+  const bank = mkbank(), trash = join(tmp(), 'trash');
 
   put(bank, 'knowledge/x/safe.md', '# Safe note\n');
   put(bank, 'knowledge/x/leaky.md', '# Leaky\napi_key: sk-123456789012345678901234\n');
@@ -241,7 +229,7 @@ test('serve: POST /api/commit holds back file with secret', async () => {
     const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
     assert.equal(stAfter.dirty, 1); // leaky.md remains uncommitted
 
-    const ls = g('ls-files').split('\n').filter(Boolean);
+    const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
     assert.ok(ls.includes('knowledge/x/safe.md'));
     assert.ok(!ls.includes('knowledge/x/leaky.md'));
   } finally { srv.kill(); }

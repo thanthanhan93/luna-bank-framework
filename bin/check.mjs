@@ -1,16 +1,31 @@
-import { existsSync, readFileSync } from 'node:fs';
+// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bank.mjs (check), setup.mjs, curate-commit.mjs (checkData)
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { checkProtocolRefs, protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, RULES_MAX, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
-import { SECRETS } from './stub.mjs';
+import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
+const RULES_MAX = 100; // check-only rules-line budget (D16)
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('..', import.meta.url));
+
+// refs dir derived from the PROTOCOL URL (same protocol/ directory; both files sit in bin/)
+const BANK_REF = fileURLToPath(new URL('../protocol/', PROTOCOL)).replace(/\/$/, '');
+export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
+  const bad = [], named = new Set();
+  for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
+    named.add(ref);
+    if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
+  }
+  // a ref no trigger names is never read
+  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && f !== 'glossary.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
+  return bad;
+};
 
 // Validates that each heading in ROLE_SECTIONS exists in its referenced file at any heading level 1-6 outside code fences.
 export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {

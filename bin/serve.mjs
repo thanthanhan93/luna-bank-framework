@@ -6,7 +6,7 @@ import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSyn
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
-import { items } from './backlog.mjs';
+import { items, backlogOf, itemRel } from './backlog.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
@@ -31,7 +31,7 @@ function state() {
     const entry = { p, dir: dirname(p), t, summary: str(fm?.summary) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = isCuratedText(t);
     if (fm && 'invalid_at' in fm) entry.dead = true;
-    if (/^work\/[^/]+\/backlog\/done\//.test(p)) entry.state = 'done';
+    if (backlogOf(p)?.done) entry.state = 'done';
     files.push(entry);
   }
   // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
@@ -40,8 +40,8 @@ function state() {
     f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
   }
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
-  for (const p of new Set(files.map(f => f.p.match(/^work\/([^/]+)\/backlog\//)?.[1]).filter(Boolean)))
-    for (const x of items(p)) { const f = files.find(f => f.p === `work/${p}/backlog/${x.id}.md`); if (f && (x.owner || x.blocked)) f.state = x.owner ? 'taken' : 'blocked'; }
+  for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
+    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked)) f.state = x.owner ? 'taken' : 'blocked'; }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
   return { bank: BANK, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };

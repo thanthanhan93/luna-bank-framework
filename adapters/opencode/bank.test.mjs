@@ -1,15 +1,12 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
-// Teardown: every t() dir is removed after this file's run; they used to pile up in tmpdir.
-const made = [];
-const t = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'bank-oc-'))); made.push(d); return d; };
+const t = () => tmp('bank-oc-');
 const bank = t();
-const put = (rel, s) => { const f = join(bank, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
+const kput = mkput(0), put = (rel, s) => kput(bank, rel, s);
 const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
 put('rules/global/g.md', 'GLOBAL RULE\n');
 put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
@@ -17,8 +14,7 @@ put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
 put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
 process.env.MEMORY_BANK = bank;
-const repo = join(t(), 'p4'); mkdirSync(repo); execFileSync('git', ['init', '-q'], { cwd: repo });
-after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} }); // includes dirs made inside tests (stubEnv)
+const repo = mkrepo('p4');
 
 // Fake opencode v2 ctx: records hooks; `get` returns the session dir unless told to fail.
 async function load(opt = { getFails: false }) {
@@ -53,7 +49,7 @@ test('system prompt: protocol heading once, before the rules part; again once af
   process.env.MEMORY_BANK = bank;
   const p = await load(), H = '# Memory bank protocol';
   const out = await p.system('sp1');
-  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Memory bank\n'));
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules & work'));
   assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
   await p.hooks.compaction({ sessionID: 'sp1' });
   const again = await p.system('sp1');
@@ -62,7 +58,7 @@ test('system prompt: protocol heading once, before the rules part; again once af
 
 test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {
   process.env.MEMORY_BANK = bank;
-  const p = await load(), G = '# Glossary', H = '# Memory bank protocol';
+  const p = await load(), G = '# Bank glossary', H = '# Memory bank protocol';
   const out = await p.system('sg1');
   assert.equal(count(out, G), 1); assert.ok(out.startsWith(G)); assert.ok(out.indexOf(G) < out.indexOf(H)); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE'));
   assert.equal(count(await p.system('sg1'), G), 1);
@@ -75,7 +71,7 @@ test('system prompt: no bank leaves no protocol block (no empty header)', async 
   process.env.MEMORY_BANK = join(t(), 'missing');
   try {
     const out = await (await load()).system('sp2');
-    assert.doesNotMatch(out, /# Memory bank protocol|# Glossary/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
+    assert.doesNotMatch(out, /# Memory bank protocol|# Bank glossary/); assert.doesNotMatch(out, /^\s/); assert.doesNotMatch(out, /\n{3}/);
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
@@ -104,7 +100,7 @@ test('session lookup failure: falls back to ctx.location, does not cache', async
 
 // Stub tests: own bank + repo per test; fake ctx with a pushable event stream.
 async function stubEnv() {
-  const b = t(), r = join(t(), 'px'); mkdirSync(r); execFileSync('git', ['init', '-q'], { cwd: r });
+  const b = t(), r = mkrepo('px');
   process.env.MEMORY_BANK = b;
   const { default: plugin } = await import('./bank.js');
   const hooks = {}, q = [], children = new Set(); let wake;

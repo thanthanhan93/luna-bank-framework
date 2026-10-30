@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK, gitBank } from './paths.mjs';
-import { RUN_RE, one, readJson } from './curate-lib.mjs';
+import { one, readJson } from './util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
 import { verify } from './curate-verify.mjs';
@@ -21,6 +21,8 @@ export {
   appendTodo, outcomeLines,
 } from './curate-lib.mjs';
 export { unitHash }; // re-exported from frontmatter.mjs for tests
+
+const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 
 // ---- command ----
 

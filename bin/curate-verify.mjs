@@ -3,15 +3,16 @@ import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
+import { readJson } from './util.mjs';
+import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
-  readJson,
   readReports,
   unitProblems,
   validateReport,
-  reportPath,
   reportSlug,
+  reportPath,
   summaryLines,
 } from './curate-lib.mjs';
 
@@ -160,7 +161,7 @@ export function verify(R, _ctx) {
               bad.push(`draft ${d.target}: quote missing`);
             } else {
               const q = d.quote.trim();
-              const isUser = /^user \d{4}-\d{2}-\d{2} ".+"$/.test(q);
+              const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
               const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
               const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
               const isNonLogPathLine = pathLineMatch !== null && !pathLineMatch[1].startsWith('work/') && !pathLineMatch[1].includes('/log/');

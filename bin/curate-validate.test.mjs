@@ -1,8 +1,9 @@
 import { test } from 'node:test';
+import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateBatch, validateReport } from './curate.mjs';
+import { validateBatch, validateReport } from './curate-lib.mjs';
 import { runT as run, runDir, runId, prepBank } from './testkit.mjs';
 
 const U = [{ log: 'l1.md', lines: 10 }];
@@ -112,7 +113,7 @@ function validateSetup() {
   const c = (log, o) => ({ log, line: 2, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
   return { b, id, d, A, B, C, c };
 }
-const rj = (d, f) => JSON.parse(readFileSync(join(d, f), 'utf8'));
+const rj = (d, f) => readJson(join(d, f));
 
 test('validate: no facts/, lessons.json written', () => {
   const { b, id, d, A, B, C, c } = validateSetup();

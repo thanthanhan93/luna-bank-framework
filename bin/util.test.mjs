@@ -1,0 +1,15 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from './testkit.mjs';
+import { one, readJson, writeJson } from './util.mjs';
+
+test('util: writeJson mkdirs and formats, readJson roundtrips, one collapses whitespace', () => {
+  const d = tmp(), f = join(d, 'a', 'b.json');
+  writeJson(f, { x: 1 });
+  assert.ok(existsSync(f));
+  assert.equal(readFileSync(f, 'utf8'), '{\n "x": 1\n}\n');
+  assert.deepEqual(readJson(f), { x: 1 });
+  assert.equal(one('  a   b\tc '), 'a b c');
+});

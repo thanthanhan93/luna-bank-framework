@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson, lessonGroups, groupSrc } from './curate-lib.mjs';
+import { readJson, writeJson } from './util.mjs';
+import { lessonGroups, groupSrc } from './curate-lib.mjs';
+import { today } from './time.mjs';
 
 function showDrafts(R, ctx) {
   const { has } = ctx;
@@ -146,7 +148,7 @@ function applyChosen(R, ctx) {
       .map(s => Number(s.trim()))
       .filter(n => Number.isInteger(n) && n >= 1),
   );
-  const today = new Date().toISOString().slice(0, 10);
+  const now = today();
   // Task 18: apply.json pinned shape {"applied": [{"target", "kind", "status"}],
   // "declined": [{"target", "reason"}], "vetoed": [{"target", "status"}]}
   const applyLog = { applied: [], declined: [], vetoed };
@@ -180,7 +182,7 @@ function applyChosen(R, ctx) {
           : `${oldSource}; ${quote}`;
       const content = setFm(raw, {
         source,
-        created: oldCreated || today,
+        created: oldCreated || now,
         summary: d.summary || '',
       });
       mkdirSync(join(dest, '..'), { recursive: true });
@@ -199,7 +201,7 @@ function applyChosen(R, ctx) {
         summary: d.summary || '',
         src: d.src || groupSrc(lg, d.target),
         run: R.run,
-        date: today,
+        date: now,
         reason,
       });
     }

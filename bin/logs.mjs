@@ -1,3 +1,4 @@
+// Session log helpers: stub detection, close and signal extraction, log state. Used by: bin/bank.mjs `log-close`, stub, recent, context, check, guards, curate-prep, curate-commit.
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -15,7 +16,12 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
 }
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-export const isStub = f => /^\d{4}-\d\d-\d\d-\d{4}-stub-[\w-]+\.md$/.test(f);
+export const STUB_PREFIX = String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`; // regex source of the stub-name head; single owner of the stub/log name format
+export const STUB_PREFIX_RE = new RegExp('^' + STUB_PREFIX); // true when a filename starts like a stub
+export const stubName = (d, id) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`; };
+export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
+export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
+export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // sole owner of the session: line parse - no other module keeps a copy
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));

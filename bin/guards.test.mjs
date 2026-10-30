@@ -49,9 +49,7 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
 });
 
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
-  const repo = join(tmp(), 'r'); mkdirSync(repo);
-  g(repo, 'init', '-q', '-b', 'main');
-  g(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  const repo = mkrepo('r', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
   const gg = input => spawnSync('node', [SCRIPT, 'git-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
@@ -103,6 +101,17 @@ test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log
   try {
     for (let i = 1; i <= 10; i++) assert.equal(turn(sid2), '', `turn ${i} silent with session-fresh log`);
   } finally { rmSync(tf2, { force: true }); }
+  rmSync(lf, { force: true });
+
+  // A real log whose slug contains "-stub-" should count as a log and not be ignored as a stub
+  const sid3 = `stubslug${process.pid}`, tf3 = join(tmpdir(), `bank-turns-${sid3}`);
+  rmSync(tf3, { force: true });
+  const lf3 = join(logdir, '2026-10-29-1200-my-stub-notes.md');
+  writeFileSync(lf3, 'log');
+  utimesSync(lf3, fut, fut);
+  try {
+    for (let i = 1; i <= 10; i++) assert.equal(turn(sid3), '', `turn ${i} silent with log having -stub- in slug`);
+  } finally { rmSync(tf3, { force: true }); }
 });
 
 test('context-guard: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {
@@ -134,3 +143,32 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
   assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
 });
+
+test('git-guard: resolves project name inside a git submodule', () => {
+  const bank = tmp(), root = tmp('submod-');
+  const gitdir = join(root, 'repo', '.git', 'modules', 'my-submod.git');
+  mkdirSync(gitdir, { recursive: true });
+  const worktree = join(root, 'subwork');
+  mkdirSync(worktree);
+  const gitRun = (d, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: d, encoding: 'utf8' });
+  gitRun(gitdir, 'init', '--bare', '-q');
+  writeFileSync(join(gitdir, 'config'), '[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = ' + worktree + '\n');
+  writeFileSync(join(worktree, '.git'), 'gitdir: ' + gitdir + '\n');
+
+  const gg = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: worktree }),
+      env: { ...process.env, MEMORY_BANK: bank },
+      encoding: 'utf8'
+    });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  // paths.project() returns basename(g), which for '.../.git/modules/my-submod.git' is 'my-submod.git'
+  const subBd = join(bank, 'work', 'my-submod.git', 'backlog');
+  mkdirSync(subBd, { recursive: true });
+  writeFileSync(join(subBd, 'feat-sub.md'), '---\n---\n# feat sub\n');
+  writeFileSync(join(subBd, 'feat-sub.claim'), 'feat-sub\n');
+  assert.equal(gg('git worktree add .worktrees/feat-sub -b feat-sub'), '', 'open claim under submodule project silences reminder');
+});
+

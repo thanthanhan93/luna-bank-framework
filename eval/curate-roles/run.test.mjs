@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as runner from './run.mjs';
+import { tmp } from '../../bin/testkit.mjs';
 import { CASES } from './cases.mjs';
 
 const { parseStream, plan } = runner;
@@ -63,7 +63,7 @@ test('AGENTS.drafter: prompt lines and output reader', () => {
 });
 
 test('AGENTS.extractor: prompt lines and output reader', () => {
-  const A = runner.AGENTS, d = mkdtempSync(join(tmpdir(), 'roles-ag-')), out = join(d, 'o.json');
+  const A = runner.AGENTS, d = tmp('roles-ag-'), out = join(d, 'o.json');
   const ctx = { bank: '/b', units: '/b/u.md', extractOut: out };
   const lines = A.extractor.prompt(ctx).trim().split('\n');
   assert.deepEqual(lines.map(l => l.split('=')[0]), ['bank', 'repo', 'project', 'out', 'units']);

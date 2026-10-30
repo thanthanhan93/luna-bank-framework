@@ -4,8 +4,9 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, mkd
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
+import { tmp } from '../../bin/testkit.mjs';
 
-const fresh = c => { const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roles-t-'))), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
+const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
 test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad']));
 

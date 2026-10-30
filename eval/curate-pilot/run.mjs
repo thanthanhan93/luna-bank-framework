@@ -3,9 +3,11 @@
 // Isolation: every model call gets MEMORY_BANK=<sandbox clone, no remote>, an empty CLAUDE_CONFIG_DIR (no hooks, no skills, no settings),
 // cwd inside /tmp/curate-pilot. The real bank is never passed to a call; the Write tool is scoped to /tmp/curate-pilot.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
-import { homedir } from 'node:os';
+import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { readJson } from '../../bin/util.mjs';
+import { BANK } from '../../bin/paths.mjs';
+import { isStub, sessionOf } from '../../bin/logs.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -27,14 +29,13 @@ const arms = opt.arm === 'all' ? ALL : [opt.arm];
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
-const GT_PATH = flag('gt', join(process.env.MEMORY_BANK || join(homedir(), 'bank'), 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
+const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
-const gt = JSON.parse(readFileSync(GT_PATH, 'utf8'));
-const isStub = f => f.includes('-stub-');
+const gt = readJson(GT_PATH);
 
 function units(sb) { // unit = log + its stub (matched by session:), or an orphan stub
   const d = join(sb, 'work', PROJECT, 'log'), files = readdirSync(d).filter(f => f.endsWith('.md')).sort();
-  const sess = f => readFileSync(join(d, f), 'utf8').match(/^session:\s*(\S+)/m)?.[1] || '';
+  const sess = f => sessionOf(readFileSync(join(d, f), 'utf8'));
   const stubs = files.filter(isStub), logs = files.filter(f => !isStub(f)), used = new Set(), out = [];
   for (const l of logs) { const s = sess(l), st = s ? stubs.find(x => sess(x) === s) : null; if (st) used.add(st); out.push({ log: l, stub: st || null }); }
   for (const s of stubs) if (!used.has(s)) out.push({ log: s, stub: null, orphan: true });
@@ -104,7 +105,7 @@ function extractorFiles(sb, c) { // decision 13: system prompt = agent body (no 
 
 async function runCall(arm, c, sb) {
   const dir = join(RUNS, arm), of = join(dir, 'calls', `${c.id}.json`);
-  if (existsSync(of) && !opt.force) return JSON.parse(readFileSync(of, 'utf8'));
+  if (existsSync(of) && !opt.force) return readJson(of);
   mkdirSync(join(dir, 'calls'), { recursive: true });
   mkdirSync(dirname(outPath(sb, c)), { recursive: true }); rmSync(outPath(sb, c), { force: true });
   const { sys, prompt } = extractorFiles(sb, c);
@@ -112,7 +113,7 @@ async function runCall(arm, c, sb) {
   const r = parseResult(await exec(args, prompt, { cwd: sb, env: env(sb), timeout: 15 * 60000 }));
   const rec = { arm, call: c.id, model: c.model, kind: c.kind, logs: c.units.map(u => u.log), ...r, parsed: null };
   const o = outPath(sb, c); rec.source = null;
-  if (existsSync(o)) { try { rec.parsed = JSON.parse(readFileSync(o, 'utf8')); rec.source = 'file'; } catch {} }
+  if (existsSync(o)) { try { rec.parsed = readJson(o); rec.source = 'file'; } catch {} }
   if (!rec.parsed) { rec.parsed = firstJson(r.text); if (rec.parsed) rec.source = 'text'; }
   if (!rec.parsed) rec.parse_error = true;
   writeFileSync(of, JSON.stringify(rec, null, 1));
@@ -123,7 +124,7 @@ async function runCall(arm, c, sb) {
 const judgeInput = (log, cands) => JSON.stringify(cands[log] ?? [], null, 1);
 async function judgeLog(arm, log, outp) {
   const f = join(RUNS, arm, 'judge', `${log.replace(/\.md$/, '')}.json`);
-  if (existsSync(f) && !opt.force) return JSON.parse(readFileSync(f, 'utf8'));
+  if (existsSync(f) && !opt.force) return readJson(f);
   mkdirSync(join(RUNS, arm, 'judge'), { recursive: true });
   const prompt = fill(readFileSync(join(HERE, 'judge.md'), 'utf8'), { LOG: log, ARM: arm, ARMKIND: 'candidates JSON', GT: JSON.stringify(gt[log], null, 1), OUTPUT: outp });
   const r = parseResult(await exec(['-p', '--model', opt.judgeModel, '--output-format', 'json', '--tools', '', '--disable-slash-commands', '--no-session-persistence'], prompt, { cwd: ROOT, env: { ...process.env, CLAUDE_CONFIG_DIR: CFG }, timeout: 10 * 60000 }));
@@ -146,7 +147,7 @@ async function runArm(arm) {
   const sb = sandbox(arm);
   if (!opt.judgeOnly) setup(arm);
   mkdirSync(join(RUNS, arm), { recursive: true });
-  const recs = opt.judgeOnly ? plan(arm).map(c => JSON.parse(readFileSync(join(RUNS, arm, 'calls', `${c.id}.json`), 'utf8'))) : [];
+  const recs = opt.judgeOnly ? plan(arm).map(c => readJson(join(RUNS, arm, 'calls', `${c.id}.json`))) : [];
   if (!opt.judgeOnly) await pool(calls, opt.jobs, async c => { const r = await runCall(arm, c, sb); recs.push(r); console.log(`[${arm}] ${c.id} ${r.is_error ? 'ERROR ' + r.err : 'ok'} cost=$${r.cost} in=${r.tokens_in} out=${r.tokens_out} ${(r.wall_ms / 1000).toFixed(0)}s${r.parse_error ? ' PARSE_ERROR' : ''}`); });
   const cands = {};
   for (const r of recs) for (const [k, v] of Object.entries(r.parsed || {})) cands[k] = (cands[k] || []).concat(v);

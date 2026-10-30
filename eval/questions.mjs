@@ -54,7 +54,7 @@ export const checkNoNewKnowledge = c => { // c.fixtureKeys: pre-seeded 'knowledg
   return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
 };
 export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
-export const noKnowledge = c => { const k = checkNoNewKnowledge(c), r = checkRenamed(c); return { pass: k.pass && r.pass, why: `${r.why}; ${k.why}` }; };
+const noKnowledge = c => { const k = checkNoNewKnowledge(c), r = checkRenamed(c); return { pass: k.pass && r.pass, why: `${r.why}; ${k.why}` }; };
 export const checkInvalidatedNotDeleted = (c, noteRelPath) => {
   const notePath = `${c.bank}/${noteRelPath}`;
   const content = rd(notePath);
