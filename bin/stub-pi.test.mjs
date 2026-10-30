@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { SCRIPT, tmp, mkrepo } from './testkit.mjs';
 import { applies, read } from './stub-pi.mjs';
 
 // Fixture lines built to pi-docs/session-format.md + message-types.md: line 1 a SessionHeader
@@ -61,4 +63,28 @@ test('pi source: malformed lines skipped, unreadable file gives null records', (
   const r2 = read({ hook_event_name: 'pi SessionEnd', transcript_path: '/no/such/file' }, 'x');
   assert.equal(r2.records, null);
   assert.equal(r2.signalEveryRun, false);
+});
+
+test('logStub via CLI: pi SessionEnd sets closed, pi compaction does not', () => {
+  const bank = tmp(), repo = mkrepo('p_pi_end'), dir = join(bank, 'work/p_pi_end/log');
+  const fix = join(tmp(), 'pi-session-end.jsonl');
+  writeFileSync(fix, [header, userMsg].map(l => JSON.stringify(l)).join('\n') + '\n');
+  const runStub = event => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ session_id: 'piab12cd34', cwd: repo, hook_event_name: event, transcript_path: fix }), encoding: 'utf8' });
+  // poll briefly for the stub file (CLI writes it before exit)
+  const stubFile = () => {
+    for (let i = 0; i < 20; i++) {
+      const f = readdirSync(dir).find(x => x.includes('ab12cd34'));
+      if (f) return join(dir, f);
+    }
+    assert.fail('stub file not found');
+  };
+
+  // pi SessionEnd: stub gets closed: frontmatter
+  assert.equal(runStub('pi SessionEnd').status, 0);
+  assert.match(readFileSync(stubFile(), 'utf8'), /^---\nclosed: \d{4}-\d\d-\d\dT/m);
+
+  // pi compaction: fresh stub, no closed: line (matches Claude PreCompact)
+  rmSync(stubFile());
+  assert.equal(runStub('pi compaction').status, 0);
+  assert.doesNotMatch(readFileSync(stubFile(), 'utf8'), /^closed:/m);
 });
