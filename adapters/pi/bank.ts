@@ -17,6 +17,8 @@ type ExecResult = { stdout?: string; code?: number };
 type PiExec = (command: string, args: string[], options: ExecOptions) => Promise<ExecResult>;
 type Ctx = { sessionManager: { getSessionId: () => string } };
 type BeforeAgentStartEvent = { systemPrompt: string };
+type ToolCallEvent = { tool: string; input?: { command?: string } };
+type BlockResult = { block: boolean; reason: string };
 
 // pi.exec, bound when a pi host registers (its process management, no stdio handle to pipe through).
 let hostExec: PiExec | null = null;
@@ -51,7 +53,7 @@ export function detached(args: string[], input: object): void {
   } catch (e) { console.error('bank:', e instanceof Error ? e.message : e); }
 }
 
-export default function (pi: ExtensionAPI): void {
+export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const injected = new Set<string>(); // sessions whose context commands already ran; no re-read at compaction
 
@@ -63,11 +65,27 @@ export default function (pi: ExtensionAPI): void {
     const sid = ctx.sessionManager.getSessionId();
     if (injected.has(sid)) return undefined; // once per session
     const [glossary, protocol, rules, index] = await Promise.all([
-      bank(['context', 'glossary']), bank(['context', 'protocol']),
-      bank(['context', 'rules', '--global']), bank(['context', 'index']),
+      bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
+      bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
     ]);
     injected.add(sid);
     const joined = [glossary, protocol, rules, index].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
     return { systemPrompt: joined ? `${event.systemPrompt}\n\n${joined}` : event.systemPrompt };
+  });
+
+  // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
+  // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
+  // output, spawn error) returns undefined: the tool proceeds.
+  pi.on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
+    if (event.tool !== 'bash') return undefined;
+    const command = event.input?.command;
+    if (typeof command !== 'string' || !command) return undefined;
+    const out = await bankFn(['git-guard'], { input: { tool_name: 'Bash', tool_input: { command }, cwd: process.cwd() } });
+    if (!out) return undefined;
+    let reply: { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } };
+    try { reply = JSON.parse(out); } catch { return undefined; }
+    const d = reply?.hookSpecificOutput;
+    if (d?.permissionDecision !== 'deny') return undefined;
+    return { block: true, reason: d.permissionDecisionReason ?? '' };
   });
 }

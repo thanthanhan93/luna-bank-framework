@@ -7,14 +7,15 @@ import assert from 'node:assert/strict';
 const canTs = !!process.features.typescript;
 
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index').
-async function setup(execImpl) {
+// bankImpl (optional) fakes the bank() spawn layer for stdin-piped calls (git-guard); register(pi, bankImpl).
+async function setup(execImpl, bankImpl) {
   const { default: register } = await import('./bank.ts');
   const events = {}, calls = [];
   const pi = {
     on: (event, handler) => { events[event] = handler; },
     exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return execImpl ? execImpl(cmd, args, opts) : { stdout: '' }; },
   };
-  register(pi);
+  register(pi, bankImpl);
   const ctx = sid => ({ sessionManager: { getSessionId: () => sid } });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
@@ -61,4 +62,38 @@ test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => 
   await h.run('s-timeout');
   assert.equal(h.calls.length, 4);
   for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
+});
+
+// ADR 0038 bullet 2: tool_call on bash pipes the git-guard JSON to `bank.mjs git-guard`;
+// a deny reply ({ hookSpecificOutput: { permissionDecision: 'deny', ... } }) becomes { block: true, reason }.
+test('bash tool_call denied by git-guard blocks with the reason', { skip: !canTs }, async () => {
+  let payload;
+  const h = await setup(null, async (args, opts) => {
+    assert.deepEqual(args, ['git-guard']);
+    payload = opts.input;
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
+  });
+  const res = await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
+  assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
+});
+
+test('allowed command or guard failure does not block', { skip: !canTs }, async () => {
+  // allow reply: no permissionDecision
+  let h = await setup(null, async () => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse' } }));
+  let res = await h.events.tool_call({ tool: 'bash', input: { command: 'git status' } });
+  assert.equal(res, undefined);
+  // guard failure: bank() resolves '' (spawn error, timeout, non-zero exit)
+  h = await setup(null, async () => '');
+  res = await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  assert.equal(res, undefined);
+});
+
+test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
+  let called = 0;
+  const h = await setup(null, async () => { called++; return ''; });
+  const res = await h.events.tool_call({ tool: 'read', input: { path: 'notes/log.md' } });
+  assert.equal(res, undefined);
+  assert.equal(called, 0);
+  assert.equal(h.calls.length, 0); // nothing through pi.exec either
 });
