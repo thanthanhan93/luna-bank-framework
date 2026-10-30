@@ -2,13 +2,13 @@
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
+import { BANK, mds, dirs, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
-export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
+export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, OC_MAX = 28000;
 const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
 
 export function rulesOf(scope) {
@@ -54,7 +54,7 @@ export function rulesOutput(proj, global = false) {
   const HEAD = '# Bank rules & work (loaded at session start)';
   const join_ = () => { const b = out.filter(x => x.t).map(x => x.t).join('\n\n'); return b ? `${HEAD}\n\n${b}\n` : '\n'; };
   // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
   if (join_().length < budget) return join_();
   for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
   const rules = out.filter(x => x.k === 'rule');
@@ -89,4 +89,18 @@ export function indexOutput(proj) {
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
   return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
+}
+
+// Project skills only (global skills are linked into the skills dir). Only the description is clipped; the absolute path stays whole.
+export function skillsOutput(proj) {
+  if (!proj) return '';
+  const root = join(BANK, 'skills', proj), items = [];
+  for (const name of dirs(root).sort()) {
+    const file = join(root, name, 'SKILL.md'), p = existsSync(file) ? load(file) : null;
+    if (!p || !p.fm || !p.fm.description) continue;
+    items.push(`- ${name}: ${clip(String(p.fm.description), 120)} (${file})`);
+  }
+  if (!items.length) return '';
+  const head = `# SKILLS: project skills under ${BANK}/skills/${proj} (read the SKILL.md when a trigger matches)`;
+  return [head, ...items.slice(0, SKILLS_MAX - 1)].join('\n') + '\n';
 }
