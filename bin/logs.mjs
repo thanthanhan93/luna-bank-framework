@@ -57,6 +57,13 @@ function stubSection(content, name) {
   return out;
 }
 
+// Transcript path of a stub (`transcript:` line, leading `~` expanded); null for empty, `?` or an opencode pointer. No existence check.
+export const stubTranscript = raw => {
+  const tr = raw.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
+  if (!tr || tr === '?' || tr.startsWith('opencode ')) return null;
+  return tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+};
+
 // Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
 export function logState(fullPath, f, p, now = Date.now()) {
   let st; try { st = statSync(fullPath); } catch { return null; }
@@ -64,8 +71,8 @@ export function logState(fullPath, f, p, now = Date.now()) {
   const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
   let liveTr = false;
   if (isStub(f) && !isClosed) {
-    const tr = p?.raw?.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
-    let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
+    const x = stubTranscript(p?.raw || '');
+    let ts = null; if (x && existsSync(x)) try { ts = statSync(x); } catch {}
     liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
