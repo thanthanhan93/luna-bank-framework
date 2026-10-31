@@ -465,3 +465,21 @@ test('log-stub: opencode read tool lands in files read', () => {
   const t = filesStub(bank, repo, { session_id: 'ses_123456789012ocococ12', hook_event_name: 'opencode' }, { PATH: `${bin}:${process.env.PATH}` });
   assert.match(t, /files read:\n- \/abs\/x\.ts\n/);
 });
+
+test('logStub returns wrote or skip', () => {
+  const bank = tmp(), repo = mkrepo('p28'), nogit = tmp(), dir = tmp();
+  const line = (type, text) => JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', message: { content: text } }) + '\n';
+  const withUser = join(dir, 'u.jsonl'), noUser = join(dir, 'n.jsonl');
+  writeFileSync(withUser, line('user', 'hello'));
+  writeFileSync(noUser, line('assistant', [{ type: 'text', text: 'hi' }]));
+  const call = hook => {
+    const script = `const { logStub } = await import('./stub.mjs'); process.stdout.write(String(logStub(${JSON.stringify(typeof hook === 'string' ? hook : JSON.stringify(hook))})));`;
+    const r = spawnSync('node', ['--input-type=module', '-e', script], { env: { ...process.env, MEMORY_BANK: bank }, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr); return r.stdout;
+  };
+  const h = (sid, tr, cwd) => ({ session_id: sid, transcript_path: tr, cwd, hook_event_name: 'SessionEnd' });
+  assert.equal(call(h('abcdef12-3456', withUser, repo)), 'wrote');
+  assert.equal(call('not json'), 'skip');
+  assert.equal(call(h('abcdef12-9999', noUser, repo)), 'skip');
+  assert.equal(call(h('abcdef12-7777', withUser, nogit)), 'skip');
+});

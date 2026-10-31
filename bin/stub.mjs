@@ -28,15 +28,15 @@ const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assista
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
 // (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
 export function logStub(input) {
-  let h; try { h = JSON.parse(input); } catch { return; }
-  if (!isDir(BANK)) return; // never create a bank at a mistyped path
+  let h; try { h = JSON.parse(input); } catch { return 'skip'; }
+  if (!isDir(BANK)) return 'skip'; // never create a bank at a mistyped path
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
   const dir = resolveDir(h.cwd);
   const proj = dir && project(dir);
-  if (!proj) return;
+  if (!proj) return 'skip';
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
-  stubRun(h, proj, dir);
+  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return 'skip'; } catch {}
+  return stubRun(h, proj, dir) ? 'wrote' : 'skip';
 }
 
 // cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
@@ -157,17 +157,17 @@ export function scanSession(read, proj, dir) {
 
 const END_EVENTS = ['SessionEnd', 'pi SessionEnd', claudeSource.SWEEP_EVENT, piSource.SWEEP_EVENT]; // events that close a session; closed: = last record ts
 
-// Writes/updates/removes the stub for one session.
+// Writes/updates/removes the stub for one session; true only when the stub file was written.
 function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
-  if (!/^[\w-]{8,}$/.test(sid)) return;
+  if (!/^[\w-]{8,}$/.test(sid)) return false;
   const src = SOURCES.find(s => s.applies(h, sid));
-  if (!src) return;
+  if (!src) return false;
   const read = src.read(h, sid);
   const dir = join(BANK, 'work', proj, 'log'), id = read.id8, stub = mds(dir).find(f => stubId(f) === id);
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
-  if (read.records !== null && !S.user) return;
+  if (read.records !== null && !S.user) return false;
   const isSessionEnd = END_EVENTS.includes(h.hook_event_name);
   const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir);
   if (isSessionEnd) {
@@ -190,4 +190,5 @@ function stubRun(h, proj, cwdDir) {
   const prevClosed = stub ? parse(prevText).fm?.closed : '', keepClosed = !isSessionEnd && prevClosed && !(S.lastTs && Date.parse(S.lastTs) > closedMs(prevText)); // a newer transcript than closed: reopens the stub
   const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, String(prevClosed)) : stubContent, out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: existing tests pin closed: as the first key
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
+  return true;
 }
