@@ -73,7 +73,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CLAUDE.md ## Design rules, enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/frontmatter.mjs', 'bin/logs.mjs', 'bin/secrets.mjs', 'bin/time.mjs', 'bin/util.mjs', 'bin/curate-lib.mjs'];
+const LEAVES = ['bin/paths.mjs', 'bin/frontmatter.mjs', 'bin/logs.mjs', 'bin/secrets.mjs', 'bin/time.mjs', 'bin/util.mjs', 'bin/curate-lib.mjs', 'bin/tokens.mjs'];
 const designFiles = () => [
   ...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'testkit.mjs').map(f => `bin/${f}`),
   ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => `bin/cmd/${f}`),
