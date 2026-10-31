@@ -1,6 +1,7 @@
 // Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/stub.mjs
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { join } from 'node:path';
+import { subagentDir } from './cc-usage.mjs';
 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
@@ -9,7 +10,7 @@ const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...J
 // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
 function subRecords(h) {
   if (!h.transcript_path) return [];
-  const subDir = join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents');
+  const subDir = subagentDir(h.transcript_path);
   return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
 }
 

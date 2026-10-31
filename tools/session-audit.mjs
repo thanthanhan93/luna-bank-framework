@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { today as localToday } from '../bin/time.mjs';
+import { usageByMessage, projectsDir, subagentDir } from '../bin/cc-usage.mjs';
 
 const READ_BIG_LINES = 300, BASH_BIG_BYTES = 15000, CW_REBUILD_TOKENS = 30000, BIG_ITEM_TOKENS = 4000;
 const TOP_SOURCES = 12, TOP_ITEMS = 8, TOP_RUNS = 5, TOP_FILES = 5, CHARS_PER_TOKEN = 3.5, IMAGE_BYTES = 6000;
@@ -19,7 +20,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[++i];
     else throw new Error('bad arg ' + a + '\n' + USAGE);
   }
-  o.since ||= today; o.root ||= path.join(os.homedir(), '.claude/projects');
+  o.since ||= today; o.root ||= projectsDir();
   o.routerDb ||= path.join(os.homedir(), '.9router/db/data.sqlite');
   return o;
 }
@@ -43,7 +44,7 @@ export function collect(o) {
       const fp = path.join(p, e.name);
       if (e.isFile() && e.name.endsWith('.jsonl') && (!o.session || e.name.startsWith(o.session)) && fs.statSync(fp).mtimeMs >= lo) mainFiles.push(fp);
       if (e.isDirectory() && (!o.session || e.name.startsWith(o.session))) {
-        const sd = path.join(fp, 'subagents'); if (!fs.existsSync(sd)) continue;
+        const sd = subagentDir(fp + '.jsonl'); if (!fs.existsSync(sd)) continue;
         for (const s of fs.readdirSync(sd)) if (/^agent-.*\.jsonl$/.test(s) && fs.statSync(path.join(sd, s)).mtimeMs >= lo) subFiles.push(path.join(sd, s));
       }
     }
@@ -63,8 +64,7 @@ export function collect(o) {
   };
   const tot = (kind, model) => (R.totals[kind][model] ??= { turns: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 });
   const waste = R.waste, spawnIds = new Set();
-  // usage per unique message id: max of every counter (streamed records grow)
-  const usageByFile = recs => { const by = new Map(); for (const r of recs) { const m = r.message; if (m?.role === 'assistant' && m.usage && inWin(r)) { const u = m.usage; let e = by.get(m.id); if (!e) by.set(m.id, e = { model: m.model || '?', input: 0, cw: 0, cr: 0, out: 0 }); e.input = Math.max(e.input, u.input_tokens || 0); e.cw = Math.max(e.cw, u.cache_creation_input_tokens || 0); e.cr = Math.max(e.cr, u.cache_read_input_tokens || 0); e.out = Math.max(e.out, u.output_tokens || 0); } } return by; };
+  const usageByFile = recs => usageByMessage(recs, inWin); // one owner: bin/cc-usage.mjs
   const toolSignals = (recs, st) => {
     const pend = {}, readCount = {};
     for (const r of recs) {
