@@ -53,7 +53,7 @@ removeLink(join(CFG, 'bank'), bankTarget);
 
 // 3. Claude skills and agents pointing into ROOT
 // Skills: scan ~/.claude/skills and skillsHome() (the same dir unless CLAUDE_CONFIG_DIR is set); remove links into ROOT and bank-owned skill links (isOurs, dangling included).
-for (const skillsDir of new Set([join(HOME, '.claude', 'skills'), skillsHome()])) {
+for (const skillsDir of new Set([skillsHome({}, HOME), skillsHome()])) {
   if (!existsSync(skillsDir)) continue;
   for (const f of readdirSync(skillsDir)) { const p = join(skillsDir, f); removeLink(p, ROOT, isOurs(p)); }
 }

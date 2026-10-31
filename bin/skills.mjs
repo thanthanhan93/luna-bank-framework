@@ -1,4 +1,4 @@
-// Domain module: learned-skill links (bank skills/global -> harness skills dir). Owns the skills-dir path and the "ours" rule.
+// Domain module: learned-skill links (bank skills/global -> harness skills dir). Owns skillsHome, the "ours" rule, link sync and skill lint/warnings; skill constants live in paths.mjs.
 import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
@@ -18,7 +18,7 @@ export const isOurs = (linkPath, bank = BANK) => {
   return [rp(bank), bank].some(b => b && (t + sep).startsWith(join(b, 'skills') + sep));
 };
 
-// Returns output lines: `created|conflict|removed <dest>/<name>`; a correct link yields none. Never throws.
+// Returns output lines: `created|relinked|conflict|removed <dest>/<name>`; a correct link yields none. Never throws.
 export const syncSkills = (bank = BANK, dest = skillsHome()) => {
   const out = [];
   try {
@@ -31,7 +31,12 @@ export const syncSkills = (bank = BANK, dest = skillsHome()) => {
       const l = join(dest, n), target = join(rp(bank), 'skills', 'global', n);
       try {
         const st = lst(l);
-        if (st) { out.push(...(st.isSymbolicLink() && (readlinkSync(l) === target || rp(l) === target) ? [] : [`conflict ${l}`])); continue; }
+        if (st) {
+          if (st.isSymbolicLink() && (readlinkSync(l) === target || rp(l) === target)) continue;
+          if (isOurs(l, bank)) { unlinkSync(l); symlinkSync(target, l); out.push(`relinked ${l}`); } // our link, stale target (bank moved, skill moved scope)
+          else out.push(`conflict ${l}`);
+          continue;
+        }
         mkdirSync(dest, { recursive: true });
         try { symlinkSync(target, l); out.push(`created ${l}`); }
         catch (e) { if (!(e.code === 'EEXIST' && lst(l)?.isSymbolicLink() && readlinkSync(l) === target)) out.push(`conflict ${l}`); }

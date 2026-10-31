@@ -333,6 +333,14 @@ test('context skills over the cap ends with a not-listed count line', () => {
   assert.equal(o.length, SKILLS_MAX); assert.match(o.at(-2), /^- s37:/); assert.equal(o.at(-1), '- (+22 more not listed)');
 });
 
+test('context skills at 39 items lists all and prints no not-listed line', () => {
+  const bank = tmp(), repo = mkrepo('sk5c');
+  for (let i = 0; i < 39; i++) put(bank, `skills/sk5c/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
+  const out = run(bank, repo, 'context', 'skills').stdout;
+  assert.doesNotMatch(out, /more not listed/);
+  assert.equal(out.split('\n').filter(l => l.startsWith('- s')).length, 39);
+});
+
 test('context skills keeps the whole absolute path for a long description', () => {
   const bank = tmp(), repo = mkrepo('sk6'), name = 'a-rather-long-skill-folder-name';
   put(bank, `skills/sk6/${name}/SKILL.md`, skill(name, 'd'.repeat(300)));

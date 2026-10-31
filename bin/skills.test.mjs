@@ -61,6 +61,15 @@ test('syncSkills leaves a foreign symlink untouched and prints conflict', () => 
   assert.equal(readlinkSync(join(dest, 'a')), other);
 });
 
+test('syncSkills relinks our link that points at another bank skill dir', () => {
+  const bank = tmp(), dest = tmp(), d = mkSkill(bank, 'a');
+  const old = join(bank, 'skills', 'proj', 'a'); mkdirSync(old, { recursive: true });
+  symlinkSync(realpathSync(old), join(dest, 'a'));
+  assert.deepEqual(S.syncSkills(bank, dest), [`relinked ${join(dest, 'a')}`]);
+  assert.equal(realpathSync(join(dest, 'a')), realpathSync(d));
+  assert.deepEqual(S.syncSkills(bank, dest), []);
+});
+
 test('syncSkills removes our dangling link', () => {
   const bank = tmp(), dest = tmp(), d = mkSkill(bank, 'a');
   S.syncSkills(bank, dest);
