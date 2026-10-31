@@ -19,7 +19,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
-- **You never edit** `knowledge/`, `work/*/backlog/`, logs, or `rules/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
+- **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
 - **No auto-fix.** `bank check` failures print as `warn:` lines at commit: report, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
@@ -44,33 +44,36 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Greps each fact claim against its project's repo; writes `claims-fact-grepped.json` (claims carry `grep` hits, or `ungrepped: true` when the repo is unknown or grep failed).
    Failure: stop, report the error.
 5. **Inputs**: `bank curate inputs --run <id>`.
-   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `name: <first description line>`), `decisions-rule.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
+   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `<name> | <owner> | <path> | <first description line>`), `decisions-rule.txt`, `decisions-skill.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
    Failure: stop, report the error.
-6. **Write knowledge and draft rules** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
+6. **Write knowledge and draft rules and skills** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
      Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `decisions=<run dir>/decisions-note.txt`, `out=<run dir>/writer/manifest.json`.
      Writes the knowledge note files and the manifest.
-   - **Draft rules**: spawn ONE `curate-drafter`.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `out=<run dir>/drafts.json`.
-     Writes staged rules under `<run dir>/rules/<scope>/<slug>.md` and `drafts.json`.
+   - **Draft rules and skills**: spawn ONE `curate-drafter`; it picks rule, learned skill or skip per group.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `decisions_skill=<run dir>/decisions-skill.txt`, `out=<run dir>/drafts.json`.
+     Writes staged rules under `<run dir>/rules/<scope>/<slug>.md`, staged skills under `<run dir>/skills/<scope>/<name>/SKILL.md` and `drafts.json`.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
 7. **Verify**: only after the writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks the writer manifest (`writer/manifest.json`) against note mtimes, the draft staged files, and prints summary lines.
    Keep its `<new|updated> <slug>: <summary> (src: <log>)` and `skip <reason>: <n>` lines for the step 8 report.
+   Show the user every `warn:` line verify prints (e.g. `warn: skill edit <target> removes <n> of <m> lines`) before step 8; verify exits 0 on a warn.
    On failure: respawn the writer or drafter once with the verify error lines appended to its task prompt, rerun verify.
    Still failing: stop, report errors.
-8. **Report changes, approve rules**:
-   Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft template live there.
+8. **Report changes, approve rules and skills**:
+   Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
    **Report**: show the user one block, in the user's language, of every bank change of this run, in that ref's Report block layout.
-   Then the rule-draft flow:
-   Run `bank curate apply --run <id> --show` and render per that ref's Rule drafts section: the MANIFEST block first (writer note targets with status, claims, summary, reason), then the Skipped block, then drafts in batches of at most 10.
+   Then the draft flow (rules and skills):
+   Run `bank curate apply --run <id> --show` and render per that ref's Rule drafts and Skill drafts sections: the MANIFEST block first (writer note targets with status, claims, summary, reason), then the Skipped block, then drafts in batches of at most 10.
+   A skill draft is reviewed in the same y/n/e batches as rule drafts, with the same `[i/n]` numbering.
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
-   `e`: take the user's text, edit the staged file under `<run dir>/rules/...`, rerun `--show`, re-render that draft, ask y/n again.
+   `e`: take the user's text, edit the staged file under `<run dir>/rules/...` or `<run dir>/skills/...`, rerun `--show`, re-render that draft, ask y/n again.
    After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (a veto undoes the note: `new` removes the file, `updated` restores it from the run's start commit).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 9.
    No drafts (or all drafter-skipped): step 9.
+   A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 9. **Commit**: `bank curate commit --run <id>`.
-   Marks logs curated, also records this run's drafter and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
+   Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
