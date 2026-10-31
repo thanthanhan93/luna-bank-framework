@@ -9,7 +9,7 @@ import { writeJson } from './util.mjs';
 // One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, LOCK_STALE_MS, RUN_STALE_MS } = await import('./curate-runs.mjs');
+const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -113,4 +113,37 @@ test('gate: running run of another project, any unreviewed ready run, expired re
   c = tmp();
   mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now - 8 * D } });
   assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: true });
+});
+
+test('noticeRun: ready run is returned with its run id and status', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'ready', counts: { drafts: 2, updates: 1, newNotes: 3 }, at: now } });
+  const n = noticeRun(c, 'p', now);
+  assert.equal(n.run, 'r1');
+  assert.equal(n.status.state, 'ready');
+  assert.deepEqual(n.status.counts, { drafts: 2, updates: 1, newNotes: 3 });
+});
+
+test('noticeRun: reviewed, expired, running, legacy, other project and old failed runs give null', () => {
+  const now = Date.now();
+  const only = (id, o) => { const c = tmp(); mkrun(c, id, o); return noticeRun(c, 'p', now); };
+  assert.equal(only('r1', { status: { state: 'ready', at: now }, committed: true }), null);
+  assert.equal(only('r1', { status: { state: 'ready', at: now - 8 * D } }), null);
+  assert.equal(only('r1', { status: { state: 'running', at: now } }), null);
+  assert.equal(only('r1', {}), null);
+  assert.equal(only('r1', { project: 'q', status: { state: 'ready', at: now } }), null);
+  assert.equal(only('r1', { status: { state: 'failed', step: 'write', at: now - 8 * D } }), null);
+  assert.equal(noticeRun(join(tmp(), 'missing'), 'p', now), null);
+});
+
+test('noticeRun: recent failed run is returned; the newest of two runs wins', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'ready', at: now } });
+  mkrun(c, 'r2', { status: { state: 'ready', at: now } });
+  assert.equal(noticeRun(c, 'p', now).run, 'r2');
+  mkrun(c, 'r3', { status: { state: 'failed', step: 'write', at: now - 2 * D } });
+  const n = noticeRun(c, 'p', now);
+  assert.equal(n.run, 'r3');
+  assert.equal(n.status.state, 'failed');
+  assert.equal(n.status.step, 'write');
 });

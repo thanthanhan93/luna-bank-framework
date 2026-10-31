@@ -444,3 +444,40 @@ test('BANK_BG=1: context rules|index|glossary|protocol print nothing, agent stil
   const cg = bg(hook, 'context-guard');
   assert.equal(cg.status, 0); assert.equal(cg.stdout, ''); assert.equal(existsSync(mark), false);
 });
+
+const curRun = (bank, id, proj, status, extra = {}) => {
+  put(bank, `.cache/curate/${id}/units.json`, JSON.stringify({ project: proj, files: { 'a.md': 'h' } }));
+  put(bank, `.cache/curate/${id}/status.json`, JSON.stringify({ project: proj, at: Date.now(), ...status }));
+  if (extra.committed) put(bank, `.cache/curate/${id}/committed.txt`, 'x');
+};
+const setLogs = (bank, proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-02-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
+
+test('rulesOutput: ready run prints a review notice; failed run prints the failed step; none prints neither', () => {
+  const bank = tmp(), repo = mkrepo('pn1');
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /curate run/);
+  curRun(bank, 'r-ready', 'pn1', { state: 'ready', counts: { drafts: 2, updates: 1, newNotes: 3 } });
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /curate run r-ready ready: 2 rule drafts, 1 note updates, 3 new notes; run \/curate review/);
+  const bank2 = tmp(), repo2 = mkrepo('pn2');
+  curRun(bank2, 'r-bad', 'pn2', { state: 'failed', step: 'write' });
+  assert.match(run(bank2, repo2, 'context', 'rules').stdout, /curate run r-bad failed at write/);
+});
+
+test('rulesOutput: notice sits before the "session logs not curated" line', () => {
+  const bank = tmp(), repo = mkrepo('pn3');
+  setLogs(bank, 'pn3', 2);
+  curRun(bank, 'r1', 'pn3', { state: 'ready', counts: { drafts: 0, updates: 0, newNotes: 1 } });
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.ok(o.indexOf('curate run r1 ready') >= 0 && o.indexOf('curate run r1 ready') < o.indexOf('session logs not curated'));
+});
+
+test('rulesOutput: "Run curate now?" dropped when a running or ready run of the project exists, kept for failed, expired or no run', () => {
+  const ask = /Run curate now\?/, D = 864e5;
+  const mk = (proj, status) => { const bank = tmp(), repo = mkrepo(proj); setLogs(bank, proj, 5); if (status) curRun(bank, 'r1', proj, status); return run(bank, repo, 'context', 'rules').stdout; };
+  assert.match(mk('pa0'), ask);
+  assert.match(mk('pa1', { state: 'failed', step: 'write' }), ask);
+  assert.match(mk('pa2', { state: 'ready', at: Date.now() - 8 * D }), ask);
+  const running = mk('pa3', { state: 'running' }), ready = mk('pa4', { state: 'ready', counts: { drafts: 1, updates: 0, newNotes: 0 } });
+  assert.doesNotMatch(running, ask); assert.match(running, /5 session logs not curated/);
+  assert.doesNotMatch(ready, ask); assert.match(ready, /5 session logs not curated/);
+});

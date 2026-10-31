@@ -38,6 +38,18 @@ export function openRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
+// Newest run (by dir name) of the project that is ready, or failed with `at` within READY_EXPIRY_MS. The returned status carries the effective state (a stale running run reads as failed).
+export function noticeRun(cacheDir, project, now = Date.now()) {
+  if (!existsSync(cacheDir)) return null;
+  for (const run of readdirSync(cacheDir).sort().reverse()) {
+    const dir = join(cacheDir, run), s = readStatus(dir);
+    if (!s || s.project !== project) continue;
+    const state = runState(dir, now);
+    if (state === 'ready' || (state === 'failed' && now - s.at <= READY_EXPIRY_MS)) return { run, status: { ...s, state } };
+  }
+  return null;
+}
+
 export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
 
 // Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is removed and retaken once.
