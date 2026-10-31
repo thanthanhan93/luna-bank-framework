@@ -344,7 +344,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

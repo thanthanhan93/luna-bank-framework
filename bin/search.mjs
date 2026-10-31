@@ -1,10 +1,11 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync } from 'node:fs';
+import { readFileSync, rmSync, realpathSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from './infra/frontmatter.mjs'; // same frontmatter parser as `context index`
 import { mdsDeep } from './infra/fs.mjs';
+import { cacheRoot, dbPath, ensureCache } from './entity/cache.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -118,9 +119,8 @@ function open(bank, warn) {
 function open1(bank, warn) {
   let db;
   try {
-    mkdirSync(join(bank, '.cache'), { recursive: true });
-    try { writeFileSync(join(bank, '.cache', '.gitignore'), '*\n'); } catch { /* checked below */ }
-    db = new DatabaseSync(join(bank, '.cache', 'bank.db'));
+    ensureCache(bank, { swallow: true }); // a write failure is checked below
+    db = new DatabaseSync(dbPath(bank));
     db.exec('PRAGMA busy_timeout=5000'); db.exec('PRAGMA journal_mode=WAL'); schema(db);
     db.exec('BEGIN IMMEDIATE'); db.exec('COMMIT'); // write probe
   } catch (e) {
@@ -257,7 +257,7 @@ async function withRebuild(bank, warn, fn) {
   catch (e) {
     if (!isCorrupt(e)) throw e;
     warn('bank: search: cache corrupt or outdated; rebuilding');
-    for (const f of ['bank.db', 'bank.db-wal', 'bank.db-shm']) rmSync(join(bank, '.cache', f), { force: true });
+    for (const f of ['bank.db', 'bank.db-wal', 'bank.db-shm']) rmSync(join(cacheRoot(bank), f), { force: true });
     return fn();
   }
 }
