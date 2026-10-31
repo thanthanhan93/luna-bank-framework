@@ -37,7 +37,7 @@ Replaces the checkpoints the table marks Critic round.
 
 ## Done
 
-- Tests and checks pass; PR open; after it opened, the PR-diff review is run again as step 5's reviewer, fixes pushed to the PR branch by `git fetch`, merge `origin/main`, re-run step 4, `git push` (update the PR body when the diff changed), until zero findings (or cap 8 noted).
+- Tests and checks pass; PR open; after it opened, the PR-diff review is run again as step 5's reviewer, each fix round: `git fetch`, merge `origin/main`, re-run step 4, `git push` to the PR branch (update the PR body when the diff changed), until zero findings (or cap 8 noted).
 - A task needing more than 3 fix calls for its own tests and checks (review-round fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
 
