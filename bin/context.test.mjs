@@ -483,3 +483,13 @@ test('rulesOutput: "Run curate now?" dropped when a running or ready run of the 
   assert.doesNotMatch(running, ask); assert.match(running, /5 session logs not curated/);
   assert.doesNotMatch(ready, ask); assert.match(ready, /5 session logs not curated/);
 });
+
+test('curate review mode: SKILL.md documents /curate review for staged runs; veto discards the staged file', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'agent-skills/curate/references/report-format.md'), 'utf8');
+  assert.match(sk, /\/curate review/, 'SKILL.md has a /curate review mode');
+  assert.match(sk, /agent stages, human promotes/, 'Rules: agent stages, human promotes');
+  assert.match(sk, /always run `bank curate apply --run <id> --yes/, 'review mode always runs apply --yes, even with zero drafts');
+  assert.match(rf, /discards the staged file/, 'report-format veto bullet: a staged veto discards the staged file');
+});

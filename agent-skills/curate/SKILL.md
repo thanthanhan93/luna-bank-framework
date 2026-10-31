@@ -20,6 +20,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, or `rules/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
+  A bg run (`curate --bg`) stages notes under `<run dir>/stage/knowledge/`; `apply` promotes them into `knowledge/`: agent stages, human promotes.
 - **No auto-fix.** `bank check` failures print as `warn:` lines at commit: report, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
@@ -74,3 +75,15 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Marks logs curated, also records this run's drafter and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show any `warn:` lines to the user.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
+
+## Review mode
+`/curate review [<run id>]`: steps 8-9 only, on a staged run (`units.json` `staged: true`, made by `curate --bg`).
+No subagents, no prep, no extract or write.
+1. **Run id**: the argument, else the run id in the SessionStart notice (`curate run <id> ready ...`), else list `$MEMORY_BANK/.cache/curate/` newest first and take the newest run whose `status.json` has `state: ready`. None: stop and report.
+2. **Report**: step 8 as written (read `references/report-format.md` first), `bank curate apply --run <id> --show`.
+   Show lines `dropped stale: <log>`, `dropped note: <target>` and `dropped draft: <target>` verbatim: those units changed since prep and were removed from this review.
+   The user approves drafts only: staged notes are promoted unless vetoed; a veto discards the staged file.
+3. **Apply**: always run `bank curate apply --run <id> --yes <numbers|none> ...` even with zero drafts (apply promotes the staged notes); same `--decline-reasons` and `--veto-notes` rules as step 8.
+   Show lines `refused <target>: <reason>; ...` verbatim: that note was not promoted (`exists` or `target-changed`) and its units stay uncurated for a later run.
+   Exit 1 with `units went stale since --show; rerun --show`: rerun `--show`, ask again, apply again.
+4. **Commit**: step 9, `bank curate commit --run <id>`.
