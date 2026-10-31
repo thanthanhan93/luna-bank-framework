@@ -13,6 +13,7 @@ export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url))
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
 const cfgBank = () => { try { return realpathSync(join(CFG, 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
+// Skills constants live here, not in skills.mjs: paths is the leaf owner and skills.mjs imports it (one-way).
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
 export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills');
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;

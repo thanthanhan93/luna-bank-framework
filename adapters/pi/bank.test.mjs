@@ -3,7 +3,7 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
@@ -280,6 +280,23 @@ test('skillPaths follows MEMORY_BANK changed between calls', { skip: !canTs }, a
   assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-a'))).skillPaths[1], join(a, 'skills', 'global'));
   process.env.MEMORY_BANK = b;
   assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-b'))).skillPaths[1], join(b, 'skills', 'global'));
+});
+
+test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMORY_BANK is unset', { skip: !canTs }, async () => {
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, HOME: process.env.HOME };
+  try {
+    delete process.env.MEMORY_BANK;
+    const home = tmp(); process.env.HOME = home;
+    const h = await setup();
+    mkdirSync(join(home, 'bank', 'skills', 'global'), { recursive: true });
+    assert.equal((await h.events.resources_discover({}, h.ctx('s-home'))).skillPaths[1], join(home, 'bank', 'skills', 'global'));
+    const cfgBank = skillsBank();
+    mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
+    symlinkSync(cfgBank, join(home, '.config', 'luna-bank', 'bank'));
+    assert.equal((await h.events.resources_discover({}, h.ctx('s-cfg'))).skillPaths[1], join(realpathSync(cfgBank), 'skills', 'global'));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });
 
 test('before_agent_start injects context skills output', { skip: !canTs }, async () => {
