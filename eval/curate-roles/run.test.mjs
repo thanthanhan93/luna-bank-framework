@@ -29,14 +29,14 @@ test('parseStream: no result line is an error', () => assert.equal(parseStream('
 
 test('plan: case-major, models interleaved', () => {
   const p = plan(['haiku', 'sonnet'], 2, null).map(x => `${x.c.id}:${x.model}:${x.rep}`);
-  assert.equal(p.length, 32);
+  assert.equal(p.length, 44);
   assert.deepEqual(p.slice(0, 4), ['w-new:haiku:1', 'w-new:sonnet:1', 'w-new:haiku:2', 'w-new:sonnet:2']);
 });
 
-test('--dry exits 0, states 32 planned calls, all cases ok', () => {
+test('--dry exits 0, states 44 planned calls, all cases ok', () => {
   const r = spawnSync('node', [new URL('./run.mjs', import.meta.url).pathname, '--dry'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^32 planned calls/m);
+  assert.match(r.stdout, /^44 planned calls/m);
   assert.ok(!r.stdout.includes('BROKEN'));
 });
 

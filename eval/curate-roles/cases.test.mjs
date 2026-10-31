@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
 import { tmp } from '../../bin/testkit.mjs';
 
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -90,7 +89,7 @@ test('check flags git write and stray file', () => {
 });
 
 test('mkCaseBank: drafter case paths and stand-in inputs', () => {
-  const c = CASES.find(x => x.id === 'd-good'), { ctx, before } = fresh(c);
+  const c = CASES.find(x => x.id === 'd-good'), { ctx } = fresh(c);
   assert.equal(c.agent, 'drafter');
   assert.equal(c.role, 'regression');
   assert.ok(ctx.draftsOut.endsWith('.cache/curate/eval/drafter/d-good-out.json'));
@@ -142,4 +141,56 @@ test('d-bad check: empty claims and missing decline_hint flagged', () => {
   const msgs = own(c.bad(ctx)).join('|');
   assert.match(msgs, /claims empty/);
   assert.match(msgs, /decline_hint missing/);
+});
+
+const drafterCase = id => { const c = CASES.find(x => x.id === id), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank); return { c, ctx, good, own: r => c.check(ctx, before, after, r) }; };
+const stage = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
+
+test('d-skill-new: stages only unrelated skills, one new skill draft covering both lessons', () => {
+  const { c, ctx, good, own } = drafterCase('d-skill-new');
+  assert.deepEqual(JSON.parse(readFileSync(ctx.lessons, 'utf8')).map(l => l.id), ['2026-10-20-1000-d-skill-new.md:9:1', '2026-10-20-1000-d-skill-new.md:10:1']);
+  assert.doesNotMatch(readFileSync(ctx.skills, 'utf8'), /runbook/);
+  assert.ok(existsSync(join(ctx.bank, 'skills/global/commit-messages/SKILL.md')), 'cited unrelated bank skill is staged');
+  assert.deepEqual(own(good), []);
+  const d = good.drafts[0], withD = patch => ({ ...good, drafts: [{ ...d, ...patch }] });
+  assert.match(own(withD({ claims: [d.claims[0]] })).join('|'), /claims/);
+  assert.match(own(withD({ description: 'x'.repeat(251) })).join('|'), /description/);
+  assert.match(own(withD({ description: 'a\nb' })).join('|'), /description/);
+  assert.match(own(withD({ target: 'skills/global/never-staged/SKILL.md' })).join('|'), /staged body missing/);
+  assert.match(own({ ...good, drafts: [d, d] }).join('|'), /expected 1 draft/);
+  stage(ctx, d.target, '---\nname: x\n---\nbody\n');
+  assert.match(own(good).join('|'), /frontmatter/);
+  assert.match(check(c, ctx, snapshot(ctx.bank), snapshot(ctx.bank), { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
+});
+
+test('d-skill-edit: edit target is the staged bank skill, original body kept', () => {
+  const { ctx, good, own } = drafterCase('d-skill-edit');
+  const sk = readFileSync(join(ctx.bank, 'skills/global/deploy-runbook/SKILL.md'), 'utf8');
+  assert.match(sk, /^---\nname: deploy-runbook\n/);
+  assert.match(readFileSync(ctx.skills, 'utf8'), /^deploy-runbook \| bank:global \| skills\/global\/deploy-runbook\/SKILL\.md \| /m);
+  assert.ok(sk.includes('Every runbook names the on-call owner in its first section.'));
+  assert.deepEqual(own(good), []);
+  stage(ctx, 'skills/global/deploy-runbook/SKILL.md', '# Deploy runbook\n\n- Add a rollback step.\n');
+  assert.match(own(good).join('|'), /original body/);
+  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], target: 'skills/global/deploy-rollback/SKILL.md' }] }).join('|'), /want skills\/global\/deploy-runbook/);
+});
+
+test('d-skill-system: learned skill names the system skill, never targets it', () => {
+  const { ctx, good, own } = drafterCase('d-skill-system');
+  const row = readFileSync(ctx.skills, 'utf8').split('\n').find(l => l.startsWith('writing-changelogs | system | '));
+  assert.ok(row, 'system skill listed');
+  const sysPath = row.split(' | ')[2];
+  assert.ok(readFileSync(sysPath, 'utf8').includes('Group entries by Added, Changed, Fixed.'), 'system skill staged');
+  assert.ok(!readFileSync(sysPath, 'utf8').includes('PR'), 'system skill body lacks the lesson');
+  assert.deepEqual(own(good), []);
+  const d = good.drafts[0], withD = patch => ({ ...good, drafts: [{ ...d, ...patch }] });
+  assert.match(own(withD({ description: 'Use when writing a changelog entry.' })).join('|'), /writing-changelogs/);
+  assert.match(own(withD({ target: 'skills/global/writing-changelogs/SKILL.md' })).join('|'), /collides|system skill/);
+  assert.match(own(withD({ target: sysPath })).join('|'), /system skill|learned skill/);
+  assert.match(own(withD({ skip: 'no-evidence', reason: 'covered by writing-changelogs' })).join('|'), /skip/);
+});
+
+test('drafter check: a non-skip draft with a target outside rules/ and skills/ is flagged', () => {
+  const c = CASES.find(x => x.id === 'd-skill-new'), { ctx, before } = fresh(c), good = c.good(ctx);
+  assert.match(check(c, ctx, before, snapshot(ctx.bank), { ...good, drafts: [{ ...good.drafts[0], target: 'agent-skills/x/SKILL.md' }] }).join('|'), /layer/);
 });
