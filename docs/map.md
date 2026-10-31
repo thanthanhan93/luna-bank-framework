@@ -56,7 +56,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/backlog.mjs` reads this layout; exceptions: `bin/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: handoff notes.
-- `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
+- `bank:work/<p>/docs/`: project work docs: plans always; proposals, specs, reports, design notes when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:curate/decisions.jsonl`: decision ledger (one bank-wide file), written by `curate apply` (declines) and `curate commit` (skips) through `recordDecisions()`, read by `curateInputs()` into the slices; not a rule file.
 - Format and budgets: `protocol/protocol.md` and reference files; `bank check` enforces them.
