@@ -101,3 +101,28 @@ test('dropUnits: stub and noise files in logs are dropped', () => {
   assert.deepEqual(u.noise, []);
   assert.deepEqual(Object.keys(u.files), ['b.md']);
 });
+
+test('dropUnits: a drafter target escaping the run dir (../ or absolute) never deletes outside it', () => {
+  const R = fixture();
+  const out1 = join(R.dir, '..', 'outside-rel.txt'), out2 = join(tmp(), 'outside-abs.txt');
+  writeFileSync(out1, 'keep');
+  writeFileSync(out2, 'keep');
+  writeJson(join(R.dir, 'drafts.json'), [
+    { target: `../${out1.split('/').pop()}`, claims: ['a.md:4:1'] },
+    { target: out2, claims: ['a.md:5:1'] },
+  ]);
+  dropUnits(R, new Set(['a.md']));
+  assert.ok(existsSync(out1), 'relative escape deleted a file outside the run dir');
+  assert.ok(existsSync(out2), 'absolute target deleted a file');
+  rmSync(out1, { force: true });
+});
+
+test('dropUnits: a writer manifest target escaping the stage dir never deletes outside it', () => {
+  const R = fixture();
+  const outside = join(R.dir, '..', 'esc-note.md');
+  writeFileSync(outside, 'keep');
+  writeJson(join(R.dir, 'writer/manifest.json'), [{ target: '../../../esc-note', status: 'new', summary: 's', claims: ['a.md:3:1'] }]);
+  dropUnits(R, new Set(['a.md']));
+  assert.ok(existsSync(outside), 'manifest target escaped noteRoot');
+  rmSync(outside, { force: true });
+});

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './util.mjs';
-import { lessonGroups, groupSrc, noteRoot, reportPath, reportSrc, WRITES } from './curate-lib.mjs';
+import { lessonGroups, groupSrc, noteRoot, reportPath, reportSrc, safePath, WRITES } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 import { staleLogs, dropUnits } from './curate-stale.mjs';
@@ -103,16 +103,17 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
     const rel = reportPath(e);
-    const dest = join(BANK, rel), src = join(noteRoot(R), rel);
+    const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
     let reason = '';
-    if (e.status === 'new') {
+    if (!dest || !src) reason = 'bad-target';
+    else if (e.status === 'new') {
       if (existsSync(dest)) reason = 'exists';
     } else if (!existsSync(dest)) reason = 'target-changed';
     else {
       try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); } catch { reason = 'target-changed'; }
     }
     if (reason) {
-      rmSync(src, { force: true });
+      if (src) rmSync(src, { force: true });
       writeJson(mf, readJson(mf).filter(x => x?.target !== e.target));
       dropUnits(R, new Set(reportSrc(e)), { cascade: false });
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
@@ -136,12 +137,13 @@ function applyChosen(R, ctx) {
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
     if (
-      !d.target ||
+      typeof d.target !== 'string' ||
       !d.target.startsWith('rules/') ||
-      d.target.split('/').some(s => s === '..')
+      !safePath(BANK, d.target) ||
+      !safePath(R.dir, d.target)
     ) {
       console.error(
-        `bank: curate apply: target path outside rules/ or containing '..': ${d.target}`,
+        `bank: curate apply: target path outside rules/ or escaping the run or bank dir: ${d.target}`,
       );
       return 1;
     }

@@ -704,3 +704,17 @@ test('apply --yes: staged run without drafts.json still promotes notes, writes a
   assert.doesNotMatch(c.stderr, /missing apply\.json/);
   assert.equal(c.status, 0, c.stdout + c.stderr);
 });
+
+test('apply --yes: staged manifest target escaping the bank is refused, nothing written outside', () => {
+  const { b, id, d } = stagedNotes();
+  const mf = join(d, 'writer', 'manifest.json');
+  const esc = '../../esc-promote';
+  rmSync(join(b, '..', 'esc-promote.md'), { force: true }); // leftover of an earlier run in the shared tmpdir
+  writeFileSync(mf, JSON.stringify([...readJson(mf), { target: esc, status: 'new', summary: 'x', claims: [] }]));
+  wStaged(d, 'stage/knowledge/../../esc-promote.md', 'evil\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, '..', 'esc-promote.md')), 'wrote outside the bank');
+  assert.ok(!existsSync(join(b, 'knowledge', '..', '..', 'esc-promote.md')));
+  assert.deepEqual(applyJson(d).refused, [{ target: esc, reason: 'bad-target' }]);
+});

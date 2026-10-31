@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson } from './util.mjs';
-import { logOf, reportSrc, reportPath, noteRoot, WRITES } from './curate-lib.mjs';
+import { logOf, reportSrc, reportPath, noteRoot, safePath, WRITES } from './curate-lib.mjs';
 
 // Names in R.files whose bank file is missing or whose hash differs from prep (same test as unitProblems).
 export function staleLogs(R) {
@@ -39,7 +39,8 @@ export function dropUnits(R, logs, opts = { cascade: true }) {
         if (e && reportSrc(e).some(f => gone.has(f))) {
           if (WRITES.includes(e.status)) {
             out.notes.push(e.target);
-            rmSync(join(noteRoot(R), reportPath(e)), { force: true });
+            const f = safePath(noteRoot(R), reportPath(e));
+            if (f) rmSync(f, { force: true });
           }
         } else keep.push(e);
       }
@@ -54,7 +55,8 @@ export function dropUnits(R, logs, opts = { cascade: true }) {
       for (const d of drafts) {
         if (d && hits(d.claims, gone)) {
           if (!d.skip) out.drafts.push(d.target);
-          if (d.target) rmSync(join(R.dir, d.target), { force: true });
+          const f = safePath(R.dir, d.target);
+          if (f) rmSync(f, { force: true });
         } else keep.push(d);
       }
       writeJson(df, keep);

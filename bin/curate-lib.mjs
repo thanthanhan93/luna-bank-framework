@@ -1,6 +1,6 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, isAbsolute, sep } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { one, readJson, writeJson } from './util.mjs';
@@ -188,6 +188,13 @@ export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
 // Root holding note files: the run's stage dir for staged runs (units.json staged:true), else the bank.
 export const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
+// Owner of path-safety for untrusted relative targets (drafter/writer output): `root`-joined absolute path,
+// or null when rel is not a string, is absolute, has a `..` segment, or resolves outside root.
+export function safePath(root, rel) {
+  if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;
+  const base = resolve(root), full = resolve(base, rel);
+  return full.startsWith(base + sep) ? full : null;
+}
 export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
 
 // Writer manifest entries -> summary lines (also the commit body notes section).
