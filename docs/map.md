@@ -78,7 +78,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 ## Code architecture
 
-Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `infra/roots`, `infra/git`, `infra/fs`, `frontmatter`, `logs`, `secrets`, `time`, `util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
+Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `infra/roots`, `infra/git`, `infra/fs`, `infra/frontmatter`, `logs`, `infra/secrets`, `infra/time`, `infra/util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
 Target: layers as folders under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge), one `LAYERS` table, hot path derived from `hooks/hooks.json` and adapters, contract tests on recorded adapter fixtures.
 `main` does not match the target yet; rules for new code are in `CODING_STANDARDS.md`.
 Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
@@ -89,7 +89,7 @@ Entry points:
 - `bin/bank.mjs`: builds `USAGE` from `COMMANDS`, `printUsage()`, handles `--help`/`-h`, unknown command, the `NO_BANK` pre-check, the stdin TTY check, then calls the command's `run`; no module imports it (no cycle).
 - `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, needsBank, stdin, run}`); cmd files do not import it (no cycle).
 - `bin/cmd/`: one default-export descriptor file per command (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them.
-- Modules (flat in `bin/`; leaf first, imports go downward):
+- Modules (flat in `bin/` except the leaf owners under `bin/infra/`; leaf first, imports go downward):
   - `bin/infra/roots.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout), `OUT_MAX`, `cfgBank()`, `inRoot()`.
   - `bin/infra/git.mjs` (leaf): `git()`, `gitBank()`, `project()`, `branch()`.
   - `bin/infra/fs.mjs` (leaf): fs helpers `mds()`, `mdsDeep()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
@@ -97,7 +97,7 @@ Entry points:
   - `bin/infra/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals; owns the log/stub name format and the `session:` field, consumed by `bin/stub.mjs` and `bin/curate-prep.mjs`: `logs()`, `logState()` (live-transcript check skips `opencode ` pointer stubs), `extractSignals()`, `stubNoise()`, `isStub()`, `STUB_PREFIX`, `STUB_PREFIX_RE`, `stubId()`, `stubName()`, `sessionOf()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `itemPath()`, `claimPath()`, `itemRel()`, `bdirRel()`, `isOpen()`, `okId()`, `doneChecker()`, `claimedBy()`, `backlogOf()`, `slug()`, `byTaken()`, `itemLine()`, `closedTargets()`; sole owner of the backlog file layout; other modules ask it.
-  - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `skillsOutput()` (project skills only: one line per `bank:skills/<p>/<name>`, at most `SKILLS_MAX` lines incl. head; empty without a project), `rulesOf()`, `protocol()`, `protocolOutput()`, `glossary()`, `glossaryOutput()`; budget constants `INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `OC_MAX` exported (check imports them; `OUT_MAX` is in `bin/paths.mjs`); `ITEM_WARN`, `BACKLOG_MAX`, `CURATE_AT` internal to `rulesOutput()`.
+  - `bin/context.mjs`: SessionStart output: `rulesOutput()`, `indexOutput()`, `skillsOutput()` (project skills only: one line per `bank:skills/<p>/<name>`, at most `SKILLS_MAX` lines incl. head; empty without a project), `rulesOf()`, `protocol()`, `protocolOutput()`, `glossary()`, `glossaryOutput()`; budget constants `INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `OC_MAX` exported (check imports them; `OUT_MAX` is in `bin/infra/roots.mjs`); `ITEM_WARN`, `BACKLOG_MAX`, `CURATE_AT` internal to `rulesOutput()`.
   - `bin/recent.mjs`: session timeline: `recent()`, `recentData()`, `recentLine()`.
   - `bin/stub-claude.mjs` (leaf): Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup; exports `applies(h, sid)` and `read(h, sid)` (normalized records).
   - `bin/stub-opencode.mjs` (leaf): opencode session source for the log stub: `ses_` ids, `opencode session export`, export to normalized records; exports `applies(h, sid)` and `read(h, sid)`.
