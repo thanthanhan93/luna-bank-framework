@@ -40,7 +40,7 @@ A candidate for a rule, a skill instruction or a knowledge note; routed by /cura
 
 #### Decision ledger
 
-`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule draft the drafter skipped, a note the writer skipped. Written by /curate, never read whole: agents get bounded slices. `curate/` is a bank folder outside the four layers.
+`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule or skill draft the drafter skipped, a note the writer skipped. Written by /curate, never read whole: agents get bounded slices. `curate/` is a bank folder outside the four layers.
 
 ### Knowledge: `knowledge/<scope>/`
 
