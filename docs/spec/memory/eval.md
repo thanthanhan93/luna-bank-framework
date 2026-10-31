@@ -7,7 +7,7 @@
 In the framework repo:
 
 ```
-node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N]
+node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N] [--out DIR]
 ```
 
 Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank. The check reads the output and the transcript.
@@ -33,7 +33,7 @@ Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 line
 ## Token cost
 
 Recall alone hides what retrieval costs; the eval also reports tokens per retrieval and the useful share of them.
-`eval/tokens.mjs` owns estimation and usefulness (`est`, `resultUsage`, `pairResults`, `usefulOf`, `costOf`, `fmtCost`).
+`eval/tokens.mjs` owns estimation and usefulness (`est`, `size`, `meanSize`, `resultUsage`, `pairResults`, `parseIndex`, `parseSearchHits`, `usefulOfHits`, `hitCost`, `usefulOf`, `costOf`, `fmtCost`).
 The eval hook runs `context glossary`, `protocol`, `rules`, `index` and is read from `hooks/hooks.json` (`sessionStartHooks` in `eval/repo.mjs`), so the live start matches the real one.
 
 | Metric | Definition | Measured where |
@@ -56,7 +56,8 @@ Useful rule:
 
 Gold:
 - Each retrieval case lists its gold note paths in `eval/questions.mjs`; cases without gold report cost only (`n/a`).
-- Temporal gold is both notes (old and new), because the new note also holds the old value.
+- Stale gold is only the `-new` note: the superseded `-old` note is the trap, so reading it is not useful.
+- Temporal gold is both notes (old and new), because the new note also holds the old value, and the question asks for the value at a date, which may be the old one.
 - The dry run asserts every gold path is a key of the case fixture.
 
 Notes:

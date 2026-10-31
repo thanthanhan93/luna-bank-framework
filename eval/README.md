@@ -52,6 +52,7 @@ Sizes are bytes / `est` (chars/4).
 - One full knowledge note (project + global, whole file) is 1251 bytes / 312 `est` on average.
 - One search hit (path line + snippet lines) is 283 bytes / 71 `est`, for the one query `bank search` in the baseline (5 hits).
 - The `bank search` output for the query `bank search` is 1416 bytes / 353 `est`.
+- The Claude Code start of 10.7k `est` is above ADR 0032's "about 5-6k tokens": the ADR figure predates the glossary (1425 `est`) and the global rules (4640 `est` here), neither of which it counts.
 - The `bank search` numbers use fts-only mode (`--fts-only`), not hybrid.
 - The `rules` size varies between runs (4026 to 4282 bytes seen) because its output includes claim and recent-log lines.
 - opencode/pi `rules --global` sheds some of the 21 global rules (`not loaded (budget)`, observed), so the two totals are not like-for-like.
@@ -92,6 +93,8 @@ Actual: 0.88 + 0.65 + 0.60 = 2.13 USD (`usd` excludes haiku judge spend).
 | docs-lookup-1 | 132 | 100% | 1 | 103193 | 0.150 |
 | temporal-1 | 340 | 67% | 1 | 68956 | 0.126 |
 | temporal-2 | 263 | 55% | 1 | 103690 | 0.152 |
+
+The recall-1..4 rows (0.88 USD) come from a results file that was not kept (`eval/results/` is gitignored); the other rows trace to `eval/results/2026-10-31-0153-sonnet.json` (recall-5, stale-1..3) and `eval/results/2026-10-31-0154-sonnet.json` (entity-1, docs-lookup-1, temporal-1..2), both local only.
 
 Batch totals: recall-1..4 0.88 USD, recall-5 + stale-1..3 0.65 USD, entity-1 + docs-lookup-1 + temporal-1..2 0.60 USD.
 

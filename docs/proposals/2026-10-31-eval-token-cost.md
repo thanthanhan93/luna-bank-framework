@@ -7,8 +7,8 @@ Related: ADR 0032 (RULES budget, session-start ~5-6k tokens), ADR 0037:9 (rules 
 
 ## Problem
 The eval measures recall only; it records no token cost.
-- `eval/run.mjs:115` spawns `claude -p --output-format stream-json` and keeps only text and tool calls; usage and cost are discarded.
-- `eval/search.mjs` scores recall@k with no output size.
+- `eval/run.mjs` (the live runner) spawns `claude -p --output-format stream-json` and keeps only text and tool calls; usage and cost are discarded.
+- `eval/search.mjs` (`score`) scores recall@k with no output size.
 - No code in the repo estimates tokens; today's session-start size (~25.4k bytes, ~6.3k tokens at chars/4; superseded by the measured baseline in eval/README.md) is not recorded anywhere.
 - Topic 3 (cost-visible tiered retrieval) needs a baseline to show its gain: session-start tokens, per-question retrieval tokens, useful/total ratio, and the cost of one INDEX row, one search hit, one full note.
 
@@ -17,6 +17,7 @@ Out of scope: changing retrieval itself.
 ## Decision
 Add `eval/tokens.mjs` as the one owner of token estimation and usefulness, a static cost CLI, live per-case cost columns, and `tok/q` plus `useful%` in the search eval.
 Record the baseline in `eval/README.md`.
+The backlog Todo wording "in the proposal" is satisfied by this pointer: the numbers live in `eval/README.md`, not here.
 
 ### Metrics
 | name | definition | measured where |
@@ -35,12 +36,12 @@ Record the baseline in `eval/README.md`.
 - Gold = list of fixture note paths per case; cases without gold report cost only (`n/a`).
 - A unit is useful if it is a Read or whole `cat`/`head` of a gold file, a search hit block or rg/grep line naming a gold path, or the gold note's INDEX row.
 - A repeat read of the same file counts as total only.
-- Gold matches by bank-relative suffix: tool-call paths are absolute under the mkdtemp bank (`eval/run.mjs:54`), gold keys are `knowledge/<proj>/<file>`.
+- Gold matches by bank-relative suffix: tool-call paths are absolute under the mkdtemp bank (the temp bank dir made in `eval/run.mjs`), gold keys are `knowledge/<proj>/<file>`.
 - Ratio denominator = INDEX + knowledge retrieval tokens only.
   Protocol, glossary, rules and global rules are fixed start overhead: own columns, outside the ratio.
   Reason: ADR 0037:9 prices rules separately; folding them into the ratio would hide any tiered gain.
 - Gold is derived in the `rec`/`stale` helpers and set by hand on entity-1, docs-lookup-1, temporal-1, temporal-2.
-  Temporal gold is both notes (old and new), because the new note also holds the old value (`eval/questions.mjs:217,226`).
+  Temporal gold is both notes (old and new), because the new note also holds the old value (the temporal case definitions in `eval/questions.mjs`).
 - Notes filtered from the INDEX (`invalid_at`, entity-1) have INDEX usefulness 0; documented.
 - Dry run asserts every gold path is a key of the case fixture.
 
@@ -49,9 +50,9 @@ Record the baseline in `eval/README.md`.
   - `est(text)`.
   - `resultUsage(resultEvent)`: the one owner of the result-event usage fields (tokens in with cache, tokens out, cost, turns, duration, error flag); `curate-roles` and `curate-pilot` import it, no third copy. `costOf` maps it to the public keys `tok_in`, `tok_out`, `usd`, `turns`.
   - `pairResults(events)`: pairs `tool_use` to `tool_result` by id; counts `unmatched`. Test fixture is a real captured `claude -p` stream-json.
-  - `usefulOf(unit, gold)`: implements the rule above and `reached`.
+  - `usefulOf({ pairs, index }, gold)`: implements the rule above and `reached`.
 - Static CLI (`eval/tokens.mjs` main, or `eval/cost.mjs` if it grows), `--bank <path>` (default real bank), `--project <name>` (default current git project):
-  - spawns `bin/bank.mjs context <sub>` with cwd = a temp git repo named `<project>` (as `eval/run.mjs:51-58`) and `MEMORY_BANK=<bank>`; no new flag on `context`.
+  - spawns `bin/bank.mjs context <sub>` with cwd = a temp git repo named `<project>` (as the per-case repo setup in `eval/run.mjs`) and `MEMORY_BANK=<bank>`; no new flag on `context`.
   - Claude Code start = glossary + protocol + rules + index + `rules/global/*.md` (symlink load, `adapters.md:28`).
   - opencode/pi start = glossary, protocol, `rules --global`, index (only `rules` takes `--global`: `adapters/opencode/bank.js:33`, `adapters/pi/bank.ts:76-77`).
   - Also prints INDEX row average, `bank search` output size, bank commit sha, project.
@@ -61,7 +62,7 @@ Record the baseline in `eval/README.md`.
   - the eval hook adds `context glossary` so live start matches `hooks/hooks.json:9-21`.
 - `eval/search.mjs`:
   - runner shape `{paths, hits, status}`; `status` comes from `searchFull`, so sizing includes the `# mode:` line (`bin/search.mjs:292-293`).
-  - `evaluate` scores `paths` (`score()` unchanged, `eval/search.mjs:15-18,31-32`) and sizes `formatPlain({status, hits})`.
+  - `evaluate` scores `paths` (`score()` unchanged) and sizes `formatPlain({status, hits})`.
   - search runner calls `searchFull`; `rg` baseline runner returns `{paths, hits: null, status: null}`, so tok and useful% print `n/a`.
   - empty-`expected` queries count all hits as non-useful.
 - Tests: update `bin/search-eval.test.mjs:22,29-40,45` for the new runner shape; add one `evaluate` test with a hits-returning fake; `eval/tokens.test.mjs` for the four exports; a dry-run gold-key assertion.
@@ -83,6 +84,8 @@ Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
 - `eval/run.mjs --out DIR`: results directory.
 - `eval/cost.mjs --query` and `--json` flags.
 - `usd total` line in the live run output.
+- `eval/tokens.mjs` also exports `fmtCost` (console cost line), `parseIndex` (INDEX text to entries), `parseSearchHits` (`bank search` plain output to hits), `usefulOfHits` (one unit per search hit), `size` and `meanSize` (bytes and `est` of one text or the mean of many), and `hitCost` (tok and useful_tok of one search result, used by `eval/search.mjs`).
+- `eval/curate-pilot/run.mjs` and `eval/curate-roles/run.mjs` adopt `flagFrom` (from `eval/repo.mjs`) and `resultUsage` instead of private copies.
 - `resultUsage` in `eval/tokens.mjs`: shared usage parser (replaces the planned `usageOf` over `parseStream`).
 
 ## Rejected
