@@ -1,7 +1,7 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, rmSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, delimiter } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
@@ -17,6 +17,12 @@ export const put = mkput(2 * 3600);
 export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
 export const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
 export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
+// PATH value whose first `git` sleeps 3 s (past the old 2 s probe cap) then runs the real git: a loaded machine.
+export const slowGitShim = () => {
+  const shim = tmp(), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(shim, 'git'), `#!/bin/sh\nsleep 3\nexec ${real} "$@"\n`); chmodSync(join(shim, 'git'), 0o755);
+  return shim + delimiter + process.env.PATH;
+};
 export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q', ...(branch ? ['-b', branch] : [])); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
 export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());

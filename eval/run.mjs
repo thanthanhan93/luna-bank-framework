@@ -59,13 +59,15 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   return { bank, repo, cfg, v };
 }
 
+const contextIndex = e => sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], { MEMORY_BANK: e.bank }).stdout; // INDEX as the session sees it at start
+
 const dryRun = (q, e) => { // static checks, no claude
   if (opt.noBank) return { pass: true, why: 'ok (no-bank: nothing to check)' };
   const env = { MEMORY_BANK: e.bank };
   const err = [];
   const chk = sh(e.bank, 'node', [BANK_MJS, 'check'], env);
   if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
-  const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
+  const idx = contextIndex(e);
   const hooks = sessionStartHooks().map(h => sh(e.repo, 'sh', ['-c', h.command], env).stdout).join('');
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
   const rules = hooks + globals; // what the session sees: the SessionStart hooks' output (glossary, protocol, rules, index; same list as the live run) + symlinked global rules
@@ -107,7 +109,7 @@ async function judge(q, text, e) {
 
 async function realRun(q, e) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
-  const index = opt.noBank ? '' : sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], { MEMORY_BANK: e.bank }).stdout; // what the session saw at start, before the model can change the bank
+  const index = opt.noBank ? '' : contextIndex(e); // what the session saw at start, before the model can change the bank
   const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));

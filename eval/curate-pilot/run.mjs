@@ -4,12 +4,12 @@
 // cwd inside /tmp/curate-pilot. The real bank is never passed to a call; the Write tool is scoped to /tmp/curate-pilot.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readJson } from '../../bin/util.mjs';
 import { BANK } from '../../bin/paths.mjs';
 import { isStub, sessionOf } from '../../bin/logs.mjs';
 import { resultUsage } from '../tokens.mjs';
-import { flagFrom } from '../repo.mjs';
+import { flagFrom, sh } from '../repo.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -28,7 +28,6 @@ const opt = { arm: flag('arm', ''), jobs: +flag('jobs', 3), dry: argv.includes('
 if (!opt.arm || !(opt.arm === 'all' || ARMS[opt.arm])) { console.error('usage: run.mjs --arm P1|P2|P3|P2b|P3s|P5|A1|all [--jobs N] [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force] [--gt path]'); process.exit(2); }
 const arms = opt.arm === 'all' ? ALL : [opt.arm];
 
-const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
@@ -91,9 +90,9 @@ const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(rg:*)', 'Bash(
 const EXTRACT_TOOLS = [...READ_TOOLS, 'Write(//tmp/curate-pilot/**)']; // extractor writes its batch JSON to OUT only
 
 function setup(arm) {
-  const sb = sandbox(arm), r = sh('/bin/zsh', [join(HERE, 'setup.sh'), sb]);
+  const sb = sandbox(arm), r = sh(process.cwd(), '/bin/zsh', [join(HERE, 'setup.sh'), sb]);
   if (r.status !== 0) throw new Error(`setup.sh failed: ${r.stderr.slice(-300)}`);
-  sh('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: sb } }); // pre-build the cache so parallel extractors do not race
+  sh(process.cwd(), 'node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { MEMORY_BANK: sb }); // pre-build the cache so parallel extractors do not race
   return { sb, base: r.stdout.match(/BASE_SHA=(\w+)/)?.[1] };
 }
 

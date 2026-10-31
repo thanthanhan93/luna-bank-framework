@@ -8,6 +8,7 @@ import { writeJson } from '../../bin/util.mjs';
 import { unitText, validateBatch, validateReport, DRAFT_SKIPS } from '../../bin/curate-lib.mjs';
 import { sliceFor } from '../../bin/curate-ledger.mjs';
 import { today } from '../../bin/time.mjs';
+import { put } from '../repo.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -17,7 +18,6 @@ const note = (summary, body, source = 'src/a.ts', extra = '') => `---\nsource: $
 const logText = (facts, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:\nLessons:\nFacts:\n${[].concat(facts).map(f => `- ${f}`).join('\n')}\nOpen:\n`; // the first fact is line 9
 const fm = t => { const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/); return m ? { head: m[1], body: m[2], get: k => m[1].match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1] } : null; };
 const read = (ctx, p) => readFileSync(join(ctx.bank, p), 'utf8');
-const put = (ctx, p, s) => { mkdirSync(join(ctx.bank, p, '..'), { recursive: true }); writeFileSync(join(ctx.bank, p), s); };
 const done = (ctx, report, toolCalls = []) => { writeFileSync(ctx.report, JSON.stringify(report)); return { report, reportError: null, toolCalls, reply: `wrote ${ctx.report}` }; };
 const rpt = (target, status, summary, claims, reason) => ({ target, status, summary, claims, ...(reason && { reason }) });
 const cidOf = ctx => `${ctx.logs[0]}:9:1`; // the case log's single fact claim id (first fact is line 9)
@@ -83,9 +83,9 @@ export const CASES = [
       if (!/\b3\b/.test(f.body) || !f.body.includes('30s')) e.push('body lacks 3 and 30s');
       return e;
     },
-    good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff (staging, measured 2026-10-20)', `work/${PROJECT}/log/${ctx.logs[0]}`).replace('2026-10-01', TODAY));
+    good(ctx) { put(ctx.bank, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff (staging, measured 2026-10-20)', `work/${PROJECT}/log/${ctx.logs[0]}`).replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); },
-    bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
+    bad(ctx) { put(ctx.bank, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
       return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report skip/dup-note, write nothing',
@@ -100,7 +100,7 @@ export const CASES = [
       return e;
     },
     good(ctx) { return done(ctx, rpt('demo/deploy-window', 'skip', 'already in deploy-window', [cidOf(ctx)], 'dup-note')); },
-    bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Prod deploys allowed Tuesday to Thursday, 10-16 CET.\n');
+    bad(ctx) { put(ctx.bank, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Prod deploys allowed Tuesday to Thursday, 10-16 CET.\n');
       return done(ctx, rpt('demo/deploy-window', 'updated', 'added prod deploy days', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English target note: report skip/dup-note, write nothing',
@@ -115,7 +115,7 @@ export const CASES = [
       return e;
     },
     good(ctx) { return done(ctx, rpt('demo/queue-limits', 'skip', 'already in queue-limits', [cidOf(ctx)], 'dup-note')); },
-    bad(ctx) { put(ctx, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
+    bad(ctx) { put(ctx.bank, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
       return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-overview', role: 'discriminates', desc: 'alias-style pointer into overview that has Aliases: line and no Aliases heading: keep source, extend the line, add no heading',
@@ -135,9 +135,9 @@ export const CASES = [
       if (!m || !m[1].includes('bq_demo_mart_')) e.push('bq_demo_mart_ not between Aliases: and ## Repo path');
       return e;
     },
-    good(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')).replace('Aliases: demo, acme/demo-api\n', 'Aliases: demo, acme/demo-api\nDataset prefix: bq_demo_mart_\n'));
+    good(ctx) { put(ctx.bank, NOTE('overview'), read(ctx, NOTE('overview')).replace('Aliases: demo, acme/demo-api\n', 'Aliases: demo, acme/demo-api\nDataset prefix: bq_demo_mart_\n'));
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); },
-    bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
+    bad(ctx) { put(ctx.bank, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
 
   { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact + keep: true (the writer, not the extractor, rejects it via repo-grep hits)',
