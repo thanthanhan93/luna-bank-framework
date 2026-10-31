@@ -88,3 +88,20 @@ test('logStub via CLI: pi SessionEnd sets closed, pi compaction does not', () =>
   assert.equal(runStub('pi compaction').status, 0);
   assert.doesNotMatch(readFileSync(stubFile(), 'utf8'), /^closed:/m);
 });
+
+test('pi source: read maps to Read with absolute file_path', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-stub-'));
+  const fix = join(dir, 'session.jsonl');
+  const calls = asstMsg('e5f6a7b8', 'a1b2c3d4', '2024-12-03T14:00:05.000Z', [
+    { type: 'toolCall', id: 'r1', name: 'read', arguments: { path: 'src/a.ts' } },
+    { type: 'toolCall', id: 'r2', name: 'read', arguments: { filePath: '/abs/b.ts' } },
+    { type: 'toolCall', id: 'g1', name: 'grep', arguments: { pattern: 'x', path: 'src' } },
+  ]);
+  writeFileSync(fix, [header, userMsg, calls].map(l => JSON.stringify(l)).join('\n') + '\n');
+  const r = read({ hook_event_name: 'pi SessionEnd', transcript_path: fix }, 'sess-abcd1234');
+  const c = r.records[1].message.content;
+  assert.deepEqual(c[0], { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/proj/src/a.ts' } });
+  assert.deepEqual(c[1], { type: 'tool_use', id: 'r2', name: 'Read', input: { file_path: '/abs/b.ts' } });
+  assert.deepEqual(c[2].input, { pattern: 'x', path: 'src' });
+  rmSync(dir, { recursive: true });
+});
