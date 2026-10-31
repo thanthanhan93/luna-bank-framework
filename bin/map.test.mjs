@@ -535,8 +535,7 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
 });
 
 // Rule 4: no hand-written layer-name array outside LAYERS (proposal 4B). Array literals only; `join(...)` path arguments are covered by structure[owners].
-// Hits are review candidates, not all real copies: `bin/feature/context.mjs` (`contextMain` sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
-// NOT exempted here; a human reviews them when the layers entity is built. `bin/serve.mjs` KINDS includes 'work', which is not a layer per 4B, so it is a review item too.
+// Single-line array literals only: nested pairs and `serve.html` tabs are not seen, so they stay a review item.
 const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<path, text> -> 'file:line: layer-name array (<names>) - review: ...' per single-line array holding >=2 distinct layer names
   const bad = [];
   for (const [f, text] of files) {

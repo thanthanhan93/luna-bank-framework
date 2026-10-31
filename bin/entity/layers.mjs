@@ -3,11 +3,11 @@ import { SKILLS_DIR } from './skill.mjs';
 import { ruleProblems } from './rule.mjs';
 import { noteProblems } from './note.mjs';
 
-// name: layer name; dir: bank folder; context: `bank context <sub>` that serves it; lint: (rel, frontmatter) -> problems, for layers of <dir>/<scope>/<slug>.md files (skills lint by folder, see lintSkills).
+// dir: bank folder (the layer name); context: `bank context <sub>` that serves it; lint: (rel, frontmatter) -> problems, for layers of <dir>/<scope>/<slug>.md files (skills lint by folder, see lintSkills).
 export const LAYERS = [
-  { name: 'rules', dir: 'rules', context: 'rules', lint: ruleProblems },
-  { name: 'knowledge', dir: 'knowledge', context: 'index', lint: noteProblems },
-  { name: 'skills', dir: SKILLS_DIR, context: 'skills' },
+  { dir: 'rules', context: 'rules', lint: ruleProblems },
+  { dir: 'knowledge', context: 'index', lint: noteProblems },
+  { dir: SKILLS_DIR, context: 'skills' },
 ];
 
 export const WORK_DIR = 'work'; // bank folder of task state; not a layer, but every scan of the bank walks it
