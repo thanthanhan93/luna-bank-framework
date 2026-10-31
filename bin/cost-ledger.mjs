@@ -13,7 +13,7 @@ export const ledgerFile = (bank = BANK) => join(costDir(bank), 'ledger.jsonl');
 export const dashboardFile = (bank = BANK) => join(costDir(bank), 'dashboard.html');
 const seenFile = bank => join(costDir(bank), 'seen.json');
 const lockDir = bank => join(costDir(bank), 'ingest.lock');
-const ensureDir = bank => { ensureCacheIgnored(bank); mkdirSync(costDir(bank), { recursive: true }); };
+export const ensureCostDir = bank => { ensureCacheIgnored(bank); mkdirSync(costDir(bank), { recursive: true }); };
 
 const parse = t => t.split('\n').flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });
 const latest = rows => {
@@ -29,7 +29,7 @@ export function readLedger(bank = BANK) {
 
 // Appends one generation of rows per source: {src: [row, ...]}; a source with [] appends a tombstone so its old rows drop out.
 export function appendGen(bank, bySrc, gen = Date.now()) {
-  ensureDir(bank);
+  ensureCostDir(bank);
   const out = [];
   for (const [src, rows] of Object.entries(bySrc)) {
     if (!rows.length) out.push({ k: 'none', src, gen });
@@ -55,7 +55,7 @@ export const writeSeen = (bank, s) => writeJson(seenFile(bank), s);
 
 // Runs fn under the ingest lock; returns {skipped: true} when another ingest holds it.
 export async function withIngestLock(bank, fn) {
-  ensureDir(bank);
+  ensureCostDir(bank);
   if (!dirLock(lockDir(bank), LOCK_STALE_MS)) return { skipped: true };
   try { return await fn(); } finally { dirUnlock(lockDir(bank)); }
 }

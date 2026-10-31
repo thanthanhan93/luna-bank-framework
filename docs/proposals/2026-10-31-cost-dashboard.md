@@ -1,6 +1,6 @@
 # Proposal: cost dashboard for curate and retrieval
 
-- **Status:** implemented (critic round 7)
+- **Status:** implemented (critic round 8)
 - **Date:** 2026-10-31
 - **Goal (user's words, Vietnamese):** "Bắt cost visible cho cost mỗi curate, retrieval: có dashboard; bắt nhiều signal (bao nhiêu fact, nhiêu lesson, nhiêu log,...); by agent, critic, model,...; kêu critic nhiều vòng để tìm ra phương án tốt nhất cho dashboard; và chạy implement luôn; không hỏi lại."
   English: make the cost of every curate run and of retrieval visible in a dashboard; capture many signals (how many facts, lessons, logs, ...); break down by agent, critic, model, ...
@@ -96,7 +96,7 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 - pi and opencode sessions are not ingested (no Claude Code transcript).
 - History before the first ingest is limited to transcripts Claude Code still keeps.
 - Forked transcripts repeat some message ids across files (measured 0.3% of output tokens); they are not deduplicated across files, and two such copies can join one 9router request twice.
-- 9router history starts on 2026-10-16; messages before it are unpriced. The dashboard shows the earliest priced day.
+- 9router history starts on 2026-10-16; messages before it are unpriced. The dashboard shows the earliest priced day of the whole ledger, whatever the window.
 - Not all traffic goes through 9router (2026-10-20: 91% of Claude messages matched); unmatched messages are estimated, and the match rate per model is shown.
 - Background `--model haiku` resolves through the `tier-3` alias, which 9router may route to a Gemini fallback; an estimated haiku row may have run on another model.
 
@@ -242,8 +242,11 @@ Both: CHANGES, no blocker.
 | O6 | an ingest under another `CLAUDE_CONFIG_DIR` (eval) lists no transcript and empties `seen.json` | applied: an empty listing prunes nothing; test |
 
 ### Round 8
-Started on the round 7 fixes; the user then ordered "No more critic or review rounds from now" and "fix everything known in one last pass". Sonnet was stopped before a result; opus returned one finding, applied in that last pass.
+Started on the round 7 fixes; the user then ordered "No more critic or review rounds from now" and "fix everything known in one last pass". Both results arrived after that order; their findings were applied in that last pass, with no further round.
 
 | # | finding | verdict |
 |---|---|---|
 | O1 | the retired `curate-dedup` agent's usage ($1.95 over 5 runs) is not linked after the round 7 agent filter | applied: `curate-dedup` links; `PARSE_V` 5; test |
+| S1 | "9router priced from" shows the window start, not the history start; a window with no 9router day shows USD n/a | applied: earliest priced day from the whole ledger; test |
+| S2 | `cost --no-ingest --html` on a bank with no cost dir crashes with ENOENT | applied: the report creates the cost dir; test |
+| S3 | Status still says round 7 | applied |

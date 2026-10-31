@@ -49,6 +49,8 @@ test('aggregate: run USD excludes the orchestrator; per-note and per-rule; total
   assert.deepEqual([bare.seen, bare.usdPerNote, bare.usdPerRule], [false, null, null], 'a run with no usage rows has no ratios');
   const row = tables({ ...aggregate([]), runs: [bare] }).find(t => t.id === 'runs').rows[0];
   assert.equal(row[20].t, '-', 'a run with no usage shows - for unknown, not 0');
+  const w = aggregate(windowRows(rows().filter(r => r.k !== 'usd-day'), '2026-10-01'), ALL, '2026-09-15');
+  assert.deepEqual([w.priced, w.earliestPriced], [true, '2026-09-15'], 'price history comes from the whole ledger, not the window');
   const p = aggregate(windowRows(rows(), '2026-10-01'), 'other');
   assert.equal(p.runs.length, 0);
 });
@@ -101,6 +103,14 @@ test('cost: renders from the ledger with --no-ingest; usage error exits 2; --htm
   o = '';
   assert.equal(await cost(['--no-ingest', '--json', '--project', 'p'], io), 0);
   assert.equal(JSON.parse(o).project, 'p');
+  const fresh = tmp();
+  o = '';
+  assert.equal(await cost(['--no-ingest', '--html'], { ...io, bank: fresh }), 0, 'an empty bank still writes the dashboard');
+  assert.ok(existsSync(join(fresh, '.cache', 'cost', 'dashboard.html')));
+  appendGen(bank, { r: [{ k: 'usd-day', day: '2026-09-01', model: 'm', cost: 1, tokens: 1, requests: 1 }] }, 2);
+  o = '';
+  await cost(['--no-ingest', '--days', '3'], io);
+  assert.ok(o.includes('9router priced from 2026-09-01'), 'the earliest priced day of the whole ledger');
 });
 
 test('bank.mjs cost --ingest ingests into the bank cache; --bg under BANK_BG is a no-op', () => {

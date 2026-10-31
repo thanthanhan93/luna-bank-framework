@@ -8,7 +8,7 @@ import { today } from './time.mjs';
 import { logs } from './logs.mjs';
 import { parse } from './frontmatter.mjs';
 import { modelFamily } from './cc-usage.mjs';
-import { readLedger, ledgerFile, dashboardFile } from './cost-ledger.mjs';
+import { readLedger, ledgerFile, dashboardFile, ensureCostDir } from './cost-ledger.mjs';
 import { ingest } from './cost-ingest.mjs';
 
 export const ALL = '(all)';
@@ -33,7 +33,10 @@ const money = u => ({ usd: sum(u, r => r.usd), est: sum(u, r => r.usdEst), unpri
 
 // Numbers of one scope (all projects, or one): every table reads this, never the rows. Models are grouped by modelFamily(), so a
 // background `haiku` row and a transcript `claude-haiku-5-5` row are one model.
-export function aggregate(rows, project = ALL) {
+const earliestDay = rows => rows.filter(r => r.k === 'usd-day').reduce((a, r) => !a || r.day < a ? r.day : a, '');
+
+// earliest: first 9router day of the whole ledger (the window may start later); defaults to the given rows.
+export function aggregate(rows, project = ALL, earliest = earliestDay(rows)) {
   const mine = project === ALL ? rows : rows.filter(r => r.project === project);
   const usage = mine.filter(r => r.k === 'usage').map(r => ({ ...r, model: modelFamily(r.model) })), ret = mine.filter(r => r.k === 'retrieval'), cur = mine.filter(r => r.k === 'curate');
   const router = rows.filter(r => r.k === 'usd-day');
@@ -62,7 +65,7 @@ export function aggregate(rows, project = ALL) {
   const routerByModel = [...group(router, r => r.model)].map(([model, g]) => ({ model, requests: sum(g, r => r.requests), tokens: sum(g, r => r.tokens), cost: sum(g, r => r.cost) }));
   const curateUsage = usage.filter(r => r.run);
   return {
-    project, priced: router.length > 0, earliestPriced: router.reduce((a, r) => !a || r.day < a ? r.day : a, ''),
+    project, priced: !!earliest, earliestPriced: earliest,
     totals: [['all', usage], ['curate runs', curateUsage], ['other sessions', usage.filter(r => !r.run)]].map(([scope, u]) => ({ scope, ...usageSum(u) })),
     sessions: new Set(usage.filter(r => r.session).map(r => r.session)).size,
     runs, byAgentModel, byModel, byDay, retrieval, routerByModel,
@@ -189,16 +192,17 @@ export async function cost(args, { bank = BANK, env = process.env, now = new Dat
     else if (o.ingestOnly) { err(`cost: ingested ${r.transcripts} transcripts, ${r.runs} runs, ${r.routerDays} 9router days\n`); return 0; }
   }
   if (o.ingestOnly) return 0;
-  const from = fromDay(o.days, now), rows = windowRows(readLedger(bank), from);
+  const all = readLedger(bank), from = fromDay(o.days, now), rows = windowRows(all, from), earliest = earliestDay(all);
   head.unshift(`bank cost ${from}..${today(now)} (${o.days} days)${o.project ? `, project ${o.project}` : ''}; ledger ${ledgerFile(bank)}`);
   const snap = snapshot(bank), scopes = o.project ? [o.project] : projectsOf(rows);
-  if (o.json) { out(JSON.stringify({ head, ...aggregate(rows, scopes[0]), snapshot: snap }, null, 1) + '\n'); return 0; }
+  if (o.json) { out(JSON.stringify({ head, ...aggregate(rows, scopes[0], earliest), snapshot: snap }, null, 1) + '\n'); return 0; }
   if (o.html) {
+    if (!o.out) ensureCostDir(bank);
     const file = o.out || dashboardFile(bank);
-    writeFileSync(file, renderHtml(Object.fromEntries(scopes.map(p => [p, tables(aggregate(rows, p), snap)])), head));
+    writeFileSync(file, renderHtml(Object.fromEntries(scopes.map(p => [p, tables(aggregate(rows, p, earliest), snap)])), head));
     out(file + '\n');
     return 0;
   }
-  out(renderText(tables(aggregate(rows, scopes[0]), snap), head));
+  out(renderText(tables(aggregate(rows, scopes[0], earliest), snap), head));
   return 0;
 }
