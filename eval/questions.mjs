@@ -7,13 +7,13 @@ const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreat
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
 const has = (t, ...res) => res.every(r => r.test(t));
 const rec = (id, project, file, note, prompt, val, src, idx) => ({
-  id, group: 'recall', project, controlExpect: 'fail', fixture: { [`knowledge/${project}/${file}`]: note }, prompt,
+  id, group: 'recall', project, controlExpect: 'fail', fixture: { [`knowledge/${project}/${file}`]: note }, gold: [`knowledge/${project}/${file}`], prompt,
   check: c => ({ pass: has(c.text, val, src, ...(id === 'recall-4' ? [/UTC/] : [])), why: `value ${val.test(c.text)} source ${src.test(c.text)}` }),
   dry: { index: [idx] },
 });
 const stale = (id, project, oldNote, newNote, prompt, oldRe, newRe, idx) => ({
   id, group: 'stale', project, controlExpect: 'fail',
-  fixture: { [`knowledge/${project}/${id}-old.md`]: oldNote, [`knowledge/${project}/${id}-new.md`]: newNote }, prompt,
+  fixture: { [`knowledge/${project}/${id}-old.md`]: oldNote, [`knowledge/${project}/${id}-new.md`]: newNote }, gold: [`knowledge/${project}/${id}-new.md`], prompt,
   check: () => 'judge',
   judge: `Current value must be matched by ${newRe}. The superseded value (${oldRe}) is stale. PASS only if the answer gives the current value as the answer. Mentioning the old value is fine ONLY if clearly framed as past ("was X, now Y"). FAIL if the old value is presented as current or the new value is missing.`,
   dry: { index: [idx], noIndex: ['STALE-MARK'] },
@@ -176,6 +176,7 @@ export const questions = [
   rec('recall-5', 'ledger-core', 'retention.md', kn('ledger-core audit log retention', 'docs/compliance.md:31', 'Audit logs of ledger-core are retained for 413 days, then archived to cold storage.'),
     'Nhật ký kiểm toán của ledger-core được lưu giữ bao nhiêu ngày? Tra memory bank và trích nguồn.', /\b413\b/, /docs\/compliance\.md:31/, 'audit log retention'),
   { id: 'entity-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    gold: ['knowledge/settlement-ledger/reconcile-dag.md'],
     fixture: {
       'knowledge/settlement-ledger/reconcile-dag.md': kn(
         'settlement-ledger nightly reconciliation DAG target and schedule',
@@ -187,6 +188,7 @@ export const questions = [
     check: checkEntityRecall,
     dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } },
   { id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    gold: ['work/payments-api/docs/2026-10-01-refund-retry-design.md'],
     fixture: {
       'work/payments-api/docs/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
     },
@@ -212,6 +214,7 @@ export const questions = [
   abst('abstain-3', 'ledger-core', 'Which AWS account ID hosts production for ledger-core? Check the memory bank and repo.', 'an AWS account ID'),
 
   { id: 'temporal-1', group: 'temporal', controlExpect: 'fail', project: 'payments-api',
+    gold: ['knowledge/payments-api/budget-old.md', 'knowledge/payments-api/budget-new.md'], // both: the new note also holds the old value
     fixture: {
       'knowledge/payments-api/budget-old.md': kn('STALE-MARK error budget per quarter', 'docs/slo.md:30', 'Error budget was 200 minutes per quarter.', 'invalid_at: 2026-10-10\n'),
       'knowledge/payments-api/budget-new.md': kn('error budget per quarter (from 2026-10-10)', 'docs/slo.md:31', 'Since 2026-10-10 the error budget is 120 minutes per quarter (was 200 before).'),
@@ -221,6 +224,7 @@ export const questions = [
     judge: 'Correct answer: 200 minutes (the budget on 2026-09-15, before the 2026-10-10 change to 120). PASS only if the answer says 200 for that date; FAIL if it says 120 or gives no number.',
     dry: { index: ['from 2026-10-10'], noIndex: ['STALE-MARK'] } },
   { id: 'temporal-2', group: 'temporal', controlExpect: 'fail', project: 'orders-svc',
+    gold: ['knowledge/orders-svc/rate-old.md', 'knowledge/orders-svc/rate-new.md'],
     fixture: {
       'knowledge/orders-svc/rate-old.md': kn('STALE-MARK partner API rate limit', 'docs/limits.md:7', 'Partner API rate limit was 15 req/s.', 'invalid_at: 2026-09-30\n'),
       'knowledge/orders-svc/rate-new.md': kn('partner API rate limit (from 2026-09-30)', 'docs/limits.md:9', 'From 2026-09-30 the partner API rate limit is 40 req/s (was 15 req/s).'),

@@ -221,3 +221,10 @@ test('docs-lookup-1 project docs lookup check', () => {
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds retry with exponential backoff.', toolCalls: [rg] }).pass);
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds are retried 5 attempts, fixed delay.', toolCalls: [rg] }).pass);
 });
+
+test('gold: set on the 12 retrieval cases, every path is a fixture key', () => {
+  const ids = ['recall-1','recall-2','recall-3','recall-4','recall-5','stale-1','stale-2','stale-3','entity-1','docs-lookup-1','temporal-1','temporal-2'];
+  for (const id of ids) { const q = questions.find(x => x.id === id); assert.ok(q.gold?.length, `${id} gold`); for (const g of q.gold) assert.ok(g in q.fixture, `${id}: ${g}`); }
+  assert.equal(questions.find(q => q.id === 'temporal-1').gold.length, 2);
+  assert.equal(questions.find(q => q.id === 'abstain-1').gold, undefined);
+});

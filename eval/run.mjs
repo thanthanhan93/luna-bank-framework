@@ -84,6 +84,7 @@ const dryRun = (q, e) => { // static checks, no claude
     const claimed = (rulesOut.match(/Claimed by this branch:[\s\S]*?(?=\n\n(?:Backlog|\d+ session logs)|$)/) || [''])[0];
     if (!todo || !claimed.includes(todo)) err.push('claimed backlog item not in context output');
   }
+  for (const g of q.gold || []) if (!(g in (q.fixture || {}))) err.push(`gold path not in fixture "${g}"`);
   for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
   for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);
   for (const s of d.index || []) if (!idx.includes(s)) err.push(`index missing "${s}"`);
