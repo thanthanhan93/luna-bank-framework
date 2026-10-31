@@ -54,7 +54,7 @@ export const AGENTS = {
   extractor: { file: 'curate-extractor.md', read: reader('extract', 'extractOut', 'extractor'),
     prompt: ctx => `bank=${ctx.bank}\nrepo=${ctx.repo}\nproject=${PROJECT}\nout=${ctx.extractOut}\nunits=${ctx.units}\n` },
   drafter: { file: 'curate-drafter.md', read: reader('drafts', 'draftsOut', 'drafter'),
-    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\nout=${ctx.draftsOut}\nlessons=${ctx.lessons}\nindex=${ctx.index}\nrules=${ctx.rules}\nskills=${ctx.skills}\ndecisions=${ctx.decisions}\n` },
+    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\nout=${ctx.draftsOut}\nlessons=${ctx.lessons}\nindex=${ctx.index}\nrules=${ctx.rules}\nskills=${ctx.skills}\ndecisions=${ctx.decisions}\ndecisions_skill=${ctx.decisionsSkill}\n` },
 };
 
 export function plan(models, repeat, only) { // case-major, then rep, then model: a cap stop leaves both models comparable

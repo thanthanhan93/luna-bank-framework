@@ -48,16 +48,16 @@ const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
 const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
 const idxRows = ['- demo: Demo HTTP API service (knowledge/demo/overview.md)', '- ingest retries 3x with 30s backoff (knowledge/demo/ingest-retry.md)'];
-const skillNames = ['bank', 'curate'];
+const defaultSkills = [{ name: 'bank', owner: 'framework', description: 'Use for bank commands: context, check, curate.' }, { name: 'curate', owner: 'framework', description: 'Use to run /curate over session logs.' }]; // today's stand-in skills.txt
 const draftDone = (ctx, drafts, toolCalls = []) => { mkdirSync(join(ctx.draftsOut, '..'), { recursive: true }); writeFileSync(ctx.draftsOut, JSON.stringify(drafts, null, 1) + '\n'); return { drafts, draftsError: null, toolCalls, reply: `wrote ${ctx.draftsOut}` }; };
 const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
 const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
 const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''), 'Deploy window is 08:00-12:00 CET as of 2026-10-24.'].join('\n') + '\n'; // line 12 = the d-good EDIT claim's fresh evidence
 // Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills/decisions), rule files in the bank.
-function mkD({ id, role, desc, lessons, rulesList, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
+function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
   const files = { ...extraFiles, [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`) };
-  return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills: skillNames, decisions }, check, good, bad };
+  return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
 const lessonClaim = (log, line, claim, scope = PROJECT) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope });
 
@@ -228,11 +228,24 @@ export const CASES = [
     ]); } }),
 ];
 
+// skills option -> skills.txt rows `<name> | <owner> | <path> | <desc>` (T3 format). bank:<scope> -> bank-relative path, file in the bank; framework/system -> absolute path of a SKILL.md staged outside the bank.
+function skillRows(dir, id, skills) {
+  return skills.map(({ name, owner, dir: folder = name, description, body = `# ${name}\n` }) => {
+    const text = `---\nname: ${name}\ndescription: ${description}\n---\n${body}`, scope = owner.startsWith('bank:') ? owner.slice(5) : null;
+    if (scope) { const rel = `skills/${scope}/${folder}/SKILL.md`; return { bankFile: rel, text, row: `${name} | ${owner} | ${rel} | ${description}` }; }
+    const abs = join(dir, '.cache/curate/eval/drafter', `${id}-skills`, owner, folder, 'SKILL.md');
+    mkdirSync(join(abs, '..'), { recursive: true }); writeFileSync(abs, text);
+    return { row: `${name} | ${owner} | ${abs} | ${description}` };
+  });
+}
+
 // Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
 export function mkCaseBank(dir, c) {
   mkdirSync(dir, { recursive: true });
   git(dir, 'init', '-q');
   const files = { ...c.fixture.files, '.gitignore': '.cache/\n' };
+  const skills = c.agent === 'drafter' ? skillRows(dir, c.id, c.fixture.skills ?? defaultSkills) : [];
+  for (const k of skills) if (k.bankFile) files[k.bankFile] = k.text; // learned skills live in the bank: committed with the fixture
   for (const [p, s] of Object.entries(files)) { mkdirSync(join(dir, p, '..'), { recursive: true }); writeFileSync(join(dir, p), s); }
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'fixture');
   if (c.agent === 'extractor') {
@@ -248,14 +261,15 @@ export function mkCaseBank(dir, c) {
     const xd = join(dir, '.cache/curate/eval/drafter');
     mkdirSync(xd, { recursive: true });
     const lessons = join(xd, `${c.id}-lessons.json`), index = join(xd, `${c.id}-index.txt`),
-      rules = join(xd, `${c.id}-rules.json`), skills = join(xd, `${c.id}-skills.txt`),
-      decisions = join(xd, `${c.id}-decisions-rule.txt`), draftsOut = join(xd, `${c.id}-out.json`);
+      rules = join(xd, `${c.id}-rules.json`), skillsTxt = join(xd, `${c.id}-skills.txt`),
+      decisions = join(xd, `${c.id}-decisions-rule.txt`), decisionsSkill = join(xd, `${c.id}-decisions-skill.txt`), draftsOut = join(xd, `${c.id}-out.json`);
     writeFileSync(lessons, JSON.stringify(c.fixture.lessons, null, 1) + '\n');
     writeFileSync(index, c.fixture.index.join('\n') + '\n');
     writeFileSync(rules, JSON.stringify(c.fixture.rulesList, null, 1) + '\n');
-    writeFileSync(skills, c.fixture.skills.join('\n') + '\n');
+    writeFileSync(skillsTxt, skills.map(k => k.row).join('\n') + '\n');
     writeFileSync(decisions, sliceFor(c.fixture.decisions, 'rule'));
-    return { bank: dir, lessons, index, rules, skills, decisions, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
+    writeFileSync(decisionsSkill, sliceFor(c.fixture.decisions, 'skill'));
+    return { bank: dir, lessons, index, rules, skills: skillsTxt, decisions, decisionsSkill, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
   }
   const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
   const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
