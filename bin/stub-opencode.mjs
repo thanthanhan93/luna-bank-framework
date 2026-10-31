@@ -34,6 +34,6 @@ function opencodeRecords(sid) {
 
 export function applies(h, sid) { return !h.transcript_path && String(sid).startsWith('ses_'); }
 
-export function read(h, sid) {
+export function read(_h, sid) {
   return { records: opencodeRecords(sid)?.map((o, i) => ({ ...o, _l: i + 1 })) ?? null, id8: sid.slice(-8), pointer: `opencode session export ${sid}`, signalEveryRun: true };
 }
