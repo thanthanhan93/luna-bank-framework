@@ -1,6 +1,6 @@
 # Proposal: work/<project>/docs/ for repos that forbid docs
 
-- **Status:** accepted 2026-10-23
+- **Status:** accepted 2026-10-23; amended by PR #200 (naming `<date>-<slug>-<type>`, plans always in the bank)
 - **Date:** 2026-10-23
 - **Source:** design discussion with the user, 2026-10-23
 
