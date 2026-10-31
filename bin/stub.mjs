@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { SECRETS } from './secrets.mjs';
-import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
+import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, closedMs, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
 import * as piSource from './stub-pi.mjs';
 import * as claudeSource from './stub-claude.mjs';
 import * as opencodeSource from './stub-opencode.mjs';
@@ -134,6 +134,8 @@ function scanSession(read, proj, dir) {
   return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
+const END_EVENTS = ['SessionEnd', 'pi SessionEnd']; // events that close a session; closed: = last record ts
+
 // Writes/updates/removes the stub for one session.
 function stubRun(h, proj) {
   const sid = String(h.session_id || '');
@@ -145,18 +147,24 @@ function stubRun(h, proj) {
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
   if (read.records !== null && !S.user) return;
-  const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
-  const iso = new Date().toISOString(), cwd = one(process.cwd());
+  const isSessionEnd = END_EVENTS.includes(h.hook_event_name);
+  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(process.cwd());
   if (isSessionEnd) {
-    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
+    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
   }
   if (isSessionEnd && !wrote && stub) {
-    try { closeLogFile(join(dir, stub), iso); } catch {}
+    try { closeLogFile(join(dir, stub), endIso); } catch {}
   }
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
+  if (!sig) {
+    if (wrote && stub) rmSync(join(dir, stub), { force: true });
+    if (!wrote && stub && !isSessionEnd && S.lastTs) { // no rewrite on this path until task 11: a stale closed: is dropped in place
+      try { const f = join(dir, stub), t = readFileSync(f, 'utf8'); if (Date.parse(S.lastTs) > closedMs(t)) writeFileSync(f, t.replace(/^closed:.*\n/m, '')); } catch {}
+    }
+    if (wrote || stub) return;
+  }
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
@@ -165,6 +173,7 @@ function stubRun(h, proj) {
   const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(branch() || '?')}\n${body}${sig}\n${cur}\n`;
   const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
-  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent, out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: existing tests pin closed: as the first key
+  const prevClosed = stub ? parse(prevText).fm?.closed : '', keepClosed = !isSessionEnd && prevClosed && !(S.lastTs && Date.parse(S.lastTs) > closedMs(prevText)); // a newer transcript than closed: reopens the stub
+  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, String(prevClosed)) : stubContent, out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: existing tests pin closed: as the first key
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }

@@ -316,3 +316,18 @@ test('log-stub: started: and filename come from the first record timestamp', () 
   assert.match(z, new RegExp(`^${new Date().getFullYear()}-`));
   assert.doesNotMatch(readFileSync(join(dir, z), 'utf8'), /started: 1970/);
 });
+
+test('log-stub: closed is the last record ts; a newer transcript reopens the stub', () => {
+  const bank = tmp(), repo = mkrepo('p9'), dir = join(bank, 'work/p9/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
+  const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
+  const go = hook => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const text = () => readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  writeFileSync(tr, line('2026-01-01T00:00:00Z', 'first') + line('2026-01-01T00:10:00Z', 'second'));
+  go('SessionEnd');
+  assert.match(text(), /^closed: 2026-01-01T00:10:00.000Z$/m);
+  writeFileSync(tr, line('2026-01-01T00:00:00Z', 'first') + line('2026-01-01T00:10:00Z', 'second') + line('2026-01-01T00:20:00Z', 'third'));
+  go('PreCompact');
+  assert.doesNotMatch(text(), /^closed:/m);
+  go('SessionEnd');
+  assert.match(text(), /^closed: 2026-01-01T00:20:00.000Z$/m);
+});
