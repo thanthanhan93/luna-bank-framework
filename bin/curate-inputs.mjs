@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
-import { writeJson } from './curate-lib.mjs';
+import { writeJson, WRITES } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
 import { openRuns } from './curate-runs.mjs';
 import { readJson } from './util.mjs';
@@ -60,7 +60,7 @@ function stagedRows(R, cacheDir) {
     if (o.project !== R.project || o.run === R.run) continue;
     let mf; try { mf = readJson(join(o.dir, 'writer', 'manifest.json')); } catch { continue; }
     if (!Array.isArray(mf)) continue;
-    const rows = mf.filter(e => e && (e.status === 'new' || e.status === 'updated') && typeof e.target === 'string')
+    const rows = mf.filter(e => e && WRITES.includes(e.status) && typeof e.target === 'string')
       .map(e => `- ${e.target.split('/').pop()}: ${e.summary ?? ''} (staged: knowledge/${e.target}.md)\n`);
     if (rows.length) out += `## staged (unreviewed run ${o.run})\n${rows.join('')}`;
   }

@@ -176,7 +176,7 @@ function applyChosen(R, ctx) {
     const found = [];
     for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
       const e = byTarget.get(t);
-      if (!e || (e.status !== 'new' && e.status !== 'updated')) {
+      if (!e || !WRITES.includes(e.status)) {
         console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
         return 1;
       }
