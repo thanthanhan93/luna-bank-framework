@@ -11,7 +11,6 @@ Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the 
 A fact is Knowledge; a moment-of-use lesson edits a skill (a new skill: /curate proposes and the user approves, or a session creates it on the user's order); the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
 Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
 File: frontmatter with required `source:` — a user quote `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` (never a URL; a user order stands in for the miss) — plus `created:`, optional `summary:` (one line).
-To reopen a declined lesson, delete its line in `curate/decisions.jsonl` or order the rule in a session.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
@@ -34,7 +33,7 @@ Work doc `docs/`: session writes it.
 ## Skills
 `skills/<scope>/<name>/SKILL.md`.
 Owners: system (`~/.agents/skills`), framework (`agent-skills/`), learned (here); a bank write touches only learned.
-Session: write on user order, reply names target and reason; /curate writes after approval. To reopen a declined skill, delete its line in `curate/decisions.jsonl` or order the skill in a session.
+Session: write on user order, reply names target and reason; /curate writes after approval.
 Route an order: known moment → edit the learned skill owning it (match `description`), else create; no moment prompts a lookup, or the behaviour is the trigger → rule; fact → knowledge; mixed → split: fact to knowledge, steps to a skill. State the choice in one line; ask no question.
 Format: `name` (= folder), `description` (<= 250 chars), `source`, `created`.
 Effect: global edit live; new skill next session or `/reload-skills`; project skill at next use.

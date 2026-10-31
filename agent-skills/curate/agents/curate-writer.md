@@ -22,7 +22,7 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
 ## Steps
 1. Read `facts=`, `index=` and `decisions=`. Group the claims across batches by topic; one durable fact per note: group only to merge duplicate or refining claims of the same fact; each id joins exactly one group; pick the group's target `knowledge/<scope>/<slug>.md` (slug per glossary; a group refining an existing note takes that note's slug). Per claim id `<log>:<line>:<k>`, read its source log line in `<bank>/work/<project>/log/<log>` for evidence.
 2. Worth-judge each claim; reject a claim (per group, a skip entry) only for:
-   - `user-ordered`: the claim's line carries `(bank: <target>)` and `<bank>/<target>` exists on disk - the session already wrote the target on user order; `reason` gives the date and source of the order. When `<bank>/<target>` is missing (e.g. a user-ordered delete), the order is spent: judge the claim normally.
+   - `user-ordered`: a claim line contains `(bank: <target>)` and `<bank>/<target>` exists on disk; `reason` gives the date and source of the user order, one line. A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
    - `in-repo`: a grep hit states the fact itself in the project's repo (word overlap alone is never enough). A fact contradicting repo docs is kept (the repo doc is stale).
    - `dup-note`: an `index=` row already states the fact; `note` names the covering note.
    - `thin`: too slight to be a knowledge note on its own and no group mate to anchor it.
