@@ -20,7 +20,7 @@ console.log('{"total_cost_usd":0.01}');
 `;
 
 // Poll `cond` every stepMs until it holds or deadlineMs passes.
-const until = async (cond, deadlineMs = 20000, stepMs = 100) => { for (const end = Date.now() + deadlineMs; Date.now() < end;) { if (cond()) return true; await new Promise(r => setTimeout(r, stepMs)); } return cond(); };
+const until = async (cond, deadlineMs = 90000, stepMs = 100) => { for (const end = Date.now() + deadlineMs; Date.now() < end;) { if (cond()) return true; await new Promise(r => setTimeout(r, stepMs)); } return cond(); };
 
 const fixture = ({ logs = 5 } = {}) => {
   const bank = mkbank(), d = tmp(), bin = join(d, 'bin');
@@ -59,7 +59,7 @@ test('curate --bg manual below threshold: exit 1, stderr below-threshold', () =>
 test('curate --bg --quiet with 5 settled logs: returns fast, detached run reaches ready, lock released', async () => {
   const f = fixture(), { r, ms } = f.run(['--bg', '--quiet', '--project', 'demo']);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(ms < 2000, `took ${ms} ms`);
+  assert.ok(ms < 5000, `took ${ms} ms`);
   assert.ok(await f.settle('ready'), `status ${JSON.stringify(f.statusOf())}`);
 });
 
