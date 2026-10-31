@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { eligible, indexStubs } from './sweep.mjs';
+import * as sweep from './sweep.mjs';
+
+const { eligible, indexStubs } = sweep;
 
 const H = 3600 * 1000, NOW = Date.parse('2026-01-02T00:00:00.000Z'), T = NOW - 5 * H;
 
@@ -42,4 +44,42 @@ test('indexStubs: same id in two projects, larger closedMs wins', () => {
   writeFileSync(join(bank, 'work/a/log/2026-01-01-0000-stub-cccc3333.md'), '---\nclosed: 2026-01-01T00:10:00.000Z\n---\n');
   writeFileSync(join(bank, 'work/b/log/2026-01-01-0000-stub-cccc3333.md'), '---\nclosed: 2026-01-01T00:20:00.000Z\n---\n');
   assert.equal(indexStubs(bank).get('cccc3333').closedMs, Date.parse('2026-01-01T00:20:00.000Z'));
+});
+
+const newBank = () => mkdtempSync(join(tmpdir(), 'sweep-'));
+
+test('markSeen/readSeen: round-trips entries and later write wins', () => {
+  const b = newBank();
+  sweep.markSeen([['s1', 100], ['s2', 200]], b);
+  assert.deepEqual(sweep.readSeen(b), new Map([['s1', 100], ['s2', 200]]));
+  sweep.markSeen([['s1', 300]], b);
+  assert.deepEqual(sweep.readSeen(b), new Map([['s1', 300], ['s2', 200]]));
+});
+test('markSeen: writes self-ignoring .cache/.gitignore', () => {
+  const b = newBank();
+  sweep.markSeen([['s1', 100]], b);
+  assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
+});
+test('readSeen: missing file is empty; garbage lines are skipped', () => {
+  const b = newBank();
+  assert.deepEqual(sweep.readSeen(b), new Map());
+  sweep.markSeen([['s1', 100]], b);
+  appendFileSync(join(b, '.cache/sweep-seen'), 'garbage\nx notanumber\n\n');
+  assert.deepEqual(sweep.readSeen(b), new Map([['s1', 100]]));
+});
+test('markSeen: prunes to the newest 2000 lines', () => {
+  const b = newBank();
+  sweep.markSeen(Array.from({ length: 2100 }, (_, i) => [`s${i}`, i]), b);
+  const lines = readFileSync(join(b, '.cache/sweep-seen'), 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2000);
+  const m = sweep.readSeen(b);
+  assert.equal(m.has('s99'), false);
+  assert.equal(m.get('s2099'), 2099);
+});
+test('markSeen: unwritable bank does not throw', () => {
+  const b = newBank();
+  writeFileSync(join(b, 'file'), 'x');
+  const orig = console.error;
+  console.error = () => {};
+  try { assert.doesNotThrow(() => sweep.markSeen([['s1', 1]], join(b, 'file', 'bank'))); } finally { console.error = orig; }
 });
