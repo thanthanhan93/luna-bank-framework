@@ -1,4 +1,5 @@
 // Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state and the `curated:` marker.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { parse, setFm, unitHash } from '../infra/frontmatter.mjs';
 
 export const LOG_NAME_HEAD = String.raw`\d{4}-\d\d-\d\d-\d{4}-`; // regex source of the name head <yyyy-mm-dd>-<hhmm>-
@@ -10,6 +11,10 @@ export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 export const cwdOf = t => t.match(/^cwd:\s*(\S+)/m)?.[1] || '';
 
 export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });
+export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) { // stamp `closed:` (plus extra fields) into a log file on disk
+  if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
+  writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
+}
 export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
 export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/; // one outcome line of a curate commit body: `<file>.md -> <outcome>`
 

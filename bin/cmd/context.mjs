@@ -3,7 +3,6 @@ import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { clip, cap } from '../infra/fs.mjs';
 import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../feature/context.mjs';
-import { buildRolePrompt } from '../feature/curate/lib.mjs';
 
 export default {
   name: 'context',
@@ -19,6 +18,7 @@ export default {
       }
       if (!existsSync(BANK)) return 0;
       try {
+        const { buildRolePrompt } = await import('../feature/curate/lib.mjs'); // cold flow helper: only the `agent` branch loads it, the hot `context` path imports no cold module
         process.stdout.write(cap(buildRolePrompt(role, ROOT)));
       } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
       return 0;

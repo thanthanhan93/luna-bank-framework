@@ -8,8 +8,7 @@ import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine } from '../entity/skil
 import { rulesOf } from '../entity/rule.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
-import { logs } from './log-close.mjs';
-import { recentLine } from './recent.mjs';
+import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, OC_MAX = 28000;

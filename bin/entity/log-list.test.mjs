@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { logState } from './log-close.mjs';
-import { stubName } from '../entity/stub.mjs';
+import { logState } from './log-list.mjs';
+import { stubName } from './stub.mjs';
 
 test('logState: a bare transcript: field does not read the next line as the path', () => {
   const dir = mkdtempSync(join(tmpdir(), 'logs-test-'));
