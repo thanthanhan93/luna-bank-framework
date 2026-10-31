@@ -127,7 +127,9 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
 test('overview quality protocol and knowledge.md template', () => {
   const bank = tmp(), repo = mkrepo('p-ov');
   const o = run(bank, repo, 'context', 'protocol').stdout;
-  assert.ok(o.length < 9000, `protocol length ${o.length} >= 9000`);
+  const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+  const norm = o.split(root).join('<framework>').split(bank).join('<bank>');
+  assert.ok(norm.length < 9000, `protocol normalised length ${norm.length} >= 9000 (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /or replace one there verified wrong/);
