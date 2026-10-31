@@ -9,31 +9,73 @@ const RUN_ID = '20260101-120000-p';
 // One fixture bank per file: curate-inputs.mjs pins BANK from MEMORY_BANK at first import.
 const b = mkbank();
 process.env.MEMORY_BANK = b;
-const { curateInputs, skillNames } = await import('./curate-inputs.mjs');
+const { curateInputs } = await import('./curate-inputs.mjs');
 
 const RULE = (s = '') => `---\nsummary: ${s}\nsource: src/a.ts\n---\nbody\n`;
 
-test('curate-inputs: skillNames dedupes, sorts, counts symlinked skill dirs', () => {
-  const d = tmp();
-  mkdirSync(join(d, 'b-skill'), { recursive: true });
-  writeFileSync(join(d, 'b-skill', 'SKILL.md'), 'x');
-  mkdirSync(join(d, 'a-real'), { recursive: true });
-  writeFileSync(join(d, 'a-real', 'SKILL.md'), 'x');
-  symlinkSync(join(d, 'b-skill'), join(d, 'a-link')); // symlinked dir counts
-  mkdirSync(join(d, 'no-skill'), { recursive: true }); // no SKILL.md: ignored
-  writeFileSync(join(d, 'loose.md'), 'x'); // plain file: ignored
-  assert.deepEqual(skillNames([d, d]), ['a-link', 'a-real', 'b-skill']);
+const clearSkills = () => rmSync(join(b, 'skills'), { force: true, recursive: true });
+const mkSkill = (root, rel, body) => { mkdirSync(join(root, rel), { recursive: true }); writeFileSync(join(root, rel, 'SKILL.md'), body); return join(root, rel); };
+const SK = (name, desc) => `---\nname: ${name}\ndescription: ${desc}\n---\nbody\n`;
+const skillsTxt = async (dir, opts) => {
+  mkdirSync(dir, { recursive: true });
+  await curateInputs({ run: 'r', dir, project: 'p' }, {}, opts);
+  return readFileSync(join(dir, 'skills.txt'), 'utf8');
+};
+const emptyHome = () => ({ skillsHome: join(tmp(), 'none'), systemDir: join(tmp(), 'none'), frameworkDir: join(tmp(), 'none') });
+
+test('curate-inputs: skills.txt lists bank, then framework, then system with owner and path', async () => {
+  clearSkills();
+  mkSkill(b, 'skills/global/implementer-brief', SK('implementer-brief', 'Brief an implementer. More.'));
+  const frameworkDir = tmp(), systemDir = tmp();
+  const fw = mkSkill(frameworkDir, 'fw-skill', SK('fw-skill', 'Framework one.'));
+  const sy = mkSkill(systemDir, 'sys-skill', SK('sys-skill', 'System one.'));
+  const txt = await skillsTxt(join(b, '.cache', 'curate', 'sk1'), { ...emptyHome(), frameworkDir, systemDir });
+  assert.equal(txt, [
+    'implementer-brief | bank:global | skills/global/implementer-brief/SKILL.md | Brief an implementer. More.',
+    `fw-skill | framework | ${join(fw, 'SKILL.md')} | Framework one.`,
+    `sys-skill | system | ${join(sy, 'SKILL.md')} | System one.`,
+  ].map(l => `${l}\n`).join(''));
 });
 
-test('curate-inputs: skills.txt line is name plus first description line (folded or missing too)', async () => {
-  const dir = join(b, '.cache', 'curate', '20260101-140000-p');
-  mkdirSync(dir, { recursive: true });
-  const sd = tmp();
-  const mk = (n, body) => { mkdirSync(join(sd, n), { recursive: true }); writeFileSync(join(sd, n, 'SKILL.md'), body); };
-  mk('folded', '---\nname: folded\ndescription: >\n  First folded line.\n  Second line.\n---\nbody\n');
-  mk('nodesc', '---\nname: nodesc\n---\nbody\n');
-  await curateInputs({ run: '20260101-140000-p', dir, project: 'p' }, {}, { skillsDirs: [sd] });
-  assert.equal(readFileSync(join(dir, 'skills.txt'), 'utf8'), 'folded: First folded line.\nnodesc: \n');
+test('curate-inputs: same name in bank and system gives two lines; project skill owner is bank:<project>', async () => {
+  clearSkills();
+  mkSkill(b, 'skills/global/dup', SK('dup', 'Bank dup.'));
+  mkSkill(b, 'skills/p/proj-skill', SK('proj-skill', 'Project one.'));
+  const systemDir = tmp();
+  const sy = mkSkill(systemDir, 'dup', SK('dup', 'System dup.'));
+  const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk2'), { ...emptyHome(), systemDir })).split('\n').filter(Boolean);
+  assert.deepEqual(lines, [
+    'dup | bank:global | skills/global/dup/SKILL.md | Bank dup.',
+    'proj-skill | bank:p | skills/p/proj-skill/SKILL.md | Project one.',
+    `dup | system | ${join(sy, 'SKILL.md')} | System dup.`,
+  ]);
+});
+
+test('curate-inputs: skillsHome entries classified by realpath (ours skipped, framework, system), deduped with systemDir', async () => {
+  clearSkills();
+  const bankSkill = mkSkill(b, 'skills/global/mine', SK('mine', 'Mine.'));
+  const frameworkDir = tmp(), systemDir = tmp(), home = tmp();
+  const fw = mkSkill(frameworkDir, 'fw', SK('fw', 'Fw.'));
+  const sy = mkSkill(systemDir, 'sys', SK('sys', 'Sys.'));
+  symlinkSync(bankSkill, join(home, 'mine'));
+  symlinkSync(fw, join(home, 'fw'));
+  symlinkSync(sy, join(home, 'sys-link')); // same skill also reached through systemDir
+  const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk3'), { skillsHome: home, systemDir, frameworkDir })).split('\n').filter(Boolean);
+  assert.equal(lines.filter(l => l.startsWith('mine |')).length, 1, lines.join('\n'));
+  assert.equal(lines.filter(l => l.includes('| framework |')).length, 1, lines.join('\n'));
+  assert.equal(lines.filter(l => l.includes('| system |')).length, 1, lines.join('\n'));
+  assert.equal(lines.length, 3, lines.join('\n'));
+});
+
+test('curate-inputs: skills.txt description is the first line of a folded description, empty when missing', async () => {
+  clearSkills();
+  const frameworkDir = tmp();
+  mkSkill(frameworkDir, 'folded', '---\nname: folded\ndescription: >\n  First folded line.\n  Second line.\n---\nbody\n');
+  mkSkill(frameworkDir, 'nodesc', '---\nname: nodesc\n---\nbody\n');
+  const txt = await skillsTxt(join(b, '.cache', 'curate', 'sk4'), { ...emptyHome(), frameworkDir });
+  const lines = txt.split('\n').filter(Boolean);
+  assert.match(lines[0], /^folded \| framework \| .*SKILL\.md \| First folded line\.$/);
+  assert.match(lines[1], /^nodesc \| framework \| .*SKILL\.md \| $/);
 });
 
 test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir', async () => {
@@ -47,7 +89,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   mkdirSync(join(skillsDir, 'my-fixture-skill'), { recursive: true });
   writeFileSync(join(skillsDir, 'my-fixture-skill', 'SKILL.md'), '---\nname: my-fixture-skill\ndescription: Use when fixing fixtures.\n---\nbody\n');
 
-  const code = await curateInputs({ run: RUN_ID, dir, project: 'p' }, {}, { skillsDirs: [skillsDir] });
+  const code = await curateInputs({ run: RUN_ID, dir, project: 'p' }, {}, { ...emptyHome(), systemDir: skillsDir });
   assert.equal(code, 0);
   assert.ok(existsSync(join(dir, 'index.txt')), 'index.txt written');
   assert.ok(existsSync(join(dir, 'rules.json')), 'rules.json written');
@@ -66,7 +108,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   assert.deepEqual(rules.find(r => r.path === 'rules/p/two.md'), { path: 'rules/p/two.md', summary: '' });
 
   const skills = readFileSync(join(dir, 'skills.txt'), 'utf8').split('\n').filter(Boolean);
-  assert.ok(skills.includes('my-fixture-skill: Use when fixing fixtures.'), skills.join(','));
+  assert.ok(skills.some(l => /^my-fixture-skill \| system \| .*SKILL\.md \| Use when fixing fixtures\.$/.test(l)), skills.join(','));
 });
 
 test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
@@ -110,6 +152,22 @@ test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-fil
   assert.match(noteTxt, /skip:dup-note knowledge\/p\/n\.md/);
   assert.doesNotMatch(noteTxt, /rules\/p\/x\.md/);
   assert.doesNotMatch(noteTxt, /rules\/p\/y\.md/);
+});
+
+test('curate-inputs: decisions-skill.txt holds skill rows only; header-only file when none', async () => {
+  clearLedger();
+  const dir = join(b, '.cache', 'curate', 'sk5');
+  mkdirSync(dir, { recursive: true });
+  await curateInputs({ run: 'sk5', dir, project: 'p' }, {}, emptyHome());
+  assert.equal(readFileSync(join(dir, 'decisions-skill.txt'), 'utf8'), '# decisions (layer=skill, last 90 days, newest first; one line each)\n');
+  put(b, 'curate/decisions.jsonl', [
+    JSON.stringify(DEC({ layer: 'skill', target: 'skills/global/x/SKILL.md', summary: 'skill sum' })),
+    JSON.stringify(DEC({})),
+  ].join('\n') + '\n');
+  await curateInputs({ run: 'sk5', dir, project: 'p' }, {}, emptyHome());
+  const txt = readFileSync(join(dir, 'decisions-skill.txt'), 'utf8');
+  assert.match(txt, /declined-new skills\/global\/x\/SKILL\.md/);
+  assert.doesNotMatch(txt, /rules\/p\/x\.md/);
 });
 
 test('curate-inputs: no ledger -> both files exist with only the header', async () => {
