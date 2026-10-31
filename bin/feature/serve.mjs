@@ -11,13 +11,13 @@ import { mdsDeep } from '../infra/fs.mjs';
 import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
+import { KINDS } from '../entity/layers.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
 const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
-const KINDS = ['rules', 'knowledge', 'work', 'skills']; // the page gets this list as `kinds` in /api/state (one owner)
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
