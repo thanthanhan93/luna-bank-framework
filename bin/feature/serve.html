@@ -1508,7 +1508,7 @@ function row(f, flat, pinned = false) {
 
   const sub = el('div', null, 'f-sub');
   const kind = f.p.split('/')[0];
-  const name = flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
+  const name = kind === 'skills' ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '') : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
   sub.append(el('span', name, 'f-name'));
