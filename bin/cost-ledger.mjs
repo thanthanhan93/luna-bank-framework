@@ -49,7 +49,7 @@ export function compact(bank = BANK, at = COMPACT_AT) {
 }
 
 export function readSeen(bank = BANK) {
-  try { const s = readJson(seenFile(bank)); return { files: s.files || {}, runs: s.runs || {}, routerDay: s.routerDay || '' }; } catch { return { files: {}, runs: {}, routerDay: '' }; }
+  try { const s = readJson(seenFile(bank)); return { v: s.v ?? 0, files: s.files || {}, runs: s.runs || {}, routerDay: s.routerDay || '' }; } catch { return { v: 0, files: {}, runs: {}, routerDay: '' }; }
 }
 export const writeSeen = (bank, s) => writeJson(seenFile(bank), s);
 

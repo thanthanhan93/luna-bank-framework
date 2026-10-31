@@ -12,17 +12,26 @@ import { runCounts, readAgentRows } from './curate-runs.mjs';
 import { ROLES } from './curate-bg-agent.mjs';
 import { appendGen, readSeen, writeSeen, withIngestLock, compact } from './cost-ledger.mjs';
 
+// Bump when a parse rule changes: the next ingest re-reads every source, so no row keeps an old rule.
+export const PARSE_V = 2;
 const dayOf = ms => today(new Date(ms));
 const records = text => text.split('\n').flatMap(l => { try { return l.trim() ? [{ r: JSON.parse(l), raw: l }] : []; } catch { return []; } });
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text || '').join('\n') : '';
 export const RUN_RE = /\.cache\/curate\/(\d{8}-\d{6}-[\w.-]+?)\//;
-const PREP_RE = /\brun (\d{8}-\d{6}-[\w.-]+) [\w.-]+: \d+ units/;
+// Matched on the raw JSON line, where a preceding newline is the two characters `\n` (so no `\b` before `run`).
+const PREP_RE = /(?:^|\\n|[^\w])run (\d{8}-\d{6}-[\w.-]+) [\w.-]+: \d+ units/;
+// Conversation records; others (`api-request-blob`, `queue-operation`) repeat message content without a timestamp.
+const CONV = new Set(['user', 'assistant', 'attachment']);
 
-// Retrieval surface of one tool call, one owner of the match rule; null = not a bank read. Bash: `bank.mjs search|recent` anywhere
-// (calls are often wrapped: `cd x && node ".../bank.mjs" search ...`) or a `bank` command word; Read: paths under the bank (any of its spellings).
+// Retrieval surface of one tool call, one owner of the match rule; null = not a bank read. Bash: `bank.mjs search|recent|context <sub>`
+// anywhere (calls are often wrapped: `cd x && node ".../bank.mjs" search ...`) or a `bank` command word; a Bash `context <sub>` (skills,
+// curate agents) is `context <sub> (bash)`, apart from the SessionStart injection. Read: paths under the bank (any of its spellings).
 export function surfaceOf(block, bankRoots) {
   if (block?.type !== 'tool_use') return null;
-  if (block.name === 'Bash') { const m = /(?:bank\.mjs"?|(?:^|[;&|(]\s*)bank)\s+(search|recent)\b/.exec(block.input?.command || ''); return m ? m[1] : null; }
+  if (block.name === 'Bash') {
+    const m = /(?:bank\.mjs"?|(?:^|[;&|(]\s*)bank)\s+(search|recent|context\s+\w+)\b/.exec(block.input?.command || '');
+    return !m ? null : m[1].startsWith('context') ? m[1].replace(/\s+/, ' ') + ' (bash)' : m[1];
+  }
   if (block.name !== 'Read') return null;
   const p = block.input?.file_path || '';
   for (const b of bankRoots) {
@@ -56,6 +65,7 @@ export function parseTranscript(text, ctx) {
 
   const usage = new Map(), msgIdx = [], taken = new Set();
   for (const e of usageByMessage(recs).values()) {
+    if (e.model === '<synthetic>') continue; // Claude Code's local placeholder message: no API call
     const ms = msMs(e.i), day = ms ? dayOf(ms) : '?', run = runAt(e.i);
     const agent = ctx.agent === 'main' && run ? 'orchestrator' : ctx.agent;
     const key = [day, agent, e.model, run].join('|');
@@ -74,6 +84,7 @@ export function parseTranscript(text, ctx) {
   const carriedFrom = i => { const stop = bounds.find(b => b > i) ?? Infinity; return msgIdx.filter(j => j > i && j < stop).length; };
   const outs = [], calls = new Map(), reads = new Set();
   R.forEach(({ r }, i) => {
+    if (!CONV.has(r?.type)) return;
     const a = r?.attachment;
     if (a?.type === 'hook_success' && a.hookEvent === 'SessionStart') {
       const m = /bank\.mjs"?\s+context\s+(\w+)/.exec(a.command || '');
@@ -161,7 +172,8 @@ const runSig = d => { let m = 0; const walk = x => { for (const e of readdirSync
 // Incremental ingest under the ingest lock. Returns {skipped} when another ingest holds the lock, else counts of re-read sources.
 export async function ingest({ bank = BANK, env = process.env, progress = () => {}, now = Date.now() } = {}) {
   return withIngestLock(bank, async () => {
-    const seen = readSeen(bank), gen = now;
+    let seen = readSeen(bank); const gen = now;
+    if (seen.v !== PARSE_V) seen = { v: PARSE_V, files: {}, runs: {}, routerDay: '' };
     const reqs = await readRouter(env.COST_ROUTER_DB || routerDb(env)) || [];
     const days = routerDays(reqs), idx = reqs.length ? byOutput(reqs) : null;
     const rate = (model, day) => rateOf(days, priceFamily(model), day);

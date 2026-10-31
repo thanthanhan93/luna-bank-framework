@@ -9,6 +9,7 @@ import recentCmd from './cmd/recent.mjs';
 import curateCmd from './cmd/curate.mjs';
 import searchCmd from './cmd/search.mjs';
 import syncCmd from './cmd/sync.mjs';
+import costCmd from './cmd/cost.mjs';
 import uiCmd from './cmd/ui.mjs';
 import setupCmd from './cmd/setup.mjs';
 import uninstallCmd from './cmd/uninstall.mjs';
@@ -25,6 +26,7 @@ export const COMMANDS = [
   curateCmd,
   searchCmd,
   syncCmd,
+  costCmd,
   uiCmd,
   setupCmd,
   uninstallCmd,

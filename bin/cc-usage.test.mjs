@@ -52,6 +52,7 @@ test('modelFamily groups transcript names and requested aliases; others stay as 
   assert.equal(modelFamily('haiku'), 'haiku');
   assert.equal(modelFamily('claude-opus-5-5'), 'opus');
   assert.equal(modelFamily('claude-sonnet-5-5'), 'sonnet');
+  assert.equal(modelFamily('claude-haiku-4-5-20251001'), 'haiku', 'dated ids fold');
   assert.equal(modelFamily('gemini-3.8-flash-medium'), 'gemini-3.8-flash-medium');
   assert.equal(modelFamily('tier-3'), 'tier-3');
   assert.equal(modelFamily('claude-opus-5-5-low'), 'claude-opus-5-5-low', 'variants keep their own price');

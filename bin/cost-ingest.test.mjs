@@ -5,9 +5,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp, jl } from './testkit.mjs';
 import { writeJson } from './util.mjs';
-import { parseTranscript, parseRun, routerDays, transcriptFiles, surfaceOf, ingest } from './cost-ingest.mjs';
+import { parseTranscript, parseRun, routerDays, transcriptFiles, surfaceOf, ingest, PARSE_V } from './cost-ingest.mjs';
 import { byOutput } from './router-usage.mjs';
-import { readLedger } from './cost-ledger.mjs';
+import { readLedger, readSeen, writeSeen } from './cost-ledger.mjs';
 import { appendAgentRow } from './curate-runs.mjs';
 
 const T0 = Date.parse('2026-10-30T10:00:00Z');
@@ -18,12 +18,13 @@ const U = (i, o, cr = 0, cw = 0) => ({ input_tokens: i, output_tokens: o, cache_
 const ctx = (o = {}) => ({ session: 's1', agent: 'main', bankRoots: ['/bank'], idx: null, rate: () => null, ...o });
 const usageRows = rows => rows.filter(r => r.k === 'usage');
 
-test('surfaceOf: wrapped bank search/recent, note and log reads under the bank; others null', () => {
+test('surfaceOf: wrapped bank search/recent/context, note and log reads under the bank; others null', () => {
   const bash = c => ({ type: 'tool_use', name: 'Bash', input: { command: c } });
   const read = p => ({ type: 'tool_use', name: 'Read', input: { file_path: p } });
   assert.equal(surfaceOf(bash('cd /x && node "/f/bin/bank.mjs" search foo bar'), ['/bank']), 'search');
   assert.equal(surfaceOf(bash('node /f/bin/bank.mjs recent --days 3'), ['/bank']), 'recent');
   assert.equal(surfaceOf(bash('cd /r && bank search x'), ['/bank']), 'search');
+  assert.equal(surfaceOf(bash('node "/f/bin/bank.mjs" context agent writer'), ['/bank']), 'context agent (bash)');
   assert.equal(surfaceOf(bash('rg bank search'), ['/bank']), null);
   assert.equal(surfaceOf(read('/bank/knowledge/p/n.md'), ['/bank']), 'note read');
   assert.equal(surfaceOf(read('/bank/work/p/log/2026-01-01-0000-x.md'), ['/bank']), 'log read');
@@ -35,6 +36,7 @@ test('parseTranscript: usage once per message id, priced by the 9router join, el
     asst('m1', 0, U(10, 5, 100, 20)), asst('m1', 0, U(10, 50, 100, 20)),
     asst('m2', 60, U(1, 7)),
     asst('m3', 61, U(1, 8), [], 'gemini-x'),
+    asst('m4', 62, U(0, 0), [], '<synthetic>'),
   ];
   const idx = byOutput([{ ms: T0 + 1000, model: 'claude-opus-5-5', p: 130, c: 50, cost: 0.5 }]);
   const rate = m => m === 'claude-opus-5-5' ? 0.01 : null;
@@ -44,6 +46,7 @@ test('parseTranscript: usage once per message id, priced by the 9router join, el
   assert.equal(opus.usd, 0.5);
   assert.equal(Math.round(opus.usdEst * 100) / 100, 0.08, 'm2: 8 tokens x 0.01');
   assert.equal(gem.unpriced, 9);
+  assert.equal(rows.some(r => r.model === '<synthetic>'), false);
   assert.equal(opus.project, 'proj-a');
   assert.equal(opus.day, '2026-10-30');
 });
@@ -58,7 +61,8 @@ test('parseTranscript: subagent rows carry the run named in its first records', 
 test('parseTranscript: orchestrator window from the prep line to the last record naming the run; outside stays main', () => {
   const recs = [
     asst('m0', 0, U(1, 1)),
-    user(1, [{ type: 'tool_result', tool_use_id: 't', content: 'run 20261030-100000-proj-a proj-a: 4 units in 2 batches' }]),
+    { type: 'queue-operation', content: 'run 20261030-999999-proj-a proj-a: 1 units in 1 batches' },
+    user(1, [{ type: 'tool_result', tool_use_id: 't', content: 'sid\nrun 20261030-100000-proj-a proj-a: 4 units in 2 batches' }]),
     asst('m1', 2, U(1, 2)),
     user(3, 'commit .cache/curate/20261030-100000-proj-a/ done'),
     asst('m2', 4, U(1, 3)),
@@ -76,6 +80,7 @@ test('parseTranscript: retrieval rows per surface with tokens, carried until the
     { type: 'attachment', timestamp: at(0), cwd: '/gone/proj-a', attachment: { type: 'hook_success', hookEvent: 'SessionStart', command: 'node "/f/bin/bank.mjs" context index', stdout: idxText } },
     asst('m1', 1, U(1, 1), [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/bank/knowledge/p/alpha.md' } }]),
     user(2, [{ type: 'tool_result', tool_use_id: 'r1', content: 'x'.repeat(40) }]),
+    { type: 'api-request-blob', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'x'.repeat(40) }] } },
     asst('m2', 3, U(1, 1)),
     { type: 'system', subtype: 'compact_boundary', timestamp: at(4) },
     asst('m3', 5, U(1, 1)),
@@ -88,6 +93,8 @@ test('parseTranscript: retrieval rows per surface with tokens, carried until the
   assert.equal(ix.shown, 2);
   assert.equal(ix.readThrough, 1);
   assert.equal(nr.tok, 10);
+  assert.equal(nr.n, 1, 'an api-request-blob repeat is not counted');
+  assert.equal(rows.some(r => r.day === '?'), false);
 });
 
 test('parseRun: curate counts plus one usage row per background agent; no-result calls are unknown with a budget bound', () => {
@@ -143,5 +150,7 @@ test('ingest: incremental, re-parses a grown transcript as a new generation, rea
   await ingest({ bank, env, now: 3 });
   rows = readLedger(bank);
   assert.equal(rows.filter(r => r.k === 'usage' && r.agent === 'main').reduce((a, r) => a + r.msgs, 0), 2, 'new generation replaces the old one');
+  writeSeen(bank, { ...readSeen(bank), v: PARSE_V - 1 });
+  assert.equal((await ingest({ bank, env, now: 5 })).transcripts, 2, 'a parse-rule change re-reads every source');
   assert.ok(await ingest({ bank: tmp(), env: { HOME: home, CLAUDE_CONFIG_DIR: home, COST_ROUTER_DB: join(tmp(), 'none') }, now: 4 }));
 });

@@ -36,7 +36,7 @@ test('compact rewrites only past the threshold and keeps the latest generation',
 
 test('seen state round trip; defaults when missing', () => {
   const b = tmp();
-  assert.deepEqual(readSeen(b), { files: {}, runs: {}, routerDay: '' });
+  assert.deepEqual(readSeen(b), { v: 0, files: {}, runs: {}, routerDay: '' });
   mkdirSync(costDir(b), { recursive: true });
   writeSeen(b, { files: { f: '1:2' }, runs: {}, routerDay: '2026-10-31' });
   assert.equal(readSeen(b).files.f, '1:2');
