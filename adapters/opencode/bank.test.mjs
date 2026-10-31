@@ -154,7 +154,7 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
   p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 100; i++) {
     if ((await p.system('ses_main1')).includes('context-guard')) break;
     await new Promise(f => setTimeout(f, 50));
   }

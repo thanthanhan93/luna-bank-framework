@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { inRoot, mdsDeep } from './paths.mjs';
+import { inRoot, mdsDeep, ensureCacheIgnored } from './paths.mjs';
 import { tmp, put } from './testkit.mjs';
 
 test('mdsDeep: missing dir is [] (default and soft)', () => {
@@ -37,4 +37,13 @@ test('mdsDeep: unreadable subdir throws by default, is skipped with soft', { ski
     assert.throws(() => mdsDeep(r), { code: 'EACCES' });
     assert.deepEqual(mdsDeep(r, { soft: true }), ['ok.md']);
   } finally { chmodSync(join(r, 'locked'), 0o755); }
+});
+
+test('ensureCacheIgnored creates <bank>/.cache with a * .gitignore and keeps an existing one', () => {
+  const b = tmp();
+  assert.equal(ensureCacheIgnored(b), join(b, '.cache'));
+  assert.equal(readFileSync(join(b, '.cache', '.gitignore'), 'utf8'), '*\n');
+  writeFileSync(join(b, '.cache', '.gitignore'), '*\nkeep\n');
+  ensureCacheIgnored(b);
+  assert.equal(readFileSync(join(b, '.cache', '.gitignore'), 'utf8'), '*\nkeep\n');
 });

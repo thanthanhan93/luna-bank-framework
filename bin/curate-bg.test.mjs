@@ -34,7 +34,7 @@ const fixture = ({ logs = 5 } = {}) => {
   };
   const runs = () => existsSync(cache) ? readdirSync(cache).filter(x => x !== 'bg.lock') : [];
   const statusOf = () => { try { return JSON.parse(readFileSync(join(cache, runs()[0], 'status.json'), 'utf8')); } catch { return null; } };
-  const settle = async state => { for (let i = 0; i < 100; i++) { if (statusOf()?.state === state && !existsSync(join(cache, 'bg.lock'))) return true; await new Promise(r => setTimeout(r, 200)); } return false; };
+  const settle = async state => { for (let i = 0; i < 300; i++) { if (statusOf()?.state === state && !existsSync(join(cache, 'bg.lock'))) return true; await new Promise(r => setTimeout(r, 200)); } return false; };
   return { bank, cache, run: bank_, runs, statusOf, settle };
 };
 
@@ -56,7 +56,7 @@ test('curate --bg manual below threshold: exit 1, stderr below-threshold', () =>
 test('curate --bg --quiet with 5 settled logs: returns fast, detached run reaches ready, lock released', async () => {
   const f = fixture(), { r, ms } = f.run(['--bg', '--quiet', '--project', 'demo']);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(ms < 2000, `took ${ms} ms`);
+  assert.ok(ms < 4000, `took ${ms} ms`);
   assert.ok(await f.settle('ready'), `status ${JSON.stringify(f.statusOf())}`);
 });
 

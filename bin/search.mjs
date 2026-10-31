@@ -1,10 +1,10 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync, statSync } from 'node:fs';
+import { readFileSync, rmSync, realpathSync, lstatSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from './frontmatter.mjs'; // same frontmatter parser as `context index`
-import { mdsDeep } from './paths.mjs';
+import { mdsDeep, ensureCacheIgnored } from './paths.mjs';
 import { tokenCost, tokenTag } from './tokens.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
@@ -119,8 +119,7 @@ function open(bank, warn) {
 function open1(bank, warn) {
   let db;
   try {
-    mkdirSync(join(bank, '.cache'), { recursive: true });
-    try { writeFileSync(join(bank, '.cache', '.gitignore'), '*\n'); } catch { /* checked below */ }
+    try { ensureCacheIgnored(bank); } catch { /* checked by the write probe below */ }
     db = new DatabaseSync(join(bank, '.cache', 'bank.db'));
     db.exec('PRAGMA busy_timeout=5000'); db.exec('PRAGMA journal_mode=WAL'); schema(db);
     db.exec('BEGIN IMMEDIATE'); db.exec('COMMIT'); // write probe

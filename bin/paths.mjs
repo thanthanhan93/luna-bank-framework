@@ -1,5 +1,5 @@
 // Leaf module: bank location and generic git/fs/path/text helpers. Imports nothing from bank.mjs.
-import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, basename, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,13 @@ export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url))
 const cfgBank = () => { try { return realpathSync(join(CFG, 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
 export const CURATE_CACHE = join(BANK, '.cache', 'curate'); // background/staged curate run dirs
+// One owner of the bank cache's self-ignore: `bank sync` (git add -A) never commits bank.db, curate run dirs or the cost ledger.
+export const ensureCacheIgnored = (bank = BANK) => {
+  const d = join(bank, '.cache');
+  mkdirSync(d, { recursive: true });
+  if (!existsSync(join(d, '.gitignore'))) writeFileSync(join(d, '.gitignore'), '*\n');
+  return d;
+};
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
 
