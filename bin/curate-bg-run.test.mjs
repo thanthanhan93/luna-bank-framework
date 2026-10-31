@@ -4,7 +4,7 @@ import { writeFileSync, readFileSync, chmodSync, mkdirSync, existsSync, readdirS
 import { join, delimiter } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, put, g, mkbank, LOG, KN } from './testkit.mjs';
-import { BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS } from './curate-bg-run.mjs';
+import { BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS, blame } from './curate-bg-run.mjs';
 import { ROLES } from './curate-bg-agent.mjs';
 import { RUN_STALE_MS, runState } from './curate-runs.mjs';
 
@@ -203,4 +203,11 @@ test('runBg: every call carries one of the three agents; writer prompt names sta
   const w = x.calls.find(c => c.agent === 'curate-writer');
   assert.ok(w.prompt.split('\n').includes(`stage=${x.runDir}/stage`));
   assert.ok(w.prompt.split('\n').includes(`out=${x.runDir}/writer/manifest.json`));
+});
+
+test('blame: draft error lines go to the drafter, everything else to the writer, none or mixed to the right roles', () => {
+  assert.deepEqual(blame([]), { writer: true, drafter: true });
+  assert.deepEqual(blame(["false receipt: new note-one but knowledge/demo/note-one.md not written during run"]), { writer: true, drafter: false });
+  assert.deepEqual(blame(['draft rules/p/r.md: quote missing', 'duplicate draft target rules/p/r.md', 'claim a:1:1 not in claims-lesson.json', 'drafts.json missing']), { writer: false, drafter: true });
+  assert.deepEqual(blame(["claim id 'a:1:1' missing from writer manifest", 'draft rules/p/r.md: staged file missing']), { writer: true, drafter: true });
 });

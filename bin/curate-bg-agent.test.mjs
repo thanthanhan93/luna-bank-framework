@@ -73,7 +73,7 @@ test('runAgent: non-zero exit is not ok', async () => {
 
 test('runAgent: timeout kills the child', async () => {
   const s = stub();
-  const r = await go(s, { STUB_SLEEP: '30000' }, { timeoutMs: 1500 });
+  const r = await go(s, { STUB_SLEEP: '30000' }, { timeoutMs: 5000 });
   assert.equal(r.ok, false);
   assert.equal(r.error, 'timeout');
   for (let i = 0; i < 40 && alive(seen(s)[0].pid); i++) await new Promise(res => setTimeout(res, 50));
@@ -123,4 +123,13 @@ test('agentArgs: reads adds one exact-file Read per transcript; batchTranscripts
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/t/1.jsonl']);
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/t/4.jsonl']);
   assert.deepEqual(batchTranscripts({ runDir: join(d, 'none'), bank, project: 'p', k: 1 }), []);
+});
+
+test('runAgent: claude missing from PATH resolves ok false with an error, never throws', async () => {
+  const s = stub();
+  const empty = join(tmp(), 'empty'); mkdirSync(empty);
+  const r = await withEnv({ PATH: empty }, () => runAgent({ role: 'extractor', runDir: s.runDir, bank: '/b', prompt: 'p' }));
+  assert.equal(r.ok, false);
+  assert.equal(r.code, null);
+  assert.match(r.error, /ENOENT/);
 });
