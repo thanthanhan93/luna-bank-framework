@@ -157,9 +157,75 @@ test('commit D3: approved path outside rules/ or with .. halts, nothing committe
     assert.equal(verify(b, id).status, 0);
     decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
-    assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved rule path not allowed: ${bad}`), r.stderr);
+    assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
     assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
   }
+});
+
+test('commit: approved skill path accepted; agent-skills and traversal refused', () => {
+  const SK = 'skills/global/x/SKILL.md';
+  const ok = flow(b => put(b, SK, '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0));
+  put(ok.b, 'knowledge/p/note-one.md', KN(), 0); rep(ok.d, 'w1', {});
+  assert.equal(verify(ok.b, ok.id).status, 0);
+  decide(ok.d, [[SK, 'approved']]);
+  const r0 = commitC(ok.b, ok.id); assert.equal(r0.status, 0, r0.stdout + r0.stderr);
+  for (const bad of ['agent-skills/x/SKILL.md', 'skills/global/../x/SKILL.md']) {
+    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
+    put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+    assert.equal(verify(b, id).status, 0);
+    decide(d, [[bad, 'approved']]);
+    const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
+    assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
+    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+  }
+});
+
+const skillRun = (applied) => {
+  const x = flow(); const { b, d } = x;
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, x.id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify(applied.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: applied.map(([target, kind, status]) => ({ target, kind, status })), declined: [], vetoed: [] }));
+  for (const [t, k] of applied) put(b, t, k === 'skill' ? '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n' : RULE, 0);
+  const r = commitC(b, x.id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  return { b, subject: g(b, 'log', '-1', '--format=%s').trim(), body: g(b, 'log', '-1', '--format=%b') };
+};
+
+test('commit: applied skill -> applied line, skills:<name>(approved) outcome, head counts skills', () => {
+  const { subject, body } = skillRun([['skills/global/x/SKILL.md', 'skill', 'new']]);
+  assert.match(subject, /^curate: p: 0 knowledge, 0 rules, 1 skills, 5 logs$/);
+  assert.match(body, /^applied: skills\/global\/x\/SKILL\.md \(new\)$/m);
+  assert.match(body, /^- 2026-01-01-0100-a\.md -> .*skills:x\(approved\)/m);
+});
+
+test('commit: applied skill edit -> applied line says edit', () => {
+  const { body } = skillRun([['skills/global/x/SKILL.md', 'skill', 'updated']]);
+  assert.match(body, /^applied: skills\/global\/x\/SKILL\.md \(edit\)$/m);
+});
+
+test('commit: one rule and one skill -> head 1 rules, 1 skills', () => {
+  const { subject, body } = skillRun([['rules/p/ok.md', 'rule', 'new'], ['skills/global/x/SKILL.md', 'skill', 'new']]);
+  assert.match(subject, /^curate: p: 0 knowledge, 1 rules, 1 skills, 5 logs$/);
+  assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
+});
+
+test('commit: rules only -> head unchanged, no skills count', () => {
+  const { subject } = skillRun([['rules/p/ok.md', 'rule', 'new']]);
+  assert.equal(subject, 'curate: p: 0 knowledge, 1 rules, 5 logs');
+});
+
+test('commit: drafter skip on a skill target is a ledger row layer skill', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'skills/global/x/SKILL.md', skip: 'not-rule', reason: 'not a rule', decline_hint: 'h', claims: ids },
+  ]));
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const w = rows.find(x => x.target === 'skills/global/x/SKILL.md');
+  assert.equal(w.layer, 'skill'); assert.equal(w.kind, 'skip'); assert.equal(w.skip, 'not-rule');
 });
 
 test('commit: outcomes from apply.json', () => {
@@ -368,5 +434,6 @@ test('skipDecisions: pure mapping', () => {
     { layer: 'rule', target: 'rules/p/r1.md', skip: 'no-evidence', kind: 'skip', reason: 'no evidence', summary: '', claims: ['c1'], src: '?', run: 'r1', date: today() },
     { layer: 'note', target: 'knowledge/p/n-one.md', skip: 'thin', kind: 'skip', reason: 'covered elsewhere', summary: 'sn', claims: ['L:1:1'], src: 'L', run: 'r1', date: today() },
   ]);
+  assert.equal(skipDecisions(R, [{ target: 'skills/global/x/SKILL.md', skip: 'not-rule', reason: 'r', claims: ['c1'] }], [], lg)[0].layer, 'skill');
   assert.deepEqual(skipDecisions(R, [{ target: 'rules/p/x.md', src: 'a.md' }], [{ target: 'p/y', status: 'new' }], lg), []);
 });
