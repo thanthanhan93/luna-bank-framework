@@ -1,6 +1,6 @@
 // curate apply: inspect and apply rule drafts to the bank.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
@@ -27,13 +27,18 @@ function reviewStale(R, { show }) {
   return true;
 }
 
+// Drafts of the run, or null when there is nothing to do: a staged run with no drafts.json (e.g. noise-only) still promotes notes and writes apply.json.
+function loadDrafts(R) {
+  const draftsFile = join(R.dir, 'drafts.json');
+  if (!existsSync(draftsFile) && !R.staged) return null;
+  return existsSync(draftsFile) ? readJson(draftsFile) : [];
+}
+
 function showDrafts(R, ctx) {
   const { has } = ctx;
   reviewStale(R, { show: true });
-  const draftsFile = join(R.dir, 'drafts.json');
-  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
-  if (!existsSync(draftsFile) && !R.staged) return 0;
-  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  const drafts = loadDrafts(R);
+  if (!drafts) return 0;
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -106,7 +111,10 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
     const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
     let reason = '';
     if (!dest || !src) reason = 'bad-target';
-    else if (e.status === 'new') {
+    else if (existsSync(dest) && existsSync(src) && readFileSync(dest).equals(readFileSync(src))) {
+      promoted.push(e); // rerun after a partial failure: already in the bank byte for byte
+      continue;
+    } else if (e.status === 'new') {
       if (existsSync(dest)) reason = 'exists';
     } else if (!existsSync(dest)) reason = 'target-changed';
     else {
@@ -115,12 +123,14 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
     if (reason) {
       if (src) rmSync(src, { force: true });
       writeJson(mf, readJson(mf).filter(x => x?.target !== e.target));
-      dropUnits(R, new Set(reportSrc(e)), { cascade: false });
+      // units that also source a note that still promotes stay: only units with no promoted note drop
+      const keepSrc = new Set(readJson(mf).flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
+      dropUnits(R, new Set(reportSrc(e).filter(f => !keepSrc.has(f))), { cascade: false });
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
       refused.push({ target: e.target, reason });
       continue;
     }
-    mkdirSync(join(dest, '..'), { recursive: true });
+    mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, readFileSync(src));
     promoted.push(e);
   }
@@ -130,10 +140,8 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
 function applyChosen(R, ctx) {
   const { o } = ctx;
   if (!reviewStale(R, { show: false })) return 1;
-  const draftsFile = join(R.dir, 'drafts.json');
-  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
-  if (!existsSync(draftsFile) && !R.staged) return 0;
-  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  const drafts = loadDrafts(R);
+  if (!drafts) return 0;
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
     if (
@@ -245,7 +253,7 @@ function applyChosen(R, ctx) {
         created: oldCreated || now,
         summary: d.summary || '',
       });
-      mkdirSync(join(dest, '..'), { recursive: true });
+      mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, content);
       if (d.from && existsSync(join(BANK, d.from))) {
         rmSync(join(BANK, d.from));

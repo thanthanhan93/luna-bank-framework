@@ -718,3 +718,29 @@ test('apply --yes: staged manifest target escaping the bank is refused, nothing 
   assert.ok(!existsSync(join(b, 'knowledge', '..', '..', 'esc-promote.md')));
   assert.deepEqual(applyJson(d).refused, [{ target: esc, reason: 'bad-target' }]);
 });
+
+test('apply --yes: staged note already in the bank byte for byte (rerun after a partial failure) is applied, not refused', () => {
+  const { b, id, d } = stagedNotes();
+  put(b, 'knowledge/demo/fresh.md', 'staged fresh\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /refused/);
+  const aj = applyJson(d);
+  assert.ok(!('refused' in aj));
+  assert.deepEqual(aj.applied.map(a => a.target), ['demo/fresh', 'demo/old']);
+});
+
+test('apply --yes: a refused note keeps the units that also source a promoted note', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  const mf = join(d, 'writer', 'manifest.json');
+  writeFileSync(mf, JSON.stringify([
+    { target: 'demo/fresh', status: 'new', summary: 'sf', claims: [`${A}:2:1`, `${B}:2:1`] },
+    { target: 'demo/old', status: 'updated', summary: 'so', claims: [`${B}:2:1`] },
+  ]));
+  put(b, 'knowledge/demo/fresh.md', 'bank text\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const units = readJson(join(d, 'units.json')).units.map(u => u.log);
+  assert.ok(!units.includes(A), 'unit sourcing only the refused note must drop');
+  assert.ok(units.includes(B), 'unit that also sources a promoted note must stay');
+});
