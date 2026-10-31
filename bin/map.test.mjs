@@ -74,7 +74,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/infra/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
+const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -147,7 +147,7 @@ const INVARIANTS = [
   { owner: 'bin/infra/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
   { owner: 'bin/infra/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
   { owner: 'bin/infra/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
-  { owner: 'bin/paths.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
+  { owner: 'bin/infra/roots.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
   { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
   { target: 'bin/entity/cache.mjs', invariant: '.cache root builder (join(BANK, .cache))', re: String.raw`join\((BANK|bank), *'\.cache'` },
   { target: 'bin/entity/project.mjs', invariant: 'project-name regex', re: String.raw`\^\\w\[\\w\.-\]\*\$` },
@@ -203,6 +203,15 @@ test('infra move: time, secrets, util live in bin/infra/, no root-level copy', (
 test('infra move: frontmatter lives in bin/infra/, no root-level copy', () => {
   assert.ok(!existsSync(resolve(root, 'bin/frontmatter.mjs')), 'bin/frontmatter.mjs must not exist: moved to bin/infra/frontmatter.mjs');
   assert.ok(existsSync(resolve(root, 'bin/infra/frontmatter.mjs')), 'bin/infra/frontmatter.mjs missing');
+});
+
+test('infra move: paths split into infra/{roots,git,fs}; bin/paths.mjs exports none of the moved names', async () => {
+  for (const m of ['roots', 'git', 'fs']) assert.ok(existsSync(resolve(root, `bin/infra/${m}.mjs`)), `bin/infra/${m}.mjs missing`);
+  const moved = ['OUT_MAX', 'HOME', 'CFG', 'ROOT', 'BANK', 'NO_BANK', 'inRoot', 'git', 'gitBank', 'project', 'branch',
+    'mds', 'mdsDeep', 'dirs', 'load', 'load2', 'lines', 'clip', 'cap', 'isDir'];
+  const left = Object.keys(await import('./paths.mjs')).sort();
+  assert.deepEqual(left.filter(k => moved.includes(k)), [], 'bin/paths.mjs still exports moved names');
+  assert.deepEqual(left, ['FRAMEWORK_SKILLS_DIR', 'SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR']);
 });
 
 test('graphFrom: static, dynamic and external specifiers', () => {

@@ -2,7 +2,8 @@
 // (repo-grep/writer inputs) and drops.json for the run.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK, load2 } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { load2 } from './infra/fs.mjs';
 import { readJson, writeJson } from './infra/util.mjs';
 import { validateBatch } from './curate-lib.mjs';
 

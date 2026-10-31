@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DRAFT_SKIPS, SKIP_REASONS, norm } from './curate-lib.mjs';
-import { BANK } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
 import { DATE_RE, today } from './infra/time.mjs';
 import { one } from './infra/util.mjs';
 

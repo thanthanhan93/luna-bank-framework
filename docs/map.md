@@ -1,7 +1,7 @@
 # Luna Bank Framework Map
 
 Paths prefixed `bank:` are in the memory bank repo, not in this repo.
-Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` (symlink made by `bank setup`), then `~/bank` (`BANK` const in `bin/paths.mjs`).
+Bank location, first match wins: `MEMORY_BANK`, then `~/.config/luna-bank/bank` (symlink made by `bank setup`), then `~/bank` (`BANK` const in `bin/infra/roots.mjs`).
 
 ## Start here by task
 
@@ -70,7 +70,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `agents/`: shared subagent definitions `agents/critic.md` and `agents/implementer.md`; touch to change the reviewer or implementer. Curate agents live in `agent-skills/curate/agents/*.md`. The plugin does not ship them; `bank setup` links the curate agents and `implementer.md` into `~/.claude/agents/`, and `critic.md` and `implementer.md` into opencode.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
-- `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, command descriptors `bin/cmd/`, and flat modules (per-module list: Entry points), `bin/infra/util.mjs` (leaf, like `bin/paths.mjs`), `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-ledger.mjs`, `bin/curate-{prep,validate,verify,apply,commit,repo-grep,inputs}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
+- `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, command descriptors `bin/cmd/`, and flat modules (per-module list: Entry points), `bin/infra/util.mjs` (leaf, like `bin/infra/roots.mjs`), `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-ledger.mjs`, `bin/curate-{prep,validate,verify,apply,commit,repo-grep,inputs}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`; `eval/select.mjs`: pure question selection and `refsRead`; `eval/search.mjs`: search eval, rg baseline vs fts/sem/hybrid on `eval/search-queries*.jsonl`; `eval/curate-pilot/`: curate extractor pilot harness; `eval/curate-roles/`: curate writer/dedup/extractor role eval, haiku vs sonnet); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
@@ -78,7 +78,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 ## Code architecture
 
-Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `frontmatter`, `logs`, `secrets`, `time`, `util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
+Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `infra/roots`, `infra/git`, `infra/fs`, `frontmatter`, `logs`, `secrets`, `time`, `util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
 Target: layers as folders under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge), one `LAYERS` table, hot path derived from `hooks/hooks.json` and adapters, contract tests on recorded adapter fixtures.
 `main` does not match the target yet; rules for new code are in `CODING_STANDARDS.md`.
 Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
@@ -90,7 +90,10 @@ Entry points:
 - `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, needsBank, stdin, run}`); cmd files do not import it (no cycle).
 - `bin/cmd/`: one default-export descriptor file per command (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them.
 - Modules (flat in `bin/`; leaf first, imports go downward):
-  - `bin/paths.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout), `SKILL_DESC_MAX`, `SYSTEM_SKILLS_DIR`, `FRAMEWORK_SKILLS_DIR` consts (no parameterisation), `git()`, `gitBank()`, `project()`, `branch()`, `cfgBank()`, fs helpers `mds()`, `mdsDeep()`, `inRoot()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
+  - `bin/infra/roots.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout), `OUT_MAX`, `cfgBank()`, `inRoot()`.
+  - `bin/infra/git.mjs` (leaf): `git()`, `gitBank()`, `project()`, `branch()`.
+  - `bin/infra/fs.mjs` (leaf): fs helpers `mds()`, `mdsDeep()`, `isDir()`, `dirs()`, `load()`, `load2()`, `lines()`, text helpers `clip()`, `cap()`.
+  - `bin/paths.mjs` (leaf): `SKILL_DESC_MAX`, `SYSTEM_SKILLS_DIR`, `FRAMEWORK_SKILLS_DIR`, `SKILLS_DIR` consts (no parameterisation; move to entity skill in migration step 3).
   - `bin/infra/frontmatter.mjs`: frontmatter and curated state: `parse()`, `setFm()`, `bodyOf()`, `FM_RE`, `unitHash()`, `isCuratedText()`.
   - `bin/logs.mjs`: log files and signals; owns the log/stub name format and the `session:` field, consumed by `bin/stub.mjs` and `bin/curate-prep.mjs`: `logs()`, `logState()` (live-transcript check skips `opencode ` pointer stubs), `extractSignals()`, `stubNoise()`, `isStub()`, `STUB_PREFIX`, `STUB_PREFIX_RE`, `stubId()`, `stubName()`, `sessionOf()`, `closeLogFile()`, `setClosedFrontmatter()`, `closedMs()`, `OUTCOME_RE`.
   - `bin/backlog.mjs`: backlog items and claims: `backlogCmd()`, `items()`, `claimKey()`, `bdir()`, `itemPath()`, `claimPath()`, `itemRel()`, `bdirRel()`, `isOpen()`, `okId()`, `doneChecker()`, `claimedBy()`, `backlogOf()`, `slug()`, `byTaken()`, `itemLine()`, `closedTargets()`; sole owner of the backlog file layout; other modules ask it.
@@ -133,12 +136,12 @@ Entry points:
 - `bin/serve.mjs`: `GET /`, `GET /api/state`, `GET /api/file`, `GET /api/search?q=` (wraps `searchFull()` of `bin/search.mjs`, k=20, returns `{status, hits}`, empty/no-term query returns no hits), `POST /api/commit` (local commit via `snapshotBank()`, no push, secrets held back), `DELETE /api/file`, `POST /api/restore`; non-GET needs header `x-bank: 1`; optional per-file fields of `/api/state`: `curated` (logs and stubs under `work/<p>/log/`, via `isCuratedText()`), `dead` (frontmatter `invalid_at`), `state` (`taken`|`blocked`|`parked` open items, in that precedence; `done` for `backlog/done/`); top-level `kinds` (the layer list the page tabs and sorting use; `skills/` files are listed, deletable and restorable like the others). The page shows a `stub` chip for `work/<p>/log/*-stub-*.md` from the path alone.
 
 External CLIs shelled out to:
-- `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup (`git()`, `gitBank()` in `bin/paths.mjs`), `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
+- `git`: bank commits (`bank sync` via `syncBank()`, incl. `curate commit`), repo root and branch lookup (`git()`, `gitBank()` in `bin/infra/git.mjs`), `syncBank()` fetch/rebase/push, `bank setup` init, `bin/serve.mjs` (`git -C <bank>`).
 - `gh`: `git-guard` push runs `gh pr view <branch>` to see if the PR is merged.
 - `opencode`: `bin/stub-opencode.mjs` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
 
-Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `BANK_GIT_TIMEOUT_MS` (`git()` timeout in `bin/paths.mjs`, default 2000 ms), `BANK_ADAPTER_TIMEOUT_MS` (opencode adapter `bank()` helper timeout, default 5000 ms), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test; also relocates the skills dir via `skillsHome()`, used by skills-sync, uninstall, setup, curate inputs).
+Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `BANK_GIT_TIMEOUT_MS` (`git()` timeout in `bin/infra/git.mjs`, default 2000 ms), `BANK_ADAPTER_TIMEOUT_MS` (opencode adapter `bank()` helper timeout, default 5000 ms), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test; also relocates the skills dir via `skillsHome()`, used by skills-sync, uninstall, setup, curate inputs).
 
 ## Boundaries and conventions
 
@@ -161,11 +164,11 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 ## Invariants and gotchas
 
 - `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs`, and `bin/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; no module imports `bin/bank.mjs`.
-- `NO_BANK` lives in `bin/paths.mjs`, so `bin/cmd/context.mjs`, `bin/cmd/recent.mjs`, and `bin/cmd/search.mjs` import it statically without touching `bin/registry.mjs`.
+- `NO_BANK` lives in `bin/infra/roots.mjs`, so `bin/cmd/context.mjs`, `bin/cmd/recent.mjs`, and `bin/cmd/search.mjs` import it statically without touching `bin/registry.mjs`.
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PR is `MERGED` per `gh pr view`; with no `gh` or no PR it allows.
 - `git-guard` checks the hook `cwd`, ignoring a preceding `cd` in the command.
-- Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` (`bin/paths.mjs`) truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX` (28,000 chars, glossary + protocol + `rules --global` + index + skills). New text in rules or INDEX can hit these caps; `check()` warns before it does.
+- Claude Code cuts each hook command's stdout at 10,000 chars, so `cap()` (`bin/infra/fs.mjs`) truncates `context` output below `OUT_MAX`; only `context rules --global` (opencode, no per-command cap) uses `OC_MAX` (28,000 chars, glossary + protocol + `rules --global` + index + skills). New text in rules or INDEX can hit these caps; `check()` warns before it does.
 
 ## Docs map
 

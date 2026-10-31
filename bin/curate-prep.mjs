@@ -2,7 +2,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './infra/frontmatter.mjs';
-import { BANK, dirs, mds, load2, project } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { project } from './infra/git.mjs';
+import { dirs, mds, load2 } from './infra/fs.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './infra/util.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';

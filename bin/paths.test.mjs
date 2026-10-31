@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { inRoot, mdsDeep } from './paths.mjs';
+import { inRoot } from './infra/roots.mjs';
+import { mdsDeep } from './infra/fs.mjs';
 import { tmp, put, mkrepo } from './testkit.mjs';
 
 test('git() timeout follows BANK_GIT_TIMEOUT_MS', () => {
   const repo = mkrepo('tm-repo', 'trunk');
-  const src = new URL('./paths.mjs', import.meta.url).pathname;
+  const src = new URL('./infra/git.mjs', import.meta.url).pathname;
   const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.branch(${JSON.stringify(repo)})))`;
   const env = { ...process.env, BANK_GIT_TIMEOUT_MS: '1' };
   assert.equal(spawnSync('node', ['-e', code], { env, encoding: 'utf8' }).stdout, '');

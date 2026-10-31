@@ -2,7 +2,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isUrlSource } from './infra/util.mjs';
-import { BANK, dirs, load, SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { dirs, load } from './infra/fs.mjs';
+import { SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 
 // Lint skills/<scope>/<name>/SKILL.md for each scope; error strings prefixed `skills/<scope>/<name>/SKILL.md: `. Name is compared with the folder only.

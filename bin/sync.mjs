@@ -3,7 +3,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
-import { BANK, isDir, project } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { project } from './infra/git.mjs';
+import { isDir } from './infra/fs.mjs';
 import { SECRETS } from './infra/secrets.mjs';
 import { today } from './infra/time.mjs';
 

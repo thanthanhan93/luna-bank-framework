@@ -2,7 +2,7 @@
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from './infra/frontmatter.mjs';
-import { BANK } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
 import { readJson } from './infra/util.mjs';
 import { closedTargets } from './backlog.mjs';
 import {

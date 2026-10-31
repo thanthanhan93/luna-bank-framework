@@ -4,7 +4,7 @@
 import { readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson } from '../../bin/infra/util.mjs';
-import { BANK } from '../../bin/paths.mjs';
+import { BANK } from '../../bin/infra/roots.mjs';
 const RUNS = '/tmp/curate-pilot/runs';
 const gi = process.argv.indexOf('--gt');
 const GT_PATH = gi > 0 ? process.argv[gi + 1] : join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth-eval.json');

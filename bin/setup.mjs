@@ -3,7 +3,9 @@
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, HOME, CFG, ROOT, FRAMEWORK_SKILLS_DIR, SKILLS_DIR, dirs } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT } from './infra/roots.mjs';
+import { dirs } from './infra/fs.mjs';
+import { FRAMEWORK_SKILLS_DIR, SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 import { check } from './check.mjs';
 

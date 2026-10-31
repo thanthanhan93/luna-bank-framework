@@ -5,7 +5,7 @@
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkSync, rmdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, HOME, CFG, ROOT } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT } from './infra/roots.mjs';
 import { skillsHome, isOurs } from './skills.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');

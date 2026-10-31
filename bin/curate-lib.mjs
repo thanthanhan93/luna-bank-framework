@@ -2,7 +2,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './infra/frontmatter.mjs';
-import { BANK } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
 import { one, readJson, writeJson } from './infra/util.mjs';
 import { DATE_RE } from './infra/time.mjs';
 

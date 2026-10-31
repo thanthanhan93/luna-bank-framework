@@ -1,7 +1,9 @@
 // Domain module: learned-skill links (bank skills/global -> harness skills dir). Owns skillsHome, the "ours" rule and link sync; lint and budget warnings live in skills-lint.mjs, skill constants in paths.mjs.
 import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
-import { BANK, HOME, dirs, SKILLS_DIR } from './paths.mjs';
+import { BANK, HOME } from './infra/roots.mjs';
+import { dirs } from './infra/fs.mjs';
+import { SKILLS_DIR } from './paths.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };

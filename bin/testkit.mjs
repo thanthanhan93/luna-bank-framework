@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { after } from 'node:test';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
-// Raise paths.mjs git() timeout (default 2000ms) so tests do not flake under load.
+// Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
 process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';

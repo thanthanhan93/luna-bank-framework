@@ -2,7 +2,9 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { branch, project } from './infra/git.mjs';
+import { mds, isDir, load2, clip } from './infra/fs.mjs';
 import { parse, setFm } from './infra/frontmatter.mjs';
 import { SECRETS } from './infra/secrets.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';

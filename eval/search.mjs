@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK } from '../bin/paths.mjs';
+import { BANK } from '../bin/infra/roots.mjs';
 
 export const defaultBank = () => BANK;
 

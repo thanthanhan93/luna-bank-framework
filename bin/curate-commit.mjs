@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, setFm } from './infra/frontmatter.mjs';
-import { BANK } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
 import { checkData } from './check.mjs';
 import { isStub } from './logs.mjs';
 import { syncBank } from './sync.mjs';
