@@ -6,7 +6,7 @@ import { BANK, CURATE_CACHE, mds, load, load2, clip, OUT_MAX } from './paths.mjs
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs, CURATE_AT, settledLogCount } from './logs.mjs';
 import { recentLine } from './recent.mjs';
-import { noticeRun, openRuns } from './curate-runs.mjs';
+import { noticeRun, openRuns, STATES } from './curate-runs.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
 export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
@@ -31,7 +31,7 @@ function curateNotice(proj) {
     const n = noticeRun(CURATE_CACHE, proj);
     if (!n) return '';
     const { run, status: s } = n, c = s.counts || {};
-    return s.state === 'ready' ? `curate run ${run} ready: ${c.drafts ?? 0} rule drafts, ${c.updates ?? 0} note updates, ${c.newNotes ?? 0} new notes; run /curate review` : `curate run ${run} failed at ${s.step ?? 'unknown'}`;
+    return s.state === STATES.ready ? `curate run ${run} ready: ${c.drafts ?? 0} rule drafts, ${c.updates ?? 0} note updates, ${c.newNotes ?? 0} new notes; run /curate review` : `curate run ${run} failed at ${s.step ?? 'unknown'}`;
   } catch { return ''; }
 }
 function bgCovers(proj) { // a running or ready bg run holds the project's logs

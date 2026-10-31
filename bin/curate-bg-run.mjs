@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, CURATE_CACHE, ROOT } from './paths.mjs';
 import { readJson, BG_ENV } from './util.mjs';
-import { writeStatus, releaseLock } from './curate-runs.mjs';
+import { writeStatus, releaseLock, STATES } from './curate-runs.mjs';
 import { runAgent } from './curate-bg-agent.mjs';
 import { runStamp } from './curate-lib.mjs';
 
@@ -134,8 +134,8 @@ export async function runBg({ project, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs }) 
   let currentStep = 'prep';
   const S = {
     project, cacheDir: CURATE_CACHE, runDir: null,
-    fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: 'failed', project, step: at, error, ...costField() }); return 1; },
-    step: s => { currentStep = s; writeStatus(S.runDir, { state: 'running', project, step: s }); },
+    fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costField() }); return 1; },
+    step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s }); },
     curate: (sub, ...a) => cli(['curate', sub, ...a], cliTimeoutMs, bankJs),
     // an agent role prompt; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role], cliTimeoutMs, bankJs); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
@@ -156,7 +156,7 @@ export async function runBg({ project, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs }) 
     const drafts = slurp(join(S.runDir, 'drafts.json'), []).filter(e => !e.skip).length;
     const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
     const count = st => man.filter(e => e.status === st).length;
-    writeStatus(S.runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
+    writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
     return 0;
   } catch (e) {
     return S.fail(currentStep, e?.message || String(e));

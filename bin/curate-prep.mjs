@@ -5,7 +5,7 @@ import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, isSettled, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
-import { writeStatus, openRuns } from './curate-runs.mjs';
+import { writeStatus, openRuns, STATES } from './curate-runs.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS, runStamp } from './curate-lib.mjs';
 
 export function prep(ctx) {
@@ -93,7 +93,7 @@ export function prep(ctx) {
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
     writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });
-    writeStatus(rdir, { state: 'running', project: p, ...(staged ? {} : { manual: true }) }); // manual: the gate sees a /curate in progress, notices and cooldowns ignore it
+    writeStatus(rdir, { state: STATES.running, project: p, ...(staged ? {} : { manual: true }) }); // manual: the gate sees a /curate in progress, notices and cooldowns ignore it
     for (let k = 0; k < nb; k++) {
       writeFileSync(
         join(rdir, `batch-${k + 1}.prompt.md`),

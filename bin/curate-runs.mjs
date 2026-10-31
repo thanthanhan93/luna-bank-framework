@@ -6,6 +6,7 @@ import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
 import { CURATE_AT, settledLogCount } from './logs.mjs';
 
+export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', expired: 'expired', reviewed: 'reviewed' }); // owner of the run state names
 export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 // One window boundary for every `at`-based window (cooldown, notice expiry): strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
@@ -23,10 +24,10 @@ export function readStatus(runDir) {
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
-  if (existsSync(join(runDir, 'committed.txt'))) return 'reviewed';
-  if (s.state === 'running') return now - s.at > RUN_STALE_MS ? 'failed' : 'running';
-  if (s.state === 'ready') return now - s.at > READY_EXPIRY_MS ? 'expired' : 'ready';
-  return s.state === 'failed' ? 'failed' : null;
+  if (existsSync(join(runDir, 'committed.txt'))) return STATES.reviewed;
+  if (s.state === STATES.running) return now - s.at > RUN_STALE_MS ? STATES.failed : STATES.running;
+  if (s.state === STATES.ready) return now - s.at > READY_EXPIRY_MS ? STATES.expired : STATES.ready;
+  return s.state === STATES.failed ? STATES.failed : null;
 }
 
 export function openRuns(cacheDir, now = Date.now()) {
@@ -35,7 +36,7 @@ export function openRuns(cacheDir, now = Date.now()) {
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run);
     const state = runState(dir, now);
-    if (state !== 'running' && state !== 'ready') continue;
+    if (state !== STATES.running && state !== STATES.ready) continue;
     let u;
     try { u = readJson(join(dir, 'units.json')); } catch { continue; }
     out.push({ run, dir, project: u.project, state, manual: !!readStatus(dir)?.manual, files: Object.keys(u.files || {}) });
@@ -50,7 +51,7 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
     const dir = join(cacheDir, run), s = readStatus(dir);
     if (!s || s.manual || s.project !== project) continue;
     const state = runState(dir, now);
-    return state === 'ready' || (state === 'failed' && within(s.at, READY_EXPIRY_MS, now)) ? { run, status: { ...s, state } } : null;
+    return state === STATES.ready || (state === STATES.failed && within(s.at, READY_EXPIRY_MS, now)) ? { run, status: { ...s, state } } : null;
   }
   return null;
 }
@@ -61,7 +62,7 @@ function recentFailure(cacheDir, project, now) {
   let best = null;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.manual || s.project !== project || runState(dir, now) !== 'failed' || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
+    if (!s || s.manual || s.project !== project || runState(dir, now) !== STATES.failed || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
     if (!best || s.at > best.at) best = { at: s.at, step: s.step };
   }
   return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };
@@ -72,7 +73,7 @@ export function pruneRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
-    if ((state === 'failed' || state === 'expired' || state === 'reviewed') && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
+    if ((state === STATES.failed || state === STATES.expired || state === STATES.reviewed) && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -105,8 +106,8 @@ export function gate({ project, cacheDir, now = Date.now(), which = onPath }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (settledLogCount(project, now) < CURATE_AT) return { ok: false, reason: 'below-threshold' };
   const open = openRuns(cacheDir, now);
-  if (open.some(r => r.state === 'running')) return { ok: false, reason: 'running' };
-  if (open.some(r => r.state === 'ready')) return { ok: false, reason: 'unreviewed' };
+  if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
+  if (open.some(r => r.state === STATES.ready)) return { ok: false, reason: 'unreviewed' };
   const failed = recentFailure(cacheDir, project, now);
   if (failed) return { ok: false, reason: 'cooldown', ...failed };
   if (!takeLock(cacheDir, now)) return { ok: false, reason: 'locked' };
