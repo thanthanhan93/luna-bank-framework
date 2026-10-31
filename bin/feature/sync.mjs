@@ -1,4 +1,4 @@
-// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/bank.mjs `sync`, bin/curate-commit.mjs, bin/serve.mjs.
+// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';

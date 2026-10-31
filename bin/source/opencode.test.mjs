@@ -8,7 +8,7 @@ import { applies, read } from './opencode.mjs';
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
-// fake `opencode` binary on PATH (pattern of bin/stub.test.mjs:275-277): cats a fixture file
+// fake `opencode` binary on PATH (a stub `opencode` script earlier tests of the log-stub use): cats a fixture file
 const fakeOpencode = () => {
   const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });

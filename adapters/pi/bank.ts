@@ -81,7 +81,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-guard warning; rides the system prompt until compaction clears it
-  const CTX_WARN = 150000; // mirrors bin/guards.mjs:9 (process boundary: no import); the guard owns the message, this only gates the call
+  const CTX_WARN = 150000; // mirrors CTX_WARN in bin/feature/context-guard.mjs (process boundary: no import); the guard owns the message, this only gates the call
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
@@ -107,7 +107,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038 bullet 2: at agent_settled, read ctx.getContextUsage() and run `bank.mjs context-guard` (same stdin
-  // contract as the UserPromptSubmit hook, bin/guards.mjs:27-42) once per session when tokens are present and no
+  // contract as the UserPromptSubmit hook, bin/feature/context-guard.mjs) once per session when tokens are present and no
   // warning is stored; a warning reply is appended to the system prompt by before_agent_start (pi's verified
   // injection channel) until compaction clears it.
   on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
@@ -136,7 +136,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038 bullet 2 names both compaction events: before_compact and compact each write a 'pi compaction' stub and
-  // clear the context-guard warning (opencode parity, compaction hook). bin/stub.mjs dedupes repeated stubs by session
+  // clear the context-guard warning (opencode parity, compaction hook). bin/feature/log-stub.mjs dedupes repeated stubs by session
   // id, so a compaction firing both handlers writes one stub, and a cancelled compaction (before_compact without
   // compact) still leaves one. Transcript via ctx.sessionManager.getSessionFile() (ADR 0038).
   const compact = (_event: unknown, ctx: Ctx): void => {
@@ -157,7 +157,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
-  // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
+  // PreToolUse hook, bin/feature/git-guard.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
   on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
     if (String(event.toolName).toLowerCase() !== 'bash') return undefined;
