@@ -10,7 +10,7 @@ export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
-export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
+export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
 // Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
 export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
@@ -217,7 +217,7 @@ export function summaryLines(reports) {
   return lines;
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
@@ -413,7 +413,7 @@ export const ROLE_SECTIONS = {
   ],
   drafter: [
     { file: 'protocol/protocol.md', headings: ['Rules'] },
-    { file: 'protocol/glossary.md', headings: ['Lesson', '`source:` on a rule'] }
+    { file: 'protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
   ]
 };
 

@@ -34,7 +34,7 @@ Work doc `docs/`: session writes it.
 ## Skills
 `skills/<scope>/<name>/SKILL.md`.
 Owners: system (`~/.agents/skills`), framework (`agent-skills/`), learned (here); a bank write touches only learned.
-Session: write on user order, reply names target and reason; /curate writes after approval.
+Session: write on user order, reply names target and reason; /curate writes after approval. To reopen a declined skill, delete its line in `curate/decisions.jsonl` or order the skill in a session.
 Route an order: known moment → edit the learned skill owning it (match `description`), else create; no moment prompts a lookup, or the behaviour is the trigger → rule; fact → knowledge; mixed → split: fact to knowledge, steps to a skill. State the choice in one line; ask no question.
 Format: `name` (= folder), `description` (<= 250 chars), `source`, `created`.
 Effect: global edit live; new skill next session or `/reload-skills`; project skill at next use.
