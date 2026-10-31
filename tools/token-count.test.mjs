@@ -10,7 +10,7 @@ const SCRIPT = fileURLToPath(new URL('./token-count.mjs', import.meta.url));
 const FRAMEWORK = path.resolve(path.dirname(SCRIPT), '..');
 const BEFORE_RESUME = 6440; // arbitrary pre-change resume cost in tokens; only the saving formula is asserted
 
-const runTc = (bank, ...args) => spawnSync('node', [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+const runTc = (bank, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
 const table = r => Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')));
 // bank with one note and one global rule, plus extra files `{ relpath: content }`, committed
 const seed = (files = {}) => {
@@ -69,7 +69,7 @@ test('token-count: a framework whose bank.mjs fails exits 2 with stderr', () => 
 test('token-count: unset MEMORY_BANK falls back to $HOME/bank and exits 0', () => {
   const env = { ...process.env }; delete env.MEMORY_BANK;
   const home = tmp('tc-home-'); mkdirSync(path.join(home, 'bank')); // default bank = $HOME/bank
-  const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...env, HOME: home }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, '--framework', FRAMEWORK], { env: { ...env, HOME: home }, encoding: 'utf8' });
   assert.doesNotMatch(r.stderr, /TypeError/);
   assert.equal(r.status, 0, r.stderr);
 });
@@ -99,4 +99,21 @@ test('token-count: a hook command with extra args after the context word still c
   const r = runTc(mkbank(), '--framework', fw);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(table(r).resume, '10');
+});
+
+test('token-count: a nonexistent --framework exits 2 with a stderr message, no stack trace', () => {
+  const r = runTc(mkbank(), '--framework', '/nonexistent');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /hooks\.json/);
+  assert.doesNotMatch(r.stderr, /at .*token-count\.mjs|ENOENT.*\n\s+at /);
+});
+
+test('token-count: the startup row label is the matcher from hooks.json', () => {
+  const fw = tmp('tc-fw-'); mkdirSync(path.join(fw, 'hooks')); mkdirSync(path.join(fw, 'bin'));
+  writeFileSync(path.join(fw, 'bin/bank.mjs'), "process.stdout.write('x'.repeat(40));\n");
+  writeFileSync(path.join(fw, 'hooks/hooks.json'), JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup|clear', hooks: [{ command: 'node "$B" context rules' }] }] } }));
+  const r = runTc(mkbank(), '--framework', fw);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(table(r)['startup|clear'], '10');
+  assert.ok(!('startup|clear|compact' in table(r)));
 });

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unlinkSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
@@ -94,4 +95,20 @@ test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async
   const { OUTCOME_RE } = await import('./logs.mjs');
   for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
   assert.equal('a.md x'.match(OUTCOME_RE), null);
+});
+
+// recentData with a counting stat, run in a child so BANK binds to the test bank
+const statCalls = (bank, deep) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e',
+  `const { recentData } = await import(${JSON.stringify(new URL('./recent.mjs', import.meta.url).href)}); let n = 0;
+   const res = recentData(2, ${deep}, f => { n++; return { size: 40, mtimeMs: Date.now() }; });
+   process.stdout.write(JSON.stringify({ n, raw: res.flatMap(r => r.entries).filter(e => e.raw).length }));`],
+  { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('recent: the hook path (deep=false) does no stat for closed logs and keeps no raw stub text; deep stats every file', () => {
+  const bank = mkbank();
+  put(bank, 'work/cur/log/2026-10-21-0900-closed-a.md', `---\nclosed: ${ago(0.5)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0901-closed-b.md', `---\nclosed: ${ago(0.4)}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', '# Log stub\n\nsession: s1\ntranscript: /x/y.jsonl\n');
+  assert.deepEqual(statCalls(bank, false), { n: 1, raw: 0 }); // only the stub (no closed time) needs its mtime
+  assert.deepEqual(statCalls(bank, true), { n: 4, raw: 1 }); // 3 files + newest stub transcript
 });

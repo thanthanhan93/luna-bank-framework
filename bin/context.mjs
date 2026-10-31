@@ -73,7 +73,10 @@ export function rulesOutput(proj, global = false) {
 }
 
 // One collapsed index line per scope folder: note count, names, total cost tag.
-const scopeLine = (scope, notes) => clipTag(`- knowledge/${scope}: ${notes.length} notes (${notes.map(x => x.name).join(', ')})`, costTag(notes.reduce((a, x) => a + (x.bytes ?? 0), 0)));
+const scopeLine = (scope, notes) => {
+  const text = `- knowledge/${scope}: ${notes.length} notes (${notes.map(x => x.name).join(', ')})`, ok = notes.filter(x => x.bytes !== undefined);
+  return ok.length ? clipTag(text, costTag(ok.reduce((a, x) => a + x.bytes, 0))) : clip(text); // every stat failed: no tag, not ~0t
+};
 
 export function indexOutput(proj, stat = statSync) { // stat injectable for tests
   const groups = [];

@@ -24,13 +24,15 @@ for (const k of ['days', 'beforeResume']) {
 const framework = resolve(opts.framework);
 
 const bytesOf = (...args) => {
-  const r = spawnSync('node', [join(framework, 'bin/bank.mjs'), ...args], { env: process.env, cwd: process.cwd(), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(framework, 'bin/bank.mjs'), ...args], { env: process.env, cwd: process.cwd(), encoding: 'utf8' });
   if (r.error || r.status !== 0) { console.error(`bank.mjs ${args.join(' ')} failed: ${r.error ? r.error.message : `exit ${r.status}`}\n${r.stderr || ''}`); process.exit(2); }
   return Buffer.byteLength(r.stdout || '');
 };
 
 // Context commands whose SessionStart entry matcher includes `event`, from the framework's hooks.json.
-const hooks = JSON.parse(readFileSync(join(framework, 'hooks/hooks.json'), 'utf8')).hooks.SessionStart;
+let hooks;
+try { hooks = JSON.parse(readFileSync(join(framework, 'hooks/hooks.json'), 'utf8')).hooks.SessionStart; }
+catch (e) { console.error(`cannot read ${join(framework, 'hooks/hooks.json')}: ${e.message}\n${USAGE}`); process.exit(2); }
 const cmdsFor = event => hooks.filter(e => (e.matcher || '').split('|').includes(event))
   .flatMap(e => e.hooks.map(h => (h.command.match(/ context (\w+)/) || [])[1])).filter(Boolean);
 
@@ -40,7 +42,8 @@ tokens.search = tokenCost(bytesOf('search', opts.query, '--fts-only'));
 const sum = names => names.reduce((s, n) => s + (tokens[n] || 0), 0);
 
 for (const [k, v] of Object.entries(tokens)) console.log(`${k}\t${v}`);
-console.log(`startup|clear|compact\t${sum(cmdsFor('startup'))}`);
+const startupLabel = (hooks.find(e => (e.matcher || '').split('|').includes('startup')) || {}).matcher || 'startup'; // row label = the hooks.json matcher of the startup entry
+console.log(`${startupLabel}\t${sum(cmdsFor('startup'))}`);
 console.log(`resume\t${sum(cmdsFor('resume'))}`);
 
 // Inferred resume events (lower bound): session ids shared by 2+ recent files of the same kind (a log and its own stub share an id, so kinds count apart), minus one per id.

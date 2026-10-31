@@ -14,3 +14,18 @@ test('costTag format', () => {
   assert.equal(tokenTag(12), '~12t');
   assert.equal(costTag(22400), '~5600t');
 });
+
+test('boundaries and large values: ceil at multiples of 4, 1e6 bytes, tags follow cost', () => {
+  assert.equal(tokenCost(3), 1);
+  assert.equal(tokenCost(8), 2);
+  assert.equal(tokenCost(9), 3);
+  assert.equal(tokenCost(1e6), 250000);
+  assert.equal(tokenCost(1e6 + 1), 250001);
+  assert.equal(tokenTag(0), '~0t');
+  assert.equal(tokenTag(250000), '~250000t');
+  assert.equal(costTag(0), '~0t');
+  assert.equal(costTag(1), '~1t');
+  assert.equal(costTag(4), '~1t');
+  assert.equal(costTag(5), '~2t');
+  assert.equal(costTag(1e6), '~250000t');
+});

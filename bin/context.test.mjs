@@ -137,6 +137,15 @@ test('index: a note whose stat fails gets no tag (not ~0t), row stays <= 80 char
   assert.match(rows.find(l => l.startsWith('- ok:')), / ~100t$/);
 });
 
+test('index: collapsed scope line omits the tag when every stat fails (not ~0t)', () => {
+  const bank = tmp(), names = Array.from({ length: 130 }, (_, i) => `n${i}`);
+  for (const n of names) put(bank, `knowledge/p9/${n}.md`, note('s'));
+  const r = indexWithStatFail(bank, 'p9', names);
+  assert.equal(r.status, 0, r.stderr);
+  const line = r.stdout.split('\n').find(l => l.startsWith('- knowledge/p9'));
+  assert.ok(line, 'collapsed line present'); assert.doesNotMatch(line, /~\d+t/);
+});
+
 test('index: collapsed scope line sums only notes whose stat succeeded', () => {
   const bank = tmp();
   for (let i = 0; i < 130; i++) put(bank, `knowledge/p8/n${i}.md`, note('s'));
@@ -147,7 +156,7 @@ test('index: collapsed scope line sums only notes whose stat succeeded', () => {
   assert.ok(line.length <= 80);
 });
 
-test('index: a dangling symlink note in knowledge/ does not crash (context exits 0)', () => {
+test('index: a dangling symlink note is skipped (load returns null before stat), context exits 0', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'knowledge/p6/ok.md', note('fine'));
   mkdirSync(join(bank, 'knowledge/p6'), { recursive: true });
