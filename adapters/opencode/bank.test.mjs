@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
@@ -21,7 +21,8 @@ async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
   const hook = (n, f) => { hooks[n] = f; }, toolHooks = [];
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => toolHooks.push(n) }, event: { subscribe: async function* () {} } });
+  const prevHome = process.env.HOME; process.env.HOME = t(); // setup's log-sweep child must not scan real transcripts
+  try { await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => toolHooks.push(n) }, event: { subscribe: async function* () {} } }); } finally { process.env.HOME = prevHome; }
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   return { hooks, toolHooks, system, opt };
 }
@@ -99,17 +100,21 @@ test('session lookup failure: falls back to ctx.location, does not cache', async
 });
 
 // Stub tests: own bank + repo per test; fake ctx with a pushable event stream.
-async function stubEnv() {
-  const b = t(), r = mkrepo('px');
+// HOME: setup spawns `log-sweep --bg`, which inherits process.env at spawn time; default is an empty tmp HOME so it never scans real transcripts. `seed(home, r)` runs before setup.
+async function stubEnv(seed = () => {}) {
+  const b = t(), r = mkrepo('px'), home = t();
+  seed(home, r);
   process.env.MEMORY_BANK = b;
   const { default: plugin } = await import('./bank.js');
   const hooks = {}, q = [], children = new Set(); let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  const ctx = { location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } };
+  const start = async () => { const prev = process.env.HOME; process.env.HOME = home; try { await plugin.setup(ctx); } finally { process.env.HOME = prev; } };
+  await start();
   const emit = e => { q.push(e); wake?.(); };
   const stubs = async (n = 1) => { for (let i = 0; i < 100; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
-  return { hooks, emit, stubs, r, children, system };
+  return { hooks, emit, stubs, r, children, system, start };
 }
 
 test('compaction leaves one stub with session id and cwd; repeat does not duplicate', async () => {
@@ -162,4 +167,22 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
+});
+
+test('plugin setup spawns log-sweep --bg once, never awaits it', async () => {
+  const sid = 'bbbb2222-0000-4000-8000-000000000002';
+  const seed = (home, r) => {
+    const dir = join(home, '.claude', 'projects', 'p'); mkdirSync(dir, { recursive: true });
+    const ts = ms => new Date(Date.now() - ms).toISOString(), H = 3600 * 1000;
+    const rec = (type, ms, message) => JSON.stringify({ type, timestamp: ts(ms), sessionId: sid, cwd: r, message });
+    const f = join(dir, `${sid}.jsonl`);
+    writeFileSync(f, [rec('user', 3 * H + 60000, { role: 'user', content: 'please fix the thing' }), rec('assistant', 3 * H, { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'done' }] })].join('\n') + '\n');
+    const at = new Date(Date.now() - 2 * H); utimesSync(f, at, at);
+  };
+  const p = await stubEnv(seed);
+  const [s] = await p.stubs();
+  assert.ok(s, 'no stub from setup log-sweep');
+  assert.match(s, /bbbb2222/);
+  await p.start(); await new Promise(f => setTimeout(f, 500)); // second plugin instance may sweep again: still one stub
+  assert.equal((await p.stubs()).length, 1);
 });

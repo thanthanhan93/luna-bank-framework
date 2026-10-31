@@ -26,6 +26,12 @@ async function setup(ctx) {
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
   const dir = async sid => (await session(sid)).dir;
+  // Sweep idle transcripts into stubs (like Claude Code SessionStart): detached, never awaited, a failure must not stop setup.
+  try {
+    const sw = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
+    sw.on('error', e => console.error('bank: log-sweep:', e.message));
+    sw.unref();
+  } catch (e) { console.error('bank: log-sweep:', e.message); }
   await ctx.session.hook('context', async e => {
     let t = sys.get(e.sessionID);
     if (t === undefined) {
