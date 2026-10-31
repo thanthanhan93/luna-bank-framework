@@ -1,4 +1,4 @@
-// Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state and the `curated:` marker. Stub names stay in bin/logs.mjs until the stub entity lands.
+// Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state and the `curated:` marker.
 import { parse, setFm, unitHash } from '../infra/frontmatter.mjs';
 
 export const LOG_NAME_HEAD = String.raw`\d{4}-\d\d-\d\d-\d{4}-`; // regex source of the name head <yyyy-mm-dd>-<hhmm>-

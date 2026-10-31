@@ -9,7 +9,8 @@ import { isProjectName } from './entity/project.mjs';
 import { ensureCache } from './entity/cache.mjs';
 import { runStamp, newRunId, runDir, writeUnits } from './entity/run.mjs';
 import { dirs, mds, load2 } from './infra/fs.mjs';
-import { isStub, logState, stubNoise, stubId } from './logs.mjs';
+import { logState } from './logs.mjs';
+import { isStub, stubNoise, stubId } from './entity/stub.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {

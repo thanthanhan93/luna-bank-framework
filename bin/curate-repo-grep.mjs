@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { BANK } from './infra/roots.mjs';
 import { cwdOf } from './entity/log.mjs';
+import { STUB_MARK } from './entity/stub.mjs';
 import { readJson, writeJson } from './curate-lib.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
@@ -70,7 +71,7 @@ export function resolveRepoPath(project, claimLog) {
   }
 
   // 2. If claim's log is a stub (contains -stub-), check cwd: line under work/<project>/log/<stub>
-  if (claimLog && claimLog.includes('-stub-')) {
+  if (claimLog && claimLog.includes(STUB_MARK)) {
     const stubFile = join(BANK, 'work', project, 'log', claimLog);
     if (existsSync(stubFile)) {
       try {

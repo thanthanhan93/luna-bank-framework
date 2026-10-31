@@ -1,11 +1,11 @@
-// Session log helpers: stub detection, close and signal extraction, log state. Used by: bin/bank.mjs `log-close`, stub, recent, context, check, guards, curate-prep, curate-commit.
+// Session log helpers: close, log listing and log state (stub format: bin/entity/stub.mjs). Used by: bin/bank.mjs `log-close`, stub, recent, context, check, guards, curate-prep, curate-commit.
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK } from './infra/roots.mjs';
 import { mds, load2 } from './infra/fs.mjs';
-import { parse } from './infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, logDate, setClosedFrontmatter, isCuratedText } from './entity/log.mjs';
+import { logDate, setClosedFrontmatter, isCuratedText } from './entity/log.mjs';
+import { isStub } from './entity/stub.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
 const CLOSED_TOLERANCE = 5000;
@@ -15,45 +15,10 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
 }
 
-// Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-export const STUB_PREFIX = LOG_NAME_HEAD + 'stub-'; // regex source of the stub-name head; the log name head is owned by bin/entity/log.mjs
-export const STUB_PREFIX_RE = new RegExp('^' + STUB_PREFIX); // true when a filename starts like a stub
-export const stubName = (d, id) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`; };
-export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
-export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
   return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(isStub).length };
-}
-
-export function extractSignals(content) {
-  const m = content.match(/^\s*signals:\s*$/m);
-  if (!m) return '';
-  const lines = content.slice(m.index + m[0].length).split('\n');
-  const sigs = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      if (sigs.length > 0) break;
-      continue;
-    }
-    if (trimmed.startsWith('-')) {
-      sigs.push(trimmed.replace(/^-\s*/, ''));
-    } else {
-      break;
-    }
-  }
-  return sigs.join('; ');
-}
-
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `assistant final:`): the `- ` items right after the header.
-function stubSection(content, name) {
-  const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
-  if (!m) return [];
-  const out = [];
-  for (const l of content.slice(m.index + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
-  return out;
 }
 
 // Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
@@ -68,12 +33,4 @@ export function logState(fullPath, f, p, now = Date.now()) {
     liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
-}
-// Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
-export function stubNoise(content) {
-  const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
-  if (extractSignals(content)) return false;
-  if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
-  const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
-  return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }
