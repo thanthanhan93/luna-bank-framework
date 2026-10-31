@@ -35,10 +35,8 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
   for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
 });
 
-test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
-  const files = [...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin', f)),
-    ...readdirSync(resolve(root, 'bin/infra')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/infra', f)),
-    ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/cmd', f)),
+test('map.md: every backticked name() exists in bin/**/*.mjs (cmd, feature, entity, infra, source, entry) or adapters/opencode/*.js', () => {
+  const files = [...walkFiles('bin', (rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
   const fns = [...new Set([...mapText().matchAll(/`([A-Za-z_$][\w$]*)\(\)`/g)].map(m => m[1]))];
@@ -72,9 +70,8 @@ test('map.md: every hook event is in the Mental model section', () => {
   for (const e of events) assert.ok(m[1].includes(`\`${e}\``), `add \`${e}\` (backticked) to docs/map.md Mental model and main flows`);
 });
 
-// CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
-// and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
+// CODING_STANDARDS.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
+// modules), imports point down only with no cycles, and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -124,39 +121,41 @@ const findCycle = g => { // graphFrom result -> first cycle as a path array ([a,
   return cycle;
 };
 
-test('design rules: one-way imports (acyclic, nothing imports the entry, leaves import leaves only)', () => {
-  const g = graphOf(), bad = [];
-  const cycle = findCycle(g);
-  if (cycle) bad.push(`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`);
-  for (const [f, es] of g) for (const { t, at } of es) {
-    if (ENTRY.includes(t) && !(f === ENTRY_MAIN && t === ENTRY_REGISTRY))
-      bad.push(`${at}: ${f} imports ${t} - entry modules take no importers; move the shared piece down a layer`);
-    if (LEAVES.includes(f) && !LEAVES.includes(t))
-      bad.push(`${at}: leaf ${f} imports non-leaf ${t} - leaves import only leaf owners; route through a domain module or push the code into a leaf`);
-  }
-  assert.ok(!bad.length, `violates CODING_STANDARDS.md "Rules for new code" (one-way imports):\n${bad.join('\n')}`);
-});
-
 // One table of invariants (re: matches the invariant's defining source text, so a private copy is caught even renamed).
 // owner = today's single owner file (entries without one have no single owner yet); target = the file that owns it after migration.
-// structure[owners] (below) supersedes the strict test `design rules: one owner per invariant` as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
+// structure[owners] (below) fails on every violation (FAIL_MODE); the strict test `design rules: one owner per invariant` stays for entries that still carry an `owner`.
 const INVARIANTS = [
-  { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
+  { owner: 'bin/entity/log.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
   { target: 'bin/entity/log.mjs', invariant: 'log filename format (\\d\\d form)', re: String.raw`\\d\{4\}-\\d\\d-\\d\\d-\\d\{4\}-` },
-  { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
+  { owner: 'bin/entity/stub.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: String.raw`LOG_NAME_HEAD \+ 'stub-'` },
   { owner: 'bin/infra/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
-  { owner: 'bin/infra/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
+  { owner: 'bin/entity/log.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
   { owner: 'bin/infra/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
   { owner: 'bin/infra/roots.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
   { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
+  { target: 'bin/entity/run.mjs', invariant: 'units.json path in a run dir', re: String.raw`'units\.json'` },
   { target: 'bin/entity/cache.mjs', invariant: '.cache root builder (join(BANK, .cache))', re: String.raw`join\((BANK|bank), *'\.cache'` },
   { target: 'bin/entity/project.mjs', invariant: 'project-name regex', re: String.raw`\^\\w\[\\w\.-\]\*\$` },
   { target: 'bin/entity/stub.mjs', invariant: "stub marker literal '-stub-'", re: String.raw`'-stub-'` },
+  { target: 'bin/entity/log.mjs', invariant: 'session: field parse', re: String.raw`\^session:` },
   { target: 'bin/entity/log.mjs', invariant: 'cwd: field parse', re: String.raw`\^cwd:` },
-  // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
-  { target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
-  { target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
-  { target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
+  // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant (owned by bin/entity/skill.mjs)
+  { owner: 'bin/entity/rule.mjs', target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'invalid_at filter (invalidated note)', re: String.raw`\bfm\??\.invalid_at` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'knowledge/<p>/overview.md path', re: String.raw`join\(noteDir\(\w+\), 'overview\.md'\)|'knowledge'[^\n]*'overview\.md'` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog dir path join (work/<p>/backlog)', re: String.raw`join\(BANK, 'work', proj, 'backlog'\)` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog claim file path (<id>.claim)', re: String.raw`id \+ '\.claim'` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'item id regex ([a-z0-9][a-z0-9-]*)', re: String.raw`\[a-z0-9\]\[a-z0-9-\]\*` },
+  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path regex (work/<p>/handoff/<name>.md)', re: String.raw`work\\/\(\[\^/\]\+\)\\/handoff` },
+  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path join (work/<p>/handoff/<name>)', re: String.raw`join\(BANK, 'work', proj, 'handoff'` },
+  { owner: 'bin/entity/ledger.mjs', target: 'bin/entity/ledger.mjs', invariant: 'decision ledger path (curate/decisions.jsonl)', re: String.raw`'curate/decisions\.jsonl'` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: "skills folder name constant ('skills')", re: String.raw`SKILLS_DIR\s*=\s*'skills'` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skill description cap (SKILL_DESC_MAX)', re: String.raw`SKILL_DESC_MAX\s*=` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'system skills dir (~/.agents/skills)', re: String.raw`join\(HOME, '\.agents', 'skills'\)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework skills dir (<ROOT>/agent-skills)', re: String.raw`join\(ROOT, 'agent-skills'\)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'harness skills dir (skillsHome: .claude/skills)', re: String.raw`'\.claude', 'skills'` },
 ];
 
 test('design rules: one owner per invariant', () => {
@@ -171,12 +170,12 @@ test('design rules: one owner per invariant', () => {
   assert.ok(!bad.length, `violates CODING_STANDARDS.md "Rules for new code" (one owner per invariant):\n${bad.join('\n')}`);
 });
 
-// Structure tests (migration step 1, WARN mode): docs/proposals/2026-10-31-code-architecture.md 5B
-// Read the migration checklist: `node --test --test-reporter=spec bin/map.test.mjs` (the dot reporter hides `t.diagnostic`).
-// `BANK_STRUCTURE_STRICT=1` (or a comma list of rule names) makes every structure rule fail with its violations
-// in the assert message, visible under dot. `FAIL_MODE` lists the rules that fail by default.
+// Structure tests: docs/proposals/2026-10-31-code-architecture.md 5B. The layer of a file is its folder under bin/ (proposal 2A).
+// `FAIL_MODE` lists the rules that fail by default; `NON_STRICT` lists the rules that only print their violations as a migration checklist, each with the step that closes it.
+// Read the checklist: `node --test --test-reporter=spec bin/map.test.mjs` (the dot reporter hides `t.diagnostic`).
+// `BANK_STRUCTURE_STRICT=1` (or a comma list of rule names) makes every structure rule fail with its violations in the assert message, visible under dot.
 const LAYER_DIRS = ['cmd', 'feature', 'entity', 'infra', 'source'];
-const layerOf = path => {
+const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry'; other non-test bin/ root sources -> 'unplaced' (flagged by structure[root]); anything else null
   const m = path.match(/^bin\/([^/]+)(\/|$)/);
   if (!m) return null;
   if (m[2] === '/') return LAYER_DIRS.includes(m[1]) ? m[1] : null;
@@ -184,7 +183,10 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set([]); // rules failing now; later calls add to it
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools']);
+const NON_STRICT = { // rules the tree cannot satisfy yet -> the migration step that closes each
+  layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, feature/context',
+};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
   if (!violations.length) return;
@@ -205,13 +207,11 @@ test('infra move: frontmatter lives in bin/infra/, no root-level copy', () => {
   assert.ok(existsSync(resolve(root, 'bin/infra/frontmatter.mjs')), 'bin/infra/frontmatter.mjs missing');
 });
 
-test('infra move: paths split into infra/{roots,git,fs}; bin/paths.mjs exports none of the moved names', async () => {
+test('infra move: paths split into infra/{roots,git,fs}; skill constants live in bin/entity/skill.mjs; bin/paths.mjs is gone', async () => {
   for (const m of ['roots', 'git', 'fs']) assert.ok(existsSync(resolve(root, `bin/infra/${m}.mjs`)), `bin/infra/${m}.mjs missing`);
-  const moved = ['OUT_MAX', 'HOME', 'CFG', 'ROOT', 'BANK', 'NO_BANK', 'inRoot', 'git', 'gitBank', 'project', 'branch',
-    'mds', 'mdsDeep', 'dirs', 'load', 'load2', 'lines', 'clip', 'cap', 'isDir'];
-  const left = Object.keys(await import('./paths.mjs')).sort();
-  assert.deepEqual(left.filter(k => moved.includes(k)), [], 'bin/paths.mjs still exports moved names');
-  assert.deepEqual(left, ['FRAMEWORK_SKILLS_DIR', 'SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR']);
+  assert.ok(!existsSync(resolve(root, 'bin/paths.mjs')), 'bin/paths.mjs must not exist: infra split into bin/infra/, skill constants in bin/entity/skill.mjs');
+  const skill = Object.keys(await import('./entity/skill.mjs'));
+  for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
 });
 
 test('graphFrom: static, dynamic and external specifiers', () => {
@@ -243,7 +243,7 @@ test('layerOf: folder -> layer', () => {
     ['bin/cmd/x.mjs', 'cmd'], ['bin/feature/x.mjs', 'feature'], ['bin/entity/x.mjs', 'entity'],
     ['bin/infra/x.mjs', 'infra'], ['bin/source/x.mjs', 'source'],
     ['bin/bank.mjs', 'entry'], ['bin/registry.mjs', 'entry'],
-    ['bin/paths.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
+    ['bin/x.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
     ['adapters/pi/bank.ts', null], ['docs/map.md', null],
   ];
   for (const [p, layer] of table) assert.equal(layerOf(p), layer, p);
@@ -260,37 +260,38 @@ test('report: non-strict warns, strict throws, empty is silent', () => {
 });
 
 // Rule 1: folder import direction (proposal 1C table). Deviations from the table, each deliberate:
-// - `entry` (bank.mjs, registry.mjs) may import cmd, entry, infra (registry loads cmd; bank.mjs imports registry).
+// - `entry` (bank.mjs, registry.mjs) may import cmd, entry, infra (registry loads cmd; bank.mjs imports registry); nothing else imports an entry file.
 // - `entity` may import entity and infra: the table's "down the entity list" order is guarded only by no-cycles.
-// - `feature` may import feature when both files sit under the same `bin/feature/<dir>/` folder (feature/curate/*).
-// Files in layer 'unplaced' or null are skipped on both ends; they are listed once by the test below.
-const ALLOWED = { entry: ['cmd', 'entry', 'infra'], cmd: ['feature'], feature: ['entity', 'infra', 'source'], entity: ['entity', 'infra'], infra: ['infra'], source: ['infra'] };
-const featureDir = p => p.match(/^bin\/feature\/([^/]+)\//)?.[1] ?? null;
-const checkImports = g => { // graphFrom result -> violation strings
+// - `feature` may import feature (one use case calling another); the hot-path rule below keeps hot features from reaching cold ones.
+// - `cmd` -> `infra` edges are the separate rule structure[cmd-thin] (fail mode); structure[imports] skips them.
+// Files in layer 'unplaced' or null are skipped on both ends (structure[root] flags unplaced files).
+const ALLOWED = { entry: ['cmd', 'entry', 'infra'], cmd: ['feature'], feature: ['feature', 'entity', 'infra', 'source'], entity: ['entity', 'infra'], infra: ['infra'], source: ['infra'] };
+const importViolations = g => { // graphFrom result -> [{from, to, msg}] for every placed edge that goes against ALLOWED
   const bad = [];
-  const cycle = findCycle(g);
-  if (cycle) bad.push(`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`);
   for (const [f, es] of g) {
     const from = layerOf(f);
     if (!from || from === 'unplaced') continue;
     for (const { t, at } of es) {
       const to = layerOf(t);
-      if (!to || to === 'unplaced') continue;
-      if (ALLOWED[from].includes(to)) continue;
-      if (from === 'feature' && to === 'feature' && featureDir(f) && featureDir(f) === featureDir(t)) continue;
-      bad.push(`${at}: ${from} imports ${to} (${t}) - ${from} may import ${[...ALLOWED[from], ...(from === 'feature' ? ['feature (same bin/feature/<dir>/ only)'] : [])].join(', ')}; move the shared piece down a layer`);
+      if (!to || to === 'unplaced' || ALLOWED[from].includes(to)) continue;
+      bad.push({ from, to, msg: `${at}: ${from} imports ${to} (${t}) - ${from} may import ${ALLOWED[from].join(', ')}; move the shared piece down a layer` });
     }
   }
   return bad;
 };
+const isCmdInfra = v => v.from === 'cmd' && v.to === 'infra';
+const checkImports = g => { // strict part: cycles plus every layer violation except cmd -> infra
+  const cycle = findCycle(g);
+  return [...(cycle ? [`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`] : []), ...importViolations(g).filter(v => !isCmdInfra(v)).map(v => v.msg)];
+};
+const checkCmdThin = g => importViolations(g).filter(isCmdInfra).map(v => v.msg.replace(/ - cmd may import .*$/, ' - cmd descriptors call one feature; move the infra use into it')); // cmd-thin part
 
 test('structure[imports]: folder import direction', t => {
-  const g = graphOf();
-  report(t, 'imports', checkImports(g));
-  const unplaced = [...g.keys()].filter(f => layerOf(f) === 'unplaced');
-  const OPEN = new Set(['bin/skills.mjs', 'bin/skills-lint.mjs']);
-  t.diagnostic(`structure[imports]: unplaced (not yet in a layer folder): ${unplaced.length} file(s)\n` +
-    unplaced.map(f => f + (OPEN.has(f) ? ' (open placement: no target in the proposal tree)' : '')).join('\n'));
+  report(t, 'imports', checkImports(graphOf()));
+});
+
+test('structure[cmd-thin]: cmd imports only feature', t => {
+  report(t, 'cmd-thin', checkCmdThin(graphOf()));
 });
 
 test('checkImports: layer edges on synthetic graphs', () => {
@@ -306,16 +307,17 @@ test('checkImports: layer edges on synthetic graphs', () => {
     'bin/entity/z.mjs': "import '../infra/w.mjs';\n",
     'bin/infra/w.mjs': '',
   }), []);
-  // (c) feature -> feature only inside one bin/feature/<dir>/ folder
-  assert.deepEqual(run({ 'bin/feature/curate/a.mjs': "import './b.mjs';\n", 'bin/feature/curate/b.mjs': '' }), []);
-  const c = run({
+  // (c) feature -> feature is allowed, also across folders (the hot-path rule bounds it for hot features)
+  assert.deepEqual(run({
     'bin/feature/c.mjs': "import './curate/a.mjs';\n",
     'bin/feature/curate/a.mjs': "import '../other/d.mjs';\n",
     'bin/feature/other/d.mjs': '',
-  });
-  assert.equal(c.length, 2);
-  assert.match(c[0], /^bin\/feature\/c\.mjs:1: feature imports feature \(bin\/feature\/curate\/a\.mjs\) - /);
-  assert.match(c[1], /^bin\/feature\/curate\/a\.mjs:1: feature imports feature \(bin\/feature\/other\/d\.mjs\) - /);
+  }), []);
+  // (c2) feature -> cmd is upward; cmd -> entity skips a layer
+  const c2 = run({ 'bin/feature/f.mjs': "import '../cmd/x.mjs';\n", 'bin/cmd/x.mjs': "import '../entity/e.mjs';\n", 'bin/entity/e.mjs': '' });
+  assert.equal(c2.length, 2);
+  assert.match(c2[0], /^bin\/feature\/f\.mjs:1: feature imports cmd \(bin\/cmd\/x\.mjs\) - /);
+  assert.match(c2[1], /^bin\/cmd\/x\.mjs:1: cmd imports entity \(bin\/entity\/e\.mjs\) - /);
   // (d) entity may not import source (1C table: entity -> entity, infra)
   const d = run({ 'bin/entity/a.mjs': "import '../source/s.mjs';\n", 'bin/source/s.mjs': '' });
   assert.equal(d.length, 1);
@@ -326,11 +328,37 @@ test('checkImports: layer edges on synthetic graphs', () => {
   const f = run({ 'bin/infra/a.mjs': "import './b.mjs';\n", 'bin/infra/b.mjs': "import './a.mjs';\n" });
   assert.equal(f.length, 1);
   assert.match(f[0], /^cycle bin\/infra\/a\.mjs -> bin\/infra\/b\.mjs -> bin\/infra\/a\.mjs - /);
-  // (g) entry -> cmd is allowed
+  // (g) entry -> cmd is allowed; nothing may import an entry file; entry may not import feature
   assert.deepEqual(run({ 'bin/registry.mjs': "import './cmd/a.mjs';\n", 'bin/cmd/a.mjs': '' }), []);
+  const g = run({ 'bin/cmd/a.mjs': "import '../registry.mjs';\n", 'bin/registry.mjs': "import './feature/f.mjs';\n", 'bin/feature/f.mjs': '' });
+  assert.equal(g.length, 2);
+  assert.match(g[0], /cmd imports entry/);
+  assert.match(g[1], /entry imports feature/);
+  // (h) cmd -> infra is the separate cmd-thin rule, not an imports violation
+  const h = graphFrom(new Map(Object.entries({ 'bin/cmd/a.mjs': "import '../infra/i.mjs';\n", 'bin/infra/i.mjs': '' })));
+  assert.deepEqual(checkImports(h), []);
+  assert.equal(checkCmdThin(h).length, 1);
+  assert.match(checkCmdThin(h)[0], /^bin\/cmd\/a\.mjs:1: cmd imports infra \(bin\/infra\/i\.mjs\) - cmd descriptors call one feature/);
+  assert.ok(FAIL_MODE.has('cmd-thin') && !('cmd-thin' in NON_STRICT), 'cmd-thin fails by default');
+  assert.throws(() => report({ diagnostic() {} }, 'cmd-thin', checkCmdThin(h)), /structure\[cmd-thin\]: 1 violation\(s\)/);
+  assert.throws(() => report({ diagnostic() {} }, 'imports', run({ 'bin/entity/a.mjs': "import '../feature/b.mjs';\n", 'bin/feature/b.mjs': '' }), true), /structure\[imports\]: 1 violation\(s\)/);
 });
 
-// Rule 2: invariants live in their target owner file (proposal 5B.2). Target files do not exist yet, so every match is a violation = the checklist.
+// Rule 1b: no source file in the bin/ root except the entry files (proposal 2A); testkit.mjs and tests are not design sources.
+const checkRoot = files => files.filter(f => layerOf(f) === 'unplaced').map(f => `${f}: bin/ root holds only bank.mjs, registry.mjs, testkit.mjs and tests - move it into cmd, feature, entity, infra or source`);
+
+test('structure[root]: no unplaced file in the bin/ root', t => {
+  report(t, 'root', checkRoot(designFiles()));
+});
+
+test('checkRoot: unplaced root file is flagged on synthetic input', () => {
+  const v = checkRoot(['bin/bank.mjs', 'bin/registry.mjs', 'bin/stray.mjs', 'bin/feature/f.mjs']);
+  assert.equal(v.length, 1);
+  assert.match(v[0], /^bin\/stray\.mjs: bin\/ root holds only /);
+  assert.throws(() => report({ diagnostic() {} }, 'root', v, true), /structure\[root\]: 1 violation\(s\)/);
+});
+
+// Rule 2: invariants live in their target owner file (proposal 5B.2); any match outside the target is a violation .
 const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'file:line: <invariant> outside <target>' per matching line in a non-target file
   const bad = [];
   for (const { invariant, re, target } of table) {
@@ -348,6 +376,14 @@ test('structure[owners]: invariants live in their target owner', t => {
     if (![...files.values()].some(text => text.split('\n').some(line => new RegExp(re).test(line))))
       assert.fail(`stale pattern: '${invariant}' (${re}) matches no real line; the checklist would silently shrink`);
   report(t, 'owners', checkOwners(INVARIANTS, files));
+});
+
+test('structure[owners]: the rule fails by default (FAIL_MODE) and throws on a synthetic violation', () => {
+  assert.ok(FAIL_MODE.has('owners'), 'owners must be in FAIL_MODE: every entity owner is strict');
+  const v = checkOwners([{ invariant: 'project-name regex', re: 'RX', target: 'bin/entity/project.mjs' }], new Map([['bin/a.mjs', 'x RX\n']]));
+  assert.deepEqual(v, ['bin/a.mjs:1: project-name regex outside bin/entity/project.mjs']);
+  assert.throws(() => report({ diagnostic() {} }, 'owners', v), /structure\[owners\]: 1 violation\(s\)/);
+  assert.doesNotThrow(() => report({ diagnostic() {} }, 'owners', []));
 });
 
 test('checkOwners: copies outside the target file on synthetic input', () => {
@@ -385,22 +421,17 @@ const hotSet = (hooksJson, adapterTexts, commandNames) => { // sorted command na
   for (const text of adapterTexts) for (const m of text.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) tokens.add(m[1] ?? m[2]);
   return commandNames.filter(n => tokens.has(n)).sort();
 };
-const commandMap = files => { // Map<path, text> of bin/cmd/*.mjs -> Map<command name, descriptor path>
+const commandMap = files => { // Map<path, text> -> Map<command name, descriptor path>, read from the registry entries `{name: '<n>', ..., load: () => import('./cmd/<x>.mjs')}`
   const out = new Map();
-  for (const [f, text] of files) {
-    const m = f.startsWith('bin/cmd/') && text.match(/\bname:\s*['"]([\w-]+)['"]/);
-    if (m) out.set(m[1], f);
-  }
+  for (const m of (files.get(ENTRY_REGISTRY) ?? '').matchAll(/\bname:\s*['"]([\w-]+)['"][\s\S]*?import\(\s*['"]\.\/(cmd\/[\w-]+\.mjs)['"]\s*\)/g)) out.set(m[1], `bin/${m[2]}`);
   return out;
 };
 const HOT_LAYERS = ['entity', 'infra', 'source', 'unplaced'];
-const walkHot = (g, hot, commands) => { // -> { violations, unplaced }
-  const violations = [], unplaced = new Set();
-  const nameOf = new Map([...commands].map(([n, p]) => [p, n]));
-  for (const { t, at, dynamic } of g.get(ENTRY_REGISTRY) ?? []) {
-    const n = nameOf.get(t);
-    if (!dynamic && n && !hot.includes(n)) violations.push(`${at}: registry statically imports cold cmd ${n} (${t})`);
-  }
+// Q2 (decided): hot features import entity, infra and source (log-stub reads transcripts); a static import of any other feature is a violation.
+const walkHot = (g, hot, commands) => { // -> { violations (closure), registry (registry static imports of any cmd), unplaced }
+  const violations = [], registry = [], unplaced = new Set();
+  for (const { t, at, dynamic } of g.get(ENTRY_REGISTRY) ?? []) // step 5: the registry loads every cmd by dynamic import, so a hot command never pulls a cold module through it
+    if (!dynamic && layerOf(t) === 'cmd') registry.push(`${at}: registry statically imports cmd ${t} - load it with () => import('./cmd/<x>.mjs')`);
   for (const name of hot) {
     const d = commands.get(name);
     if (!d || !g.has(d)) continue;
@@ -421,14 +452,14 @@ const walkHot = (g, hot, commands) => { // -> { violations, unplaced }
       }
     }
   }
-  return { violations, unplaced: [...unplaced].sort() };
+  return { violations, registry, unplaced: [...unplaced].sort() };
 };
-const checkHot = (g, hot, commands) => walkHot(g, hot, commands).violations;
+const checkHot = (g, hot, commands) => { const w = walkHot(g, hot, commands); return [...w.registry, ...w.violations]; };
 
 const hooksPath = resolve(root, 'hooks/hooks.json');
 const ADAPTERS = ['adapters/opencode/bank.js', 'adapters/pi/bank.ts'];
 
-test('structure[hotpath]: hot set derived, cold commands not statically imported by registry', t => {
+test('structure[hotpath]: hot set derived, hot closure reaches only entity, infra and source', t => {
   const names = COMMANDS.map(c => c.name);
   const hooks = readJson(hooksPath);
   const hot = hotSet(hooks, ADAPTERS.map(src), names);
@@ -437,9 +468,10 @@ test('structure[hotpath]: hot set derived, cold commands not statically imported
   t.diagnostic(`structure[hotpath]: hot set = ${hot.join(', ')}`);
   const files = new Map(designFiles().map(f => [f, src(f)]));
   const g = graphFrom(files), commands = commandMap(files);
-  const { violations, unplaced } = walkHot(g, hot, commands);
+  const { violations, registry, unplaced } = walkHot(g, hot, commands);
   if (unplaced.length) t.diagnostic(`structure[hotpath]: unplaced modules in hot closure: ${unplaced.join(', ')}`);
   report(t, 'hotpath', violations);
+  report(t, 'hotpath-registry', registry);
 });
 
 test('hotSet: hooks.json commands and quoted adapter literals only', () => {
@@ -452,18 +484,35 @@ test('hotSet: hooks.json commands and quoted adapter literals only', () => {
   assert.deepEqual(hotSet(hooks, [adapter], ['context', 'context-guard', 'log-stub', 'setup', 'sync', 'ui']), ['context', 'context-guard', 'log-stub', 'sync']);
 });
 
-test('commandMap: name -> descriptor path from bin/cmd texts', () => {
-  const m = commandMap(new Map([['bin/cmd/a.mjs', "export default {\n  name: 'a-b',\n}"], ['bin/x.mjs', "name: 'zz'"]]));
-  assert.deepEqual([...m], [['a-b', 'bin/cmd/a.mjs']]);
+test('commandMap: name -> descriptor path from the registry entries', () => {
+  const reg = "export const COMMANDS = [\n  { name: 'a-b', help: ['a-b x'], load: () => import('./cmd/a.mjs') },\n  {\n    name: 'c',\n    help: ['c', 'c y'],\n    load: () => import('./cmd/c-d.mjs'),\n  },\n];\n";
+  assert.deepEqual([...commandMap(new Map([['bin/registry.mjs', reg], ['bin/cmd/zz.mjs', "name: 'zz'"]]))], [['a-b', 'bin/cmd/a.mjs'], ['c', 'bin/cmd/c-d.mjs']]);
+  assert.deepEqual([...commandMap(new Map())], []);
+});
+
+test('structure[hotpath-registry]: the rule fails by default (FAIL_MODE) and throws on a registry with a static cmd import', () => {
+  assert.ok(FAIL_MODE.has('hotpath-registry'), 'hotpath-registry must be in FAIL_MODE');
+  assert.ok(!('hotpath-registry' in NON_STRICT), 'hotpath-registry must not be listed as NON_STRICT');
+  const files = new Map(Object.entries({ 'bin/registry.mjs': "import hCmd from './cmd/h.mjs';\nexport const COMMANDS = [{ name: 'h', help: ['h'], load: () => import('./cmd/h.mjs') }];\n", 'bin/cmd/h.mjs': '' }));
+  const { registry } = walkHot(graphFrom(files), ['h'], commandMap(files));
+  assert.deepEqual(registry, ["bin/registry.mjs:1: registry statically imports cmd bin/cmd/h.mjs - load it with () => import('./cmd/<x>.mjs')"]);
+  assert.throws(() => report({ diagnostic() {} }, 'hotpath-registry', registry), /structure\[hotpath-registry\]: 1 violation\(s\)/);
+});
+
+test('registry.mjs imports no bin/cmd module statically, and its own import graph holds no static edge at all', () => {
+  const g = graphOf();
+  assert.ok(g.get(ENTRY_REGISTRY).length >= COMMANDS.length, 'registry must hold one dynamic import per command');
+  assert.deepEqual(g.get(ENTRY_REGISTRY).filter(e => !e.dynamic), []);
+  assert.deepEqual(g.get(ENTRY_REGISTRY).map(e => e.t).sort(), tracked.filter(f => f.startsWith('bin/cmd/') && isDesignSource(f)).sort(), 'one dynamic import per bin/cmd file');
 });
 
 test('checkHot: registry static imports and hot closure on synthetic graphs', () => {
   const commands = new Map([['h', 'bin/cmd/h.mjs'], ['c', 'bin/cmd/c.mjs']]);
   const run = files => checkHot(graphFrom(new Map(Object.entries(files))), ['h'], commands);
-  // (a) registry: static import of a cold cmd is flagged, dynamic and hot ones are not
+  // (a) registry: a static import of any cmd (hot or cold) is flagged, dynamic ones are not
   const a = run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nimport c from './cmd/c.mjs';\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' });
-  assert.deepEqual(a, ['bin/registry.mjs:2: registry statically imports cold cmd c (bin/cmd/c.mjs)']);
-  assert.deepEqual(run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nconst c = await import('./cmd/c.mjs');\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' }), []);
+  assert.deepEqual(a, ["bin/registry.mjs:1: registry statically imports cmd bin/cmd/h.mjs - load it with () => import('./cmd/<x>.mjs')", "bin/registry.mjs:2: registry statically imports cmd bin/cmd/c.mjs - load it with () => import('./cmd/<x>.mjs')"]);
+  assert.deepEqual(run({ 'bin/registry.mjs': "const h = await import('./cmd/h.mjs');\nconst c = () => import('./cmd/c.mjs');\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' }), []);
   // (b) hot -> feature -> second feature is flagged
   const b = run({
     'bin/cmd/h.mjs': "import '../feature/f.mjs';\n",
@@ -482,11 +531,13 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
   assert.deepEqual(run({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "await import('./g.mjs');\n", 'bin/feature/g.mjs': '' }), []);
   // (e) unplaced modules are collected, not violations
   const w = walkHot(graphFrom(new Map(Object.entries({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "import '../paths.mjs';\n", 'bin/paths.mjs': '' }))), ['h'], commands);
-  assert.deepEqual(w, { violations: [], unplaced: ['bin/paths.mjs'] });
+  assert.deepEqual(w, { violations: [], registry: [], unplaced: ['bin/paths.mjs'] });
+  // (f) hot feature may import source (Q2)
+  assert.deepEqual(run({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "import '../source/s.mjs';\n", 'bin/source/s.mjs': '' }), []);
 });
 
 // Rule 4: no hand-written layer-name array outside LAYERS (proposal 4B). Array literals only; `join(...)` path arguments are covered by structure[owners].
-// Hits are review candidates, not all real copies: `bin/cmd/context.mjs` (sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
+// Hits are review candidates, not all real copies: `bin/feature/context.mjs` (`contextMain` sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
 // NOT exempted here; a human reviews them when the layers entity is built. `bin/serve.mjs` KINDS includes 'work', which is not a layer per 4B, so it is a review item too.
 const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<path, text> -> 'file:line: layer-name array (<names>) - review: ...' per single-line array holding >=2 distinct layer names
   const bad = [];
@@ -566,4 +617,31 @@ test('checkBoundary: bin/ imports on synthetic input', () => {
   // (f) strict mode throws on a violation: permanent proof the rule can fail
   const fakeT = { diagnostic() {} };
   assert.throws(() => report(fakeT, 'boundary', run("import { x } from '../../bin/paths.mjs';\n"), true), /structure\[boundary\]: 1 violation\(s\)/);
+});
+
+// Rule 5b (Q1, decided): tools/ may import bin/infra only. Test files are skipped (tools tests use bin/testkit.mjs).
+const checkTools = files => { // Map<path, text> -> 'file:line: imports <spec> - ...' per import resolving under bin/ but outside bin/infra/
+  const bad = [];
+  for (const [f, text] of files)
+    for (const [i, line] of text.split('\n').entries())
+      for (const { spec } of importSpecs(line)) {
+        const to = resolveSpec(f, spec);
+        if (to.startsWith('bin/') && !to.startsWith('bin/infra/'))
+          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ may import bin/infra only`);
+      }
+  return bad;
+};
+
+const toolFiles = () => new Map(walkFiles('tools', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)).map(rel => [rel, src(rel)]));
+
+test('structure[tools]: tools/ imports bin/infra only', t => {
+  report(t, 'tools', checkTools(toolFiles()));
+});
+
+test('checkTools: bin/ imports outside infra on synthetic input', () => {
+  const run = text => checkTools(new Map([['tools/a.mjs', text]]));
+  assert.deepEqual(run("import { today } from '../bin/infra/time.mjs';\nimport fs from 'node:fs';\n"), []);
+  assert.deepEqual(run("import { x } from '../bin/entity/log.mjs';\n"), ['tools/a.mjs:1: imports ../bin/entity/log.mjs - tools/ may import bin/infra only']);
+  assert.equal(run("import '../bin/feature/f.mjs';\nawait import('../bin/bank.mjs');\n").length, 2);
+  assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
 });

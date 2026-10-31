@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { SCRIPT, tmp, g, mkrepo } from '../testkit.mjs';
+
+test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
+  const repo = mkrepo('r', 'main');
+  const wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  const gg = input => spawnSync('node', [SCRIPT, 'git-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
+  const hook = (command, cwd = repo, tool_name = 'Bash') => {
+    const r = gg({ hook_event_name: 'PreToolUse', tool_name, tool_input: { command }, cwd });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  const isDeny = (stdout, pat) => {
+    const o = JSON.parse(stdout);
+    assert.equal(o.hookSpecificOutput?.hookEventName, 'PreToolUse');
+    assert.equal(o.hookSpecificOutput?.permissionDecision, 'deny');
+    if (pat) assert.match(o.hookSpecificOutput?.permissionDecisionReason, pat);
+  };
+  assert.equal(hook('git checkout feat', repo, 'Edit'), '');
+  isDeny(hook('git checkout feat', repo), /main checkout stays on main/);
+  assert.equal(hook('git checkout -- f.txt', repo), '');
+  assert.equal(hook('git switch main', repo), '');
+  isDeny(hook('git checkout -b x', repo), /main checkout stays on main/);
+  assert.equal(hook('git checkout other', wt), '');
+  assert.equal(hook('ls', repo), '');
+  const bad = gg('{bad json');
+  assert.equal(bad.status, 0); assert.equal(bad.stdout, '');
+  assert.equal(hook('git push', repo), '');
+  assert.equal(hook('git push', wt), '');
+  isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
+});
+
+test('git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched', () => {
+  const bank = tmp(), repo = mkrepo('wt-proj'), bd = join(bank, 'work', 'wt-proj', 'backlog');
+  const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };
+  const o = JSON.parse(gg('git worktree add .worktrees/feat-a -b feat-a'));
+  assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.match(o.hookSpecificOutput.additionalContext, /worktree feat-a has no claimed backlog item/);
+  assert.equal(o.hookSpecificOutput.permissionDecision, undefined, 'reminder, not a deny');
+  assert.match(JSON.parse(gg('git worktree add ../somewhere -B feat-b')).hookSpecificOutput.additionalContext, /worktree feat-b has no claimed/);
+  mkdirSync(bd, { recursive: true });
+  writeFileSync(join(bd, 'feat-a.md'), '---\n---\n# feat a\n');
+  writeFileSync(join(bd, 'feat-a.claim'), 'feat-a\n');
+  assert.equal(gg('git worktree add .worktrees/feat-a -b feat-a'), '', 'open claim matching the branch silences it');
+  writeFileSync(join(bd, 'feat-c.claim'), 'feat-c\n'); // done item leftover: no open feat-c.md
+  assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no claimed/);
+  assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
+  assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
+});
+
+test('git-guard: resolves project name inside a git submodule', () => {
+  const bank = tmp(), root = tmp('submod-');
+  const gitdir = join(root, 'repo', '.git', 'modules', 'my-submod.git');
+  mkdirSync(gitdir, { recursive: true });
+  const worktree = join(root, 'subwork');
+  mkdirSync(worktree);
+  const gitRun = (d, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: d, encoding: 'utf8' });
+  gitRun(gitdir, 'init', '--bare', '-q');
+  writeFileSync(join(gitdir, 'config'), '[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = ' + worktree + '\n');
+  writeFileSync(join(worktree, '.git'), 'gitdir: ' + gitdir + '\n');
+
+  const gg = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: worktree }),
+      env: { ...process.env, MEMORY_BANK: bank },
+      encoding: 'utf8'
+    });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  // paths.project() returns basename(g), which for '.../.git/modules/my-submod.git' is 'my-submod.git'
+  const subBd = join(bank, 'work', 'my-submod.git', 'backlog');
+  mkdirSync(subBd, { recursive: true });
+  writeFileSync(join(subBd, 'feat-sub.md'), '---\n---\n# feat sub\n');
+  writeFileSync(join(subBd, 'feat-sub.claim'), 'feat-sub\n');
+  assert.equal(gg('git worktree add .worktrees/feat-sub -b feat-sub'), '', 'open claim under submodule project silences reminder');
+});

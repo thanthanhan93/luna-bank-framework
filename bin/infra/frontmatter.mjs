@@ -1,4 +1,4 @@
-// Frontmatter parse/set and curated-state helpers shared by all bank readers. Used by: bin/infra/fs.mjs, logs, recent, search, stub, check, serve, curate, curate-* scripts.
+// Frontmatter parse/set and body hash shared by all bank readers; the `curated:` marker lives in bin/entity/log.mjs. Used by: bin/infra/fs.mjs, bin/entity/log.mjs, logs, search, stub, check, curate, curate-* scripts.
 import { createHash } from 'node:crypto';
 // Frontmatter block at the start of a text: group 1 = its lines; the match includes the closing `---` and one line break.
 export const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -33,12 +33,6 @@ export const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
 export const unitHash = t => {
   const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
   return createHash('sha1').update(m ? norm.slice(m[0].length) : norm).digest('hex');
-};
-// `curated: <run-id> [<12hex>]`. Hash token (logs) must match current content; no hash (stubs, legacy stamps) = curated.
-export const curatedTokens = fm => String(fm?.curated || '').split(/\s+/).filter(Boolean);
-export const isCuratedText = t => {
-  const [run, h] = curatedTokens(parse(t).fm);
-  return !!run && (!h || h === unitHash(t).slice(0, 12));
 };
 
 // Set/replace flat frontmatter keys (creates the block when missing).

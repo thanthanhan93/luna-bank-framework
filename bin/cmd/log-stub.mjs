@@ -1,8 +1,6 @@
-import { logStub } from '../stub.mjs';
+import { logStub } from '../feature/log-stub.mjs';
 
 export default {
-  name: 'log-stub',
-  help: ['log-stub < hook.json'],
   needsBank: false,
   stdin: true,
   run(_args, { rawStdin }) {
