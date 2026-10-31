@@ -112,7 +112,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
     }
     if (reason) {
       rmSync(src, { force: true });
-      writeJson(mf, readJson(mf).filter(x => x !== null && x?.target !== e.target));
+      writeJson(mf, readJson(mf).filter(x => x?.target !== e.target));
       dropUnits(R, new Set(reportSrc(e)), { cascade: false });
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
       refused.push({ target: e.target, reason });
