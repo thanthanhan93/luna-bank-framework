@@ -29,14 +29,14 @@ test('parseStream: no result line is an error', () => assert.equal(parseStream('
 
 test('plan: case-major, models interleaved', () => {
   const p = plan(['haiku', 'sonnet'], 2, null).map(x => `${x.c.id}:${x.model}:${x.rep}`);
-  assert.equal(p.length, 32);
+  assert.equal(p.length, 44);
   assert.deepEqual(p.slice(0, 4), ['w-new:haiku:1', 'w-new:sonnet:1', 'w-new:haiku:2', 'w-new:sonnet:2']);
 });
 
-test('--dry exits 0, states 32 planned calls, all cases ok', () => {
+test('--dry exits 0, states 44 planned calls, all cases ok', () => {
   const r = spawnSync('node', [new URL('./run.mjs', import.meta.url).pathname, '--dry'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^32 planned calls/m);
+  assert.match(r.stdout, /^44 planned calls/m);
   assert.ok(!r.stdout.includes('BROKEN'));
 });
 
@@ -50,13 +50,14 @@ test('AGENTS: one config per case agent kind (system file, prompt builder, outpu
 
 test('AGENTS.drafter: prompt lines and output reader', () => {
   const A = runner.AGENTS, d = mkdtempSync(join(tmpdir(), 'roles-ag-')), out = join(d, 'o.json');
-  const ctx = { bank: '/b', lessons: '/b/l.json', index: '/b/i.txt', rules: '/b/r.json', skills: '/b/s.txt', decisions: '/b/d.txt', draftsOut: out };
+  const ctx = { bank: '/b', lessons: '/b/l.json', index: '/b/i.txt', rules: '/b/r.json', skills: '/b/s.txt', decisions: '/b/d.txt', decisionsSkill: '/b/ds.txt', draftsOut: out };
   const lines = A.drafter.prompt(ctx).trim().split('\n');
-  assert.deepEqual(lines.map(l => l.split('=')[0]), ['bank', 'repo', 'project', 'out', 'lessons', 'index', 'rules', 'skills', 'decisions']);
+  assert.deepEqual(lines.map(l => l.split('=')[0]), ['bank', 'repo', 'project', 'out', 'lessons', 'index', 'rules', 'skills', 'decisions', 'decisions_skill']);
   assert.equal(lines[0], 'bank=/b');
   assert.equal(lines[3], `out=${out}`);
   assert.equal(lines[4], 'lessons=/b/l.json');
   assert.equal(lines[8], 'decisions=/b/d.txt');
+  assert.equal(lines[9], 'decisions_skill=/b/ds.txt');
   assert.deepEqual(A.drafter.read(ctx), { drafts: null, draftsError: 'drafter file missing' });
   writeFileSync(out, '[{"a":1}]');
   assert.deepEqual(A.drafter.read(ctx), { drafts: [{ a: 1 }], draftsError: null });
