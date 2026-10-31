@@ -79,3 +79,14 @@ test('recent: outcome regex accepts plain, dash-prefixed and arrow forms', async
   for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
   assert.equal('a.md x'.match(OUTCOME_RE), null);
 });
+
+test('recent: stub order uses closed/started, not mtime', () => {
+  const bank = mkbank(), repo = mkrepo('cur'), hago = h => new Date(Date.now() - h * 36e5).toISOString();
+  const stub = (id, fm, age) => put(bank, `work/cur/log/2026-10-21-09${id.slice(-2)}-stub-${id}.md`, `---\n${fm}\n---\n# Log stub (SessionEnd): session left no log\n\nsession: ${id}\nuser turns: 3\ntool uses: 2\n`, age);
+  stub('aaaaaaaa01', `closed: ${hago(3)}`, 0); // A: closed 3h ago, fresh mtime
+  stub('bbbbbbbb02', `closed: ${hago(1)}`, 5 * 3600); // B: closed 1h ago, old mtime
+  stub('cccccccc03', `started: ${hago(30)}`, 0); // C: only started, 30h ago, fresh mtime
+  const d1 = run(bank, repo, 'recent', '--days', '1').stdout, d2 = run(bank, repo, 'recent', '--days', '2').stdout;
+  assert.match(d1, /stubs \(pointer\): 2, newest .*stub-bbbbbbbb02/);
+  assert.match(d2, /stubs \(pointer\): 3, newest .*stub-bbbbbbbb02/);
+});

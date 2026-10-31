@@ -81,3 +81,4 @@ export function stubNoise(content) {
 
 export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/;
 export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
+export const startedMs = c => Date.parse(parse(c).fm?.started) || 0;
