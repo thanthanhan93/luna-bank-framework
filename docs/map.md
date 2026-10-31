@@ -80,7 +80,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `infra/roots`, `infra/git`, `infra/fs`, `infra/frontmatter`, `logs`, `infra/secrets`, `infra/time`, `infra/util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
 Target: layers as folders under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge), one `LAYERS` table, hot path derived from `hooks/hooks.json` and adapters, contract tests on recorded adapter fixtures.
-`main` does not match the target yet; rules for new code are in `CODING_STANDARDS.md`.
+`main` does not match the target yet; rules for new code are in `rules/CODING_STANDARDS.md`.
 Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
 
 ## Entry points and external dependencies
@@ -159,7 +159,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Writer manifest schema (frozen; `bank:.cache/curate/<run>/writer/manifest.json`, one JSON array of entries): `{target, status: new|updated|skip, claims: [id] (non-empty), summary (<=80 chars), reason?, note?, ungrepped?}`; `target` = `<scope>/<slug>` (scope = project or `global`, as in `agent-skills/curate/agents/curate-writer.md`); skip entries need `reason` `in-repo|dup-note|thin|pointer` and still carry their claim ids in `claims`; `src` (source log file names) is derived by the script from claim ids via `drafts.json` (`lessonGroups`). `curate verify` rejects invented, duplicate or missing claim ids (the manifest's id union must equal `claims-fact-grepped.json`/`claims-fact.json`), false receipts (`new|updated` whose note mtime predates run `started`, `skip` whose note changed during the run), bad note frontmatter (missing `source`/`created`/`summary`, `summary` >80 chars) and bad staged rule and skill drafts; `summary.txt` gets one `<status> <slug>: <summary> (src: ...)` line per write and `skip <reason>: <n>` per skip reason.
 - `curated: <run-id> <hash12>` frontmatter on a log (`curated: <run-id>` on a stub) marks it processed; `isCuratedText()` (`bin/infra/frontmatter.mjs`) is true with a run id and either no hash or a hash equal to `unitHash(text).slice(0, 12)`, so a log whose body was edited after the stamp is uncurated again (`unitHash` hashes the body, frontmatter excluded: `closed:`, `session:`, `cwd:` are written at SessionEnd); `logs()`, `curateCmd()` prep, `check()` log lint, the recent listing and the nudge use it; `stubRun()` keeps it on rewrite only while the stub's signals and `user turns:`/`tool uses:` counts are unchanged (a resumed session drops it); nothing deletes logs. Run paths for a run of project `<p>`: notes from writer manifest entries (`knowledge/<scope>/`, any existing project or `global`), unit logs/stubs (`work/<p>/log/`), and the rules and skills approved via `apply --yes` (recorded in run-dir `apply.json` `{applied, declined, vetoed}`; declined rows carry a user-supplied reason from `apply --decline-reasons`).
 - Log files: `<yyyy-mm-dd>-<hhmm>-<slug>.md`; stubs `<yyyy-mm-dd>-<hhmm>-stub-<sid8>.md`. Backlog: `<id>.md`, `<id>.claim`.
-- Workflow rules (worktrees, PRs) are in `CLAUDE.md`; code rules (Node version, no npm deps, imports, owners) are in `CODING_STANDARDS.md`.
+- Workflow rules (worktrees, PRs) are in `CLAUDE.md`; code rules (Node version, no npm deps, imports, owners) are in `rules/CODING_STANDARDS.md`.
 
 ## Invariants and gotchas
 
