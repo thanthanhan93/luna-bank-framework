@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlinkSync, statSync } from 'node:fs';
+import { unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
@@ -36,6 +36,17 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
   assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);
+});
+
+test('recent: aggregate stub line tags the newest stub raw transcript size, only for an existing file', () => {
+  const repo = mkrepo('cur'), stubLine = (bank, tr) => {
+    put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', `# Log stub\n\nsession: s1\ntranscript: ${tr}\n`);
+    return run(bank, repo, 'recent').stdout;
+  };
+  const tf = join(tmp(), 'raw.jsonl'); writeFileSync(tf, 'x'.repeat(4000));
+  assert.match(stubLine(mkbank(), tf), /newest .*stub-abcd1234\.md ~1000t$/m);
+  assert.match(stubLine(mkbank(), 'opencode session export ses_1'), /newest .*stub-\w+\.md$/m);
+  assert.match(stubLine(mkbank(), join(tmp(), 'missing.jsonl')), /newest .*stub-\w+\.md$/m);
 });
 
 test('recent: deleted log in a logs: snapshot commit is not listed (no branch scan); read-only', () => {

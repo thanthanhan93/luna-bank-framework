@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs';
-import { isStub, closedMs, OUTCOME_RE } from './logs.mjs';
+import { isStub, closedMs, stubTranscript, OUTCOME_RE } from './logs.mjs';
 import { costTag } from './tokens.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
@@ -50,7 +50,11 @@ export function recent(days) {
       L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open} ${costTag(e.bytes)}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
     }
-    if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}`);
+    if (st.length) {
+      const tr = stubTranscript(load2(st[0].open)); let tag = '';
+      if (tr) try { tag = ' ' + costTag(statSync(tr).size); } catch { /* missing transcript: no tag */ }
+      L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}${tag}`);
+    }
   }
   if (L.length === 1) L.push('no sessions logged');
   if (git('rev-parse', '--git-dir')) {
