@@ -12,6 +12,7 @@ export function staleLogs(R) {
 const hits = (claims, logs) => [].concat(claims || []).some(id => logs.has(logOf(id)));
 
 // Remove units touching `logs` from R and units.json; with cascade also the writer notes and drafts they sourced.
+// A note sourced by stale and live units stays: only the stale claims leave its manifest entry (body edit is not mechanical), listed in out.partial for review.
 export function dropUnits(R, logs, { cascade = true } = {}) {
   const filesOf = u => [u.log, u.stub].filter(Boolean);
   const dropped = (R.units || []).filter(u => filesOf(u).some(f => logs.has(f)));
@@ -22,7 +23,7 @@ export function dropUnits(R, logs, { cascade = true } = {}) {
   R.files = Object.fromEntries(Object.entries(R.files || {}).filter(([f]) => !gone.has(f)));
   const uf = join(R.dir, 'units.json');
   writeJson(uf, { ...readJson(uf), units: R.units, noise: R.noise, files: R.files });
-  const out = { units: dropped.map(u => u.log), notes: [], drafts: [] };
+  const out = { units: dropped.map(u => u.log), notes: [], partial: [], drafts: [] };
   if (!cascade) return out;
   const mf = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(mf)) {
@@ -30,7 +31,11 @@ export function dropUnits(R, logs, { cascade = true } = {}) {
     if (Array.isArray(entries)) {
       const keep = [];
       for (const e of entries) {
-        if (e && reportSrc(e).some(f => gone.has(f))) {
+        const src = e ? reportSrc(e) : [];
+        if (e && src.some(f => gone.has(f)) && src.some(f => !gone.has(f))) {
+          keep.push({ ...e, claims: [].concat(e.claims).filter(id => !gone.has(logOf(id))) });
+          if (WRITES.includes(e.status)) out.partial.push(reportPath(e));
+        } else if (e && src.some(f => gone.has(f))) {
           if (WRITES.includes(e.status)) {
             out.notes.push(e.target);
             const f = safePath(noteRoot(R), reportPath(e));

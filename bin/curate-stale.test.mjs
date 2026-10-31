@@ -59,7 +59,7 @@ test('staleLogs: deleted log is stale', () => {
 test('dropUnits cascade: drops unit, its note and draft, rewrites files', () => {
   const R = fixture();
   const out = dropUnits(R, new Set(['a.md']));
-  assert.deepEqual(out, { units: ['a.md'], notes: ['demo/n-a'], drafts: ['rules/x/from-a.md'] });
+  assert.deepEqual(out, { units: ['a.md'], notes: ['demo/n-a'], partial: [], drafts: ['rules/x/from-a.md'] });
   const u = readJson(join(R.dir, 'units.json'));
   assert.deepEqual(u.units.map(x => x.log), ['b.md']);
   assert.deepEqual(Object.keys(u.files), ['b.md']);
@@ -75,18 +75,22 @@ test('dropUnits cascade: drops unit, its note and draft, rewrites files', () => 
 test('dropUnits cascade:false: units only, manifest and drafts untouched', () => {
   const R = fixture();
   const out = dropUnits(R, new Set(['a.md']), { cascade: false });
-  assert.deepEqual(out, { units: ['a.md'], notes: [], drafts: [] });
+  assert.deepEqual(out, { units: ['a.md'], notes: [], partial: [], drafts: [] });
   assert.equal(readJson(join(R.dir, 'writer/manifest.json')).length, 2);
   assert.equal(readJson(join(R.dir, 'drafts.json')).length, 2);
   assert.ok(existsSync(join(R.dir, 'stage/knowledge/demo/n-a.md')));
   assert.deepEqual(readJson(join(R.dir, 'units.json')).units.map(x => x.log), ['b.md']);
 });
 
-test('dropUnits: note sourced from a.md and b.md drops when only a.md drops', () => {
+test('dropUnits: note sourced from a.md and b.md stays when only a.md drops, stale claims removed', () => {
   const R = fixture({ crossNote: true });
   const out = dropUnits(R, new Set(['a.md']));
-  assert.deepEqual(out.notes, ['demo/n-a']);
-  assert.deepEqual(readJson(join(R.dir, 'writer/manifest.json')).map(e => e.target), ['demo/n-b']);
+  assert.deepEqual(out.notes, []);
+  assert.deepEqual(out.partial, ['knowledge/demo/n-a.md']);
+  const m = readJson(join(R.dir, 'writer/manifest.json'));
+  assert.deepEqual(m.map(e => e.target), ['demo/n-a', 'demo/n-b']);
+  assert.deepEqual(m[0].claims, ['b.md:2:1']);
+  assert.ok(existsSync(join(R.dir, 'stage/knowledge/demo/n-a.md')));
 });
 
 test('dropUnits: stub and noise files in logs are dropped', () => {

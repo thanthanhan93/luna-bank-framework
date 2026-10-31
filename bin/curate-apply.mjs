@@ -23,6 +23,7 @@ function reviewStale(R, { show }) {
   const out = dropUnits(R, stale);
   for (const l of out.units) console.log(`dropped stale: ${l}`);
   for (const t of out.notes) console.log(`dropped note: ${t}`);
+  for (const t of out.partial) console.log(`kept note ${t}: partly stale`);
   for (const t of out.drafts) console.log(`dropped draft: ${t}`);
   return true;
 }
