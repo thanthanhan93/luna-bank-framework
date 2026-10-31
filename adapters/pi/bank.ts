@@ -39,13 +39,13 @@ export async function bank(args: string[], opts?: { input?: object; cwd?: string
   }
   return new Promise(ok => {
     const c = execFile('node', [SCRIPT, ...args], { cwd: opts?.cwd, encoding: 'utf8', timeout: TIMEOUT_MS }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
-    c.stdin.on('error', () => {});
-    c.stdin.end(opts?.input === undefined ? '' : JSON.stringify(opts.input));
+    c.stdin?.on('error', () => {});
+    c.stdin?.end(opts?.input === undefined ? '' : JSON.stringify(opts.input));
   });
 }
 
 // Fire-and-forget spawn, detached, stdin JSON, unref() (log-stub pattern; used by the session-end task).
-export function detached(args: string[], input: object): void {
+export function detached(args: string[], input: object | null): void {
   try {
     const c = spawn('node', [SCRIPT, ...args], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
     c.on('error', err => console.error('bank:', err.message));
