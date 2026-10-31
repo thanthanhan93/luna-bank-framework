@@ -144,6 +144,8 @@ test('overview quality protocol and knowledge.md template', () => {
   }
   assert.match(km, /Aliases:.*Repo:.*Entry points:/);
   assert.doesNotMatch(km, /^- (Pointer|Explaining fact)\b/m, 'pointer/explaining-fact definitions live in glossary.md only');
+  assert.match(km, /pointers are exempt/);
+  assert.match(gl, /Holds Purpose and pointers only/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);

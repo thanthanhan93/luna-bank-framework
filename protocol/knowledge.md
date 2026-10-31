@@ -8,7 +8,7 @@ File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one du
 ---
 source: <file path, no line | url | commit | user <YYYY-MM-DD> "<quote>">
 created: YYYY-MM-DD
-summary: <one line, at most 80 chars; the session-start INDEX shows it>
+summary: <one line, at most 80 chars; the INDEX shows it>
 invalid_at: YYYY-MM-DD          # only once the note is no longer true
 ---
 <the fact, short>
@@ -25,7 +25,7 @@ A fact becomes a note iff all four hold:
 1. **External and stable.** Truth changes only by events outside our own activity — the external world or the user — and slowly enough to outlive the tasks that need it; no claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
 2. **Re-checkable.** The note carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
 3. **Atomic declarative fact.** One fact per note; it states what is true (a procedure is a skill; resident behaviour is a rule).
-4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers — a line saying where to open something, not what is true — are exempt.
+4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
 
 Cheap first check: still true next month. Dated past events ("on D, X scored Y") are fixed facts and pass; present-tense "X passing" is a state snapshot → log.
 

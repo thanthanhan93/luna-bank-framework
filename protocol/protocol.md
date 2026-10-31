@@ -7,7 +7,7 @@
   - Another project's fact or lesson goes to that project (its folder name under `knowledge/` or `work/`); unsure: `<project>`; not a git repo: `global` only.
   - Reference specs, PRs and commits by path or URL; redact secrets and personal data (API keys, passwords, PII).
 - Change:
-  - User explicitly orders a change to a bank file other than logs and stubs (`rules/` included; "edit note X", "delete this rule"): do it in place; end the log's `Done:` line per `log.md` (`(bank: <path>)`). Unsure whether the user ordered a change: ask.
+  - User explicitly orders a change to a bank file other than logs and stubs (`rules/` included; "edit note X", "delete this rule"): do it in place; end the log's `Done:` line per `log.md`. Unsure whether the user ordered a change: ask.
   - A session never runs git in the bank; `bank sync` pushes.
 
 ## Rules
@@ -16,7 +16,7 @@
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
 - Write: on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. Then run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
-- Change: delete on user order: `rm <path>`; wrong or outdated: as for a knowledge note (Knowledge, Change).
+- Change: delete on user order: `rm <path>`.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
@@ -47,17 +47,16 @@
 ### Log
 `log/`:
 - Read: asked what was done today / last time / earlier, or about activity or task state: run `node "${BANK_BIN}" recent` first (`--days N` for older; `search` covers `knowledge/` only; stubs are read via `recent`). Chain: recent → log → transcript → knowledge.
-- Write:
+- Write (first Read `${BANK_REF}/log.md`):
   - When a piece of work is finished (PR opened, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
-  - Before writing or updating a log, Read `${BANK_REF}/log.md`.
 - Change: never delete or move a log or stub, even on user order; say /curate handles logs.
 
 ### Backlog item
-`backlog/`: change it with the backlog commands only (`backlog.md`).
+`backlog/`:
 - Write:
   - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add "<title>"`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only.
   - After each log write with a claimed backlog item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it.
-- Change: close it when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Delete on user order: `backlog drop <id>`.
+- Change: only through backlog commands (`backlog.md`). Close it when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Delete on user order: `backlog drop <id>`.
 
 ### Handoff doc
 `handoff/`:
@@ -67,4 +66,5 @@
 ### Work doc
 `docs/`:
 - Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
-- Change: record a rename in `RENAMES.md`; delete on user order: `rm <path>`.
+- Write: every plan; any proposal, spec, report, design, eval or audit for a project whose repo forbids committed docs (overview `## Docs`).
+- Change: record a rename in `work/<project>/RENAMES.md`; delete on user order: `rm <path>`.

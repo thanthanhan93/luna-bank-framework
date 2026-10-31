@@ -106,7 +106,7 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 #### Work doc
 
-`work/<project>/docs/<date>-<slug>-<type>.md`. A doc a session writes in the bank for one project: every plan, plus any proposal, spec, report, design, eval or audit note for a project whose repo forbids committed docs (per the project overview `## Docs` line). `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit`; slug: about 5 topic words. Non-.md files keep their real extension (`.json`, `.mjs.txt`).
+`work/<project>/docs/<date>-<slug>-<type>.md`. A doc in the bank for one project. `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit`; slug: about 5 topic words. Non-.md files keep their real extension (`.json`, `.mjs.txt`).
 
 ### Skills: `skills/<scope>/`
 
