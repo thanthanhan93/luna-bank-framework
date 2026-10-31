@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT } from './testkit.mjs';
 import { OC_MAX } from './context.mjs';
 import * as logsMod from './logs.mjs';
 
@@ -423,4 +424,21 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
 test('CURATE_AT: single owner logs.mjs, context imports it', () => {
   assert.equal(logsMod.CURATE_AT, 5);
   assert.ok(!/CURATE_AT\s*=/.test(readFileSync(new URL('./context.mjs', import.meta.url), 'utf8')), 'context.mjs must import CURATE_AT, not define it');
+});
+
+test('BANK_BG=1: context rules|index|glossary|protocol print nothing, agent still prints, context-guard is silent and writes no marker', () => {
+  const bank = tmp(), repo = mkrepo('pbg');
+  put(bank, 'rules/pbg/r.md', 'BG RULE\n');
+  put(bank, 'knowledge/pbg/n.md', note('bg note'));
+  const bg = (input, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1' }, cwd: repo, input, encoding: 'utf8' });
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /BG RULE/); // control: same call without BANK_BG prints
+  for (const sub of ['rules', 'index', 'glossary', 'protocol']) {
+    const r = bg(undefined, 'context', sub);
+    assert.equal(r.status, 0, sub); assert.equal(r.stdout, '', `context ${sub} under BANK_BG`);
+  }
+  const ag = bg(undefined, 'context', 'agent', 'extractor');
+  assert.equal(ag.status, 0); assert.ok(ag.stdout.length > 500, 'context agent is not guarded');
+  const sid = `bgguard${process.pid}`, mark = join(tmpdir(), `bank-ctx-guard-${sid}`), hook = JSON.stringify({ hook_event_name: 'Stop', session_id: sid, stop_hook_active: true, tokens: 200000 });
+  const cg = bg(hook, 'context-guard');
+  assert.equal(cg.status, 0); assert.equal(cg.stdout, ''); assert.equal(existsSync(mark), false);
 });

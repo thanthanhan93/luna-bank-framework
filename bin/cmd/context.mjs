@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { BANK, NO_BANK, ROOT, project, clip, cap } from '../paths.mjs';
 import { rulesOutput, indexOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
 import { buildRolePrompt } from '../curate-lib.mjs';
+import { isBg } from '../util.mjs';
 
 export default {
   name: 'context',
@@ -21,6 +22,7 @@ export default {
       } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
       return 0;
     }
+    if (isBg()) return 0;
     if (!['rules', 'index', 'glossary', 'protocol'].includes(sub)) {
       console.error('usage: bank context <rules [--global] | index | glossary | protocol | agent <role>>');
       return 0;
