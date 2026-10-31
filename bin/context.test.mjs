@@ -333,6 +333,15 @@ test('context skills over the cap ends with a not-listed count line', () => {
   assert.equal(o.length, SKILLS_MAX); assert.match(o.at(-2), /^- s37:/); assert.equal(o.at(-1), '- (+22 more not listed)');
 });
 
+test('context skills with 250-char descriptions stays under OUT_WARN and ends with a not-listed line', () => {
+  const bank = tmp(), repo = mkrepo('sk5d');
+  for (let i = 0; i < 40; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
+  const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
+  assert.ok(out.length < ctx.OUT_WARN, `length ${out.length}`);
+  assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
+  assert.ok(o.slice(1, -1).every(l => /^- s\d+: d{250} \(.*SKILL\.md\)$/.test(l)), 'a skill line was cut');
+});
+
 test('context skills at 39 items lists all and prints no not-listed line', () => {
   const bank = tmp(), repo = mkrepo('sk5c');
   for (let i = 0; i < 39; i++) put(bank, `skills/sk5c/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
