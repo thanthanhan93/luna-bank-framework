@@ -1,6 +1,6 @@
 # Backlog item format
 
-File `work/<project>/backlog/<id>.md`; a long plan can go to a doc linked from `Intent:` or `Handoff:`.
+File `work/<project>/backlog/<id>.md`; a long plan goes to a work doc named by `Plan:`.
 
 ```
 ---
