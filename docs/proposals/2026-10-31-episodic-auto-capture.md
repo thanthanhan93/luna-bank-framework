@@ -46,7 +46,7 @@ Not taken: daemon, SQLite spool, LLM generator in the capture path.
 5. **Sweep for sessions whose end hook never ran (phase b).**
    `log-sweep --bg` at SessionStart; lock and <=20 sessions per run.
    Sources: `list(sinceMs)` returns `{session_id, transcript_path, cwd, mtimeMs, lastRecordTs}` for CC and pi, cwd from the CC per-line `cwd` field or the pi header; `lastRecordTs` = timestamp of the last transcript line that carries one (real CC transcripts end with timestamp-less lines such as `cost-state`, so mtime is later than the last record).
-   opencode keeps turn-end capture only (`session.execution.succeeded` fires every turn) unless its `list` is verified.
+   opencode keeps turn-end capture only (`session.execution.succeeded` fires every turn) unless its `list` is verified; the opencode adapter still spawns `log-sweep --bg` at setup, a no-op for opencode sessions until its source gains `list()` (it sweeps Claude Code and pi sessions).
    `sweep` and SessionEnd set `closed:`; a non-SessionEnd rewrite drops `closed:` if the transcript is newer than it.
    Eligibility: no record for the session id exists, OR the record's `closed` < the transcript's last RECORD timestamp (`lastRecordTs`, never mtime) AND transcript mtime idle >= `TRANSCRIPT_FRESH` (60 min, `logs.mjs:8`; mtime serves only this idle gate).
    Ledger `bank:.cache/sweep-seen` (session id + transcript mtime) holds sessions that yield no record (no user text `stub.mjs:145`, tmp dir `:36`, no project) so they are not reread each SessionStart.

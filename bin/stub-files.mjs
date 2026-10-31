@@ -1,5 +1,5 @@
 // `files modified:` / `files read:` sections of the stub, with byte caps. Pure leaf (imports nothing from bin/); only importer: bin/stub.mjs.
-export const FILES_CAP = 4096, READ_MAX = 15, READ_BYTES = 1024; // CAP = both sections together, UTF-8 bytes
+export const FILES_CAP = 4096, READ_MAX = 15; // CAP = both sections together, UTF-8 bytes; `files modified:` has priority, `files read:` takes the rest
 
 const bytes = s => Buffer.byteLength(s);
 
@@ -25,10 +25,12 @@ export function renderFiles(modified, read, snip) {
   const uniq = [...new Set(read)].map(p => `- ${snip(p, 200)}`);
   const n = uniq.length;
   const over = n > READ_MAX;
-  const readOut = section('files read:', uniq, READ_BYTES, over ? 8 : Math.ceil(n / 2), over ? READ_MAX - 8 : Math.floor(n / 2));
+  const readH = over ? 8 : Math.ceil(n / 2), readT = over ? READ_MAX - 8 : Math.floor(n / 2);
   const mods = modified.map(m => m.sub
     ? `- ${snip(m.path, 200)} (sub)`
     : `- ${snip(m.path, 200)} t${m.t} L${m.L}${m.intent ? ` | intent: ${snip(m.intent, 160)}` : ''}`);
-  const modOut = section('files modified:', mods, FILES_CAP - bytes(readOut), Math.ceil(mods.length / 2), Math.floor(mods.length / 2));
-  return modOut + readOut;
+  // Modified goes first with everything but the smallest read section (first + last entry) as budget; reads take what modified left.
+  const floor = bytes(section('files read:', uniq, 0, readH, readT));
+  const modOut = section('files modified:', mods, FILES_CAP - floor, Math.ceil(mods.length / 2), Math.floor(mods.length / 2));
+  return modOut + section('files read:', uniq, FILES_CAP - bytes(modOut), readH, readT);
 }

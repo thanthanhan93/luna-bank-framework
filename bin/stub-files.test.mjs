@@ -31,13 +31,11 @@ test('30 distinct reads: first 8, omitted marker, last 7', () => {
   assert.equal(lines[16], '- /r29.ts');
 });
 
-test('read cap also drops from the middle to fit READ_BYTES', () => {
-  const read = Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(150)}${i}`);
+test('reads alone have no separate byte cap: 15 long entries all render under FILES_CAP', () => {
+  const read = Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(190)}${i}`);
   const out = renderFiles([], read, snip);
-  assert.ok(Buffer.byteLength(out) <= 1024);
-  assert.match(out, /- \(\+\d+ omitted\)/);
-  assert.ok(out.includes('0\n'));
-  assert.ok(out.includes('14\n'));
+  assert.ok(Buffer.byteLength(out) > 1024 && Buffer.byteLength(out) <= FILES_CAP);
+  assert.doesNotMatch(out, /omitted/);
 });
 
 test('200 modified entries stay within FILES_CAP, keep first and last', () => {
@@ -54,6 +52,16 @@ test('modified and read together never exceed FILES_CAP', () => {
   const mods = Array.from({ length: 200 }, (_, i) => mod(`/m${i}${'p'.repeat(100)}`));
   const read = Array.from({ length: 40 }, (_, i) => `/r${i}${'q'.repeat(100)}`);
   assert.ok(Buffer.byteLength(renderFiles(mods, read, snip)) <= FILES_CAP);
+});
+
+test('modified entries take priority: all listed, reads only get the remaining budget under FILES_CAP', () => {
+  const mods = Array.from({ length: 35 }, (_, i) => mod(`/m${String(i).padStart(2, '0')}${'p'.repeat(90)}`));
+  const read = Array.from({ length: 40 }, (_, i) => `/r${i}${'q'.repeat(100)}`);
+  const out = renderFiles(mods, read, snip);
+  assert.ok(Buffer.byteLength(out) <= FILES_CAP);
+  for (const m of mods) assert.ok(out.includes(m.path + ' t1 L1\n'), m.path);
+  assert.doesNotMatch(out.split('files read:')[0], /omitted/);
+  assert.match(out.split('files read:')[1], /\(\+\d+ omitted\)/);
 });
 
 test('duplicate read paths collapse to one line', () => {
