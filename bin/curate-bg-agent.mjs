@@ -3,7 +3,9 @@ import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOME } from './paths.mjs';
-import { BG_ENV } from './util.mjs';
+import { bgEnv } from './util.mjs';
+
+export const BG_MODEL = 'haiku';
 
 // Task 1 Ruling: budgets and timeouts per role (writer/drafter cost unmeasured).
 export const ROLES = {
@@ -18,7 +20,7 @@ const scope = (tool, p) => `${tool}(/${real(p)}/**)`;
 
 export function agentArgs({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
-  return ['-p', prompt, '--agent', r.agent, '--model', 'haiku', '--max-budget-usd', String(r.budgetUsd),
+  return ['-p', prompt, '--agent', r.agent, '--model', BG_MODEL, '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash', '--output-format', 'json', '--no-session-persistence',
     '--allowedTools',
     scope('Read', bank), scope('Read', join(HOME, '.claude', 'projects')), scope('Read', join(HOME, '.pi', 'agent', 'sessions')),
@@ -34,7 +36,7 @@ export function runAgent({ role, runDir, bank, prompt, timeoutMs = ROLES[role].t
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawn('claude', agentArgs({ role, runDir, bank, prompt }), { cwd: runDir, env: { ...process.env, [BG_ENV]: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      c = spawn('claude', agentArgs({ role, runDir, bank, prompt }), { cwd: runDir, env: bgEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
     timer = setTimeout(() => {
       timedOut = true;

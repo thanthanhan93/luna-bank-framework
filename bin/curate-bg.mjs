@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { openSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { CURATE_CACHE, ROOT, project as cwdProject } from './paths.mjs';
-import { isBg, BG_ENV } from './util.mjs';
+import { isBg, bgEnv } from './util.mjs';
 import { CURATE_AT } from './logs.mjs';
 import { gate, releaseLock, lockToken } from './curate-runs.mjs';
 import { runBg } from './curate-bg-run.mjs';
@@ -55,7 +55,7 @@ export async function curateBg(args) {
   let err = '', logFd = null;
   try {
     logFd = openSync(join(cacheDir, 'bg.log'), 'a'); // the child's stderr: a failed run leaves a trace
-    const c = spawn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--bg', '--bg-run', '--project', project], { detached: true, stdio: ['ignore', 'ignore', logFd], env: { ...process.env, [BG_ENV]: '1', [LOCK_ENV]: lockToken(cacheDir) || '' } });
+    const c = spawn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--bg', '--bg-run', '--project', project], { detached: true, stdio: ['ignore', 'ignore', logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();

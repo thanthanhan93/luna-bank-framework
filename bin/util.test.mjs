@@ -20,3 +20,16 @@ test('util: isBg is true only for BANK_BG=1; BG_ENV names the variable', () => {
   assert.equal(isBg({}), false);
   assert.equal(isBg({ BANK_BG: '0' }), false);
 });
+
+test('util: bgEnv adds BANK_BG=1 without touching the source env; noopInBg skips the run in a bg child only', async () => {
+  const { bgEnv, noopInBg } = await import('./util.mjs');
+  const src = { A: 'x' };
+  assert.deepEqual(bgEnv(src), { A: 'x', BANK_BG: '1' });
+  assert.deepEqual(src, { A: 'x' });
+  const run = noopInBg(() => 7);
+  const prev = process.env.BANK_BG;
+  try {
+    delete process.env.BANK_BG; assert.equal(run(), 7);
+    process.env.BANK_BG = '1'; assert.equal(run(), 0);
+  } finally { if (prev === undefined) delete process.env.BANK_BG; else process.env.BANK_BG = prev; }
+});

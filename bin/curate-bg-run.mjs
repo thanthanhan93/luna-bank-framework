@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, CURATE_CACHE, ROOT } from './paths.mjs';
-import { readJson, BG_ENV } from './util.mjs';
+import { readJson, bgEnv } from './util.mjs';
 import { writeStatus, releaseLock, STATES } from './curate-runs.mjs';
 import { runAgent } from './curate-bg-agent.mjs';
 import { runStamp } from './curate-lib.mjs';
@@ -14,7 +14,7 @@ export const CLI_TIMEOUT_MS = 5 * 60000; // one bank.mjs CLI step
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
 const cli = (args, timeout, bankJs = BANK_JS) => {
-  const r = spawnSync(process.execPath, [bankJs, ...args], { env: { ...process.env, [BG_ENV]: '1' }, encoding: 'utf8', maxBuffer: 1 << 26, timeout });
+  const r = spawnSync(process.execPath, [bankJs, ...args], { env: bgEnv(), encoding: 'utf8', maxBuffer: 1 << 26, timeout });
   const timedOut = r.error?.code === 'ETIMEDOUT';
   return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
 };
