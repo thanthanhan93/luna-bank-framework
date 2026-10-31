@@ -141,6 +141,7 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
 // structure[owners] (below) supersedes the strict test `design rules: one owner per invariant` as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
 const INVARIANTS = [
   { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
+  { target: 'bin/entity/log.mjs', invariant: 'log filename format (\\d\\d form)', re: String.raw`\\d\{4\}-\\d\\d-\\d\\d-\\d\{4\}-` },
   { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
   { owner: 'bin/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
   { owner: 'bin/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
@@ -471,7 +472,7 @@ const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<p
     if (f === exempt) continue;
     for (const [i, line] of text.split('\n').entries())
       for (const [arr] of line.matchAll(/\[[^\[\]]*\]/g)) {
-        const names = new Set([...arr.matchAll(/(['"])(rules|knowledge|skills)\1|\bSKILLS_DIR\b/g)].map(m => m[2] ?? 'skills'));
+        const names = new Set([...arr.matchAll(/(['"])(rules|knowledge|skills)(?:\/[^'"]*)?\1|`\$\{SKILLS_DIR\}[^`]*`|\bSKILLS_DIR\b/g)].map(m => m[2] ?? 'skills'));
         if (names.size >= 2) bad.push(`${f}:${i + 1}: layer-name array (${[...names].join(', ')}) - review: use LAYERS from entity/layers.mjs`);
       }
   }
@@ -496,6 +497,11 @@ test('checkLayerArrays: layer-name arrays on synthetic input', () => {
   assert.deepEqual(run("export const L = ['rules', 'knowledge', 'skills'];\n", 'bin/entity/layers.mjs'), []);
   // (f) double quotes
   assert.equal(run('const L = ["skills", "knowledge"];\n').length, 1);
+  // (g) bin/setup.mjs shape: quoted name with /suffix and a `${SKILLS_DIR}...` template count as layer names
+  assert.deepEqual(run("for (const d of ['rules/global', 'knowledge/global', `${SKILLS_DIR}/global`, 'work']) mkdir(d);\n"),
+    ['bin/x.mjs:1: layer-name array (rules, knowledge, skills) - review: use LAYERS from entity/layers.mjs']);
+  // (h) a single suffixed name is not flagged
+  assert.deepEqual(run("const L = ['rules/global'];\n"), []);
 });
 
 // Rule 5: process boundary (CODING_STANDARDS.md): adapters and hooks spawn bin/bank.mjs as a CLI, they never import bin/.

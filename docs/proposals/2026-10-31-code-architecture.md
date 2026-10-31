@@ -127,7 +127,7 @@ Rejected:
 
 Structure tests in `bin/map.test.mjs`:
 1. Folder import direction (table in 1C); no cycles.
-2. Entity-owned regex and path literals appear only in their entity (replaces the 6-entry `OWNERS` list at `bin/map.test.mjs:122-129`, grown per entity).
+2. Entity-owned regex and path literals appear only in their entity (replaces `INVARIANTS` in `bin/map.test.mjs`: the strict test `design rules: one owner per invariant` iterates its entries that have an `owner`; grown per entity).
 3. Hot-path import rule (3B), hot set read from `hooks/hooks.json` and adapter sources.
 4. No hand-written layer-name array outside `LAYERS`.
 5. `adapters/` and `hooks/` never import `bin/`.
