@@ -6,8 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from './infra/roots.mjs';
 import { dirs } from './infra/fs.mjs';
 import { rulesDir } from './entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, SKILLS_DIR } from './paths.mjs';
-import { skillsHome } from './skills.mjs';
+import { FRAMEWORK_SKILLS_DIR, skillsDir, skillsHome } from './entity/skill.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -33,7 +32,8 @@ function link(path, target, isDir = false) {
 if (existsSync(BANK)) say('ok', BANK);
 else if (DRY) say('would create', BANK);
 else {
-  for (const d of ['rules/global', 'knowledge/global', `${SKILLS_DIR}/global`, 'work']) mkdirSync(join(BANK, d), { recursive: true });
+  for (const d of ['rules/global', 'knowledge/global', 'work']) mkdirSync(join(BANK, d), { recursive: true });
+  mkdirSync(skillsDir('global'), { recursive: true });
   spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
   say('created', BANK);
 }

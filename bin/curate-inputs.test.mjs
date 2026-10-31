@@ -9,21 +9,9 @@ const RUN_ID = '20260101-120000-p';
 // One fixture bank per file: curate-inputs.mjs pins BANK from MEMORY_BANK at first import.
 const b = mkbank();
 process.env.MEMORY_BANK = b;
-const { curateInputs, skillNames } = await import('./curate-inputs.mjs');
+const { curateInputs } = await import('./curate-inputs.mjs');
 
 const RULE = (s = '') => `---\nsummary: ${s}\nsource: src/a.ts\n---\nbody\n`;
-
-test('curate-inputs: skillNames dedupes, sorts, counts symlinked skill dirs', () => {
-  const d = tmp();
-  mkdirSync(join(d, 'b-skill'), { recursive: true });
-  writeFileSync(join(d, 'b-skill', 'SKILL.md'), 'x');
-  mkdirSync(join(d, 'a-real'), { recursive: true });
-  writeFileSync(join(d, 'a-real', 'SKILL.md'), 'x');
-  symlinkSync(join(d, 'b-skill'), join(d, 'a-link')); // symlinked dir counts
-  mkdirSync(join(d, 'no-skill'), { recursive: true }); // no SKILL.md: ignored
-  writeFileSync(join(d, 'loose.md'), 'x'); // plain file: ignored
-  assert.deepEqual(skillNames([d, d]), ['a-link', 'a-real', 'b-skill']);
-});
 
 test('curate-inputs: skills.txt line is name plus first description line (folded or missing too)', async () => {
   const dir = join(b, '.cache', 'curate', '20260101-140000-p');

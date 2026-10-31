@@ -75,7 +75,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs']; // curate-lib re-exports the ledger enums and imports the item-id format, so both owners count as leaves
+const LEAVES = ['bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs']; // curate-lib re-exports the ledger enums and imports the item-id format, so both owners count as leaves
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -156,7 +156,7 @@ const INVARIANTS = [
   { target: 'bin/entity/stub.mjs', invariant: "stub marker literal '-stub-'", re: String.raw`'-stub-'` },
   { target: 'bin/entity/log.mjs', invariant: 'session: field parse', re: String.raw`\^session:` },
   { target: 'bin/entity/log.mjs', invariant: 'cwd: field parse', re: String.raw`\^cwd:` },
-  // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
+  // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant (owned by bin/entity/skill.mjs)
   { owner: 'bin/entity/rule.mjs', target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
   { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
   { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'invalid_at filter (invalidated note)', re: String.raw`\bfm\??\.invalid_at` },
@@ -167,7 +167,12 @@ const INVARIANTS = [
   { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path regex (work/<p>/handoff/<name>.md)', re: String.raw`work\\/\(\[\^/\]\+\)\\/handoff` },
   { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path join (work/<p>/handoff/<name>)', re: String.raw`join\(BANK, 'work', proj, 'handoff'` },
   { owner: 'bin/entity/ledger.mjs', target: 'bin/entity/ledger.mjs', invariant: 'decision ledger path (curate/decisions.jsonl)', re: String.raw`'curate/decisions\.jsonl'` },
-  { target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: "skills folder name constant ('skills')", re: String.raw`SKILLS_DIR\s*=\s*'skills'` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skill description cap (SKILL_DESC_MAX)', re: String.raw`SKILL_DESC_MAX\s*=` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'system skills dir (~/.agents/skills)', re: String.raw`join\(HOME, '\.agents', 'skills'\)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework skills dir (<ROOT>/agent-skills)', re: String.raw`join\(ROOT, 'agent-skills'\)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'harness skills dir (skillsHome: .claude/skills)', re: String.raw`'\.claude', 'skills'` },
 ];
 
 test('design rules: one owner per invariant', () => {
@@ -216,13 +221,11 @@ test('infra move: frontmatter lives in bin/infra/, no root-level copy', () => {
   assert.ok(existsSync(resolve(root, 'bin/infra/frontmatter.mjs')), 'bin/infra/frontmatter.mjs missing');
 });
 
-test('infra move: paths split into infra/{roots,git,fs}; bin/paths.mjs exports none of the moved names', async () => {
+test('infra move: paths split into infra/{roots,git,fs}; skill constants live in bin/entity/skill.mjs; bin/paths.mjs is gone', async () => {
   for (const m of ['roots', 'git', 'fs']) assert.ok(existsSync(resolve(root, `bin/infra/${m}.mjs`)), `bin/infra/${m}.mjs missing`);
-  const moved = ['OUT_MAX', 'HOME', 'CFG', 'ROOT', 'BANK', 'NO_BANK', 'inRoot', 'git', 'gitBank', 'project', 'branch',
-    'mds', 'mdsDeep', 'dirs', 'load', 'load2', 'lines', 'clip', 'cap', 'isDir'];
-  const left = Object.keys(await import('./paths.mjs')).sort();
-  assert.deepEqual(left.filter(k => moved.includes(k)), [], 'bin/paths.mjs still exports moved names');
-  assert.deepEqual(left, ['FRAMEWORK_SKILLS_DIR', 'SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR']);
+  assert.ok(!existsSync(resolve(root, 'bin/paths.mjs')), 'bin/paths.mjs must not exist: infra split into bin/infra/, skill constants in bin/entity/skill.mjs');
+  const skill = Object.keys(await import('./entity/skill.mjs'));
+  for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
 });
 
 test('graphFrom: static, dynamic and external specifiers', () => {
@@ -254,7 +257,7 @@ test('layerOf: folder -> layer', () => {
     ['bin/cmd/x.mjs', 'cmd'], ['bin/feature/x.mjs', 'feature'], ['bin/entity/x.mjs', 'entity'],
     ['bin/infra/x.mjs', 'infra'], ['bin/source/x.mjs', 'source'],
     ['bin/bank.mjs', 'entry'], ['bin/registry.mjs', 'entry'],
-    ['bin/paths.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
+    ['bin/x.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
     ['adapters/pi/bank.ts', null], ['docs/map.md', null],
   ];
   for (const [p, layer] of table) assert.equal(layerOf(p), layer, p);
@@ -299,7 +302,7 @@ test('structure[imports]: folder import direction', t => {
   const g = graphOf();
   report(t, 'imports', checkImports(g));
   const unplaced = [...g.keys()].filter(f => layerOf(f) === 'unplaced');
-  const OPEN = new Set(['bin/skills.mjs', 'bin/skills-lint.mjs']);
+  const OPEN = new Set(['bin/skills.mjs']);
   t.diagnostic(`structure[imports]: unplaced (not yet in a layer folder): ${unplaced.length} file(s)\n` +
     unplaced.map(f => f + (OPEN.has(f) ? ' (open placement: no target in the proposal tree)' : '')).join('\n'));
 });
@@ -341,7 +344,7 @@ test('checkImports: layer edges on synthetic graphs', () => {
   assert.deepEqual(run({ 'bin/registry.mjs': "import './cmd/a.mjs';\n", 'bin/cmd/a.mjs': '' }), []);
 });
 
-// Rule 2: invariants live in their target owner file (proposal 5B.2). Target files do not exist yet, so every match is a violation = the checklist.
+// Rule 2: invariants live in their target owner file (proposal 5B.2); any match outside the target is a violation .
 const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'file:line: <invariant> outside <target>' per matching line in a non-target file
   const bad = [];
   for (const { invariant, re, target } of table) {
@@ -354,7 +357,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs', 'bin/entity/rule.mjs', 'bin/entity/note.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs', 'bin/entity/rule.mjs', 'bin/entity/note.mjs', 'bin/entity/skill.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),
