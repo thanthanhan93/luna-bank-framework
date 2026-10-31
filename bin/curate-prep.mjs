@@ -100,7 +100,8 @@ export function prep(ctx) {
         keep.slice(k * batch, (k + 1) * batch).map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : '')).join('\n')
       );
     }
-    console.log(`run ${run} ${p}: ${keep.length} units in ${nb} batches, ${noise.length} noise, dir ${rdir}`);
+    if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: nb })); // machine-readable line for the bg driver
+    else console.log(`run ${run} ${p}: ${keep.length} units in ${nb} batches, ${noise.length} noise, dir ${rdir}`);
   }
   return 0;
 }

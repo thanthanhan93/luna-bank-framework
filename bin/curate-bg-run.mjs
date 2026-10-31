@@ -30,6 +30,8 @@ const blame = errs => {
   return { writer: errs.some(l => !DRAFTER_LINE.test(l)), drafter: errs.some(l => DRAFTER_LINE.test(l)) };
 };
 
+const firstBad = rs => rs.find(r => !r.ok);
+
 async function pool(items, n, fn) {
   const out = [];
   let i = 0;
@@ -39,101 +41,126 @@ async function pool(items, n, fn) {
   return out;
 }
 
+// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, fail, step}. A step returns null on success, else the exit code from S.fail.
+const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop()); return j && typeof j.run === 'string' && Number.isInteger(j.units) && Number.isInteger(j.batches) ? j : null; } catch { return null; } };
+
+// Returns {done: exit code} when the run ends here (nothing to curate, or prep failed), else sets S.id/units/nb/runDir.
+function prepStep(S) {
+  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--batch', String(BG_BATCH), '--latest', String(BG_LATEST));
+  const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
+  if (!j) {
+    if (prep.code === 0 && /nothing to curate/.test(prep.stdout)) return { done: 0 };
+    // no run id: a dir of its own carries the failed status so the gate's cooldown sees it
+    S.runDir = join(S.cacheDir, `${runStamp()}-${S.project.replace(/[^\w.-]/g, '_')}-prepfail`);
+    mkdirSync(S.runDir, { recursive: true });
+    return { done: S.fail('prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
+  }
+  S.id = j.run; S.units = j.units; S.nb = j.batches;
+  S.runDir = join(S.cacheDir, S.id);
+  S.common = { bank: BANK, repo: ROOT, project: S.project };
+  return null;
+}
+
+async function extractStep(S) {
+  S.step('extract');
+  const exCtx = S.ctxOf('extractor');
+  if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
+  const exPrompt = k => lines({ ...S.common, out: join(S.runDir, `batch-${k}.json`), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
+  const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
+  const bad1 = firstBad(await pool(batches, BG_PARALLEL, k => S.ask('extractor', exPrompt(k))));
+  if (bad1) return S.fail('extract', why(bad1));
+  return validateStep(S, exPrompt);
+}
+
+// validate; batches the validator rejects get one extractor retry with the error lines appended
+async function validateStep(S, exPrompt) {
+  S.step('validate');
+  const v = S.curate('validate', '--run', S.id);
+  if (v.code === 0) return null;
+  const bad = (v.stdout.trim().split('\n').pop().match(/^failed: ([\d,]+)$/) || [])[1];
+  if (!bad) return S.fail('validate', why(v));
+  const ks = bad.split(',').map(Number);
+  const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
+  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => S.ask('extractor', exPrompt(k) + '\n' + errOf(k))));
+  if (bad2) return S.fail('extract', why(bad2));
+  S.step('validate');
+  const v2 = S.curate('validate', '--run', S.id);
+  return v2.code === 0 ? null : S.fail('validate', why(v2));
+}
+
+// grep + inputs, then writer and drafter in parallel; leaves the two prompts on S for the verify respawn
+async function writeDraftStep(S) {
+  for (const s of ['grep', 'inputs']) { S.step(s); const r = S.curate(s, '--run', S.id); if (r.code !== 0) return S.fail(s, why(r)); }
+  S.step('write');
+  const wCtx = S.ctxOf('writer'), dCtx = S.ctxOf('drafter'), { runDir } = S;
+  if (wCtx === null) return S.fail('write', 'context agent writer failed');
+  if (dCtx === null) return S.fail('draft', 'context agent drafter failed');
+  S.wPrompt = lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: join(runDir, 'writer', 'manifest.json'), stage: join(runDir, 'stage') }) + '\n' + wCtx;
+  S.dPrompt = lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), out: join(runDir, 'drafts.json') }) + '\n' + dCtx;
+  const [w, d] = await Promise.all([S.ask('writer', S.wPrompt), S.ask('drafter', S.dPrompt)]);
+  if (!w.ok) return S.fail('write', why(w));
+  if (!d.ok) return S.fail('draft', why(d));
+  return null;
+}
+
+// verify; on errors respawn the blamed role(s) once with the error lines appended, then verify again
+async function verifyStep(S) {
+  S.step('verify');
+  let ver = S.curate('verify', '--run', S.id);
+  if (ver.code === 0) return null;
+  const errs = ver.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
+  const b = blame(errs), tail = '\n' + errs.join('\n');
+  const [w2, d2] = await Promise.all([b.writer ? S.ask('writer', S.wPrompt + tail) : { ok: true }, b.drafter ? S.ask('drafter', S.dPrompt + tail) : { ok: true }]);
+  if (!w2.ok) return S.fail('write', why(w2));
+  if (!d2.ok) return S.fail('draft', why(d2));
+  S.step('verify');
+  ver = S.curate('verify', '--run', S.id);
+  return ver.code === 0 ? null : S.fail('verify', why(ver));
+}
+
+// Noise-only run: nothing to extract or write; validate and verify the empty result.
+function noiseOnlySteps(S) {
+  S.step('validate');
+  const v0 = S.curate('validate', '--run', S.id);
+  if (v0.code !== 0) return S.fail('validate', why(v0));
+  S.step('verify');
+  const ver0 = S.curate('verify', '--run', S.id);
+  return ver0.code === 0 ? null : S.fail('verify', why(ver0));
+}
+
 export async function runBg({ project, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs }) { // bankJs: test seam, a stand-in for bin/bank.mjs
-  const cacheDir = CURATE_CACHE;
-  let runDir = null;
   let cost = 0, called = false; // summed costUsd of every runAgent call, respawns included
   const costField = () => called ? { costUsd: Math.round(cost * 1e4) / 1e4 } : {};
   let currentStep = 'prep';
-  const fail = (at, error) => { if (runDir) writeStatus(runDir, { state: 'failed', project, step: at, error, ...costField() }); return 1; };
-  const step = s => { currentStep = s; writeStatus(runDir, { state: 'running', project, step: s }); };
-  const curate = (sub, ...a) => cli(['curate', sub, ...a], cliTimeoutMs, bankJs);
-  // an agent role prompt; empty output or a non-zero exit is a step failure (null = failed)
-  const ctxOf = role => { const r = cli(['context', 'agent', role], cliTimeoutMs, bankJs); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; };
-  const firstBad = rs => rs.find(r => !r.ok);
-  try {
-    const prep = curate('prep', '--project', project, '--stage', '--batch', String(BG_BATCH), '--latest', String(BG_LATEST));
-    const m = prep.stdout.match(/^run (\S+) \S+: (\d+) units in (\d+) batches/m);
-    if (prep.code !== 0 || !m) {
-      if (prep.code === 0 && /nothing to curate/.test(prep.stdout)) return 0;
-      // no run id: a dir of its own carries the failed status so the gate's cooldown sees it
-      runDir = join(cacheDir, `${runStamp()}-${project.replace(/[^\w.-]/g, '_')}-prepfail`);
-      mkdirSync(runDir, { recursive: true });
-      return fail('prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep));
-    }
-    const id = m[1], units = Number(m[2]), nb = Number(m[3]);
-    runDir = join(cacheDir, id);
-    const common = { bank: BANK, repo: ROOT, project };
-    const ask = async (role, prompt) => {
-      const r = await runAgent({ role, runDir, bank: BANK, prompt });
+  const S = {
+    project, cacheDir: CURATE_CACHE, runDir: null,
+    fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: 'failed', project, step: at, error, ...costField() }); return 1; },
+    step: s => { currentStep = s; writeStatus(S.runDir, { state: 'running', project, step: s }); },
+    curate: (sub, ...a) => cli(['curate', sub, ...a], cliTimeoutMs, bankJs),
+    // an agent role prompt; empty output or a non-zero exit is a step failure (null = failed)
+    ctxOf: role => { const r = cli(['context', 'agent', role], cliTimeoutMs, bankJs); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
+    ask: async (role, prompt) => {
+      const r = await runAgent({ role, runDir: S.runDir, bank: BANK, prompt });
       called = true;
       if (typeof r.costUsd === 'number') cost += r.costUsd;
       return r;
-    };
-
-    if (units > 0) {
-      step('extract');
-      const exCtx = ctxOf('extractor');
-      if (exCtx === null) return fail('extract', 'context agent extractor failed');
-      const exPrompt = k => lines({ ...common, out: join(runDir, `batch-${k}.json`), units: join(runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
-      const batches = Array.from({ length: nb }, (_, i) => i + 1);
-      const bad1 = firstBad(await pool(batches, BG_PARALLEL, k => ask('extractor', exPrompt(k))));
-      if (bad1) return fail('extract', why(bad1));
-
-      step('validate');
-      let v = curate('validate', '--run', id);
-      if (v.code !== 0) {
-        const bad = (v.stdout.trim().split('\n').pop().match(/^failed: ([\d,]+)$/) || [])[1];
-        if (!bad) return fail('validate', why(v));
-        const ks = bad.split(',').map(Number);
-        const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
-        const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => ask('extractor', exPrompt(k) + '\n' + errOf(k))));
-        if (bad2) return fail('extract', why(bad2));
-        step('validate');
-        const v2 = curate('validate', '--run', id);
-        if (v2.code !== 0) return fail('validate', why(v2));
-      }
-      for (const s of ['grep', 'inputs']) { step(s); const r = curate(s, '--run', id); if (r.code !== 0) return fail(s, why(r)); }
-
-      step('write');
-      const wCtx = ctxOf('writer'), dCtx = ctxOf('drafter');
-      if (wCtx === null) return fail('write', 'context agent writer failed');
-      if (dCtx === null) return fail('draft', 'context agent drafter failed');
-      const wPrompt = lines({ ...common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: join(runDir, 'writer', 'manifest.json'), stage: join(runDir, 'stage') }) + '\n' + wCtx;
-      const dPrompt = lines({ ...common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), out: join(runDir, 'drafts.json') }) + '\n' + dCtx;
-      const [w, d] = await Promise.all([ask('writer', wPrompt), ask('drafter', dPrompt)]);
-      if (!w.ok) return fail('write', why(w));
-      if (!d.ok) return fail('draft', why(d));
-
-      step('verify');
-      let ver = curate('verify', '--run', id);
-      if (ver.code !== 0) {
-        const errs = ver.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
-        const b = blame(errs), tail = '\n' + errs.join('\n');
-        const [w2, d2] = await Promise.all([b.writer ? ask('writer', wPrompt + tail) : { ok: true }, b.drafter ? ask('drafter', dPrompt + tail) : { ok: true }]);
-        if (!w2.ok) return fail('write', why(w2));
-        if (!d2.ok) return fail('draft', why(d2));
-        step('verify');
-        ver = curate('verify', '--run', id);
-        if (ver.code !== 0) return fail('verify', why(ver));
-      }
-    } else {
-      step('validate');
-      const v0 = curate('validate', '--run', id);
-      if (v0.code !== 0) return fail('validate', why(v0));
-      step('verify');
-      const ver0 = curate('verify', '--run', id);
-      if (ver0.code !== 0) return fail('verify', why(ver0));
-    }
-
-    const drafts = slurp(join(runDir, 'drafts.json'), []).filter(e => !e.skip).length;
-    const man = slurp(join(runDir, 'writer', 'manifest.json'), []);
-    const count = s => man.filter(e => e.status === s).length;
-    writeStatus(runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
+    },
+  };
+  try {
+    const p = prepStep(S);
+    if (p) return p.done;
+    const failed = S.units > 0
+      ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
+      : noiseOnlySteps(S);
+    if (failed) return failed;
+    const drafts = slurp(join(S.runDir, 'drafts.json'), []).filter(e => !e.skip).length;
+    const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
+    const count = st => man.filter(e => e.status === st).length;
+    writeStatus(S.runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
     return 0;
   } catch (e) {
-    return fail(currentStep, e?.message || String(e));
+    return S.fail(currentStep, e?.message || String(e));
   } finally {
-    releaseLock(cacheDir);
+    releaseLock(S.cacheDir);
   }
 }

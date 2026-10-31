@@ -319,3 +319,15 @@ test('prep: non-staged run writes status running with manual:true', () => {
   const st = readStatus(runDir(b, 'p'));
   assert.deepEqual({ state: st.state, project: st.project, manual: st.manual }, { state: 'running', project: 'p', manual: true });
 });
+
+test('prep --json: prints one JSON line {run, dir, units, batches} instead of the human line', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split('\n');
+  assert.equal(lines.length, 1, r.stdout);
+  const j = JSON.parse(lines[0]);
+  assert.deepEqual(Object.keys(j).sort(), ['batches', 'dir', 'run', 'units']);
+  assert.equal(j.dir, runDir(b, 'p'));
+  assert.equal(j.units, 3);
+  assert.equal(j.batches, 1);
+});
