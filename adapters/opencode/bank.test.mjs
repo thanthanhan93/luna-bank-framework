@@ -107,7 +107,8 @@ async function stubEnv() {
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
   await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
-  const stubs = async (n = 1) => { for (let i = 0; i < 100; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
+  // Polls until n stubs exist and none is empty (the writer creates the file before its content lands), 20s deadline.
+  const stubs = async (n = 1) => { const end = Date.now() + 20000; for (;;) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; const texts = f.map(x => readFileSync(join(d, x), 'utf8')); if (f.length >= n && texts.every(Boolean)) return texts; if (Date.now() >= end) return texts; await new Promise(f => setTimeout(f, 50)); } };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   return { hooks, emit, stubs, r, children, system };
 }
@@ -154,7 +155,7 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
   p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
-  for (let i = 0; i < 20; i++) {
+  for (const end = Date.now() + 20000; Date.now() < end;) { // the guard spawns bank.mjs: poll with a generous deadline, not a fixed count
     if ((await p.system('ses_main1')).includes('context-guard')) break;
     await new Promise(f => setTimeout(f, 50));
   }

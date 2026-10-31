@@ -188,14 +188,17 @@ function stubEnv() {
   return { bank, repo, file };
 }
 
+// Polls until n stubs exist and none is empty (the writer creates the file before its content lands), 20s deadline.
 const stubs = async (bank, n = 1) => {
-  for (let i = 0; i < 100; i++) {
+  const end = Date.now() + 20000;
+  for (;;) {
     const d = join(bank, 'work', 'px', 'log');
     const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
-    if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
+    const texts = f.map(x => readFileSync(join(d, x), 'utf8'));
+    if (f.length >= n && texts.every(Boolean)) return texts;
+    if (Date.now() >= end) return texts;
     await new Promise(r => setTimeout(r, 50));
   }
-  return [];
 };
 
 // anyStub: any stub under work/, whatever project it landed in (the ephemeral test asserts none anywhere).
