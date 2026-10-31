@@ -51,7 +51,7 @@ const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
-function scanSession(read, proj, dir) {
+export function scanSession(read, proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
   // Bash `>`/tee into the bank: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/...` with `VAR=<bank path>` in the same
   // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no write: a false match loses the session.
@@ -70,6 +70,7 @@ function scanSession(read, proj, dir) {
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   let firstT = null, lastT = null;
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
+  const modified = [], readFiles = new Set(); // ModEntry[] (bin/stub-files.mjs shape + msgId) and unique Read paths, first-seen order
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
@@ -92,7 +93,9 @@ function scanSession(read, proj, dir) {
       if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
       if (x.type === 'tool_use') {
         const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
+        if (x.name === 'Read' && typeof i.file_path === 'string') readFiles.add(i.file_path);
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
+          modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true, msgId: undefined } : { path: i.file_path, t: turns, L: o._l, sub: false, msgId: o.message?.id });
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
@@ -140,7 +143,7 @@ function scanSession(read, proj, dir) {
   // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
   const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, files: { modified, read: [...readFiles] }, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
 const END_EVENTS = ['SessionEnd', 'pi SessionEnd']; // events that close a session; closed: = last record ts
