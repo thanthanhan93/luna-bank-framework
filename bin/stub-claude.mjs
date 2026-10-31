@@ -48,7 +48,7 @@ function claudeRecords(h) {
   return jsonl(h.transcript_path).flatMap(parseCommand).concat(subRecords(h));
 }
 
-export function applies(h, sid) { return !!h.transcript_path; }
+export function applies(h, _sid) { return !!h.transcript_path; }
 
 export function read(h, sid) {
   const records = claudeRecords(h);
