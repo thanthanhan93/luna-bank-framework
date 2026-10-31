@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:f
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, stub } from './testkit.mjs';
 import { OC_MAX } from './context.mjs';
 
 
@@ -89,6 +89,14 @@ test('rules output: backlog, nudge, paths: rule loads like any rule', () => {
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.match(o, /CONDITIONAL/);
   assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
+});
+
+test('context nudge ignores log-paired noise stubs', () => {
+  const bank = tmp(), repo = mkrepo('pn');
+  put(bank, 'work/pn/log/2026-03-02-1000-stub-aaaaaaaa.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: aaaaaaaa\n');
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /session logs not curated/);
+  put(bank, 'work/pn/log/2026-03-02-1100-stub-bbbbbbbb.md', stub('bbbbbbbb', 3, 2));
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /0 session logs not curated, 1 stubs/);
 });
 
 test('index: skips invalid_at, includes global + project only', () => {
