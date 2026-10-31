@@ -59,13 +59,13 @@ The backlog Todo wording "in the proposal" is satisfied by this pointer: the num
   - Claim and recent-log lines in `rules` output stay in the number.
 - `eval/run.mjs`:
   - captures `usage` and `total_cost_usd` per case, pairs tool results, computes `tok_in`, `tok_out`, `usd`, `turns`, `ret_tok`, `useful%`, `reached`; adds a `cost` object to the result JSON and columns to the console table.
-  - the eval hook adds `context glossary` so live start matches `hooks/hooks.json:9-21`.
+  - the eval hook adds `context glossary` so live start matches `hooks/hooks.json:9-21` (superseded by `sessionStartHooks`, see Added during implementation).
 - `eval/search.mjs`:
   - runner shape `{paths, hits, status}`; `status` comes from `searchFull`, so sizing includes the `# mode:` line (`bin/search.mjs:292-293`).
   - `evaluate` scores `paths` (`score()` unchanged) and sizes `formatPlain({status, hits})`.
   - search runner calls `searchFull`; `rg` baseline runner returns `{paths, hits: null, status: null}`, so tok and useful% print `n/a`.
   - empty-`expected` queries count all hits as non-useful.
-- Tests: update `bin/search-eval.test.mjs:22,29-40,45` for the new runner shape; add one `evaluate` test with a hits-returning fake; `eval/tokens.test.mjs` for the four exports; a dry-run gold-key assertion.
+- Tests: update `bin/search-eval.test.mjs` for the new runner shape; add one `evaluate` test with a hits-returning fake; `eval/tokens.test.mjs` for the four exports; a dry-run gold-key assertion.
 - `CLAUDE.md:31` test command adds `eval/`: `node --test --test-reporter=dot bin/ adapters/ tools/ eval/`.
 
 ## Baseline recording plan
@@ -87,6 +87,7 @@ Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
 - `eval/tokens.mjs` also exports `fmtCost` (console cost line), `parseIndex` (INDEX text to entries), `parseSearchHits` (`bank search` plain output to hits), `usefulOfHits` (one unit per search hit), `size` and `meanSize` (bytes and `est` of one text or the mean of many), and `hitCost` (tok and useful_tok of one search result, used by `eval/search.mjs`).
 - `eval/curate-pilot/run.mjs` and `eval/curate-roles/run.mjs` adopt `flagFrom` (from `eval/repo.mjs`) and `resultUsage` instead of private copies.
 - `resultUsage` in `eval/tokens.mjs`: shared usage parser (replaces the planned `usageOf` over `parseStream`).
+- The eval hook is `sessionStartHooks()` (all of `hooks/hooks.json` SessionStart, glossary included), and the dry run builds its "session sees" text from it.
 
 ## Rejected
 - Real tokenizer: no npm deps; chars/4 is what claude-mem uses; error is calibrated once.
