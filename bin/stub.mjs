@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
 import { SECRETS } from './secrets.mjs';
+import { renderFiles } from './stub-files.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, closedMs, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
 import * as piSource from './stub-pi.mjs';
 import * as claudeSource from './stub-claude.mjs';
@@ -182,7 +183,7 @@ function stubRun(h, proj, cwdDir) {
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
+  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${renderFiles(S.files.modified, S.files.read, snip)}${sec('assistant final', S.asstLines)}`;
   const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${one(h.cwd)}\nbranch: ${one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?')}\n${body}${sig}\n${cur}\n`;
   const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged

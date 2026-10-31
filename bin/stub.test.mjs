@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { stubName } from './logs.mjs';
+import { stubName, extractSignals } from './logs.mjs';
 import { SCRIPT, tmp, mkput, run, mkrepo } from './testkit.mjs';
 
 
@@ -384,4 +384,54 @@ test('log-stub: a stub is rewritten on every run; curated kept while counts and 
   go(); assert.match(text(), /^user turns: 2$/m); assert.doesNotMatch(text(), /^curated:/m);
   mark('run-2');
   go(); assert.match(text(), /^curated: run-2$/m);
+});
+
+// Task 17: files modified/read sections in the stub body, all three sources
+const filesStub = (bank, repo, h, env = {}) => {
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: tmp(), input: JSON.stringify({ cwd: repo, ...h }), encoding: 'utf8' });
+  const dir = join(bank, 'work', readdirSync(join(bank, 'work'))[0], 'log');
+  return readFileSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))), 'utf8');
+};
+
+test('log-stub: claude files modified/read sections, order, secret redaction, no signals', () => {
+  const bank = tmp(), repo = mkrepo('p17c'), tr = join(tmp(), 't.jsonl');
+  const ts = '2026-01-01T00:00:00Z';
+  const asst = (id, content) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { id, content } });
+  writeFileSync(tr, [
+    JSON.stringify({ type: 'user', timestamp: ts, message: { content: 'please fix' } }),
+    asst('m1', [{ type: 'text', text: 'Fix the parser' }]),
+    asst('m1', [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/repo/src/a.ts', content: 'x' } }]),
+    asst('m2', [{ type: 'tool_use', id: 'w2', name: 'Write', input: { file_path: '/repo/PGPASSWORD=hunter2pw.txt', content: 'x' } }]),
+    asst('m3', [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/repo/src/b.ts' } }]),
+  ].join('\n') + '\n');
+  const t = filesStub(bank, repo, { session_id: 'abcdef12-3456', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  assert.match(t, /files modified:\n- \/repo\/src\/a\.ts t1 L\d+ \| intent: Fix the parser\n/);
+  assert.match(t, /files read:\n- \/repo\/src\/b\.ts\n/);
+  const at = s => t.indexOf(s);
+  assert.ok(at('user:\n') < at('files modified:') && at('files modified:') < at('files read:') && at('files read:') < at('Curator:'));
+  assert.match(t, /\[redacted\]/); assert.doesNotMatch(t, /hunter2pw|PGPASSWORD/);
+  assert.equal(extractSignals(t), '');
+});
+
+test('log-stub: pi files read gets the absolute path, files modified has no intent', () => {
+  const bank = tmp(), repo = mkrepo('p17p'), fix = join(tmp(), 'pi.jsonl');
+  const ts = '2024-12-03T14:00:0';
+  const msg = (id, n, message) => ({ type: 'message', id, parentId: null, timestamp: `${ts}${n}.000Z`, message });
+  writeFileSync(fix, [
+    { type: 'session', version: 3, id: 'x', timestamp: `${ts}0.000Z`, cwd: repo },
+    msg('a1', 1, { role: 'user', content: 'fix it' }),
+    msg('a2', 2, { role: 'assistant', content: [{ type: 'text', text: 'Reading first' }, { type: 'toolCall', id: 'c1', name: 'read', arguments: { path: 'src/b.ts' } }, { type: 'toolCall', id: 'c2', name: 'write', arguments: { path: 'notes/n.md', content: 'x' } }] }),
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+  const t = filesStub(bank, repo, { session_id: 'pi-sess-ab12cd34', transcript_path: fix, hook_event_name: 'pi SessionEnd' });
+  assert.match(t, new RegExp(`files read:\\n- ${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/src/b\\.ts\\n`));
+  assert.match(t, /files modified:\n- \S+\/notes\/n\.md t1 L3\n/);
+  assert.doesNotMatch(t, /\| intent:/);
+});
+
+test('log-stub: opencode read tool lands in files read', () => {
+  const bank = tmp(), repo = mkrepo('p17o'), bin = tmp();
+  const json = { messages: [{ type: 'user', text: 'oc first', time: { created: 1 } }, { type: 'assistant', content: [{ type: 'tool', id: 'c1', name: 'read', time: { created: 2, completed: 3 }, state: { input: { filePath: '/abs/x.ts' }, status: 'completed' } }] }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  const t = filesStub(bank, repo, { session_id: 'ses_123456789012ocococ12', hook_event_name: 'opencode' }, { PATH: `${bin}:${process.env.PATH}` });
+  assert.match(t, /files read:\n- \/abs\/x\.ts\n/);
 });
