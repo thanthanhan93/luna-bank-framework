@@ -177,7 +177,7 @@ test('bank sync --bg: returns fast, detached child commits', () => {
     const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
     assert.equal(r.status, 0, r.stderr);
     // Bound widened to 3s: flaky under full-suite load (took 1096-1215ms).
-    assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0}ms`);
+    assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0}ms`); // load-sensitive: node start + foreground git under CPU contention measured 1-1.5s; a foreground commit hang would hit the 60s git timeout, so 10s still separates --bg from blocking
     const end = Date.now() + 10000;
     let ok = false;
     while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
@@ -209,7 +209,7 @@ test('settle: true on idle repo and missing dir; false (bounded) while a process
       spawnSync('sleep', ['0.3']);
       const t0 = Date.now();
       assert.equal(settle(repo, 300), false);
-      assert.ok(Date.now() - t0 < 5000); // Bound widened to 5s: flaky under full-suite load.
+      assert.ok(Date.now() - t0 < 15000, `settle took ${Date.now() - t0}ms`); // bound only proves it gives up; one lsof can take seconds under load
     } finally { c.kill(); }
   } finally { rmBg(repo); }
 });
