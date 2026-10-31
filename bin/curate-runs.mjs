@@ -1,14 +1,17 @@
 // Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs, paths.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts over the run's waves) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, constants } from 'node:fs';
+import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, readFileSync, writeFileSync, constants } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
 import { CURATE_AT, settledLogCount } from './logs.mjs';
 
 export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5;
 
+export const ERROR_MAX = 300;
 export function writeStatus(runDir, s) {
-  writeJson(join(runDir, 'status.json'), { ...s, at: Date.now() });
+  const e = s.error == null ? {} : { error: String(s.error).slice(0, ERROR_MAX) };
+  writeJson(join(runDir, 'status.json'), { ...s, ...e, at: Date.now() });
 }
 
 export function readStatus(runDir) {
@@ -69,12 +72,16 @@ export function takeLock(cacheDir, now = Date.now()) {
   const lock = join(cacheDir, 'bg.lock');
   mkdirSync(cacheDir, { recursive: true });
   for (let i = 0; i < 2; i++) {
-    try { mkdirSync(lock); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), randomUUID()); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
     if (age <= LOCK_STALE_MS) return false;
     rmSync(lock, { recursive: true, force: true });
   }
   return false;
+}
+// Token written into the lock dir by takeLock: the driver spawned after a successful gate proves it owns the lock by presenting it.
+export function lockToken(cacheDir) {
+  try { return readFileSync(join(cacheDir, 'bg.lock', 'owner'), 'utf8'); } catch { return null; }
 }
 export function releaseLock(cacheDir) { rmSync(join(cacheDir, 'bg.lock'), { recursive: true, force: true }); }
 

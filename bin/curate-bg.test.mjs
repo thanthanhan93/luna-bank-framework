@@ -83,10 +83,32 @@ test('BANK_BG=1 curate --bg (no --bg-run): nested guard, exit 0, nothing created
 test('BANK_BG=1 curate --bg --bg-run --project p (detached child argv): reaches runBg, ready', () => {
   const f = fixture();
   mkdirSync(join(f.cache, 'bg.lock'), { recursive: true }); // as the gate leaves it
-  const { r } = f.run(['--bg', '--bg-run', '--project', 'demo'], { BANK_BG: '1' });
+  writeFileSync(join(f.cache, 'bg.lock', 'owner'), 'tok-1');
+  const { r } = f.run(['--bg', '--bg-run', '--project', 'demo'], { BANK_BG: '1', BANK_BG_LOCK: 'tok-1' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(f.statusOf()?.state, 'ready');
   assert.ok(!existsSync(join(f.cache, 'bg.lock')));
+});
+
+test('curate --bg --bg-run with a live lock held by another driver: exit 0, lock untouched, no run', () => {
+  const f = fixture();
+  mkdirSync(join(f.cache, 'bg.lock'), { recursive: true });
+  writeFileSync(join(f.cache, 'bg.lock', 'owner'), 'someone-else');
+  const { r } = f.run(['--bg', '--bg-run', '--project', 'demo'], { BANK_BG: '1', BANK_BG_LOCK: 'wrong-token' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(f.cache, 'bg.lock')), 'lock of another driver was released');
+  assert.deepEqual(f.runs(), []);
+  const none = f.run(['--bg', '--bg-run', '--project', 'demo'], { BANK_BG: '1' }); // no token at all
+  assert.equal(none.r.status, 0);
+  assert.ok(existsSync(join(f.cache, 'bg.lock')));
+  assert.deepEqual(f.runs(), []);
+});
+
+test('curate --bg: the detached child appends its stderr to <cache>/bg.log', async () => {
+  const f = fixture();
+  f.run(['--bg', '--quiet', '--project', 'demo']);
+  assert.ok(await f.settle('ready'));
+  assert.ok(existsSync(join(f.cache, 'bg.log')), 'bg.log missing');
 });
 
 test('curate --bg after a recent failed run: manual exit 1 with cooldown text and no new run; --quiet silent', () => {

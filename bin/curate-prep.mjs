@@ -6,7 +6,7 @@ import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
 import { writeStatus, openRuns } from './curate-runs.mjs';
-import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
+import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS, runStamp } from './curate-lib.mjs';
 
 export function prep(ctx) {
   const { o, cacheDir } = ctx;
@@ -34,7 +34,7 @@ export function prep(ctx) {
   if (!existsSync(join(BANK, '.cache', '.gitignore'))) {
     writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
   }
-  const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
+  const stamp = runStamp();
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;

@@ -13,6 +13,19 @@ export const WRITES = ['new', 'updated'];
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
+// Run-id timestamp `yyyymmdd-hhmmss` (UTC): owner of the run-dir stamp shape (RUN_RE).
+export const runStamp = (d = new Date()) => d.toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
+// `--key value` / `--flag` parser shared by the curate commands; a key followed by another `--x` or nothing is `true`. Positionals in `_`.
+export const parseArgs = a => {
+  const o = { _: [] };
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].startsWith('--')) {
+      const k = a[i].slice(2);
+      o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
+    } else o._.push(a[i]);
+  }
+  return o;
+};
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();

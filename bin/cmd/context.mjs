@@ -14,12 +14,12 @@ export default {
       const role = rest[0];
       if (!['extractor', 'writer', 'drafter'].includes(role)) {
         console.error('usage: bank context agent <extractor|writer|drafter>');
-        return 0;
+        return 1; // unlike the hook subcommands, `agent` is a script input: failure must be visible
       }
-      if (!existsSync(BANK)) return 0;
+      if (!existsSync(BANK)) { console.error(`bank: context agent ${role} failed: no bank at ${BANK}`); return 1; }
       try {
         process.stdout.write(cap(buildRolePrompt(role, ROOT)));
-      } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
+      } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(e.message)}`); return 1; }
       return 0;
     }
     if (isBg()) return 0;

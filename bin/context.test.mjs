@@ -407,22 +407,22 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.doesNotMatch(dr.stdout, /rest in the file/);
   assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
 
-  // unknown or missing role prints usage to stderr, empty stdout, exit 0
+  // unknown or missing role prints usage to stderr, empty stdout, exit 1 (agent is a script input, not a hook)
   const bogus = run(bank, repo, 'context', 'agent', 'bogus');
-  assert.equal(bogus.status, 0);
+  assert.equal(bogus.status, 1);
   assert.equal(bogus.stdout, '');
   assert.equal(bogus.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
 
   const missing = run(bank, repo, 'context', 'agent');
-  assert.equal(missing.status, 0);
+  assert.equal(missing.status, 1);
   assert.equal(missing.stdout, '');
   assert.equal(missing.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
 
-  // no bank prints nothing, exit 0
+  // no bank: nothing on stdout, error on stderr, exit 1
   const nobank = run(join(tmp(), 'nobank'), tmp(), 'context', 'agent', 'writer');
-  assert.equal(nobank.status, 0);
+  assert.equal(nobank.status, 1);
   assert.equal(nobank.stdout, '');
-  assert.equal(nobank.stderr, '');
+  assert.match(nobank.stderr, /context agent writer failed/);
 });
 
 test('CURATE_AT: single owner logs.mjs, context imports it', () => {
