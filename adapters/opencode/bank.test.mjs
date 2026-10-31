@@ -9,7 +9,8 @@ const t = () => tmp('bank-oc-');
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;
-// A recorded stream event with another type and session (the run hit the free quota, so execution.succeeded and step.ended were never recorded: they reuse the recorded envelope).
+// Not recorded (both runs hit a provider quota or work-context error before a step finished): session.execution.succeeded, session.step.ended and its `tokens` field, session.deleted, hooks.compaction.
+// Those reuse the recorded envelope with a swapped type and session; the `tokens` placement is a guess until re-recorded (backlog code-architecture-bank-entities-core-layer-folders-hot-path).
 const ev = (type, sessionID, data = {}) => ({ ...fx('event.session.execution.started'), type, data: { sessionID, ...data } });
 const bank = t();
 const kput = mkput(0), put = (rel, s) => kput(bank, rel, s);
@@ -119,7 +120,7 @@ async function stubEnv() {
   const { default: plugin } = await import('./bank.js');
   const hooks = {}, q = [], children = new Set(); let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
@@ -199,14 +200,13 @@ test('context hook links global skills once and injects the project index', asyn
   } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 });
 
-test('recorded events: the real stream, session.get reply and context hook run through the adapter', async () => {
-  const p = await stubEnv(), dir = fx('session.get').location.directory;
+test('recorded events: the real stream and the recorded session.get reply run through the adapter', async () => {
+  const p = await stubEnv();
   assert.match(REC_SID, /^[\w-]{8,}$/);
   for (const k of ['event.session.created', 'event.session.inbox.enqueued', 'event.session.execution.started', 'event.session.instructions.updated', 'event.session.inbox.delivered']) p.emit(fx(k));
   p.emit(fx('event.session.execution.failed')); // a failed turn is not a turn end: no stub
   await new Promise(f => setTimeout(f, 300));
   assert.equal((await p.stubs(0)).length, 0);
-  assert.ok(dir.startsWith('/'), 'recorded session.get carries location.directory');
   assert.match(await p.system(REC_SID), /# Memory bank protocol/);
 });
 

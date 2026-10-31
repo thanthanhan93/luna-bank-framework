@@ -10,8 +10,10 @@ import { tmp, mkrepo } from '../../bin/testkit.mjs';
 const canTs = !!process.features.typescript;
 
 // Events recorded from a real pi run with BANK_DUMP_EVENTS (adapters/pi/fixtures/<event>.json: { name, event, ctx }); the system prompt body is cut.
+// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); tool_call with another tool or command swaps fields of the recorded bash event.
+const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, command } });
 const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
-const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown'].map(n => [n, fx(n).event]));
+const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
 
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
@@ -83,7 +85,7 @@ test('bash tool_call denied by git-guard blocks with the reason', { skip: !canTs
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call(bashCall('git push origin main'));
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
@@ -95,7 +97,7 @@ test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => 
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ toolName: 'Bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call({ ...bashCall('git push origin main'), toolName: 'Bash' });
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
@@ -103,25 +105,25 @@ test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => 
 test('git-guard reads toolName, not the legacy tool field', { skip: !canTs }, async () => {
   let called = 0;
   const h = await setup(null, async () => { called++; return ''; });
-  await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  await h.events.tool_call({ tool: 'bash', input: EV.tool_call.input });
   assert.equal(called, 0); // pi 1.4 sends toolName; a payload without it is not bash
 });
 
 test('allowed command or guard failure does not block', { skip: !canTs }, async () => {
   // allow reply: no permissionDecision
   let h = await setup(null, async () => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse' } }));
-  let res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git status' } });
+  let res = await h.events.tool_call(bashCall('git status'));
   assert.equal(res, undefined);
   // guard failure: bank() resolves '' (spawn error, timeout, non-zero exit)
   h = await setup(null, async () => '');
-  res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
+  res = await h.events.tool_call(bashCall('git push origin main'));
   assert.equal(res, undefined);
 });
 
 test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
   let called = 0;
   const h = await setup(null, async () => { called++; return ''; });
-  const res = await h.events.tool_call({ toolName: 'read', input: { path: 'notes/log.md' } });
+  const res = await h.events.tool_call({ ...EV.tool_call, toolName: 'read', input: { path: 'notes/log.md' } });
   assert.equal(res, undefined);
   assert.equal(called, 0);
   assert.equal(h.calls.length, 0); // nothing through pi.exec either
@@ -314,13 +316,14 @@ test('recorded events: the real session lifecycle runs through the adapter', { s
   const rec = fx('before_agent_start'), sid = rec.ctx.sessionId;
   assert.match(sid, /^[\w-]{8,}$/); // a real pi session id passes the log-stub id guard
   const guardCalls = [];
-  const h = await setup(null, guardBankImpl(guardCalls), rec.ctx.usage); // recorded usage (tokens 0) is below the guard threshold
+  const settled = fx('agent_settled').ctx;
+  const h = await setup(null, guardBankImpl(guardCalls), settled.usage); // recorded usage is below the guard threshold
   const ctx = h.ctx(sid, rec.ctx.sessionFile);
   await h.events.session_start(EV.session_start, ctx);
   assert.deepEqual((await h.events.resources_discover(EV.resources_discover, ctx)).skillPaths.length >= 1, true);
   const res = await h.events.before_agent_start({ ...rec.event, systemPrompt: 'BASE' }, ctx);
   assert.ok(res.systemPrompt.startsWith('BASE\n\n') && res.systemPrompt.includes('# Memory bank protocol'));
-  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens 13924 < 150000
+  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens < 150000
   assert.equal(guardCalls.length, 0);
 });
 
