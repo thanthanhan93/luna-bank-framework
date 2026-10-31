@@ -70,11 +70,11 @@ Parity (pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/00
 
 | Claude Code | pi | Status |
 |---|---|---|
-| SessionStart context (five commands) | `before_agent_start`, first run per session: `context glossary`, `context protocol`, `context rules --global`, `context index`, `context skills` appended to the returned `systemPrompt`; no re-read at compaction | done |
+| SessionStart context (five commands) | `before_agent_start`: `context glossary`, `context protocol`, `context rules --global`, `context index`, `context skills` run on the first run per session; output cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction | done |
 | `log-stub` at SessionEnd/PreCompact | `session_shutdown` spawns log-stub (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn log-stub (`pi compaction`), deduped to one stub by session id | done |
 | log-stub `signals:` (transcript) | session JSONL read directly via `ctx.sessionManager.getSessionFile()` (`bin/stub-pi.mjs`), no export step | done |
 | `context-guard` at UserPromptSubmit/Stop | `agent_settled`, tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it | done |
-| `git-guard` at PreToolUse | `tool_call` on bash; a deny reply maps to `{ block: true, reason }` | done |
+| `git-guard` at PreToolUse | `tool_call` on bash (`event.toolName`); a deny reply maps to `{ block: true, reason }` | done |
 | skills (`~/.claude/skills/curate`) | `resources_discover` returns `skillPaths: [<checkout>/agent-skills, <bank>/skills/global]` (the bank path only when that dir exists), no symlinks, no `skills-sync`; user-only via `disable-model-invocation: true` | done |
 | subagents `~/.claude/agents/*.md` | none: pi has no bank adapter for subagent sessions — they get no context and write no stubs | gap |
 

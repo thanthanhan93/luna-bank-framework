@@ -27,7 +27,7 @@ type ExecResult = { stdout?: string; code?: number };
 type PiExec = (command: string, args: string[], options: ExecOptions) => Promise<ExecResult>;
 type Ctx = { sessionManager: { getSessionId: () => string; getSessionFile?: () => string | undefined }; getContextUsage?: () => { tokens?: number } | undefined };
 type BeforeAgentStartEvent = { systemPrompt: string };
-type ToolCallEvent = { tool: string; input?: { command?: string } };
+type ToolCallEvent = { toolName: string; input?: { command?: string } }; // pi names the field toolName (ToolCallEventBase)
 type BlockResult = { block: boolean; reason: string };
 
 // pi.exec, bound when a pi host registers (its process management, no stdio handle to pipe through).
@@ -65,26 +65,31 @@ export function detached(args: string[], input: object): void {
 
 export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
-  const injected = new Set<string>(); // sessions whose context commands already ran; no re-read at compaction
+  const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-guard warning; rides the system prompt until compaction clears it
   const CTX_WARN = 150000; // mirrors bin/guards.mjs:9 (process boundary: no import); the guard owns the message, this only gates the call
 
   pi.on('session_start', (_event: unknown, ctx: Ctx): void => {
-    injected.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
+    contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
   });
 
   pi.on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
     const sid = ctx.sessionManager.getSessionId();
     const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
-    if (injected.has(sid)) return guard ? { systemPrompt: `${event.systemPrompt}\n\n${guard}` } : undefined; // once per session
-    const [glossary, protocol, rules, index, skills] = await Promise.all([
-      bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
-      bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
-      bankFn(['context', 'skills']),
-    ]);
-    injected.add(sid);
-    const joined = [glossary, protocol, rules, index, skills, guard].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
-    return { systemPrompt: joined ? `${event.systemPrompt}\n\n${joined}` : event.systemPrompt };
+    // pi forces the returned systemPrompt for one run only and resets it when the run ends (agent-session.js
+    // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
+    let cached = contexts.get(sid);
+    if (cached === undefined) {
+      const [glossary, protocol, rules, index, skills] = await Promise.all([
+        bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
+        bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
+        bankFn(['context', 'skills']),
+      ]);
+      cached = [glossary, protocol, rules, index, skills].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
+      contexts.set(sid, cached);
+    }
+    const extra = [cached, guard].filter(Boolean).join('\n\n');
+    return { systemPrompt: extra ? `${event.systemPrompt}\n\n${extra}` : event.systemPrompt };
   });
 
   // ADR 0038 bullet 2: at agent_settled, read ctx.getContextUsage() and run `bank.mjs context-guard` (same stdin
@@ -141,7 +146,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
   pi.on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
-    if (String(event.tool).toLowerCase() !== 'bash') return undefined;
+    if (String(event.toolName).toLowerCase() !== 'bash') return undefined;
     const command = event.input?.command;
     if (typeof command !== 'string' || !command) return undefined;
     const out = await bankFn(['git-guard'], { input: { tool_name: 'Bash', tool_input: { command }, cwd: process.cwd() } });
