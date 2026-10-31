@@ -92,13 +92,13 @@ export function tables(A, snap = []) {
   const usd = (u, e) => A.priced ? c(fUsd(u + e), u + e) : c('n/a', -1);
   const estShare = (u, e) => A.priced ? pct(e, u + e) : c('-', -1);
   const T = [];
-  T.push({ id: 'totals', title: 'Totals', note: `USD = real (joined to a 9router request) + est. (7-day family rate); unpriced tokens have neither.${A.priced ? ` 9router priced from ${A.earliestPriced}.` : ' No 9router db: USD n/a.'} ${A.sessions} sessions.`,
+  T.push({ id: 'totals', title: 'Totals', note: `USD = real (joined to a 9router request) + est. (7-day family rate); unpriced tokens have neither. curate runs = agents + orchestrator.${A.priced ? ` 9router priced from ${A.earliestPriced}.` : ' No 9router db: USD n/a.'} ${A.sessions} sessions.`,
     cols: ['scope', 'msgs', 'tokens', 'USD', 'est. share', 'unpriced tok', 'joined msgs'],
     rows: A.totals.map(t => [txt(t.scope), int(t.msgs), tok(t.tok), usd(t.usd, t.est), estShare(t.usd, t.est), tok(t.unpriced), pct(t.joined, t.msgs)]) });
   T.push({ id: 'runs', title: 'Curate runs: outcomes and cost', note: 'USD excludes the orchestrator (its window may hold other work). unknown = calls with no result; bound = their --max-budget-usd. - = file missing, or no usage found (a background run before agents.jsonl, or transcripts cleaned); partial = older or stopped run.',
     cols: ['run', 'project', 'mode', 'units', 'logs', 'stubs', 'facts', 'lessons', 'drops', 'notes new', 'updated', 'skipped', 'drafts', 'applied', 'rules', 'declined', 'vetoed', 'committed', 'agents tok', 'USD', 'unknown (bound)', 'USD/note', 'USD/rule', 'orch tok'],
     rows: A.runs.map(r => [txt(r.run), txt(r.project), txt(r.mode + (r.partial ? ' partial' : '')), int(r.units), int(r.logs), int(r.stubs), int(r.facts), int(r.lessons), int(r.drops), int(r.notesNew), int(r.notesUpdated), int(r.notesSkipped), int(r.drafts), int(r.applied), int(r.rulesApplied), int(r.declined), int(r.vetoed), txt(r.committed ? 'yes' : 'no'),
-      r.seen ? tok(r.agentsTok) : c('-', -1), !r.seen ? c('-', -1) : A.priced ? c(fUsd(r.agentsUsd), r.agentsUsd) : c('n/a', -1), c(r.unknown ? `${r.unknown} (<=${fUsd(r.budgetBound)})` : '0', r.budgetBound), r.usdPerNote == null || !A.priced ? c('-', -1) : c(fUsd(r.usdPerNote), r.usdPerNote), r.usdPerRule == null || !A.priced ? c('-', -1) : c(fUsd(r.usdPerRule), r.usdPerRule), tok(r.orchTok)]) });
+      r.seen ? tok(r.agentsTok) : c('-', -1), !r.seen ? c('-', -1) : A.priced ? c(fUsd(r.agentsUsd), r.agentsUsd) : c('n/a', -1), !r.seen ? c('-', -1) : c(r.unknown ? `${r.unknown} (<=${fUsd(r.budgetBound)})` : '0', r.budgetBound), r.usdPerNote == null || !A.priced ? c('-', -1) : c(fUsd(r.usdPerNote), r.usdPerNote), r.usdPerRule == null || !A.priced ? c('-', -1) : c(fUsd(r.usdPerRule), r.usdPerRule), tok(r.orchTok)]) });
   T.push({ id: 'roles', title: 'Curate runs: by agent and model', note: 'calls = background calls (agents.jsonl); manual runs show messages only.',
     cols: ['run', 'agent', 'model', 'calls', 'msgs', 'tokens', 'USD', 'est. share', 'unknown (bound)'],
     rows: A.runs.flatMap(r => r.roles.map(x => [txt(r.run), txt(x.agent), txt(x.model), int(x.calls), int(x.msgs), tok(x.tok), usd(x.usd, x.est), estShare(x.usd, x.est), c(x.unknown ? `${x.unknown} (<=${fUsd(x.budgetBound)})` : '0', x.budgetBound)])) });
@@ -108,7 +108,7 @@ export function tables(A, snap = []) {
   T.push({ id: 'models', title: 'Models: 9router match', note: 'joined = transcript messages matched to one 9router request; the rest are estimated or unpriced.',
     cols: ['model', 'msgs', 'joined', 'match', 'tokens', 'USD', 'est. share'],
     rows: A.byModel.sort((a, b) => b.msgs - a.msgs).map(x => [txt(x.model), int(x.msgs), int(x.joined), pct(x.joined, x.msgs), tok(x.tok), usd(x.usd, x.est), estShare(x.usd, x.est)]) });
-  T.push({ id: 'days', title: 'By day', note: '9router USD is all traffic on this machine; joined share = transcript USD joined that day / 9router USD that day.',
+  T.push({ id: 'days', title: 'By day', note: 'curate USD = agents + orchestrator. 9router USD is all traffic on this machine; joined share = transcript USD joined that day / 9router USD that day.',
     cols: ['day', 'msgs', 'tokens', 'USD', 'est. share', 'curate USD', 'retrieval tok', '9router USD', 'joined share'],
     rows: A.byDay.map(d => [txt(d.day), int(d.msgs), tok(d.tok), usd(d.usd, d.est), estShare(d.usd, d.est), A.priced ? c(fUsd(d.curateUsd), d.curateUsd) : c('n/a', -1), tok(d.retrievalTok), A.priced ? c(fUsd(d.routerUsd), d.routerUsd) : c('n/a', -1), d.joinedShare == null ? c('-', -1) : c(Math.round(100 * d.joinedShare) + '%', d.joinedShare)]) });
   T.push({ id: 'retrieval', title: 'Retrieval by surface', note: 'Tokens only: an output is paid inside the next prompt with its cache mix. carried = tokens x later messages until compaction (mostly cache reads). read-through = shown notes later Read: a lower bound of use.',

@@ -13,11 +13,12 @@ import { ROLES, BG_MODEL } from './curate-bg-agent.mjs';
 import { appendGen, readSeen, writeSeen, withIngestLock, compact } from './cost-ledger.mjs';
 
 // Bump when a parse rule changes: the next ingest re-reads every source, so no row keeps an old rule.
-export const PARSE_V = 3;
+export const PARSE_V = 4;
 const dayOf = ms => today(new Date(ms));
 const records = text => text.split('\n').flatMap(l => { try { return l.trim() ? [{ r: JSON.parse(l), raw: l }] : []; } catch { return []; } });
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text || '').join('\n') : '';
 export const RUN_RE = /\.cache\/curate\/(\d{8}-\d{6}-[\w.-]+?)\//;
+const CURATE_AGENTS = new Set(Object.values(ROLES).map(r => r.agent));
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A run dir under one of the bank's roots (a smoke test's scratch bank names runs too, but they are not this bank's runs).
 const bankRunRe = roots => !roots.length ? /$^/ : new RegExp(`(?:${roots.map(reEsc).join('|')})/${RUN_RE.source}`);
@@ -51,9 +52,9 @@ const shownOf = (surface, text) => surface.startsWith('context index') ? [...tex
 export function parseTranscript(text, ctx) {
   const R = records(text), recs = R.map(x => x.r);
   const cwd = recs.find(r => r?.cwd)?.cwd || '', project = projectOf(cwd);
-  // run link: a subagent names its run dir in its first records; a main transcript has orchestrator windows from the prep line to the last record naming the run.
+  // run link: a curate subagent names its run dir in its first records (another subagent naming one is not curate work); a main transcript has orchestrator windows from the prep line to the last record naming the run.
   const runRe = bankRunRe((ctx.bankRoots || []).map(b => b.replace(/\/+$/, '')));
-  const subRun = ctx.agent !== 'main' ? (R.slice(0, 3).map(x => runRe.exec(x.raw)?.[1]).find(Boolean) || '') : '';
+  const subRun = CURATE_AGENTS.has(ctx.agent) ? (R.slice(0, 3).map(x => runRe.exec(x.raw)?.[1]).find(Boolean) || '') : '';
   const windows = [];
   if (ctx.agent === 'main') {
     R.forEach((x, i) => {
@@ -185,7 +186,8 @@ export async function ingest({ bank = BANK, env = process.env, progress = () => 
     const done = { transcripts: 0, runs: 0, routerDays: 0 };
 
     const all = transcriptFiles(projectsDir(env)), live = new Set(all.map(t => t.file));
-    for (const f of Object.keys(seen.files)) if (!live.has(f)) delete seen.files[f]; // a cleaned transcript keeps its ledger rows, not its seen entry
+    // a cleaned transcript keeps its ledger rows, not its seen entry; an empty listing (another CLAUDE_CONFIG_DIR, e.g. eval) prunes nothing
+    if (all.length) for (const f of Object.keys(seen.files)) if (!live.has(f)) delete seen.files[f];
     const files = all.filter(t => sig(t.file) && seen.files[t.file] !== sig(t.file));
     let batch = {};
     const flush = () => { if (Object.keys(batch).length) { appendGen(bank, batch, gen); batch = {}; writeSeen(bank, seen); } };

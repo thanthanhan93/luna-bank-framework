@@ -51,13 +51,13 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
    - `curate`: the `runCounts()` result plus `project`, `mode` (manual or background), `day`.
    - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`.
      The joined share is computed when the dashboard reads (sum of `usage.usd` over `usd-day.cost`), never stored, because one incremental ingest sees only the changed transcripts.
-5. **Run link:** a curate subagent's first record names `<bank>/.cache/curate/<run>/` (verified 221 of 221), so its rows carry that run; only a run dir under the bank's own roots links, because smoke-test agents name runs in scratch banks (27 of 248 subagents that name a run dir), and the report treats usage naming a run with no run dir in this bank as ordinary session usage.
+5. **Run link:** a curate subagent (`curate-extractor`, `curate-writer`, `curate-drafter`) names `<bank>/.cache/curate/<run>/` in its first records, so its rows carry that run; only a curate agent links, because other agents name run dirs too (one `general-purpose` measurement agent, $0.98), and only a run dir under the bank's own roots links, because smoke-test agents name runs in scratch banks (27 of 248 subagents that name a run dir); the report treats usage naming a run with no run dir in this bank as ordinary session usage.
    In the orchestrator's main transcript the window opens at the `curate prep` line `run <id> <project>: N units` and closes at the last record naming `<id>`; those messages get agent `orchestrator` and are shown in their own column, not in per-note ratios, because the user may do other work inside the window.
 6. **Retrieval surfaces, one owner:** `surfaceOf(toolUse, bank)` in the ingest module maps a call to a surface: SessionStart attachments by `bank.mjs" context <sub>`; Bash commands with `bank.mjs search|recent|context <sub>` anywhere (they are often wrapped, e.g. `cd x && ...`) or a `bank` command word at the start of a command (`bank search`, not `rg bank search`), a Bash `context <sub>` (skills, curate agents) being its own surface `context <sub> (bash)`; `Read` of `<bank>/knowledge/` (note read) or `<bank>/work/<p>/log/` (log read), with `<bank>` = `$MEMORY_BANK` realpath.
 7. **Project:** from the record's `cwd` via `projectOf(cwd)` in `bin/paths.mjs`: `project(cwd)` when the checkout still exists (cached per cwd), else the folder before `/.worktrees/`, else the cwd basename.
 8. **Ingest:** `bank cost` ingests first (incremental: transcripts by path+size+mtime, run dirs by newest file mtime, 9router from the last ingested day, re-reading that day), printing progress to stderr on a long first ingest.
    Only conversation records (`user`, `assistant`, `attachment`) count as retrieval; `api-request-blob` and `queue-operation` records repeat message content without a timestamp.
-   `seen.json` carries the parse-rule version `PARSE_V`; a change re-reads every source still present (rows of transcripts Claude Code already cleaned keep the old rule); entries of deleted transcripts leave `seen.json`.
+   `seen.json` carries the parse-rule version `PARSE_V`; a change re-reads every source still present (rows of transcripts Claude Code already cleaned keep the old rule); entries of deleted transcripts leave `seen.json`, unless the listing is empty (an ingest under another `CLAUDE_CONFIG_DIR`).
    When another ingest holds the lock, `bank cost` renders from the ledger and prints `ingest running elsewhere; data as of <time>`.
    `SessionEnd` runs `bank cost --ingest --bg` (detached, quiet; no-op under `BANK_BG`), so history is kept before Claude Code cleans transcripts.
 9. **Cache ignore, one owner:** `ensureCacheIgnored(bank)` in `bin/paths.mjs` writes `bank:.cache/.gitignore` (`*`); `curate-prep`, `search` and `cost` call it, so `bank sync` never commits the ledger.
@@ -225,7 +225,7 @@ Both: CHANGES, no blocker.
 | S6, O10 | flaky `recent` and `curate-pure` tests under load | not in this diff: both depend on `project()`'s 2 s git timeout, which the parallel `eval-token-cost-1031` branch is raising; rerun passes |
 
 ### Round 7 (proposal and implemented diff; sonnet reviewer, opus red-team)
-Sonnet: CHANGES, no blocker.
+Both: CHANGES, no blocker.
 
 | # | finding | verdict |
 |---|---|---|
@@ -234,3 +234,9 @@ Sonnet: CHANGES, no blocker.
 | S3 | the USD section says Gemini names lose "their last word", the code folds only `gemini-<version>-<name>-<variant>` | applied: wording |
 | S4 | two takers reclaiming one stale `dirLock` can both win | applied: comment; ingest is safe to repeat (latest gen per source wins) |
 | run | `adapters/opencode` "global rules over 10k" failed once at load average 66 (the adapter's 5 s `bank` spawn timeout) | not in this diff: owned by backlog item `opencode-adapter-and-git-child-timeouts-drop-context-under-l`; rerun passes |
+| O1 | a non-curate subagent naming a run dir is counted as curate cost (a `general-purpose` measurement agent, $0.98 on run `20261024-223638`) | applied: only `ROLES` agents link; `PARSE_V` 4 |
+| O2 | the run-link test has no non-curate agent under this bank | applied: test |
+| O3 | By day and Totals curate USD include the orchestrator, the runs table excludes it, with no note | applied: both notes say "agents + orchestrator" |
+| O4 | proposal Gemini wording | applied with S3 |
+| O5 | a run with no usage shows `-` for USD but `0` for unknown | applied: `-`; test |
+| O6 | an ingest under another `CLAUDE_CONFIG_DIR` (eval) lists no transcript and empties `seen.json` | applied: an empty listing prunes nothing; test |

@@ -47,6 +47,8 @@ test('aggregate: run USD excludes the orchestrator; per-note and per-rule; total
   assert.equal(A.earliestPriced, '2026-10-30');
   const bare = aggregate([{ k: 'curate', day: '2026-10-30', run: 'r2', project: 'p', notesNew: 2, rulesApplied: 1 }]).runs[0];
   assert.deepEqual([bare.seen, bare.usdPerNote, bare.usdPerRule], [false, null, null], 'a run with no usage rows has no ratios');
+  const row = tables({ ...aggregate([]), runs: [bare] }).find(t => t.id === 'runs').rows[0];
+  assert.equal(row[20].t, '-', 'a run with no usage shows - for unknown, not 0');
   const p = aggregate(windowRows(rows(), '2026-10-01'), 'other');
   assert.equal(p.runs.length, 0);
 });
@@ -58,7 +60,7 @@ test('aggregate folds model names by family: a background haiku row and a transc
 
 test('tables render text with every section; no 9router means USD n/a', () => {
   const t = renderText(tables(aggregate(windowRows(rows(), '2026-10-01')), [{ project: 'p', notes: 3, rules: 1, logs: 2, stubs: 0 }]));
-  for (const s of ['## Totals', '## Curate runs: outcomes and cost', '## Agent x model', '## Retrieval by surface', '## 9router by model', '## Bank snapshot', 'curate-extractor', '1 (<=$0.500)', '20%']) assert.ok(t.includes(s), s);
+  for (const s of ['curate runs = agents + orchestrator', 'curate USD = agents + orchestrator', '## Totals', '## Curate runs: outcomes and cost', '## Agent x model', '## Retrieval by surface', '## 9router by model', '## Bank snapshot', 'curate-extractor', '1 (<=$0.500)', '20%']) assert.ok(t.includes(s), s);
   const n = renderText(tables(aggregate(windowRows(rows().filter(r => r.k !== 'usd-day'), '2026-10-01'))));
   assert.ok(n.includes('No 9router db: USD n/a.') && n.includes('n/a'));
 });

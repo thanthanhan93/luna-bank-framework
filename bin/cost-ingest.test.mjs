@@ -60,6 +60,7 @@ test('parseTranscript: subagent rows carry the run its first records name under 
   assert.equal(usageRows(parseTranscript(jl(...recs), ctx({ agent: 'curate-extractor', bankRoots: ['/bank/'] })))[0].run, '20261030-100000-proj-a', 'a trailing slash on the bank root still links');
   const smoke = [user(0, 'bank=/tmp/smoke\nout=/tmp/smoke/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
   assert.equal(usageRows(parseTranscript(jl(...smoke), ctx({ agent: 'general-purpose' })))[0].run, '');
+  assert.equal(usageRows(parseTranscript(jl(...recs), ctx({ agent: 'general-purpose' })))[0].run, '', 'only a curate agent links: a measurement agent naming a run dir is no curate cost');
 });
 
 test('parseTranscript: orchestrator window from the prep line to the last record naming the run; outside stays main', () => {
@@ -162,6 +163,8 @@ test('ingest: incremental, re-parses a grown transcript as a new generation, rea
   writeSeen(bank, { ...readSeen(bank), files: { ...readSeen(bank).files, '/gone.jsonl': '1:1' } });
   await ingest({ bank, env, now: 3.5 });
   assert.equal('/gone.jsonl' in readSeen(bank).files, false, 'a deleted transcript leaves seen.json');
+  await ingest({ bank, env: { ...env, CLAUDE_CONFIG_DIR: tmp() }, now: 3.7 });
+  assert.ok(Object.keys(readSeen(bank).files).length > 0, 'an ingest that lists no transcript (another config dir) keeps seen.json');
   writeSeen(bank, { ...readSeen(bank), v: PARSE_V - 1 });
   assert.equal((await ingest({ bank, env, now: 5 })).transcripts, 2, 'a parse-rule change re-reads every source');
   assert.ok(await ingest({ bank: tmp(), env: { HOME: home, CLAUDE_CONFIG_DIR: home, COST_ROUTER_DB: join(tmp(), 'none') }, now: 4 }));
