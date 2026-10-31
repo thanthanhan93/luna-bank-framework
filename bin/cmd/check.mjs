@@ -1,4 +1,4 @@
-import { check } from '../check.mjs';
+import { check } from '../feature/check.mjs';
 
 export default {
   name: 'check',

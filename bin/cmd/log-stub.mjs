@@ -1,4 +1,4 @@
-import { logStub } from '../stub.mjs';
+import { logStub } from '../feature/log-stub.mjs';
 
 export default {
   name: 'log-stub',

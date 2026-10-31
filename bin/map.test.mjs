@@ -35,11 +35,8 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
   for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
 });
 
-test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/entity/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
-  const files = [...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin', f)),
-    ...readdirSync(resolve(root, 'bin/infra')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/infra', f)),
-    ...readdirSync(resolve(root, 'bin/entity')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/entity', f)),
-    ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/cmd', f)),
+test('map.md: every backticked name() exists in bin/**/*.mjs (cmd, feature, entity, infra, source, entry) or adapters/opencode/*.js', () => {
+  const files = [...walkFiles('bin', (rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
   const fns = [...new Set([...mapText().matchAll(/`([A-Za-z_$][\w$]*)\(\)`/g)].map(m => m[1]))];

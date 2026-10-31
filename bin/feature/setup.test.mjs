@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+
+const tmp = () => kitTmp('setup-t-');
+const mk = mkEnv, run = runEnv;
+const stubClaude = (dir, log, listOut = '') => { mkdirSync(dir, { recursive: true }); const f = join(dir, 'claude'); writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\nexit 0\n`); chmodSync(f, 0o755); };
+// PATH without claude: BASE may hold a real one; filter by checking
+const cleanPath = () => { const d = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(d, n)]); return d; }; // only node+git: no claude
+
+test('fresh run creates all, rerun all ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /created .*\.config\/luna-bank\/framework/);
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
+  assert.ok(existsSync(join(home, 'bank/rules/global')) && existsSync(join(home, '.claude/skills/curate')) && existsSync(join(home, '.claude/rules/bank')));
+  assert.ok(existsSync(join(home, 'bank/skills/global')));
+  const calls = readFileSync(log, 'utf8'); assert.match(calls, /plugin marketplace add/); assert.match(calls, /plugin install luna-bank@luna-bank/);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
+  assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
+});
+
+test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
+  const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(join(cfg, 'skills/curate')).isSymbolicLink());
+  assert.ok(!existsSync(join(home, '.claude/skills/curate')));
+});
+
+test('curate agents linked into claude and opencode, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/curate/agents');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
+    const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
+  }
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*curate-/m);
+});
+
+test('implementer agent linked from shared agents dir into claude and opencode, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agents');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const f of ['implementer.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
+    const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
+  }
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*implementer/m);
+});
+
+test('overview skill linked into claude and opencode command, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/overview');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
+  assert.ok(existsSync(cs) && lstatSync(cs).isSymbolicLink(), cs); assert.equal(realpathSync(cs), realpathSync(src));
+  assert.ok(existsSync(oc) && lstatSync(oc).isSymbolicLink(), oc); assert.equal(realpathSync(oc), realpathSync(join(src, 'SKILL.md')));
+  const fm = (readFileSync(join(src, 'SKILL.md'), 'utf8').match(/^---\n([\s\S]*?)\n---/) || ['', ''])[1];
+  assert.match(fm, /^name: overview$/m); assert.match(fm, /^disable-model-invocation: true$/m);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*overview/m);
+});
+
+test('conflict leaves foreign file, exit 1', () => {
+  const home = tmp(); mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/bank'), 'mine');
+  const r = run(mk(home), 'setup'); assert.equal(r.status, 1);
+  assert.match(r.stdout, /conflict .*\.local\/bin\/bank/); assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'mine');
+});
+
+test('--dry creates nothing', () => {
+  const home = tmp(), r = run(mk(home), 'setup', '--dry');
+  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false);
+});
+
+test('no claude: commands printed', () => {
+  const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
+});
+
+test('pi extension linked when ~/.pi exists, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.pi'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'adapters/pi/bank.ts');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const p = join(home, '.pi/agent/extensions/bank.ts');
+  assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(src));
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.pi\/agent\/extensions\/bank\.ts/m);
+});
+
+test('no ~/.pi: setup stays green, no link', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(home, '.pi/agent/extensions/bank.ts')), false);
+});
+
+test('bank resolved via config link; MEMORY_BANK overrides', () => {
+  const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
+  mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
+  spawnSync('ln', ['-s', real, join(home, '.config/luna-bank/bank')]);
+  const o = run(mk(home), 'context', 'rules', '--global').stdout;
+  assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real)); // bank path now comes from the protocol command
+  const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
+  assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
+});

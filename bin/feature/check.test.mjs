@@ -1,0 +1,413 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
+import { ROLE_SECTIONS } from './curate/lib.mjs';
+import { OUT_MAX } from '../infra/roots.mjs';
+import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+
+
+const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+
+test('check: clean bank passes, long backlog item is fine', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'work/p/backlog/item.md', 'l\n'.repeat(25));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /backlog\/item\.md/);
+});
+
+test('check: invalid_at knowledge notes are not path-linted, live notes are', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/dead.md', note('stale', 'invalid_at: 2026-02-01\n').replace('src/a.ts', 'src/gone.ts'));
+  put(bank, 'knowledge/p/live.md', note('live').replace('src/a.ts', 'src/gone.ts'));
+  const r = run(bank, repo, 'check');
+  assert.doesNotMatch(r.stdout, /dead\.md.*missing path/);
+  assert.match(r.stdout, /live\.md.*missing path/);
+});
+
+test('check: scopes to the cwd repo project, global still checked', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'knowledge/q/broken.md', 'no frontmatter');
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /q\/broken\.md/);
+  assert.doesNotMatch(r.stdout, /size q:/);
+  assert.match(r.stdout, /size global:/); assert.match(r.stdout, /size p:/);
+});
+
+test('check: size info line per scope, exit 0, no opencode warn', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
+  assert.doesNotMatch(r.stdout, /warn: opencode context/);
+});
+
+test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
+  const fw = tmp(), bank = tmp(), binDir = new URL('..', import.meta.url).pathname;
+  cpSync(binDir, join(fw, 'bin'), { recursive: true });
+  mkdirSync(join(fw, 'protocol'), { recursive: true });
+  writeFileSync(join(fw, 'protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
+  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^context protocol: ${OUT_MAX + 11} chars, limit ${OUT_MAX}$`, 'm'));
+  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1);
+});
+
+test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
+  const ok = 'Done:\n- x\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- f\n\nOpen:\n- none\n';
+  assert.deepEqual(lintLog(ok, 'r'), []);
+  assert.deepEqual(lintLog(ok.replace('Done:', '## Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
+  assert.deepEqual(lintLog(ok.replace('Done:', '# Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
+  assert.match(lintLog(ok.replace(/Lessons:\nnone\n\n/, ''), 'r')[0], /^warn: r headings: need Done:/);
+  assert.match(lintLog(ok.replace('Facts:', 'Fact:').replace('Failures:', 'Facts:'), 'r')[0], /headings/);
+});
+
+test('check: budget, frontmatter, url source failures', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  put(bank, 'knowledge/p/nofm.md', 'bare\n');
+  put(bank, 'knowledge/p/partial.md', '---\nsource: x\n---\n');
+  put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+});
+
+test('check: rules budget counts body lines, not frontmatter', () => {
+  const bank = tmp();
+  const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
+  put(bank, 'rules/global/r.md', longFm + 'short body\n');
+  let r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
+  r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
+  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
+  r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+});
+
+test('check: protocol refs named both ways', () => {
+  const d = tmp();
+  for (const f of ['protocol.md', 'glossary.md', 'log.md', 'orphan.md']) put(d, f, 'x\n'); // glossary.md is printed at session start: exempt from "not named"
+  assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
+    'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
+    'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
+  ]);
+  const real = fileURLToPath(new URL('../../protocol/', import.meta.url));
+  assert.deepEqual(checkProtocolRefs(readFileSync(join(real, 'protocol.md'), 'utf8'), real), []);
+});
+
+test('check survives broken symlink; rejects any scheme and www source', () => {
+  const bank = tmp();
+  mkdirSync(join(bank, 'knowledge'), { recursive: true });
+  symlinkSync('/nonexistent-zzz', join(bank, 'knowledge/dangling'));
+  put(bank, 'rules/p/a.md', '---\nsource: ftp://x/y\ncreated: 2026-01-01\n---\nL\n');
+  put(bank, 'rules/p/b.md', '---\nsource: www.x.com/y\ncreated: 2026-01-01\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stderr, /ENOENT|TypeError/);
+  assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
+});
+
+test('check: rules over 100 lines warns, exit 0', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+});
+
+test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
+  const bad = (rel) => new RegExp(`${rel.replace(/[./]/g, m => '\\' + m)}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
+  const bank = tmp();
+  put(bank, 'rules/p/inline.md', '---\ncreated: 2026-01-01\nsource: x\npaths: ["**/README.md"]\n---\nL\n');
+  put(bank, 'rules/global/block.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n  - a/**\n---\nL\n');
+  put(bank, 'rules/p/empty.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n---\nL\n');
+  put(bank, 'rules/p/ok.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, bad('rules/p/inline.md'));
+  assert.match(r.stdout, bad('rules/global/block.md'));
+  assert.match(r.stdout, bad('rules/p/empty.md'));
+  assert.doesNotMatch(r.stdout, /rules\/p\/ok\.md: frontmatter/);
+});
+
+test('check: rule without frontmatter or without paths key has no paths: line', () => {
+  const bank = tmp();
+  put(bank, 'rules/p/plain.md', 'plain rule, no frontmatter\n');
+  put(bank, 'rules/p/fm.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /frontmatter 'paths:'/);
+});
+
+test('check: flags secrets without echoing them', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'knowledge/p/a.md', note('ok') + `aws ${key}\n`);
+  put(bank, 'work/p/log/2026-01-01-x.md', 'password: hunter2hunter2xx\n');
+  put(bank, 'knowledge/p/b.md', note('clean') + 'token budget is 5000 tokens; see password policy\npassword: process.env.DB_PASSWORD\ntoken=$SOME_ENV_VAR_NAME\napi_key: <your-key-goes-here>\n');
+  const shapes = ['AIza' + 'a'.repeat(35), 'sk_live_' + 'a1'.repeat(12), 'npm_' + 'a'.repeat(36), 'postgres://admin:s3cretpw@db.example.com/x', 'redis://:s3cretpw@cache.example.com:6379', 'Authorization: Bearer ' + 'abcDEF123456'.repeat(2)];
+  put(bank, 'knowledge/p/c.md', note('shapes') + shapes.join('\n') + '\n');
+  put(bank, 'knowledge/p/d.md', note('near') + 'see https://github.com/org/repo\nssh://git@host/x\nhttps://user@host\npostgres://user:<password>@host/db\nurl://u:${PASS}@h/x\nAuthorization: Bearer <token>\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  for (const n of ['gcp api key', 'stripe key', 'npm token', 'url credentials', 'bearer token']) assert.match(r.stdout, new RegExp(`c\\.md:\\d+: possible secret \\(${n}\\)`));
+  assert.doesNotMatch(r.stdout, /d\.md|s3cretpw/);
+  assert.match(r.stdout, /knowledge\/p\/a\.md:7: possible secret \(aws key\)/);
+  assert.match(r.stdout, /work\/p\/log\/2026-01-01-x\.md:1: possible secret \(assignment\)/);
+  assert.doesNotMatch(r.stdout, /b\.md|AKIAABCD|hunter2/);
+});
+
+test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
+  const bank = join(tmp(), 'nope'), cwd = tmp();
+  const c = run(bank, cwd, 'check');
+  assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank));
+  const b = run(bank, cwd, 'backlog', 'add', 'z', '--project', 'p');
+  assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
+});
+
+test('check: stale refs in knowledge warn, exit stays 0', () => {
+  const bank = tmp(), repo = mkrepo('proj'), other = mkrepo('other');
+  g(bank, 'init', '-q'); g(bank, 'commit', '-q', '--allow-empty', '-m', 'bank-only');
+  const bankHash = g(bank, 'rev-parse', 'HEAD').toString().trim();
+  assert.notEqual(spawnSync('git', ['cat-file', '-e', `${bankHash}^{commit}`], { cwd: repo }).status, 0, 'hash absent from code repo');
+  put(repo, 'src/real.ts', 'x\n');
+  const body = (s, extra) => `---\nsource: ${s}\ncreated: 2026-01-01\nsummary: x\n---\n${extra}\n`;
+  put(bank, 'knowledge/proj/a.md', body('src/real.ts src/src-missing.ts /Users/nonexistent-src/s.md 0bdfebc:docs/pinned-missing.md', [
+    'line ref src/real.ts:7,30 and bin/x.mjs:76-86,517-518',
+    'gone /Users/nonexistent-zz/file.txt and ~/nonexistent-zz/f.md.',
+    `ok ${repo}/src/real.ts and src/real.ts and src/missing.ts`,
+    'url https://example.com/a.js:3 host 127.0.0.1:20128 at 12:30 <file>:12',
+    'commit deadbee0000',
+    `bank commit ${bankHash}`,
+    '${BANK_FRAMEWORK:-~/x}/bin/bank.mjs /api/health /tmp/zz/a.md ./serve.mjs src/body-missing.ts',
+    '```', 'fenced src/q.ts:9', '```'].join('\n')));
+  put(bank, 'knowledge/third/b.md', body('src/a.ts', 'src/missing.ts commit deadbee0000'));
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  for (const re of [/a\.md:6: src\/real\.ts:7,30 \(line ref/, /a\.md:6: bin\/x\.mjs:76-86,517-518 \(line ref/, /\/Users\/nonexistent-src\/s\.md \(missing path/, /deadbee0000 \(unknown commit/, /a\.md:2: src\/src-missing\.ts \(missing path/]) assert.match(r.stdout, re);
+  for (const re of [/nonexistent-zz/, /pinned-missing/, /example\.com/, /20128/, /12:30/, /<file>/, /q\.ts/, /\/bin\/bank\.mjs \(missing/, /api\/health/, /tmp\/zz/, /serve\.mjs/, /body-missing/, /real\.ts \(missing/, /b\.md.*(missing path|unknown commit)/]) assert.doesNotMatch(r.stdout, re);
+  assert.doesNotMatch(r.stdout, new RegExp(`${bankHash.slice(0, 7)}\\w* \\(unknown commit`));
+  assert.equal(run(bank, other, 'check').stdout.includes('src/missing.ts (missing'), false);
+});
+
+test('K7 check: log heading warnings, warn only (no length cap)', () => {
+  const bank = tmp();
+  const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
+  put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
+  put(bank, 'work/k7/log/2026-01-01-0200-long.md', good + Array.from({ length: 30 }, (_, i) => `- l${i}`).join('\n') + '\n');
+  put(bank, 'work/k7/log/2026-01-01-0300-order.md', ['Failures:', 'Done:', 'Lessons:', 'Facts:', 'Open:'].join('\n') + '\n');
+  put(bank, 'work/k7/log/2026-01-01-0400-md.md', '---\nclosed: 2026-01-01T00:00:00Z\n---\n' + good.split('\n').map(l => /:$/.test(l) ? `## ${l}` : l).join('\n'));
+  put(bank, 'work/k7/log/2026-01-01-0500-stub-abcdefgh.md', 'nothing\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /0100-good|stub/);
+  assert.doesNotMatch(r.stdout, /0200-long/);
+  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
+  assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
+  assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
+});
+
+test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, Skills, Read, Write, Change & delete)', () => {
+  const lines = readFileSync(fileURLToPath(new URL('../../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
+  const want = ['## Bank', '## Rules', '## Knowledge', '## Work', '## Skills', '## Read', '## Write', '## Change & delete'];
+  const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
+  assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
+});
+
+test('protocol: knowledge.md has ## Note format before ## Overview note', () => {
+  const lines = readFileSync(fileURLToPath(new URL('../../protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
+  const note = lines.indexOf('## Note format');
+  const overview = lines.indexOf('## Overview note');
+  assert.ok(note >= 0, 'missing heading line: ## Note format');
+  assert.ok(overview >= 0, 'missing heading line: ## Overview note');
+  assert.ok(note < overview, '## Note format must come before ## Overview note');
+});
+
+test('protocol: glossary.md headings follow original layering without tables', () => {
+  const text = readFileSync(fileURLToPath(new URL('../../protocol/glossary.md', import.meta.url)), 'utf8');
+  const lines = text.split('\n');
+
+  assert.ok(!lines.some(l => l.startsWith('|')), 'tables must be gone: no line should start with |');
+
+  const groups = [
+    { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
+    { heading: '## Layers', terms: [] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Decision ledger'] },
+    { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
+    { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
+    { heading: '## Writers', level: '###', terms: ['Session', '/curate', '/handoff', '/overview'] },
+  ];
+
+  let prevIdx = -1;
+  const groupIndices = [];
+  for (const g of groups) {
+    const idx = lines.findIndex((l, i) => i > prevIdx && (g.prefix ? l.startsWith(g.prefix) : l === g.heading));
+    assert.ok(idx > prevIdx, `missing or out-of-order group heading: ${g.heading}`);
+    groupIndices.push(idx);
+    prevIdx = idx;
+  }
+
+  const allTermHeadings = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    if (!g.terms || g.terms.length === 0) continue;
+    const startIdx = groupIndices[gi];
+    const endIdx = gi + 1 < groupIndices.length ? groupIndices[gi + 1] : lines.length;
+
+    let termPrevIdx = startIdx;
+    for (const term of g.terms) {
+      const expectedHeading = `${g.level} ${term}`;
+      allTermHeadings.push(expectedHeading);
+      const tIdx = lines.findIndex((l, i) => i > termPrevIdx && i < endIdx && l === expectedHeading);
+      assert.ok(tIdx > termPrevIdx && tIdx < endIdx, `missing heading line: ${expectedHeading}`);
+      termPrevIdx = tIdx;
+    }
+  }
+
+  const uniqueHeadings = new Set(allTermHeadings);
+  assert.strictEqual(uniqueHeadings.size, allTermHeadings.length, 'term headings must be unique');
+});
+
+test('check: ROLE_SECTIONS heading anchors validation', () => {
+  const d = tmp();
+  put(d, 'protocol/doc.md', '### H3Only\nsome body\n```\n## InFence\n```\n# Top\ntop body\n');
+
+  const missingRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'MissingHeading', 'InFence'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingRoleSections, d), [
+    "protocol/doc.md: role testRole heading 'MissingHeading' missing",
+    "protocol/doc.md: role testRole heading 'InFence' missing",
+  ]);
+
+  const missingFileRoleSections = {
+    testRole: [{ file: 'protocol/nonexistent.md', headings: ['AnyHeading'] }],
+  };
+  assert.deepEqual(checkRoleSections(missingFileRoleSections, d), [
+    "protocol/nonexistent.md: role testRole heading 'AnyHeading' missing",
+  ]);
+
+  const okRoleSections = {
+    testRole: [{ file: 'protocol/doc.md', headings: ['H3Only', 'Top'] }],
+  };
+  assert.deepEqual(checkRoleSections(okRoleSections, d), []);
+
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  assert.deepEqual(checkRoleSections(ROLE_SECTIONS, repoRoot), []);
+});
+
+
+// A valid ledger decision line (ledger schema per validateDecision).
+const ledLine = (o = {}) => JSON.stringify({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: '2026-10-30', ...o });
+
+test('check: valid curate/decisions.jsonl passes', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'curate/decisions.jsonl', ledLine() + '\n' + ledLine({ kind: 'skip', skip: 'no-evidence', summary: '', reason: 'no evidence', claims: [] }) + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /curate\/decisions\.jsonl/);
+});
+
+test('check: bad ledger lines are reported with line numbers', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'curate/decisions.jsonl', [ledLine(), '{not json', '{}'].join('\n') + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:2: invalid JSON/);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:3: /);
+});
+
+test('check: secret in the ledger is flagged', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'curate/decisions.jsonl', ledLine({ reason: `aws ${key}` }) + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /curate\/decisions\.jsonl:1: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCDEFGHIJKLMNOP/);
+});
+
+test('check: legacy rules/declined.jsonl warns', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'rules/declined.jsonl', ledLine() + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, /warn: rules\/declined\.jsonl: legacy ledger; run bank curate inputs to migrate to curate\/decisions\.jsonl/);
+});
+
+test('check reports a skill missing source', () => {
+  const bank = tmp();
+  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md: missing frontmatter field 'source'/);
+});
+
+test('check scans skills/ for secrets', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: d\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md:\d+: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
+test('check ok with no skills dir', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /skills\//);
+});
+
+test('check lints project skills of the current project only', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'knowledge/q/a.md', note('ok'));
+  put(bank, 'skills/p/x/SKILL.md', 'no fm\n');
+  put(bank, 'skills/q/y/SKILL.md', 'no fm\n');
+  const r = run(bank, repo, 'check');
+  assert.match(r.stdout, /skills\/p\/x\/SKILL\.md: missing frontmatter/);
+  assert.doesNotMatch(r.stdout, /skills\/q\//);
+});
+
+test('check prints the skills budget warning and still exits 0', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(4001)}\n---\nbody\n`);
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /skills: descriptions total 8002 chars > budget 8000/);
+});
+
+const skillsBank = (withSkills) => {
+  const bank = tmp();
+  for (let i = 0; i < 100; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
+  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  return bank;
+};
+const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
+
+test('check counts project skills in the opencode total', () => {
+  const repo = mkrepo('p');
+  const without = checkIn(skillsBank(false), repo);
+  assert.equal(without.status, 0);
+  assert.doesNotMatch(without.stdout, /opencode context/);
+  const r = checkIn(skillsBank(true), repo);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+});
+
+test('check size line mentions skills', () => {
+  const r = checkIn(skillsBank(true), mkrepo('p'));
+  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
+});

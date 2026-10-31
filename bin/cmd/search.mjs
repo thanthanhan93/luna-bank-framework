@@ -17,7 +17,7 @@ export default {
     const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
     if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }
     try {
-      const { searchFull, indexAll, formatPlain, hasTerms } = await import('../search.mjs');
+      const { searchFull, indexAll, formatPlain, hasTerms } = await import('../feature/search.mjs');
       if (a.includes('--index')) { const r = await indexAll(BANK); console.log(`indexed ${r.notes} notes, ${r.chunks} chunks embedded`); return 0; }
       if (!hasTerms(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json] | search --index (exit 0 on usage error, 2 on unexpected error)'); return 0; } // like log-close: usage error exits 0
       const r = await searchFull(BANK, q, { k, mode });

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { syncBank } from '../sync.mjs';
+import { syncBank } from '../feature/sync.mjs';
 
 export default {
   name: 'sync',

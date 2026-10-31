@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { clip, cap } from '../infra/fs.mjs';
-import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
-import { buildRolePrompt } from '../curate-lib.mjs';
+import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../feature/context.mjs';
+import { buildRolePrompt } from '../feature/curate/lib.mjs';
 
 export default {
   name: 'context',
