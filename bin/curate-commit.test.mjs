@@ -214,17 +214,17 @@ test('commit: rules only -> head unchanged, no skills count', () => {
   assert.equal(subject, 'curate: p: 0 knowledge, 1 rules, 5 logs');
 });
 
-test('commit: drafter skip on a skill target is a ledger row layer skill', () => {
+test('commit: drafter skip on a project skill target is a ledger row layer skill', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
-    { target: 'skills/global/x/SKILL.md', skip: 'not-rule', reason: 'not a rule', decline_hint: 'h', claims: ids },
+    { target: 'skills/p/x/SKILL.md', skip: 'not-rule', reason: 'not a rule', decline_hint: 'h', claims: ids },
   ]));
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-  const w = rows.find(x => x.target === 'skills/global/x/SKILL.md');
+  const w = rows.find(x => x.target === 'skills/p/x/SKILL.md');
   assert.equal(w.layer, 'skill'); assert.equal(w.kind, 'skip'); assert.equal(w.skip, 'not-rule');
 });
 
