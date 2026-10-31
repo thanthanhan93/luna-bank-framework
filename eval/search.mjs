@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/paths.mjs';
-import { est, usefulOf } from './tokens.mjs';
+import { est, parseSearchHits, usefulOfHits } from './tokens.mjs';
+import { formatPlain } from '../bin/search.mjs';
 
 export const defaultBank = () => BANK;
 
@@ -33,10 +34,9 @@ export async function evaluate(queries, runners, k = 5) {
       if (!r) { row.modes[name] = null; continue; }
       let tok = null, useful_tok = null;
       if (r.hits) {
-        const { formatPlain } = await import('../bin/search.mjs');
         const text = formatPlain({ status: r.status, hits: r.hits });
         tok = est(text);
-        useful_tok = q.expected.length ? usefulOf({ pairs: [{ name: 'Bash', input: { command: `node "bank.mjs" search ${JSON.stringify(q.q)}` }, text }], index: '' }, q.expected).useful_tok : 0;
+        useful_tok = q.expected.length ? usefulOfHits(parseSearchHits(text).hits, q.expected).reduce((a, u) => a + (u.useful ? u.tok : 0), 0) : 0;
       }
       row.modes[name] = { got: r.paths.slice(0, k), ...score(r.paths, q.expected, k), tok, useful_tok };
     }

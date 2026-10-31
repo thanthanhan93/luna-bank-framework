@@ -1,9 +1,10 @@
-// One owner of the eval's temp git repo setup and the bank.mjs path (run.mjs and cost.mjs import both).
-import { mkdirSync, writeFileSync } from 'node:fs';
+// One owner of the eval's temp git repo setup, the bank.mjs and protocol paths, the spawn/flag helpers (run.mjs, cost.mjs, tokens.mjs import them).
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
+export const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 
 export const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 
@@ -17,3 +18,14 @@ export function mkRepo(repo, files = {}) {
   git('-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init');
   return repo;
 }
+
+// Eval SessionStart hooks = hooks/hooks.json SessionStart[0].hooks, same order, with the framework bin/bank.mjs path pointed at this checkout.
+const FRAMEWORK_BANK = '${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs';
+export const sessionStartHooks = () => JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart[0].hooks
+  .map(h => ({ ...h, command: h.command.replace(FRAMEWORK_BANK, BANK_MJS) }));
+
+// spawnSync with string output; env extends process.env.
+export const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
+
+// Value of `--name V` in argv (default d when absent).
+export const flagOf = (argv, name, d) => { const i = argv.indexOf(`--${name}`); return i < 0 ? d : argv[i + 1]; };

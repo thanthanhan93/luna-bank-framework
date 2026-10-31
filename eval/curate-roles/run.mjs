@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { resultUsage } from '../tokens.mjs';
 import { PROJECT, CASES, mkCaseBank, snapshot, check } from './cases.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
@@ -21,10 +22,7 @@ export function parseStream(text) {
     if (j.type === 'assistant') for (const c of [].concat(j.message?.content || [])) { if (c?.type === 'tool_use') toolCalls.push({ name: c.name, input: c.input }); }
     else if (j.type === 'result') res = j;
   }
-  const u = res?.usage || {};
-  return { toolCalls, reply: res?.result ?? '', cost: res?.total_cost_usd ?? null, duration_ms: res?.duration_ms ?? null, turns: res?.num_turns ?? null, usage: u,
-    tokens_in: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tokens_out: u.output_tokens || 0,
-    is_error: res ? !!res.is_error : true, permission_denials: res?.permission_denials ?? [] };
+  return { toolCalls, reply: res?.result ?? '', ...resultUsage(res) };
 }
 
 function exec(args, input, o) {

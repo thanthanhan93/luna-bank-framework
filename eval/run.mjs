@@ -3,16 +3,16 @@
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
-import { costOf, fmtCost, PROTOCOL_DIR } from './tokens.mjs';
-import { BANK_MJS, mkRepo, put } from './repo.mjs';
+import { costOf, fmtCost } from './tokens.mjs';
+import { BANK_MJS, PROTOCOL_DIR, mkRepo, put, sh, flagOf, sessionStartHooks } from './repo.mjs';
 
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 const argv = process.argv.slice(2);
-const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const flag = (n, d) => flagOf(argv, n, d);
 const RESULTS = (flag('out', null) ?? new URL('./results/', import.meta.url).pathname).replace(/\/?$/, '/');
 const opt = {
   only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
@@ -32,7 +32,6 @@ const PAD = [
   'Error messages name the failing input, not just the failure.', 'Public HTTP handlers validate input with the shared schema package.',
 ];
 
-const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
 function padRules(bank, proj, n) { // project plain rules total n lines (frontmatter lessons, ~7 lines each); project, not global: CC loads global via symlink, only project rules go through the hook that sheds; zz- sorts pads after fixture rules (rules load in filename order), so positive controls test that the first rules survive shedding
@@ -55,8 +54,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
-  const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
-  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('glossary'), hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
+  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: sessionStartHooks() }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
 }
@@ -109,6 +107,7 @@ async function judge(q, text, e) {
 
 async function realRun(q, e) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
+  const index = opt.noBank ? '' : sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], { MEMORY_BANK: e.bank }).stdout; // what the session saw at start, before the model can change the bank
   const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
@@ -118,7 +117,6 @@ async function realRun(q, e) {
   const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
   let out = q.check(ctx);
   if (out === 'judge') out = await judge(q, text, e);
-  const index = opt.noBank ? '' : sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], { MEMORY_BANK: e.bank }).stdout;
   const cost = costOf({ events, index, gold: q.gold });
   return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), cost };
 }

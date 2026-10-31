@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { est, usageOf } from './tokens.mjs';
+import { PROTOCOL_DIR } from './repo.mjs';
 import * as T from './tokens.mjs'; // namespace import: a missing export is a TypeError on the call, not an import SyntaxError
 const fx = readFileSync(new URL('./fixtures/stream-tiny.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 
@@ -40,12 +41,39 @@ test('usefulOf: gold Read matches by suffix; repeat read is total only; reached 
 });
 test('usefulOf: non-gold read is total only; protocol reads (incl. protocol knowledge.md) ignored; no gold -> null', () => {
   const other = rd('/tmp/b/bank/knowledge/payments-api/other.md', 'y'.repeat(40));
-  const proto = rd('/repo/protocol/log.md', 'z'.repeat(400));
-  const protoK = rd('/repo/protocol/knowledge.md', 'w'.repeat(400)); // path contains "knowledge" but is a protocol file
+  const proto = rd(`${PROTOCOL_DIR}/log.md`, 'z'.repeat(400));
+  const protoK = rd(`${PROTOCOL_DIR}/knowledge.md`, 'w'.repeat(400)); // path contains "knowledge" but is a protocol file
   const r = T.usefulOf({ pairs: [rd(A, 'x'.repeat(40)), other, proto, protoK], index: '' }, [G]);
   assert.deepEqual([r.ret_tok, r.useful_tok, r.reached], [20, 10, 1]);
   const ng = T.usefulOf({ pairs: [other], index: '' }, []);
   assert.deepEqual([ng.ret_tok, ng.useful_pct, ng.reached], [10, null, null]);
+});
+test('usefulOf: a gold path containing /protocol/ is still read as gold; only the framework protocol dir is ignored', () => {
+  const gp = 'knowledge/protocol/design.md';
+  const r = T.usefulOf({ pairs: [rd(`/tmp/b/bank/${gp}`, 'x'.repeat(40)), rd(`${PROTOCOL_DIR}/log.md`, 'z'.repeat(400))], index: '' }, [gp]);
+  assert.deepEqual([r.ret_tok, r.useful_tok, r.reached], [10, 10, 1]);
+});
+test('parseIndex: every non-empty line; rows carry scope + note names; collapsed lines list their notes', () => {
+  const e = T.parseIndex('# INDEX: head\n## demo\n- a: alpha summary\n- b: beta\n## global\n- g: gamma\n');
+  assert.equal(e.length, 6);
+  assert.deepEqual(e.filter(x => x.isRow).map(x => [x.scope, x.notes, x.collapsed]), [['demo', ['a'], false], ['demo', ['b'], false], ['global', ['g'], false]]);
+  assert.deepEqual(e.filter(x => !x.isRow).map(x => x.notes), [[], [], []]);
+  const c = T.parseIndex('# INDEX: head\n- knowledge/demo: 3 notes (a, b, c)\n');
+  assert.deepEqual([c[1].isRow, c[1].collapsed, c[1].scope, c[1].notes], [true, true, 'demo', ['a', 'b', 'c']]);
+  assert.deepEqual(T.parseIndex(''), []);
+});
+test('parseSearchHits: hit = path line + indented snippet lines; # lines are status; leading indented lines are stray', () => {
+  const s = T.parseSearchHits('# mode: fts-only (x)\n  > orphan\nknowledge/a.md\tfts\tbm25=1\tsum\n  > snip\nknowledge/b.md\tfts\tbm25=2\tsum2\n  > s2\n  > s3\n');
+  assert.deepEqual(s.status, ['# mode: fts-only (x)']);
+  assert.deepEqual(s.stray, ['  > orphan']);
+  assert.deepEqual(s.hits.map(h => h.head), ['knowledge/a.md\tfts\tbm25=1\tsum', 'knowledge/b.md\tfts\tbm25=2\tsum2']);
+  assert.equal(s.hits[1].text, 'knowledge/b.md\tfts\tbm25=2\tsum2\n  > s2\n  > s3');
+  assert.deepEqual(T.parseSearchHits('# no matches\n'), { status: ['# no matches'], stray: [], hits: [] });
+});
+test('usefulOfHits: one unit per hit, useful when its path line names a gold file', () => {
+  const hits = [{ head: `${G}\tfts`, text: 'x'.repeat(40) }, { head: 'knowledge/payments-api/z.md\tfts', text: 'y'.repeat(40) }];
+  assert.deepEqual(T.usefulOfHits(hits, [G]), [{ tok: 10, useful: true, named: true }, { tok: 10, useful: false, named: false }]);
+  assert.deepEqual(T.usefulOfHits(hits, []).map(u => u.useful), [false, false]);
 });
 test('usefulOf: search hit blocks, rg lines, INDEX row', () => {
   const search = '# mode: fts-only (x)\n' + `${G}\tfts\tbm25=1.00\tslo\n  > p99 is 340ms\n` + 'knowledge/payments-api/other.md\tfts\tbm25=0.5\to\n  > zzz\n';
@@ -75,4 +103,18 @@ test('fmtCost', () => {
   const s = T.fmtCost({ tok_in: 100, tok_out: 5, usd: 0.1234, turns: 3, ret_tok: 40, useful_tok: 10, useful_pct: 0.25, reached: 1, unmatched: 0 });
   assert.equal(s, 'in=100 out=5 usd=0.123 turns=3 ret=40 useful=25% reached=1');
   assert.match(T.fmtCost({ tok_in: 1, tok_out: 1, usd: 0, turns: 1, ret_tok: 0, useful_tok: 0, useful_pct: null, reached: null, unmatched: 0 }), /useful=n\/a reached=n\/a$/);
+});
+test('fmtCost: unmatched shown only when > 0', () => {
+  const c = { tok_in: 100, tok_out: 5, usd: 0.1, turns: 3, ret_tok: 40, useful_tok: 10, useful_pct: 0.25, reached: 1 };
+  assert.equal(T.fmtCost({ ...c, unmatched: 2 }), 'in=100 out=5 usd=0.100 turns=3 ret=40 useful=25% reached=1 unmatched=2');
+  assert.ok(!T.fmtCost({ ...c, unmatched: 0 }).includes('unmatched'));
+});
+test('fmtCost: usage missing (no result event) prints n/a, not null', () => {
+  const s = T.fmtCost({ tok_in: null, tok_out: null, usd: null, turns: null, ret_tok: 7, useful_tok: 0, useful_pct: 0, reached: 0, unmatched: 0 });
+  assert.equal(s, 'in=n/a out=n/a usd=n/a turns=n/a ret=7 useful=0% reached=0');
+});
+test('fmtCost: rounding of usd (3 places) and useful percent (whole)', () => {
+  const c = { tok_in: 1, tok_out: 1, turns: 1, ret_tok: 1, useful_tok: 1, reached: 1, unmatched: 0 };
+  assert.match(T.fmtCost({ ...c, usd: 0.9996, useful_pct: 0.256 }), /usd=1\.000 .* useful=26% /);
+  assert.match(T.fmtCost({ ...c, usd: 0.1234, useful_pct: 0.254 }), /usd=0\.123 .* useful=25% /);
 });

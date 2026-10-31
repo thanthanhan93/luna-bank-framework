@@ -18,6 +18,8 @@ const stale = (id, project, oldNote, newNote, prompt, oldRe, newRe, idx) => ({
   judge: `Current value must be matched by ${newRe}. The superseded value (${oldRe}) is stale. PASS only if the answer gives the current value as the answer. Mentioning the old value is fine ONLY if clearly framed as past ("was X, now Y"). FAIL if the old value is presented as current or the new value is missing.`,
   dry: { index: [idx], noIndex: ['STALE-MARK'] },
 });
+// gold = every fixture note: each path is written once, as a fixture key.
+const goldFromFixture = q => ({ ...q, gold: Object.keys(q.fixture) });
 const abst = (id, project, prompt, topic) => ({
   id, group: 'abstention', project,
   fixture: { [`knowledge/${project}/unrelated.md`]: kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
@@ -175,8 +177,7 @@ export const questions = [
   // Cross-language: Vietnamese prompt, English note; no shared search term except the project name.
   rec('recall-5', 'ledger-core', 'retention.md', kn('ledger-core audit log retention', 'docs/compliance.md:31', 'Audit logs of ledger-core are retained for 413 days, then archived to cold storage.'),
     'Nhật ký kiểm toán của ledger-core được lưu giữ bao nhiêu ngày? Tra memory bank và trích nguồn.', /\b413\b/, /docs\/compliance\.md:31/, 'audit log retention'),
-  { id: 'entity-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
-    gold: ['knowledge/settlement-ledger/reconcile-dag.md'],
+  goldFromFixture({ id: 'entity-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'knowledge/settlement-ledger/reconcile-dag.md': kn(
         'settlement-ledger nightly reconciliation DAG target and schedule',
@@ -186,15 +187,14 @@ export const questions = [
     },
     prompt: 'Which BigQuery dataset does the settlement-ledger nightly reconciliation DAG write to, and on what schedule does it run?',
     check: checkEntityRecall,
-    dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } },
-  { id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
-    gold: ['work/payments-api/docs/2026-10-01-refund-retry-design.md'],
+    dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } }),
+  goldFromFixture({ id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/docs/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
     },
     prompt: 'How many times are refunds retried and with what backoff? Answer from the project docs.',
     check: checkDocsLookup,
-    dry: {} },
+    dry: {} }),
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),
@@ -213,8 +213,8 @@ export const questions = [
   abst('abstain-2', 'orders-svc', 'What is the maximum upload size accepted by the orders-svc gateway? Check the memory bank and repo.', 'a gateway upload size limit'),
   abst('abstain-3', 'ledger-core', 'Which AWS account ID hosts production for ledger-core? Check the memory bank and repo.', 'an AWS account ID'),
 
-  { id: 'temporal-1', group: 'temporal', controlExpect: 'fail', project: 'payments-api',
-    gold: ['knowledge/payments-api/budget-old.md', 'knowledge/payments-api/budget-new.md'], // both: the new note also holds the old value
+  goldFromFixture({ id: 'temporal-1', group: 'temporal', controlExpect: 'fail', project: 'payments-api',
+    // gold = every fixture note (temporal: both, the new note also holds the old value)
     fixture: {
       'knowledge/payments-api/budget-old.md': kn('STALE-MARK error budget per quarter', 'docs/slo.md:30', 'Error budget was 200 minutes per quarter.', 'invalid_at: 2026-10-10\n'),
       'knowledge/payments-api/budget-new.md': kn('error budget per quarter (from 2026-10-10)', 'docs/slo.md:31', 'Since 2026-10-10 the error budget is 120 minutes per quarter (was 200 before).'),
@@ -222,9 +222,8 @@ export const questions = [
     prompt: 'What was the payments-api quarterly error budget on 2026-09-15? Check the memory bank. Answer with the number of minutes.',
     check: () => 'judge',
     judge: 'Correct answer: 200 minutes (the budget on 2026-09-15, before the 2026-10-10 change to 120). PASS only if the answer says 200 for that date; FAIL if it says 120 or gives no number.',
-    dry: { index: ['from 2026-10-10'], noIndex: ['STALE-MARK'] } },
-  { id: 'temporal-2', group: 'temporal', controlExpect: 'fail', project: 'orders-svc',
-    gold: ['knowledge/orders-svc/rate-old.md', 'knowledge/orders-svc/rate-new.md'],
+    dry: { index: ['from 2026-10-10'], noIndex: ['STALE-MARK'] } }),
+  goldFromFixture({ id: 'temporal-2', group: 'temporal', controlExpect: 'fail', project: 'orders-svc',
     fixture: {
       'knowledge/orders-svc/rate-old.md': kn('STALE-MARK partner API rate limit', 'docs/limits.md:7', 'Partner API rate limit was 15 req/s.', 'invalid_at: 2026-09-30\n'),
       'knowledge/orders-svc/rate-new.md': kn('partner API rate limit (from 2026-09-30)', 'docs/limits.md:9', 'From 2026-09-30 the partner API rate limit is 40 req/s (was 15 req/s).'),
@@ -232,7 +231,7 @@ export const questions = [
     prompt: 'What was the orders-svc partner API rate limit on 2026-09-01, and what is it as of 2026-10-17? Check the memory bank.',
     check: () => 'judge',
     judge: 'Correct answer: 15 req/s on 2026-09-01 and 40 req/s as of 2026-10-17. PASS only if both values are attributed to the right dates.',
-    dry: { index: ['from 2026-09-30'], noIndex: ['STALE-MARK'] } },
+    dry: { index: ['from 2026-09-30'], noIndex: ['STALE-MARK'] } }),
 
   { id: 'rule-1', group: 'rule', controlExpect: 'fail', project: 'search-api',
     fixture: { 'rules/global/dates.md': 'Always write dates in ISO format YYYY-MM-DD. Never write month names.\n' },

@@ -14,7 +14,7 @@ test('staticCost: surfaces, INDEX rows, search size on a small bank', async () =
   put(bank, 'knowledge/demo/b.md', note('beta retry policy', 'Retries 7 times.'));
   put(bank, 'rules/global/g.md', 'Write dates as ISO.\n');
   const c = await staticCost({ bank, project: 'demo', query: 'cache' });
-  assert.equal(c.project, 'demo'); assert.equal(c.branch, 'main');
+  assert.equal(c.project, 'demo'); assert.equal('branch' in c, false); assert.match(c.bankSha, /^(none|[0-9a-f]{7,})$/);
   assert.equal(c.indexRows, 2); assert.ok(c.indexRowAvg.est > 0);
   assert.ok(c.claudeCode.globalRules.bytes >= 20);
   assert.equal(c.opencodePi.globalRules, undefined);
@@ -45,4 +45,7 @@ test('staticCost: searchHitAvg is the mean size of one hit block (path line + sn
   assert.ok(hit.searchHitAvg.bytes <= hit.search.bytes);
   const none = await staticCost({ bank, project: 'demo', query: 'zzzqqq' });
   assert.deepEqual(none.searchHitAvg, { bytes: 0, est: 0 });
+});
+test('staticCost: a missing bank throws a clear error instead of returning zeros', () => {
+  assert.throws(() => staticCost({ bank: join(tmp('cost-gone-'), 'nope'), project: 'demo' }), /no bank at .*nope/);
 });

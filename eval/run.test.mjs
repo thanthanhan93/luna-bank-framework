@@ -4,21 +4,22 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../bin/testkit.mjs';
+import * as R from './repo.mjs';
 
 const RUN = new URL('./run.mjs', import.meta.url).pathname;
 const FX = new URL('./fixtures/stream-tiny.jsonl', import.meta.url).pathname;
 
-test('eval hook order equals hooks/hooks.json SessionStart', () => {
+test('eval SessionStart hooks equal hooks/hooks.json SessionStart: same commands, same order, framework path swapped to this checkout bin/bank.mjs', () => {
   const hooks = JSON.parse(readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8'));
-  const subs = hooks.hooks.SessionStart[0].hooks.map(h => h.command.match(/context (\w+)"?$/)[1]);
-  assert.deepEqual(subs, ['glossary', 'protocol', 'rules', 'index']);
-  const src = readFileSync(RUN, 'utf8');
-  const order = [...src.matchAll(/hook\('(\w+)'\)/g)].map(m => m[1]);
-  assert.deepEqual(order, subs);
+  const want = hooks.hooks.SessionStart[0].hooks;
+  const got = R.sessionStartHooks();
+  assert.deepEqual(got.map(h => h.command.split(' context ')[1]), ['glossary', 'protocol', 'rules', 'index']);
+  assert.deepEqual(got, want.map(h => ({ ...h, command: h.command.replace('${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs', R.BANK_MJS) })));
+  assert.ok(got.every(h => h.command.startsWith(`node "${R.BANK_MJS}" context `)));
 });
 test('live run with a fake claude writes a cost object per result', () => {
   const bin = tmp('fakeclaude-');
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncat ${FX}\n`); chmodSync(join(bin, 'claude'), 0o755);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncat "${FX}"\n`); chmodSync(join(bin, 'claude'), 0o755);
   const out = tmp('evalout-'); // results go to a temp dir, never eval/results/
   const r = spawnSync('node', [RUN, '--only', 'recall-1', '--repeat', '1', '--out', out], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

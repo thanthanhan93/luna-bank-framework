@@ -222,9 +222,14 @@ test('docs-lookup-1 project docs lookup check', () => {
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds are retried 5 attempts, fixed delay.', toolCalls: [rg] }).pass);
 });
 
-test('gold: set on the 12 retrieval cases, every path is a fixture key', () => {
-  const ids = ['recall-1','recall-2','recall-3','recall-4','recall-5','stale-1','stale-2','stale-3','entity-1','docs-lookup-1','temporal-1','temporal-2'];
-  for (const id of ids) { const q = questions.find(x => x.id === id); assert.ok(q.gold?.length, `${id} gold`); for (const g of q.gold) assert.ok(g in q.fixture, `${id}: ${g}`); }
-  assert.equal(questions.find(q => q.id === 'temporal-1').gold.length, 2);
+test('gold: every retrieval case (recall, stale, temporal, entity, docs-lookup) has gold = fixture keys with a literal-free path list', () => {
+  const retrieval = questions.filter(q => q.gold);
+  assert.ok(retrieval.length >= 12);
+  for (const q of retrieval) { assert.ok(q.gold.length, `${q.id} gold`); for (const g of q.gold) assert.ok(g in q.fixture, `${q.id}: ${g}`); }
+  for (const q of questions.filter(q => ['recall', 'stale', 'temporal'].includes(q.group) || ['entity-1', 'docs-lookup-1'].includes(q.id))) assert.ok(q.gold?.length, `${q.id} must carry gold`);
+  assert.deepEqual(questions.find(q => q.id === 'temporal-1').gold, ['knowledge/payments-api/budget-old.md', 'knowledge/payments-api/budget-new.md']);
+  assert.deepEqual(questions.find(q => q.id === 'temporal-2').gold, ['knowledge/orders-svc/rate-old.md', 'knowledge/orders-svc/rate-new.md']);
+  assert.deepEqual(questions.find(q => q.id === 'entity-1').gold, ['knowledge/settlement-ledger/reconcile-dag.md']);
+  assert.deepEqual(questions.find(q => q.id === 'docs-lookup-1').gold, ['work/payments-api/docs/2026-10-01-refund-retry-design.md']);
   assert.equal(questions.find(q => q.id === 'abstain-1').gold, undefined);
 });
