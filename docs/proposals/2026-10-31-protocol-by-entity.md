@@ -21,6 +21,8 @@ Layers with one entity are one `##` section; the Work layer is `## Work` with on
 - **Stub** stays inside `## Log`: same folder, same never-delete line.
 - **Each behaviour line** appears once; a line that named several entities (delete on order, many hits) is split into one sentence per entity section.
 - **`bin/check.test.mjs`** pins the new heading order, `###` included.
+- **Inside a section**, every line is a bullet; action lines carry `Read:`, `Write:` or `Change:` in that order, definition lines keep `Belongs:`, `File:`, `Format:` (user 2026-10-31 "1B"). Subsections per verb rejected: Skills, Handoff doc and Work doc would get one-line headings, and the opencode budget is full.
+- **Skills example table** dropped (amends [2026-10-30-skills-layer](2026-10-30-skills-layer.md) "communication examples"; user 2026-10-31 "2B"): its rows restated the route line; user keywords ("lần sau khi X", "từ giờ", "nhớ là X ở Y") now sit in the route line as examples beside each condition. Would change it: sessions misroute an order the table covered; add back that row only.
 
 Rejected: keep verb sections (D4): it is the cause of the drift above.
 Rejected: sections by moment (session start, during, end): D4's reason holds, it repeats the log rule in every moment.

@@ -1,6 +1,6 @@
 # Proposal: learned skills become a bank layer (`skills/`)
 
-- **Status:** accepted 2026-10-31 ("cả 2 ok"); user accepted the direction 2026-10-30 ("đồng ý tạo 1 layers mới bên cạnh rules/knowledges/work"), edit scope ("chỉ sửa skill trong bank, bank chứa auto learning skill") and description limits ("đồng ý, có cảnh báo tổng")
+- **Status:** accepted 2026-10-31 ("cả 2 ok"); user accepted the direction 2026-10-30 ("đồng ý tạo 1 layers mới bên cạnh rules/knowledges/work"), edit scope ("chỉ sửa skill trong bank, bank chứa auto learning skill") and description limits ("đồng ý, có cảnh báo tổng"); example table amended by [2026-10-31-protocol-by-entity](2026-10-31-protocol-by-entity.md)
 - **Date:** 2026-10-30
 - **Amends:** [ADR 0037](../adr/0037-layer-membership-definitions.md) skill paragraph (line 28: new skill needs user approval, now also by a session on a user order) and `protocol/glossary.md` "Skill: outside the bank" (learned skills now live in the bank)
 - **Backlog:** `auto-learn-skills-home-setup-link-learned-skill-guard-curate`; the /curate route is a separate item (`curate-skill-route-moment-of-use-lessons-reach-skills`), built after this one
