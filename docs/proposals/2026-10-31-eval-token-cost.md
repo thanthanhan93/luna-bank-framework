@@ -76,6 +76,8 @@ Record the baseline in `eval/README.md`.
 5. States that adding glossary to the eval hook makes the new live pass rate not comparable to "Baseline 2026-10-24" (`eval/README.md:17`).
 6. States the fixture-optimism caveat (see Risks).
 
+Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
+
 ## Rejected
 - Real tokenizer: no npm deps; chars/4 is what claude-mem uses; error is calibrated once.
 - LLM judge for usefulness: cost, noise; path match on gold is checkable.
