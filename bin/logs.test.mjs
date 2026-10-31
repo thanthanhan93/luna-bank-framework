@@ -26,4 +26,5 @@ test('stubTranscript reads the transcript: field of a stub', () => {
   assert.equal(stubTranscript('transcript: ?'), null);
   assert.equal(stubTranscript('transcript: opencode session export ses_1'), null);
   assert.equal(stubTranscript('no field'), null);
+  assert.equal(stubTranscript('transcript:\ncwd: /tmp\n'), null); // bare field: \s must not cross the newline into the next line
 });

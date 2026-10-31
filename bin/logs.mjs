@@ -59,7 +59,7 @@ function stubSection(content, name) {
 
 // Transcript path of a stub (`transcript:` line, leading `~` expanded); null for empty, `?` or an opencode pointer. No existence check.
 export const stubTranscript = raw => {
-  const tr = raw.match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
+  const tr = raw.match(/^transcript:[ \t]*(.*)$/m)?.[1]?.trim() || '';
   if (!tr || tr === '?' || tr.startsWith('opencode ')) return null;
   return tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
 };

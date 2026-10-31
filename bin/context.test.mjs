@@ -120,6 +120,33 @@ test('index: rows end with ~Nt of the note file bytes, still <= 80 chars', () =>
   assert.match(rows.find(r => r.startsWith('- big:')), / ~\d{4}t$/);
 });
 
+// indexOutput with an injected stat that throws for `bad` names; runs in a child so BANK binds to the test bank
+const indexWithStatFail = (bank, proj, bad) => spawnSync('node', ['--input-type=module', '-e',
+  `const { indexOutput } = await import(${JSON.stringify(new URL('./context.mjs', import.meta.url).href)}); process.stdout.write(indexOutput(${JSON.stringify(proj)}, f => { if (${JSON.stringify(bad)}.some(n => f.endsWith('/' + n + '.md'))) throw new Error('gone'); return { size: 400 }; }));`],
+  { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+
+test('index: a note whose stat fails gets no tag (not ~0t), row stays <= 80 chars', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p7/gone.md', note('x'.repeat(200))); put(bank, 'knowledge/p7/ok.md', note('fine'));
+  const r = indexWithStatFail(bank, 'p7', ['gone']);
+  assert.equal(r.status, 0, r.stderr);
+  const rows = r.stdout.trimEnd().split('\n').filter(l => l.startsWith('- '));
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(l => l.length <= 80), rows.join('\n'));
+  assert.doesNotMatch(rows.find(l => l.startsWith('- gone:')), /~\d+t/);
+  assert.match(rows.find(l => l.startsWith('- ok:')), / ~100t$/);
+});
+
+test('index: collapsed scope line sums only notes whose stat succeeded', () => {
+  const bank = tmp();
+  for (let i = 0; i < 130; i++) put(bank, `knowledge/p8/n${i}.md`, note('s'));
+  const r = indexWithStatFail(bank, 'p8', ['n0', 'n1']);
+  assert.equal(r.status, 0, r.stderr);
+  const line = r.stdout.split('\n').find(l => l.startsWith('- knowledge/p8'));
+  assert.match(line, / ~(\d+)t$/); assert.equal(Number(line.match(/ ~(\d+)t$/)[1]), Math.ceil(128 * 400 / 4)); // 2 failed stats excluded
+  assert.ok(line.length <= 80);
+});
+
 test('index: a dangling symlink note in knowledge/ does not crash (context exits 0)', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'knowledge/p6/ok.md', note('fine'));

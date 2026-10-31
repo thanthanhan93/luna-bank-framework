@@ -17,7 +17,7 @@ function recentData(days, deep = true) {
     try { st = statSync(file); } catch { /* stat failed: keep the entry (closed time known), no size tag */ }
     if (!t) { if (!st) continue; t = st.mtimeMs; approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, bytes: st?.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, bytes: st?.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur, raw: isStub(f) ? ft : '' }); // raw: stub text kept for the transcript tag (no second read)
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -27,7 +27,7 @@ function recentData(days, deep = true) {
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   const res = names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
   if (deep) for (const { entries } of res) { // newest stub's raw transcript size tag; all file I/O stays here, recent() only formats
-    const s = entries.find(e => e.stub), tr = s && stubTranscript(load2(s.open));
+    const s = entries.find(e => e.stub), tr = s && stubTranscript(s.raw);
     if (tr) try { s.tag = costTag(statSync(tr).size); } catch { /* missing transcript: no tag */ }
   }
   return res;
