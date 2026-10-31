@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, dirs, load, load2, clip, OUT_MAX, SKILL_DESC_MAX } from './paths.mjs';
+import { BANK, mds, dirs, load, load2, clip, OUT_MAX, SKILL_DESC_MAX, SKILLS_DIR } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
@@ -94,14 +94,14 @@ export function indexOutput(proj) {
 // Project skills only (global skills are linked into the skills dir). Only the description is clipped; the absolute path stays whole.
 export function skillsOutput(proj) {
   if (!proj) return '';
-  const root = join(BANK, 'skills', proj), items = [];
+  const root = join(BANK, SKILLS_DIR, proj), items = [];
   for (const name of dirs(root).sort()) {
     const file = join(root, name, 'SKILL.md'), p = existsSync(file) ? load(file) : null;
     if (!p || !p.fm || !p.fm.description) continue;
     items.push(`- ${name}: ${clip(String(p.fm.description), SKILL_DESC_MAX)} (${file})`);
   }
   if (!items.length) return '';
-  const head = `# SKILLS: project skills under ${BANK}/skills/${proj} (read the SKILL.md when a trigger matches)`;
+  const head = `# SKILLS: project skills under ${BANK}/${SKILLS_DIR}/${proj} (read the SKILL.md when a trigger matches)`;
   // head + shown (+ overflow line) stay within SKILLS_MAX lines and under OUT_WARN chars, so cap() never cuts a line
   const more = n => `- (+${n} more not listed)`, size = ls => ls.join('\n').length + 1;
   let shown = items.length > SKILLS_MAX - 1 ? items.slice(0, SKILLS_MAX - 2) : items;

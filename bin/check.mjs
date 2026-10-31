@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
+import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX, SKILLS_DIR } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
-import { lintSkills, skillsWarnings } from './skills.mjs';
+import { lintSkills, skillsWarnings } from './skills-lint.mjs';
 import { isUrlSource } from './util.mjs';
 import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
@@ -68,7 +68,7 @@ export function checkData() {
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   const projects = new Set();
-  for (const k of ['rules', 'work', 'knowledge', 'skills']) for (const p of dirs(join(BANK, k))) projects.add(p);
+  for (const k of ['rules', 'work', 'knowledge', SKILLS_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
   const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
   if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
@@ -91,7 +91,7 @@ export function checkData() {
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
-  for (const k of ['rules', 'work', 'knowledge', 'skills']) for (const f of mdsDeep(join(BANK, k))) {
+  for (const k of ['rules', 'work', 'knowledge', SKILLS_DIR]) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;
