@@ -47,3 +47,16 @@ export function stubNoise(content) {
   const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }
+
+export const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
+
+// Rendering: a section is `<name>:` plus its lines, empty when there are none.
+export const stubSec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
+export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${stubSec('assistant final', S.asstLines)}`;
+// Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch}; body and sig are pre-rendered.
+export const stubText = ({ event, wrote, sid, transcript, cwd, branch, body, sig }) => {
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  return `# Log stub (${event}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${transcript}\ncwd: ${cwd}\nbranch: ${branch}\n${body}${sig}\n${cur}\n`;
+};
+// Turn and tool counters of a stub: with extractSignals, what decides whether a rewrite keeps the `curated:` marker.
+export const stubCounts = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`;

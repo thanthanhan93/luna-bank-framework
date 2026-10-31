@@ -9,7 +9,7 @@ import { parse, setFm } from './infra/frontmatter.mjs';
 import { SECRETS } from './infra/secrets.mjs';
 import { setClosedFrontmatter } from './entity/log.mjs';
 import { closeLogFile } from './logs.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, stubCounts, USER_MAX, ASSISTANT_MAX } from './entity/stub.mjs';
 import * as piSource from './stub-pi.mjs';
 import * as claudeSource from './stub-claude.mjs';
 import * as opencodeSource from './stub-opencode.mjs';
@@ -26,7 +26,6 @@ import * as opencodeSource from './stub-opencode.mjs';
 const SOURCES = [piSource, claudeSource, opencodeSource];
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
-const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
 // (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
@@ -162,11 +161,8 @@ function stubRun(h, proj) {
   const d = new Date(), name = stub || stubName(d, id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
-  const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-  const body = `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${sec('user', S.userLines)}${sec('denied', S.denied)}${sec('bank writes', S.bankWrites.map(w => `- ${w}`))}${sec('assistant final', S.asstLines)}`;
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
-  const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(branch() || '?')}\n${body}${sig}\n${cur}\n`;
-  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
+  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd, branch: one(branch() || '?'), body: stubBody(S), sig });
+  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = stubCounts, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
   const out = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent;
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }
