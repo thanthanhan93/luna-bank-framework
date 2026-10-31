@@ -25,7 +25,7 @@ export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // sole 
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
-  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
+  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(f => isStub(f) && !stubNoise(load2(join(BANK, 'work', proj, 'log', f)))).length };
 }
 
 export function extractSignals(content) {
