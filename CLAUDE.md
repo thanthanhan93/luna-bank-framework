@@ -28,6 +28,6 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - Process boundary: hooks and adapters spawn `bin/bank.mjs` as a CLI; nothing imports across it.
 
 ## Commands
-- Tests: `node --test --test-reporter=dot bin/ adapters/ tools/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
+- Tests: `node --test --test-reporter=dot bin/ adapters/ tools/ eval/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
 - Bank check: `node bin/bank.mjs check`
 - Eval: `node eval/run.mjs --dry` (no model); live `node eval/run.mjs --model sonnet --jobs 4`, control `--no-bank`. See `eval/README.md`.
