@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { isUrlSource, lintSkills, skillsWarnings } from './skills.mjs';
 import { SECRETS } from './secrets.mjs';
@@ -113,15 +113,15 @@ export function checkData() {
     const tag = p || 'global';
     const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
     if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hooks run `glossary` + `protocol` + plain `rules`; opencode runs `glossary` + `protocol` + `rules --global` + `index`
-    for (const [name, o] of [['rules', r], ['index', i]]) bound(`context ${name} (${tag})`, o);
+    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p), k = skillsOutput(p); // CC hooks run `glossary` + `protocol` + plain `rules`; opencode runs `glossary` + `protocol` + `rules --global` + `index` + `skills`
+    for (const [name, o] of [['rules', r], ['index', i], ['skills', k]]) bound(`context ${name} (${tag})`, o);
     for (const [name, o] of [['rules', r], ['rules --global', g]]) {
       const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
       if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
-    const oc = gl.length + pr.length + g.length + i.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode glossary + protocol + rules --global + index ${oc} chars`);
+    const oc = gl.length + pr.length + g.length + i.length + k.length;
+    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index + skills ${oc} chars, limit ${OC_MAX}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
   warn.push(...skillsWarnings({ bank: BANK }).map(m => `warn: ${m}`));
