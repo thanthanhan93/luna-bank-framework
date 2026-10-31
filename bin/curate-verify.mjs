@@ -1,9 +1,11 @@
 // curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse, bodyOf, FM_RE, canQuoteDesc } from './frontmatter.mjs';
-import { BANK, SKILL_DESC_MAX } from './paths.mjs';
-import { readJson } from './util.mjs';
+import { parse, bodyOf, FM_RE, canQuoteDesc } from './infra/frontmatter.mjs';
+import { SKILL_DESC_MAX } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { readJson } from './infra/util.mjs';
+import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,

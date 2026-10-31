@@ -98,6 +98,36 @@ test('serve: state flags curated/dead/done', async () => {
   } finally { srv.kill(); }
 });
 
+test('serve: skills layer is listed and deletable/restorable; parked state follows taken > blocked > parked', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash'), sk = 'skills/global/my-skill/SKILL.md';
+  put(bank, sk, '---\nname: my-skill\ndescription: d\n---\nbody\n');
+  put(bank, 'work/p/backlog/park.md', '# park\n- [ ] do when x happens\n');
+  put(bank, 'work/p/backlog/park-taken.md', '# pt\n- [ ] do when x\n'); put(bank, 'work/p/backlog/park-taken.claim', 'sess1\n');
+  put(bank, 'work/p/backlog/park-blocked.md', '# pb\n- [ ] do when x (blocked: y)\n');
+  put(bank, 'work/p/backlog/plain.md', '# plain\n- [ ] do\n- [ ] more when x\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
+    const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
+    const st = async () => (await call('/api/state')).json();
+    let s = await st();
+    assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'skills']);
+    assert.ok(s.files.some(f => f.p === sk));
+    const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
+    assert.equal(stOf('park'), 'parked'); assert.equal(stOf('park-taken'), 'taken'); assert.equal(stOf('park-blocked'), 'blocked'); assert.equal(stOf('plain'), undefined);
+
+    assert.equal((await call(`/api/file?p=${sk}`)).status, 200);
+    assert.equal((await call(`/api/file?p=${sk}`, 'DELETE')).status, 204);
+    assert.ok(!existsSync(join(bank, sk)));
+    s = await st();
+    assert.deepEqual(s.trash.map(x => x.p), [sk]);
+    assert.equal((await call(`/api/restore?id=${s.trash[0].id}&p=${sk}`, 'POST')).status, 204);
+    assert.ok(existsSync(join(bank, sk)));
+    assert.ok((await st()).files.some(f => f.p === sk));
+  } finally { srv.kill(); }
+});
+
 test('serve: /api/search returns hits and handles empty q', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'knowledge/p/note.md', '---\nsummary: note about quokka\n---\nDistinctiveQuokkaWord in body\n');

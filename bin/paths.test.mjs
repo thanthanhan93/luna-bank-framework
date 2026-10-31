@@ -2,8 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { inRoot, mdsDeep } from './paths.mjs';
-import { tmp, put } from './testkit.mjs';
+import { spawnSync } from 'node:child_process';
+import { inRoot } from './infra/roots.mjs';
+import { mdsDeep } from './infra/fs.mjs';
+import { tmp, put, mkrepo } from './testkit.mjs';
+
+test('git() timeout follows BANK_GIT_TIMEOUT_MS', () => {
+  const repo = mkrepo('tm-repo', 'trunk');
+  const src = new URL('./infra/git.mjs', import.meta.url).pathname;
+  const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.branch(${JSON.stringify(repo)})))`;
+  const env = { ...process.env, BANK_GIT_TIMEOUT_MS: '1' };
+  assert.equal(spawnSync('node', ['-e', code], { env, encoding: 'utf8' }).stdout, '');
+  const env2 = { ...process.env };
+  delete env2.BANK_GIT_TIMEOUT_MS;
+  assert.equal(spawnSync('node', ['-e', code], { env: env2, encoding: 'utf8' }).stdout, 'trunk');
+});
 
 test('mdsDeep: missing dir is [] (default and soft)', () => {
   const d = join(tmp(), 'nope');

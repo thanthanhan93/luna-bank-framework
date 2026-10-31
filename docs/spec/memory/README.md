@@ -25,7 +25,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context protocol | context rules | context index | context skills | context agent <role> | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg] | skills-sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
-bin/curate.mjs                            # curate dispatcher + bin/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
+bin/curate.mjs                            # curate dispatcher + bin/infra/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
@@ -46,7 +46,8 @@ skills/<project>/<name>/SKILL.md          # learned skill, one project; listed i
 work/<project>/backlog/<id>.md            # one file per open item; format below
 work/<project>/backlog/<id>.claim         # atomic claim file (linkSync), content = branch name
 work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg only
-work/<project>/docs/<date>-<slug>.md      # proposals/design/analysis docs when repo forbids docs; not in INDEX
+work/<project>/docs/<date>-<slug>-<type>.md      # plans always; other types when repo forbids docs; not in INDEX
+work/<project>/RENAMES.md                 # old name -> new name for renamed work docs
 work/<project>/log/*.md                   # one short file per session, name in protocol/protocol.md; read by the curator, marked `curated: <run-id> <hash12>`, never deleted
 work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
@@ -159,7 +160,7 @@ Context is about 5-6k tokens:
 | Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) |
 | Handoff | `work/<project>/handoff/<branch>.md` | session (`/handoff`) | session | session (`/handoff` overwrite) | session (`backlog done`) |
 | Rules | `rules/<project\|global>/<slug>.md` | explicit user order (logged) / /curate | session / /curate | explicit user order (logged) / /curate | explicit user order (logged) / /curate (`rm`) |
-| Work doc | `work/<project>/docs/<date>-<slug>.md` | session | session | session | session |
+| Work doc | `work/<project>/docs/<date>-<slug>-<type>.md` | session | session | session | session |
 
 Formats and per-type rules live in the reference files under [`protocol/`](../../../protocol/) (`log.md`, `backlog.md`, `handoff.md`, `knowledge.md`), loaded on demand via `${BANK_REF}`.
 
@@ -170,7 +171,7 @@ The curator never reads the CLI transcript; for a session without a log it reads
 Where a project's ADRs and specs live is per project or company. WORK is always in the bank.
 
 - In the project repo: search its `docs/` with `rg`; nothing is copied.
-- When the repo does not hold them (e.g. it forbids docs): proposals, specs, reports, and design notes go in `work/<project>/docs/<date>-<slug>.md` (free form, not in INDEX, not searched as knowledge; `rg` searches it alongside repo `docs/`); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
+- Plans always go here; when the repo does not hold the other docs (e.g. it forbids docs): types per the glossary Work doc entry go in `work/<project>/docs/<date>-<slug>-<type>.md` (free form, not in INDEX, not searched as knowledge; `rg` searches it alongside repo `docs/`); only settled facts or decisions become short notes in `knowledge/<project>/` pointing at the work doc.
 - In Confluence or Jira: the URLs go in the overview `## Docs` section.
 
 Every project has `knowledge/<project>/overview.md` (folder = bank project name): `summary` says what the project does; body lists aliases, repo path, where its docs live (one of the above), entry points. A session that finds none writes it from the repo (`source: <repo>/README.md`). It is a living note: changed by the user (`/overview` or explicit order) and by sessions (pointers only); /curate reads it for the repo path and never writes it; shape defined in [protocol/knowledge.md](../../../protocol/knowledge.md); invalidated only when the project is gone or renamed. Cross-project lookup is by rule ([protocol.md](../../../protocol/protocol.md)), not INDEX: a named project → `bank search <name>` (protocol Read); an unnamed system → `rg -m1 '^summary:' knowledge/*/overview.md`.

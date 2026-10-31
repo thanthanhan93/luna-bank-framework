@@ -1,7 +1,142 @@
 # Changelog
-<!-- covered through: c861ea5 -->
+<!-- covered through: 59023af -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-10-31 · auto mode skill
+### Added
+- skills: `auto-mode` runs a goal unattended through `orchestrate`; critic rounds replace its user checkpoints, it asks only to merge or for irreversible or outward-facing actions (60f50df); PR review runs once, real defects only (09b13bc)
+
+## 2026-10-31 · skills layer
+### Added
+- skills: bank `skills/<project>/<name>/SKILL.md` and `skills/global`; `bank skills-sync` links global skills into the harness skills dir, healing moved links (e1b036b, 3845df1, e6f0f19)
+- context: `context skills` lists project skills (name, description, path; max 40 lines) at session start (da4b510, 78bc78e)
+- opencode: runs skills-sync and loads the skills index at session start (fc0b356)
+- pi: gets the skills index and `skillPaths` for bank skills (408049d)
+- check: lints skills frontmatter, scans skills for secrets (31f34dc); warns on description budget overflow and name collisions (3edd8ce); counts skills in the opencode context total (ae15a2c)
+- setup: new bank skeleton includes `skills/global` (65cd8e1)
+### Changed
+- uninstall: removes bank skill links (1db57f0)
+### Removed
+- repo: `auto-learn-skills/` moved to the bank (177f1e7)
+
+## 2026-10-31 · work doc naming
+### Changed
+- protocol: work docs are named `<date>-<slug>-<type>.md`, type one of plan, proposal, spec, report, design, eval, audit (7823870, d791be8)
+- protocol: backlog item takes an optional `Plan:` line with the plan's bank path; writing-plans writes it, orchestrate reads it (7823870, 7bff18c)
+
+## 2026-10-30 · pi toolcall fix
+### Fixed
+- pi: git-guard reads `event.toolName`, so it fires on pi `tool_call` events (2b35264)
+
+## 2026-10-30 · pi context reinject
+### Fixed
+- pi: bank context is re-appended to the system prompt on every run; pi reset it after the first run (706bd25)
+
+## 2026-10-30 · log heading lint
+### Fixed
+- check: `# Done:` style markdown headings in a log are flagged, and plain headings with an inline `Done:` are parsed (ac0a3df)
+- protocol: log format names the plain headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:`, no `#` (ac0a3df)
+
+## 2026-10-30 · invalid note lint
+### Fixed
+- check: path lint skips knowledge notes marked `invalid_at` (f412414)
+
+## 2026-10-30 · pi adapter
+### Added
+- pi: user-level extension `adapters/pi/bank.ts` injects bank context at session start (a31874f)
+- pi: blocks bash through git-guard (71df5ac); runs context-guard at `agent_settled` (8958d6e)
+- pi: writes log stubs at shutdown and compaction, signals read from the session JSONL (57d0ab1, e7d2f1a); SessionEnd stamps `closed` on stubs (8ad4bb2)
+- pi: serves bank skills through `skillPaths`; `/curate` is user-only (1545c6b)
+- setup: `bank setup` links the pi extension at user level (b5ca367)
+### Fixed
+- pi: git-guard matches tool casing; `sync --bg` no longer waits on stdin (a9ef73e)
+
+## 2026-10-30 · pr flow
+### Changed
+- pr: skill merges `origin/main` before writing the body (69c45ae)
+- orchestrate: merge `origin/main` before the PR; implementer runs a live smoke before reporting done (5d4b054)
+
+## 2026-10-30 · curate decision ledger
+### Added
+- curate: one durable ledger `curate/decisions.jsonl` for writer and drafter skips and user declines; `declined.jsonl` is migrated into it (2f8847d)
+- curate: `inputs` writes bounded `decisions-rule.txt` and `decisions-note.txt` slices; drafter and writer read them (2f8847d)
+- curate: `apply` records user declines and `commit` records agent skips in the ledger; writer manifest carries `skipped_before`, shown by `apply --show` and the report (2f8847d)
+- check: validates `curate/decisions.jsonl` (2f8847d)
+
+## 2026-10-30 · layer definitions
+### Changed
+- protocol: a rule needs four conditions (self-hidden trigger, determinate behaviour, witnessed source, not demotable); a knowledge note passes a four-clause test (external and stable, re-checkable, atomic, not cheaply recoverable) (ed107f3)
+- curate: drafter and writer judge claims by those definitions; verify accepts a log citation only when the cited line carries its own `(source: ...)`; rule files always carry `source:`, never a URL (ed107f3)
+
+## 2026-10-30 · curate funnel
+### Added
+- curate: `inputs` step writes `index.txt`, `rules.json`, `skills.txt` into the run dir (2e349dc); repo-grep pre-step finds claims the repo already holds (b889a13, 7ac7f30)
+- curate: `validate` splits claims into fact and lesson files (96bef43); `apply --veto-notes` and `--decline-reasons` (87c3222); `apply --show` prints the writer manifest and decline hints (89e294f)
+- cli: `bank context agent <role>` prints a curate role prompt (c9393cd)
+- eval: drafter as third `curate-roles` role (51ddd23)
+### Changed
+- curate: one writer session and one drafter session replace per-batch agents; the `curate-dedup` agent is gone (829225f, 418b2d0, e4ecc58)
+- curate: extractor emits `{line,section,claim,label,scope,keep}`, reads only its sliced sections (84292f8, 904cf24)
+- curate: writer returns one manifest, each claim `new|updated|skip` with a reason; verify checks claim ids (1697aa5, f8a18f2)
+- curate: drafts need a `decline_hint` and non-log evidence (418b2d0, d0932db)
+- curate: extractor, writer, drafter agents pinned to haiku (4a8a69e)
+- curate: commit body comes from the writer manifest and `apply.json` (9a58ff3); `/curate` skill rewritten for the pipeline (d3e849b)
+- check: validates the heading anchors the role prompts slice (f6a48a9)
+- protocol: glossary has one heading per term; protocol and log files grouped under `##` headings (fa28453, df61367)
+### Fixed
+- curate: run ids unique per second (7060019); prep routes blank-slice units to noise and validate accepts an empty candidate list (220c3ae)
+- curate: repo-path stripping handles `)`; `apply.json` records applied notes and the body drops vetoed ones (c1cf4e5)
+### Removed
+- curate: `todos` command and the todo label (92f5a2a, e745145)
+
+## 2026-10-29 · orchestrate plan bands
+### Changed
+- orchestrate: a design decision without a proposal gets one written first (M band); proposal and plan run at M, plan review by `critic` at L (9c082e4)
+
+## 2026-10-29 · cleanup fixes
+### Fixed
+- guards: project resolved through shared `paths.project`, submodule aware (29a2b67)
+- backlog, curate: dates written are local calendar dates, not UTC (29a2b67)
+- eval: default bank follows `MEMORY_BANK` (29a2b67)
+
+## 2026-10-28 · protocol context fixes
+### Changed
+- protocol: Read section states `bank search` indexes knowledge only (b12e786)
+- context: injected rules and glossary blocks get clear headers `# Bank rules & work` and `# Bank glossary` (e1f9b3d)
+- agents: `implementer` lives in shared `agents/`; setup links it for Claude Code and opencode (79b92b1)
+
+## 2026-10-28 · orchestrate and log rules
+### Changed
+- orchestrate: replies state changes only (0d7dada); red evidence judged from the implementer report (4fd06f6); plan check and dispatch read `Blocked by` edges, small same-shape tasks batch (b81f305); task-size cap exempts batched same-shape calls (f327257)
+- writing-plans: own fork with blocked-by edges, ruling and done bookkeeping, bank plan location (c667ddd); expand-contract for wide mechanical changes (f327257)
+- protocol: log items are `- ` bullets, empty is `- none`; Done carries work and pointer only; Facts need `(source: ...)` and an as-of date; Open holds backlog pointers only (3fa6807, 2e4ac5f)
+
+## 2026-10-28 · bank uninstall
+### Added
+- bank: `uninstall` removes setup symlinks and the Claude plugin, never the bank or framework files; `--dry` previews (4a605d5)
+
+## 2026-10-27 · pointer overviews
+### Added
+- overview: `/overview` skill keeps project pointer overviews current; linked as an opencode command by setup (82a98dd)
+- context: `context glossary` prints `protocol/glossary.md` at session start; `OC_MAX` raised to 22000 (82a98dd)
+- protocol: pointer overview template, entity recall (search any named entity), fact-on-explore save (82a98dd)
+### Changed
+- curate: extractor exempts pointers, writer and dedup route them to the overview; `apply --yes none` when every draft is declined (82a98dd)
+
+## 2026-10-27 · curate declined drafts
+### Added
+- curate: declined rule drafts recorded in `rules/declined.jsonl`; a returning draft is tagged `declined_before`, skips need a reason, `apply --show` prints a SKIPPED block (ad4cf56)
+
+## 2026-10-27 · skill-only rules
+### Changed
+- orchestrate: task-size cap, required checklist items, verifier-only constraint, one critic per artifact, stacked-PR retarget live in the skill (b04d247)
+- agents: `critic` groups findings by root cause (b04d247)
+
+## 2026-10-27 · source and drafter
+### Changed
+- protocol: knowledge notes define `source` (file or commit, then URL, then user quote) (e2d47a1)
+- curate: drafter writes the rule body only; the script adds frontmatter (c39e380)
 
 ## 2026-10-27 · guards log nudge
 ### Changed

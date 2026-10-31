@@ -15,7 +15,7 @@ const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.m
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
 const TIMEOUT_MS = 5000;
 
-// mirrors bin/paths.mjs BANK (process boundary: no import): $MEMORY_BANK > realpath ~/.config/luna-bank/bank > ~/bank.
+// mirrors bin/infra/roots.mjs BANK (process boundary: no import): $MEMORY_BANK > realpath ~/.config/luna-bank/bank > ~/bank.
 // A function, read per call: MEMORY_BANK may change between calls (tests).
 function bankPath(): string {
   if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;

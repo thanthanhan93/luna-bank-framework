@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow } from './testkit.mjs';
 import { skipDecisions } from './curate-commit.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 

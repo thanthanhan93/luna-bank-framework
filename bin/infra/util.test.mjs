@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from './testkit.mjs';
+import { tmp } from '../testkit.mjs';
 import { one, readJson, writeJson, isUrlSource } from './util.mjs';
 
 test('util: writeJson mkdirs and formats, readJson roundtrips, one collapses whitespace', () => {

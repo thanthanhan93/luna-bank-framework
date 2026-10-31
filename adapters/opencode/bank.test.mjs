@@ -66,6 +66,14 @@ test('system prompt: glossary once, right before the protocol; cached between; a
   assert.equal(count(await p.system('sg1'), G), 1);
 });
 
+test('BANK_ADAPTER_TIMEOUT_MS is honoured: a 1 ms budget yields an empty system prompt, the default budget works', async () => {
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '1';
+  try { assert.equal(await (await load()).system('to1'), ''); }
+  finally { process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
+  assert.match(await (await load()).system('to2'), /STATE P4/);
+});
+
 test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
   const prev = process.env.MEMORY_BANK;
   process.env.MEMORY_BANK = join(t(), 'missing');
@@ -154,9 +162,10 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
   p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
-  for (let i = 0; i < 200; i++) {
+  // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
+  for (const end = Date.now() + 15000; Date.now() < end;) {
     if ((await p.system('ses_main1')).includes('context-guard')) break;
-    await new Promise(f => setTimeout(f, 50));
+    await new Promise(f => setTimeout(f, 25));
   }
   assert.match(await p.system('ses_main1'), /context-guard/);
   // after compaction: gone

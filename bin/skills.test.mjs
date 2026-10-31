@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, symlinkSync, lstatSync, readlinkSync, realpat
 import { join } from 'node:path';
 import { tmp, mkEnv, runEnv } from './testkit.mjs';
 import * as P from './paths.mjs';
-const { HOME, ROOT } = P;
+import { HOME, ROOT } from './infra/roots.mjs';
 import * as S from './skills.mjs';
 import * as L from './skills-lint.mjs';
 

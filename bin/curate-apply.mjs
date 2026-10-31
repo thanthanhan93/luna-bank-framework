@@ -2,12 +2,12 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setFm, quoteDesc } from './frontmatter.mjs';
-import { BANK } from './paths.mjs';
-import { readJson, writeJson, one } from './util.mjs';
+import { setFm, quoteDesc } from './infra/frontmatter.mjs';
+import { BANK } from './infra/roots.mjs';
+import { readJson, writeJson, one } from './infra/util.mjs';
 import { lessonGroups, groupSrc, layerOf, skillName, LAYER } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 function showDrafts(R, ctx) {
   const { has } = ctx;

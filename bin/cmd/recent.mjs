@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { BANK, NO_BANK } from '../paths.mjs';
+import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { recent } from '../recent.mjs';
 
 export default {

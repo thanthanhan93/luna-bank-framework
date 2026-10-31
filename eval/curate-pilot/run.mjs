@@ -5,8 +5,8 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { readJson } from '../../bin/util.mjs';
-import { BANK } from '../../bin/paths.mjs';
+import { readJson } from '../../bin/infra/util.mjs';
+import { BANK } from '../../bin/infra/roots.mjs';
 import { isStub, sessionOf } from '../../bin/logs.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
@@ -29,7 +29,7 @@ const arms = opt.arm === 'all' ? ALL : [opt.arm];
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
-const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json')); // resolved at startup: real bank, read-only
+const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth-eval.json')); // resolved at startup: real bank, read-only
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
 const gt = readJson(GT_PATH);
 

@@ -3,9 +3,11 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
-import { BANK, isDir, project } from './paths.mjs';
-import { SECRETS } from './secrets.mjs';
-import { today } from './time.mjs';
+import { BANK } from './infra/roots.mjs';
+import { project } from './infra/git.mjs';
+import { isDir } from './infra/fs.mjs';
+import { SECRETS } from './infra/secrets.mjs';
+import { today } from './infra/time.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';

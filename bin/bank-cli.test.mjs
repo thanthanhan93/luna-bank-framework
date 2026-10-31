@@ -132,11 +132,11 @@ test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS en
   assert.equal(fresh.stdout.trim(), 'function');
 });
 
-test('bin/paths.mjs exports NO_BANK matching CLI missing-bank output and cmd files do not import registry.mjs', async () => {
+test('bin/infra/roots.mjs exports NO_BANK matching CLI missing-bank output and cmd files do not import registry.mjs', async () => {
   const missing = join(tmp(), 'no-such-bank');
-  const mod = await import('./paths.mjs');
+  const mod = await import('./infra/roots.mjs');
   assert.equal(typeof mod.NO_BANK, 'string');
-  const sub = spawnSync(process.execPath, ['-e', "import('./bin/paths.mjs').then(m=>process.stdout.write(m.NO_BANK + '\\n'))"], {
+  const sub = spawnSync(process.execPath, ['-e', "import('./bin/infra/roots.mjs').then(m=>process.stdout.write(m.NO_BANK + '\\n'))"], {
     cwd: REPO_ROOT,
     env: { ...process.env, MEMORY_BANK: missing },
     encoding: 'utf8',

@@ -5,9 +5,11 @@
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FM_RE } from './frontmatter.mjs';
+import { FM_RE } from './infra/frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
-import { BANK, FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, dirs, realOrSelf, underDir } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR } from './paths.mjs';
+import { dirs, realOrSelf, underDir } from './infra/fs.mjs';
 import { isOurs, skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';

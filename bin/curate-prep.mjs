@@ -1,10 +1,12 @@
 // curate prep: group fresh session logs and stubs into batches and write run manifests.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
-import { BANK, dirs, mds, load2, project } from './paths.mjs';
+import { unitHash, isCuratedText, parse } from './infra/frontmatter.mjs';
+import { BANK } from './infra/roots.mjs';
+import { project } from './infra/git.mjs';
+import { dirs, mds, load2 } from './infra/fs.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
-import { writeJson } from './util.mjs';
+import { writeJson } from './infra/util.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {

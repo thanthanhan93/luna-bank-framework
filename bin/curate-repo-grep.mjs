@@ -4,7 +4,7 @@ import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { BANK } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
 import { readJson, writeJson } from './curate-lib.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;

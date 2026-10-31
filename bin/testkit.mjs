@@ -7,6 +7,10 @@ import assert from 'node:assert/strict';
 import { after } from 'node:test';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
+// Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
+process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
+// Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
+process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };

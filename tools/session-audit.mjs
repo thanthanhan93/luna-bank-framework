@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { today as localToday } from '../bin/time.mjs';
+import { today as localToday } from '../bin/infra/time.mjs';
 
 const READ_BIG_LINES = 300, BASH_BIG_BYTES = 15000, CW_REBUILD_TOKENS = 30000, BIG_ITEM_TOKENS = 4000;
 const TOP_SOURCES = 12, TOP_ITEMS = 8, TOP_RUNS = 5, TOP_FILES = 5, CHARS_PER_TOKEN = 3.5, IMAGE_BYTES = 6000;

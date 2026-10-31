@@ -1,10 +1,10 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash } from './frontmatter.mjs';
-import { BANK } from './paths.mjs';
-import { one, readJson, writeJson } from './util.mjs';
-import { DATE_RE } from './time.mjs';
+import { unitHash } from './infra/frontmatter.mjs';
+import { BANK } from './infra/roots.mjs';
+import { one, readJson, writeJson } from './infra/util.mjs';
+import { DATE_RE } from './infra/time.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -35,7 +35,7 @@ export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
-export { one, readJson, writeJson }; // owned by util.mjs (one owner per invariant); re-exported for the curate layer
+export { one, readJson, writeJson }; // owned by infra/util.mjs (one owner per invariant); re-exported for the curate layer
 
 // ---- pure helpers (exported for tests) ----
 

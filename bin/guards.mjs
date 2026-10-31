@@ -3,7 +3,8 @@ import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, close
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { BANK, project } from './paths.mjs';
+import { BANK } from './infra/roots.mjs';
+import { project } from './infra/git.mjs';
 import { isStub } from './logs.mjs';
 import { claimedBy } from './backlog.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;

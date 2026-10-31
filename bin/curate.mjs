@@ -4,9 +4,10 @@
 // knowledge/; this file is the only writer of backlog, markers and the commit.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash } from './frontmatter.mjs';
-import { BANK, gitBank } from './paths.mjs';
-import { one, readJson } from './util.mjs';
+import { unitHash } from './infra/frontmatter.mjs';
+import { BANK } from './infra/roots.mjs';
+import { gitBank } from './infra/git.mjs';
+import { one, readJson } from './infra/util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
 import { verify } from './curate-verify.mjs';
@@ -20,7 +21,7 @@ export {
   reportSlug, reportPath, reportSrc, summaryLines, validateReport,
   appendTodo, outcomeLines,
 } from './curate-lib.mjs';
-export { unitHash }; // re-exported from frontmatter.mjs for tests
+export { unitHash }; // re-exported from infra/frontmatter.mjs for tests
 
 const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 

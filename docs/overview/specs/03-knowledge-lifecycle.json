@@ -38,7 +38,7 @@
       "sublabel": "PreCompact & End",
       "stage": 0,
       "row": 0,
-      "tag": "hooks.json:26-53",
+      "tag": "hooks.json:44-71",
       "sources": [
         {
           "path": "hooks/hooks.json",
@@ -55,7 +55,7 @@
       "sublabel": "context startup",
       "stage": 0,
       "row": 3,
-      "tag": "hooks.json:3-25",
+      "tag": "hooks.json:3-43",
       "sources": [
         {
           "path": "hooks/hooks.json",

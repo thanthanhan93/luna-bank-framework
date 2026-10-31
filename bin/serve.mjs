@@ -1,20 +1,22 @@
 #!/usr/bin/env node
 // Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
-// Lists .md under rules/ knowledge/ work/; delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/serve.html (re-read per request).
+// Lists .md under rules/ knowledge/ work/ skills/; delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/serve.html (re-read per request).
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
+import { BANK as BANK0 } from './infra/roots.mjs';
+import { gitBank } from './infra/git.mjs';
+import { mdsDeep } from './infra/fs.mjs';
 import { items, backlogOf, itemRel } from './backlog.mjs';
-import { parse, isCuratedText } from './frontmatter.mjs';
+import { parse, isCuratedText } from './infra/frontmatter.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
 const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
-const KINDS = ['rules', 'knowledge', 'work'];
+const KINDS = ['rules', 'knowledge', 'work', 'skills']; // the page gets this list as `kinds` in /api/state (one owner)
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
@@ -41,10 +43,10 @@ function state() {
   }
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
-    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked)) f.state = x.owner ? 'taken' : 'blocked'; }
+    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked || x.parked)) f.state = x.owner ? 'taken' : x.blocked ? 'blocked' : 'parked'; }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
-  return { bank: BANK, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
+  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
 }
 
 // rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
@@ -52,7 +54,7 @@ const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f)
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
 
 function restore(id, p) {
-  if (!/^\d+$/.test(id || '') || !/^(rules|knowledge|work)\/.+\.md$/.test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
+  if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+\\.md$`).test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
   const src = join(TRASH, id, p), dst = join(BANK, p);
   if (!existsSync(src)) return [404, 'not in trash'];
   if (taken(dst)) return [409, `${p} exists again; delete or rename it first`];
