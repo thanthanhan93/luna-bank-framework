@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/paths.mjs';
+import { est, usefulOf } from './tokens.mjs';
 
 export const defaultBank = () => BANK;
 
@@ -22,14 +23,22 @@ export function score(got, expected, k) {
   };
 }
 
-// runners: { name: async (q) => [path, ...] | null (n/a) }. Returns { perQuery, summary } where summary[name][group].
+// runners: { name: async (q) => { paths, hits: Hit[]|null, status: string|null } | null (n/a) }. Returns { perQuery, summary } where summary[name][group].
 export async function evaluate(queries, runners, k = 5) {
   const perQuery = [];
   for (const q of queries) {
     const row = { q: q.q, expected: q.expected, lang: q.lang, kind: q.kind, modes: {} };
     for (const [name, run] of Object.entries(runners)) {
-      const got = await run(q.q);
-      row.modes[name] = got ? { got: got.slice(0, k), ...score(got, q.expected, k) } : null;
+      const r = await run(q.q);
+      if (!r) { row.modes[name] = null; continue; }
+      let tok = null, useful_tok = null;
+      if (r.hits) {
+        const { formatPlain } = await import('../bin/search.mjs');
+        const text = formatPlain({ status: r.status, hits: r.hits });
+        tok = est(text);
+        useful_tok = q.expected.length ? usefulOf({ pairs: [{ name: 'Bash', input: { command: `node "bank.mjs" search ${JSON.stringify(q.q)}` }, text }], index: '' }, q.expected).useful_tok : 0;
+      }
+      row.modes[name] = { got: r.paths.slice(0, k), ...score(r.paths, q.expected, k), tok, useful_tok };
     }
     perQuery.push(row);
   }
@@ -43,9 +52,13 @@ export async function evaluate(queries, runners, k = 5) {
       const ms = perQuery.filter(f).map(r => r.modes[name]);
       if (ms.some(m => !m)) { summary[name][g] = null; continue; }
       const pos = ms.filter(m => m.recall !== null);
+      const costed = ms.every(m => m.tok !== null);
+      const sumTok = costed ? ms.reduce((a, m) => a + m.tok, 0) : null;
       summary[name][g] = {
         n: pos.length, recall: mean(pos.map(m => m.recall)), hit1: mean(pos.map(m => m.hit1)), mrr: mean(pos.map(m => m.mrr)),
         answered: ms.filter(m => m.answered !== null).reduce((s, m) => s + m.answered, 0), empty: ms.length - pos.length,
+        tok: costed ? mean(ms.map(m => m.tok)) : null,
+        useful: costed ? (sumTok ? ms.reduce((a, m) => a + m.useful_tok, 0) / sumTok : 0) : null,
       };
     }
   }
@@ -62,7 +75,7 @@ function rgBaseline(bank, k) {
       try { out = execFileSync('rg', ['-i', '-l', '-F', '--', w, 'knowledge'], { cwd: bank, encoding: 'utf8', maxBuffer: 1 << 26 }); } catch { /* no match */ }
       for (const p of out.split('\n').filter(Boolean)) counts.set(p, (counts.get(p) || 0) + 1);
     }
-    return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k).map(x => x[0]);
+    return { paths: [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k).map(x => x[0]), hits: null, status: null };
   };
 }
 
@@ -76,10 +89,10 @@ const pct = x => (x * 100).toFixed(0).padStart(3);
 function table(summary, groups) {
   const names = Object.keys(summary), lines = [];
   for (const g of groups) {
-    lines.push(`${g}`.padEnd(16) + 'recall@k  hit@1  MRR   (n / answered-of-empty)');
+    lines.push(`${g}`.padEnd(16) + 'recall@k  hit@1  MRR  tok/q  useful%  (n / answered-of-empty)');
     for (const n of names) {
       const s = summary[n][g];
-      lines.push('  ' + n.padEnd(14) + (s ? `${pct(s.recall)}%      ${pct(s.hit1)}%   ${s.mrr.toFixed(2)}  (${s.n}${s.empty ? ` / ${s.answered} of ${s.empty}` : ''})` : 'n/a (no embeddings)'));
+      lines.push('  ' + n.padEnd(14) + (s ? `${pct(s.recall)}%      ${pct(s.hit1)}%   ${s.mrr.toFixed(2)}  ${(s.tok === null ? 'n/a' : s.tok.toFixed(0)).padStart(5)}  ${(s.useful === null ? 'n/a' : `${pct(s.useful)}%`).padStart(7)}  (${s.n}${s.empty ? ` / ${s.answered} of ${s.empty}` : ''})` : 'n/a (no embeddings)'));
     }
   }
   return lines.join('\n');
@@ -89,7 +102,7 @@ function table(summary, groups) {
 export const searchRunner = (search, bank, k, mode) => async q => {
   let noEmbed = false;
   const r = await search(bank, q, { k, mode, warn: m => { if (/embeddings unavailable/.test(m)) noEmbed = true; } });
-  return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
+  return noEmbed && mode !== 'fts' ? null : { paths: r.hits.map(h => h.path), hits: r.hits, status: r.status };
 };
 
 async function main() {
@@ -99,8 +112,8 @@ async function main() {
   const bank = flag('bank', BANK);
   const qfiles = queryFiles(argv);
   const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
-  const { search } = await import('../bin/search.mjs');
-  const mk = mode => searchRunner(search, bank, k, mode);
+  const { searchFull } = await import('../bin/search.mjs');
+  const mk = mode => searchRunner(searchFull, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);
   if (rg) runners.rg = rg; else console.error('eval/search: rg not found; baseline skipped');
