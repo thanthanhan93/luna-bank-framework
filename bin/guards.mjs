@@ -3,7 +3,7 @@ import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, close
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { BANK, project } from './paths.mjs';
+import { BANK, project, GIT_MS } from './paths.mjs';
 import { isStub } from './logs.mjs';
 import { claimedBy } from './backlog.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
@@ -58,7 +58,7 @@ function gitGuard(input) {
   const cmd = String(h.tool_input.command);
   if (!/\bgit\s+(push|checkout|switch|commit|worktree)\b/.test(cmd)) return;
   const cwd = h.cwd || process.cwd();
-  const run = (bin, args, timeout = 2000) => {
+  const run = (bin, args, timeout = GIT_MS) => {
     try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
     catch { return null; }
   };

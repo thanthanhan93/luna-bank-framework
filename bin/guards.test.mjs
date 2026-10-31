@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, existsSync, utimesSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { join, delimiter } from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { SCRIPT, tmp, g, mkrepo } from './testkit.mjs';
 // Same sanitize rule as guards.mjs:9 (session id -> marker name).
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
@@ -142,6 +142,15 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no claimed/);
   assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
   assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
+});
+
+test('git-guard: git slower than 2s (loaded machine) still denies a checkout away from main', () => {
+  const repo = mkrepo('slow', 'main'), shim = tmp();
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(shim, 'git'), `#!/bin/sh\nsleep 3\nexec ${real} "$@"\n`); chmodSync(join(shim, 'git'), 0o755);
+  const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git checkout other' }, cwd: repo });
+  const r = spawnSync('node', [SCRIPT, 'git-guard'], { input, encoding: 'utf8', env: { ...process.env, PATH: shim + delimiter + process.env.PATH } });
+  assert.equal(r.status, 0); assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
 });
 
 test('git-guard: resolves project name inside a git submodule', () => {
