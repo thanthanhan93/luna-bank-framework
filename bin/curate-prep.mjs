@@ -35,10 +35,11 @@ export function prep(ctx) {
     writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
   }
   const stamp = runStamp();
+  const open = openRuns(cacheDir);
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
-    const held = new Set(openRuns(cacheDir).filter(r => r.project === p).flatMap(r => r.files));
+    const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
     const E = mds(dir).map(f => {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
