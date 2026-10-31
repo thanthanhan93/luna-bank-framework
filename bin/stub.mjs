@@ -1,5 +1,5 @@
 // SessionEnd/PreCompact log-stub hook: writes a transcript pointer when a session left no log. Used by: bank.mjs (log-stub), hooks/hooks.json
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, realpathSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync, realpathSync } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
