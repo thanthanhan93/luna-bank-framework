@@ -38,7 +38,7 @@ The documented "leaf" list is a closed core set, not import-free.
 Computed layers: `frontmatter` L0, `paths` L1 (imports `frontmatter`), `logs` and `curate-lib` L2.
 `bin/registry.mjs:1-14` statically imports every command.
 `bin/cmd/backlog.mjs:2`, `check.mjs:1`, `recent.mjs:3`, `sync.mjs:3` import their domain modules statically; `bin/cmd/context.mjs:4` imports `curate-lib` (`buildRolePrompt`).
-`bin/map.test.mjs:74-139` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
+`bin/map.test.mjs:74-171` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
 It does not scan `adapters/`, `hooks/` or `tools/`, cmd thinness, lazy imports, or any other duplicated literal.
 Adapter `execFile` timeout is 5 s (`adapters/opencode/bank.js:10`, `adapters/pi/bank.ts:15`).
 Timeouts that drop context already happened (backlog item `opencode-adapter-and-git-child-timeouts`; PR #194 raises pi to 15 s).
@@ -95,7 +95,7 @@ Rejected:
 ### 3B. Hot path derived from hooks and adapters
 
 Hot path = commands named in `hooks/hooks.json` plus commands spawned by `adapters/opencode/bank.js` and `adapters/pi/bank.ts`, derived by the test, never hand-listed.
-Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`.
+Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`, `skills-sync`.
 Rule: hot features import only entity and infra (plus `source/` for `log-stub`, see Open questions); the registry lazy-loads every cold command; `context` always exits 0.
 Why: hot commands run on every prompt and tool call; a slow or throwing import drops context.
 Blocks: a static import of a cold feature from a hot feature or from `registry.mjs`.
@@ -127,7 +127,7 @@ Rejected:
 
 Structure tests in `bin/map.test.mjs`:
 1. Folder import direction (table in 1C); no cycles.
-2. Entity-owned regex and path literals appear only in their entity (replaces the 6-entry `OWNERS` list at `bin/map.test.mjs:122-129`, grown per entity).
+2. Entity-owned regex and path literals appear only in their entity (replaces `INVARIANTS` in `bin/map.test.mjs`: the strict test `design rules: one owner per invariant` iterates its entries that have an `owner`; grown per entity).
 3. Hot-path import rule (3B), hot set read from `hooks/hooks.json` and adapter sources.
 4. No hand-written layer-name array outside `LAYERS`.
 5. `adapters/` and `hooks/` never import `bin/`.
@@ -153,7 +153,7 @@ Rejected:
 bin/
   bank.mjs                  entry, stays
   registry.mjs              entry, stays; lazy loaders only
-  cmd/                      14 thin descriptors, stay; each calls one feature
+  cmd/                      15 thin descriptors, stay; each calls one feature
   feature/
     context.mjs             <- bin/context.mjs (rulesOutput, indexOutput, protocol, glossary)
     check.mjs               <- bin/check.mjs
@@ -221,7 +221,7 @@ Incremental, one PR per step, each step keeps `node --test --test-reporter=dot b
 8. **Spec edits.** Rewrite `CODING_STANDARDS.md` design rules and `docs/map.md` module list; the `map.md` tests (`bin/map.test.mjs`) follow the new folders.
 
 Risk: hooks run from the main checkout, so a bad move is live on merge.
-Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`) on real inputs.
+Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol|skills`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`, `skills-sync`) on real inputs.
 
 ## Not in scope
 
