@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, put, flow, rep, g } from './testkit.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => {

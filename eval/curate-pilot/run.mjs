@@ -5,8 +5,8 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, appendFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { readJson } from '../../bin/util.mjs';
-import { BANK } from '../../bin/paths.mjs';
+import { readJson } from '../../bin/infra/util.mjs';
+import { BANK } from '../../bin/infra/roots.mjs';
 import { isStub, sessionOf } from '../../bin/logs.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;

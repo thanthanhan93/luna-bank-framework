@@ -1,4 +1,4 @@
-// Frontmatter parse/set and curated-state helpers shared by all bank readers. Used by: bin/paths.mjs, logs, recent, search, stub, check, serve, curate, curate-* scripts.
+// Frontmatter parse/set and curated-state helpers shared by all bank readers. Used by: bin/infra/fs.mjs, logs, recent, search, stub, check, serve, curate, curate-* scripts.
 import { createHash } from 'node:crypto';
 // Frontmatter block at the start of a text: group 1 = its lines; the match includes the closing `---` and one line break.
 export const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;

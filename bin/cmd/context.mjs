@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs';
-import { BANK, NO_BANK, ROOT, project, clip, cap } from '../paths.mjs';
+import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
+import { project } from '../infra/git.mjs';
+import { clip, cap } from '../infra/fs.mjs';
 import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../context.mjs';
 import { buildRolePrompt } from '../curate-lib.mjs';
 

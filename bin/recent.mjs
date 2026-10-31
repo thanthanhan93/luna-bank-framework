@@ -1,8 +1,10 @@
 // Recent activity summary (logs, git) for session start and `bank recent`. Used by: bin/bank.mjs `recent`, bin/context.mjs.
 import { statSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';
-import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs';
+import { BANK } from './infra/roots.mjs';
+import { git, project } from './infra/git.mjs';
+import { dirs, mds, load2, clip, cap } from './infra/fs.mjs';
+import { parse, isCuratedText, curatedTokens } from './infra/frontmatter.mjs';
 import { isStub, closedMs, OUTCOME_RE } from './logs.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');

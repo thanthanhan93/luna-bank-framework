@@ -1,8 +1,10 @@
 // Backlog items (list/add/claim/done/release/drop) and claim keys. Used by: bin/bank.mjs backlog, bin/context.mjs, bin/curate-commit.mjs, bin/curate-todos.mjs, bin/curate-verify.mjs, bin/guards.mjs, bin/serve.mjs; the only module that knows the backlog file layout (ADR 0034)
 import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
-import { today } from './time.mjs';
+import { BANK } from './infra/roots.mjs';
+import { git, branch } from './infra/git.mjs';
+import { isDir, load2, load, clip } from './infra/fs.mjs';
+import { today } from './infra/time.mjs';
 
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 

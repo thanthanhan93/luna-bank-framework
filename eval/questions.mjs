@@ -1,6 +1,6 @@
 // 33 eval questions (32 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
-import { parse } from '../bin/frontmatter.mjs';
+import { parse } from '../bin/infra/frontmatter.mjs';
 import { lintLog } from '../bin/check.mjs';
 const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;

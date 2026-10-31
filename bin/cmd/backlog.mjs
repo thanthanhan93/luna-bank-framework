@@ -1,4 +1,4 @@
-import { project } from '../paths.mjs';
+import { project } from '../infra/git.mjs';
 import { backlogCmd } from '../backlog.mjs';
 
 export default {

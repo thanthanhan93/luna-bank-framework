@@ -25,7 +25,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context protocol | context rules | context index | context skills | context agent <role> | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg] | skills-sync
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
-bin/curate.mjs                            # curate dispatcher + bin/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
+bin/curate.mjs                            # curate dispatcher + bin/infra/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
