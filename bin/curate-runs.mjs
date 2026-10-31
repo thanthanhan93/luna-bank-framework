@@ -1,6 +1,6 @@
 // Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts over the run's waves) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, readFileSync, writeFileSync, constants } from 'node:fs';
+import { existsSync, readdirSync, mkdirSync, renameSync, rmSync, statSync, accessSync, readFileSync, writeFileSync, constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
@@ -78,7 +78,7 @@ export function pruneRuns(cacheDir, now = Date.now()) {
 
 export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
 
-// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is removed and retaken once.
+// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
 export function takeLock(cacheDir, now = Date.now()) {
   const lock = join(cacheDir, 'bg.lock');
   mkdirSync(cacheDir, { recursive: true });
@@ -86,7 +86,9 @@ export function takeLock(cacheDir, now = Date.now()) {
     try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), randomUUID()); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
     if (age <= LOCK_STALE_MS) return false;
-    rmSync(lock, { recursive: true, force: true });
+    const moved = join(cacheDir, `bg.lock.stale-${process.pid}-${Date.now()}`);
+    try { renameSync(lock, moved); } catch { return false; }
+    rmSync(moved, { recursive: true, force: true });
   }
   return false;
 }

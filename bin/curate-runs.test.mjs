@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { writeFileSync, mkdirSync, utimesSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, utimesSync, existsSync, readdirSync } from 'node:fs';
 import { tmp, mkbank, put } from './testkit.mjs';
 import { writeJson } from './util.mjs';
 
@@ -81,6 +81,16 @@ test('takeLock: second taker loses until released; stale lock (3 h) is reclaimed
   const t = (Date.now() - 3 * H) / 1000;
   utimesSync(join(c, 'bg.lock'), t, t);
   assert.equal(takeLock(c), true);
+});
+
+test('takeLock: two takers on one stale lock, exactly one wins; no stale dir is left behind', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  const t = (Date.now() - 3 * H) / 1000;
+  utimesSync(join(c, 'bg.lock'), t, t);
+  const wins = [takeLock(c), takeLock(c)].filter(Boolean).length;
+  assert.equal(wins, 1);
+  assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', () => {
