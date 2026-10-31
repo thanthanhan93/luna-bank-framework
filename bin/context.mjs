@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, OUT_MAX } from './infra/roots.mjs';
-import { mds, dirs, load, load2, clip } from './infra/fs.mjs';
+import { dirs, load, load2, clip } from './infra/fs.mjs';
 import { SKILL_DESC_MAX, SKILLS_DIR } from './paths.mjs';
+import { rulesOf } from './entity/rule.mjs';
+import { indexItems } from './entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './entity/backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
@@ -12,10 +14,6 @@ import { recentLine } from './recent.mjs';
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, OC_MAX = 28000;
 const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
-
-export function rulesOf(scope) {
-  return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
-}
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../protocol/protocol.md', import.meta.url);
@@ -76,12 +74,7 @@ export function rulesOutput(proj, global = false) {
 export function indexOutput(proj) {
   const groups = [];
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
-    const items = [];
-    for (const f of mds(join(BANK, 'knowledge', scope))) {
-      const p = load(join(BANK, 'knowledge', scope, f)); const fm = p && p.fm;
-      if (!fm || fm.invalid_at || !fm.summary) continue;
-      items.push(clip(`- ${f.slice(0, -3)}: ${fm.summary}`));
-    }
+    const items = indexItems(scope);
     if (items.length) groups.push([scope, items]);
   }
   let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i]);

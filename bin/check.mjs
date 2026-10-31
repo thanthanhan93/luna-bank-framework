@@ -10,10 +10,11 @@ import { mds, mdsDeep, dirs, load2, load, lines } from './infra/fs.mjs';
 import { SKILLS_DIR } from './paths.mjs';
 import { parse } from './infra/frontmatter.mjs';
 import { isCuratedText } from './entity/log.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './entity/stub.mjs';
+import { rulesOf, ruleProblems } from './entity/rule.mjs';
+import { noteProblems, noteDir, noteRel, isInvalid } from './entity/note.mjs';
 import { lintSkills, skillsWarnings } from './skills-lint.mjs';
-import { isUrlSource } from './infra/util.mjs';
 import { SECRETS } from './infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './entity/ledger.mjs';
@@ -76,17 +77,11 @@ export function checkData() {
   projects.delete('global');
   const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
   if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
-  const need = (rel, fm, keys) => { if (!fm) return bad.push(`${rel}: missing frontmatter`); for (const k of keys) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`); };
   for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
-    if (k === 'rules' && fm && 'paths' in fm) bad.push(`${rel}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
-    if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
-    else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
-      need(rel, fm, ['source', 'created']);
-      if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: lesson source must be external evidence, not a url`);
-    }
+    bad.push(...(k === 'knowledge' ? noteProblems : ruleProblems)(rel, fm));
   }
   const skillScopes = ['global', ...projects];
   bad.push(...lintSkills(BANK, skillScopes));
@@ -150,10 +145,10 @@ function staleRefs(projects) {
   const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
   const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
   const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
-  for (const p of ['global', ...projects]) for (const f of mds(join(BANK, 'knowledge', p))) {
-    const rel = join('knowledge', p, f), mine = p === cur;
+  for (const p of ['global', ...projects]) for (const f of mds(noteDir(p))) {
+    const rel = noteRel(p, f), mine = p === cur;
     // Invalidated notes left out of INDEX and search (protocol): stale refs inside are expected, not warned.
-    if (parse(load2(join(BANK, rel))).fm?.invalid_at) continue;
+    if (isInvalid(parse(load2(join(BANK, rel))).fm)) continue;
     let fence = false;
     load2(join(BANK, rel)).split('\n').forEach((l, i) => {
       if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }

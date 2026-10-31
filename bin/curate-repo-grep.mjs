@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { BANK } from './infra/roots.mjs';
 import { cwdOf } from './entity/log.mjs';
 import { STUB_MARK } from './entity/stub.mjs';
+import { overviewPath } from './entity/note.mjs';
 import { readJson, writeJson } from './curate-lib.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
@@ -34,7 +35,7 @@ function gitRoot(d) {
 // Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line
 export function resolveRepoPath(project, claimLog) {
   // 1. Try overview.md
-  const overviewFile = join(BANK, 'knowledge', project, 'overview.md');
+  const overviewFile = overviewPath(project);
   if (existsSync(overviewFile)) {
     try {
       const text = readFileSync(overviewFile, 'utf8');
