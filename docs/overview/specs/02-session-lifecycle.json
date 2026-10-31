@@ -334,7 +334,7 @@
       "dot": "amber",
       "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:74-84: git-guard gắn hook PreToolUse cho Bash; opencode không có tool hook nên không được bảo vệ",
+        "hooks/hooks.json:92-102: git-guard gắn hook PreToolUse cho Bash; opencode không có tool hook nên không được bảo vệ",
         "adapters/pi/bank.ts:131-142: pi chặn bash qua sự kiện tool_call — deny của git-guard thành block",
         "bin/guards.mjs:55-113: Regex bẫy git checkout/switch/push/worktree add; chặn checkout nhánh khác ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext",
         "Hạn chế: Regex có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ"
