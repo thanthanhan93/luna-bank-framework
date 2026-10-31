@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './util.mjs';
-import { lessonGroups, groupSrc } from './curate-lib.mjs';
+import { lessonGroups, groupSrc, layerOf, skillName } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 
@@ -50,6 +50,7 @@ function showDrafts(R, ctx) {
     const kind = d.from ? 'move' : has(d.target) ? 'EDIT' : 'NEW';
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
+    if (layerOf(d.target, R.project) === 'skill' && d.description) console.log(`description: ${d.description}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
     if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
     if (d.declined_before) {
@@ -83,11 +84,11 @@ function applyChosen(R, ctx) {
   for (const d of nonSkip) {
     if (
       !d.target ||
-      !d.target.startsWith('rules/') ||
+      !layerOf(d.target, R.project) ||
       d.target.split('/').some(s => s === '..')
     ) {
       console.error(
-        `bank: curate apply: target path outside rules/ or containing '..': ${d.target}`,
+        `bank: curate apply: target path outside rules/ or skills/<scope>/<name>/SKILL.md, or containing '..': ${d.target}`,
       );
       return 1;
     }
@@ -182,23 +183,24 @@ function applyChosen(R, ctx) {
         : (!quote || oldSource.includes(quote))
           ? oldSource
           : `${oldSource}; ${quote}`;
-      const content = setFm(raw, {
-        source,
-        created: oldCreated || now,
-        summary: d.summary || '',
-      });
+      const layer = layerOf(d.target, R.project);
+      // skill description is always quoted: parse strips one outer quote pair without unescaping
+      const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
+      const content = setFm(raw, layer === 'skill'
+        ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
+        : { source, created: oldCreated || now, summary: d.summary || '' });
       mkdirSync(join(dest, '..'), { recursive: true });
       writeFileSync(dest, content);
       if (d.from && existsSync(join(BANK, d.from))) {
         rmSync(join(BANK, d.from));
       }
-      applyLog.applied.push({ target: d.target, kind: 'rule', status: existed ? 'updated' : 'new' });
+      applyLog.applied.push({ target: d.target, kind: layer, status: existed ? 'updated' : 'new' });
     } else {
       const ur = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
       const reason = ur;
       applyLog.declined.push({ target: d.target, reason });
       declinedRows.push({
-        layer: 'rule',
+        layer: layerOf(d.target, R.project),
         target: d.target,
         kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
         summary: d.summary || '',
