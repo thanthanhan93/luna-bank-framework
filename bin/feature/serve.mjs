@@ -12,6 +12,7 @@ import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
+import { SKILLS_DIR } from '../entity/skill.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
@@ -30,8 +31,9 @@ function state() {
     const p = join(k, f); let t, st;
     try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
     const { fm, body } = parse(t), str = v => [].concat(v ?? '').join(' ');
+    const skill = k === SKILLS_DIR; // skills/<scope>/<name>/SKILL.md: group by scope like rules and knowledge, summary is the description
     /** @type {Record<string, any>} */
-    const entry = { p, dir: dirname(p), t, summary: str(fm?.summary) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
+    const entry = { p, dir: skill ? p.split('/').slice(0, 2).join('/') : dirname(p), t, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = isCuratedText(t);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     if (backlogOf(p)?.done) entry.state = 'done';

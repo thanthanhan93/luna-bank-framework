@@ -114,6 +114,8 @@ test('serve: skills layer is listed and deletable/restorable; parked state follo
     let s = await st();
     assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'skills']);
     assert.ok(s.files.some(f => f.p === sk));
+    const skf = s.files.find(f => f.p === sk);
+    assert.equal(skf.dir, 'skills/global'); assert.equal(skf.summary, 'd');
     const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
     assert.equal(stOf('park'), 'parked'); assert.equal(stOf('park-taken'), 'taken'); assert.equal(stOf('park-blocked'), 'blocked'); assert.equal(stOf('plain'), undefined);
 
