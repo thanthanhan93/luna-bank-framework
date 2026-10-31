@@ -457,3 +457,39 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
   const w = walkHot(graphFrom(new Map(Object.entries({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "import '../paths.mjs';\n", 'bin/paths.mjs': '' }))), ['h'], commands);
   assert.deepEqual(w, { violations: [], unplaced: ['bin/paths.mjs'] });
 });
+
+// Rule 4: no hand-written layer-name array outside LAYERS (proposal 4B). Array literals only; `join(...)` path arguments are covered by structure[owners].
+// Hits are review candidates, not all real copies: `bin/cmd/context.mjs` (sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
+// NOT exempted here; a human reviews them when the layers entity is built. `bin/serve.mjs` KINDS includes 'work', which is not a layer per 4B, so it is a review item too.
+const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<path, text> -> 'file:line: layer-name array (<names>) - review: ...' per single-line array holding >=2 distinct layer names
+  const bad = [];
+  for (const [f, text] of files) {
+    if (f === exempt) continue;
+    for (const [i, line] of text.split('\n').entries())
+      for (const [arr] of line.matchAll(/\[[^\[\]]*\]/g)) {
+        const names = new Set([...arr.matchAll(/(['"])(rules|knowledge|skills)\1|\bSKILLS_DIR\b/g)].map(m => m[2] ?? 'skills'));
+        if (names.size >= 2) bad.push(`${f}:${i + 1}: layer-name array (${[...names].join(', ')}) - review: use LAYERS from entity/layers.mjs`);
+      }
+  }
+  return bad;
+};
+
+test('structure[layers]: no hand-written layer-name array outside LAYERS', t => {
+  report(t, 'layers', checkLayerArrays(new Map(designFiles().map(f => [f, src(f)]))));
+});
+
+test('checkLayerArrays: layer-name arrays on synthetic input', () => {
+  const run = (text, path = 'bin/x.mjs') => checkLayerArrays(new Map([[path, text]]));
+  // (a) two names: exact file:line and names
+  assert.deepEqual(run("const a = 1;\nconst L = ['rules', 'knowledge'];\n"), ['bin/x.mjs:2: layer-name array (rules, knowledge) - review: use LAYERS from entity/layers.mjs']);
+  // (b) SKILLS_DIR counts as skills
+  assert.deepEqual(run("const L = ['rules', SKILLS_DIR];\n"), ['bin/x.mjs:1: layer-name array (rules, skills) - review: use LAYERS from entity/layers.mjs']);
+  // (c) one name, or one repeated name, is not flagged
+  assert.deepEqual(run("const L = ['rules'];\nconst M = ['rules', 'rules'];\n"), []);
+  // (d) join arguments are not arrays
+  assert.deepEqual(run("const p = join(BANK, 'rules', 'x');\nconst q = join(BANK, 'rules', 'knowledge');\n"), []);
+  // (e) the exempt owner is skipped
+  assert.deepEqual(run("export const L = ['rules', 'knowledge', 'skills'];\n", 'bin/entity/layers.mjs'), []);
+  // (f) double quotes
+  assert.equal(run('const L = ["skills", "knowledge"];\n').length, 1);
+});
