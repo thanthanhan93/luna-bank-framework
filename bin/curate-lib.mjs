@@ -12,6 +12,21 @@ export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
+const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // matches lintSkills: frontmatter name = folder name
+const skillRe = scope => new RegExp(`^skills/(${scope})/(${SKILL_SLUG})/SKILL\\.md$`);
+export function skillTargetRe(project) {
+  return skillRe(['global', ...(project ? [project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')] : [])].join('|'));
+}
+export const SKILL_TARGET_RE = skillTargetRe();
+// Layer a staged target belongs to: learned rule, learned skill (global or this project), or neither.
+export function layerOf(target, project) {
+  if (typeof target !== 'string') return null;
+  if (target.startsWith('rules/') && !target.split('/').includes('..')) return 'rule';
+  return skillTargetRe(project).test(target) ? 'skill' : null;
+}
+// Folder name of a skill target in any scope (callers guard the scope with layerOf).
+const ANY_SKILL_RE = skillRe('[a-z0-9][\\w.-]*');
+export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
@@ -252,7 +267,8 @@ export function outcomeLines(R, reports, rules = []) {
     const o = [
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
-      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
+      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => skillName(r.path)
+        ? `skills:${skillName(r.path)}(${r.outcome})` : `rules:${r.path.split('/').pop()}(${r.outcome})`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }
