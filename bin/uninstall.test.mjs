@@ -90,7 +90,7 @@ const skillEnv = (extra = {}) => {
   const home = tmp(), sd = join(tmp(), 's'), bank = tmp();
   stubClaude(sd, join(tmp(), 'l.txt'), 'other-plugin');
   mkdirSync(join(bank, 'skills/global/mine'), { recursive: true });
-  writeFileSync(join(bank, 'skills/global/mine/SKILL.md'), '---\nname: mine\n---\n');
+  writeFileSync(join(bank, 'skills/global/mine/SKILL.md'), '---\nname: mine\ndescription: Use when testing uninstall.\nsource: user 2026-10-31 "test"\ncreated: 2026-10-31\n---\nbody\n');
   return { home, bank, env: mk(home, { MEMORY_BANK: bank, ...extra }, `${sd}:${BASE}`) };
 };
 
@@ -144,7 +144,8 @@ test('uninstall without CLAUDE_CONFIG_DIR cleans HOME/.claude/skills, one line p
 
 test('uninstall still removes framework skill links under HOME/.claude/skills', () => {
   const cfg = tmp(), { home, env } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
-  assert.equal(run(env, 'setup').status, 0);
+  const s = run(env, 'setup');
+  assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
