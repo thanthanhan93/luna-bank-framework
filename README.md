@@ -25,7 +25,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
-| `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `log-stub`, `sync --bg`, `curate --bg --quiet` | SessionEnd hook, CLI | CLI |
+| `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `log-stub`, `sync --bg`, `curate --bg --quiet`, `cost --ingest --bg` | SessionEnd hook, CLI | CLI |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
@@ -34,6 +34,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync` | CLI | CLI |
 | **Maintain the bank** | | | |
+| `cost` | cost of curate runs and retrieval: tokens and USD (9router join, else 7-day estimate) by agent, model, run, surface and day, with run outcomes (facts, lessons, notes, rules) and a bank snapshot; text, `--json` or `--html` dashboard (`.cache/cost/dashboard.html`) | SessionEnd hook (`--ingest --bg`), CLI | CLI |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet, `~Nt` read cost of the full note; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
 | `ui` | localhost web page: dashboard, search/filter/sort, read, delete (trash + restore) bank files; commit button snapshots the bank locally (no push) | CLI | CLI |

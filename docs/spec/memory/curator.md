@@ -7,7 +7,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 ## Behaviour
 
 - Two entry points: the user runs `/curate` (manual, non-staged, unchanged), or a background run (`bank curate --bg`) stages the mechanical stages after a session ends and the user reviews with `/curate review`.
-  The SessionEnd hook runs `log-stub`, `sync --bg`, then `curate --bg --quiet`; crashes and Ctrl-C skip the hook, so manual `/curate` stays.
+  The SessionEnd hook runs `log-stub`, `sync --bg`, `curate --bg --quiet`, then `cost --ingest --bg` (the cost ledger, see `docs/proposals/2026-10-31-cost-dashboard.md`); crashes and Ctrl-C skip the hook, so manual `/curate` stays.
 - Manual `/curate` runs the non-staged path exactly as described in Steps: notes are written into `knowledge/` by the writer, one run, one commit.
   A background run writes nothing into the bank outside `.cache/curate/` (the lock lives in `.cache/curate/bg.lock`): no bank commit, no push, and the agent never writes `rules/`.
 - One run and one `curate:` commit per curated project's logs (a background run commits once, at review); `/curate all` loops projects, one commit each.
@@ -105,6 +105,7 @@ Module owners: `bin/curate-bg.mjs` (entry and gate), `bin/curate-bg-run.mjs` (dr
   Roles are `claude -p --agent curate-<role> --model haiku` children with cwd = run dir, a per-role budget and timeout, and path-scoped `--allowedTools` (Read on the bank and transcript dirs; Edit and Write only in the run dir; no Bash).
   `claude` missing, a failed agent (non-zero exit, timeout, budget) or a failed stage ends the run `failed:<step>`.
 - **Status and lock:** `<run>/status.json` is `{state: running|ready|failed, project, step?, counts?: {drafts, updates, newNotes}, costUsd?, at}`; a run with `committed.txt` is reviewed.
+  `<run>/agents.jsonl` holds one row per agent call `{role, ok, ms, model, in, cw, cr, out, reportedUsd, error?, at}` (tokens null when the call left no result json); `bank cost` reads it, since a background run leaves no Claude Code transcript.
   A `running` run older than `RUN_STALE_MS` (2 h, above the worst-case run time) reads as `failed` and blocks nothing; a `ready` run older than `READY_EXPIRY_MS` (7 days) reads as expired and blocks nothing, so one forgotten review cannot block curate forever.
   The lock is the directory `.cache/curate/bg.lock`, taken with a non-recursive `mkdir` (the second taker loses); a lock older than `LOCK_STALE_MS` (= `RUN_STALE_MS`) is reclaimed.
   A `failed` run frees its units: later runs and manual `/curate` take them again.
