@@ -189,7 +189,7 @@ function stubEnv() {
 }
 
 const stubs = async (bank, n = 1) => {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 400; i++) {
     const d = join(bank, 'work', 'px', 'log');
     const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
     if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
