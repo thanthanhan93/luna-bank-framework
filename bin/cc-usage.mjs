@@ -1,5 +1,5 @@
 // Claude Code usage rules, one owner: transcript layout (projects dir, subagent dir), per-message usage dedup, `claude -p` json result usage, agent labels.
-// Leaf, node: builtins only. Importers: bin/stub-claude.mjs, bin/cost-ingest.mjs, bin/curate-bg-agent.mjs, tools/session-audit.mjs.
+// Leaf, node: builtins only. Importers: bin/stub-claude.mjs, bin/cost-ingest.mjs, bin/curate-bg-agent.mjs, bin/cost-report.mjs, tools/session-audit.mjs.
 import { join, dirname, basename } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -35,6 +35,7 @@ export function resultUsage(r) {
 // Plugin agents carry a `<plugin>:` prefix; `luna-bank:critic` and `critic` are the same reviewer.
 export const agentLabel = t => t ? String(t).replace(/^[\w.-]+:/, '') : '?';
 
-// Model family: `claude-haiku-5-5` (transcripts, 9router) and `haiku` (the `--model` a background call requests) are one row.
+// Model family: `claude-haiku-5-5` (transcripts, 9router) and `haiku` (the `--model` a background call requests) are one family, for
+// the report's model rows and the fallback price.
 // Variants (`claude-opus-5-5-low`, `claude-opus-4-6-thinking`) and other vendors stay as written: their prices differ.
 export const modelFamily = m => (String(m || '?').match(/^(?:claude-(opus|sonnet|haiku)-\d+-\d+(?:-\d{8})?|(opus|sonnet|haiku))$/) || []).slice(1).find(Boolean) || String(m || '?');

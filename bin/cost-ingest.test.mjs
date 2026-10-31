@@ -57,6 +57,7 @@ test('parseTranscript: subagent rows carry the run its first records name under 
   const [u] = usageRows(parseTranscript(jl(...recs), ctx({ agent: 'curate-extractor' })));
   assert.equal(u.run, '20261030-100000-proj-a');
   assert.equal(u.agent, 'curate-extractor');
+  assert.equal(usageRows(parseTranscript(jl(...recs), ctx({ agent: 'curate-extractor', bankRoots: ['/bank/'] })))[0].run, '20261030-100000-proj-a', 'a trailing slash on the bank root still links');
   const smoke = [user(0, 'bank=/tmp/smoke\nout=/tmp/smoke/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
   assert.equal(usageRows(parseTranscript(jl(...smoke), ctx({ agent: 'general-purpose' })))[0].run, '');
 });

@@ -52,7 +52,7 @@ export function parseTranscript(text, ctx) {
   const R = records(text), recs = R.map(x => x.r);
   const cwd = recs.find(r => r?.cwd)?.cwd || '', project = projectOf(cwd);
   // run link: a subagent names its run dir in its first records; a main transcript has orchestrator windows from the prep line to the last record naming the run.
-  const runRe = bankRunRe(ctx.bankRoots || []);
+  const runRe = bankRunRe((ctx.bankRoots || []).map(b => b.replace(/\/+$/, '')));
   const subRun = ctx.agent !== 'main' ? (R.slice(0, 3).map(x => runRe.exec(x.raw)?.[1]).find(Boolean) || '') : '';
   const windows = [];
   if (ctx.agent === 'main') {
@@ -181,7 +181,7 @@ export async function ingest({ bank = BANK, env = process.env, progress = () => 
     const reqs = await readRouter(env.COST_ROUTER_DB || routerDb(env)) || [];
     const days = routerDays(reqs), idx = reqs.length ? byOutput(reqs) : null;
     const rate = (model, day) => rateOf(days, priceFamily(model), day);
-    const bankRoots = [...new Set([bank, (() => { try { return realpathSync(bank); } catch { return bank; } })()])];
+    const bankRoots = [...new Set([bank, (() => { try { return realpathSync(bank); } catch { return bank; } })()].map(b => b.replace(/\/+$/, '')))];
     const done = { transcripts: 0, runs: 0, routerDays: 0 };
 
     const all = transcriptFiles(projectsDir(env)), live = new Set(all.map(t => t.file));

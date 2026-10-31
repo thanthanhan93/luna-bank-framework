@@ -51,6 +51,11 @@ test('aggregate: run USD excludes the orchestrator; per-note and per-rule; total
   assert.equal(p.runs.length, 0);
 });
 
+test('aggregate folds model names by family: a background haiku row and a transcript claude-haiku row are one model', () => {
+  const A = aggregate([U({ model: 'claude-haiku-5-5', agent: 'x' }), U({ model: 'haiku', agent: 'x', bg: true }), U({ model: 'claude-opus-5-5-low', agent: 'x' })]);
+  assert.deepEqual(A.byAgentModel.map(r => [r.model, r.msgs]).sort(), [['claude-opus-5-5-low', 1], ['haiku', 2]]);
+});
+
 test('tables render text with every section; no 9router means USD n/a', () => {
   const t = renderText(tables(aggregate(windowRows(rows(), '2026-10-01')), [{ project: 'p', notes: 3, rules: 1, logs: 2, stubs: 0 }]));
   for (const s of ['## Totals', '## Curate runs: outcomes and cost', '## Agent x model', '## Retrieval by surface', '## 9router by model', '## Bank snapshot', 'curate-extractor', '1 (<=$0.500)', '20%']) assert.ok(t.includes(s), s);

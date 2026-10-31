@@ -14,6 +14,7 @@ export const BG_ENV = 'BANK_BG';
 export const isBg = (env = process.env) => env[BG_ENV] === '1';
 
 // Directory lock, one owner: non-recursive mkdir is atomic, the second taker gets EEXIST. A lock older than staleMs (crashed holder) is removed and retaken once.
+// Two takers reclaiming one stale lock at the same moment can both win; callers keep their work safe to repeat.
 export function dirLock(lock, staleMs, now = Date.now()) {
   mkdirSync(join(lock, '..'), { recursive: true });
   for (let i = 0; i < 2; i++) {

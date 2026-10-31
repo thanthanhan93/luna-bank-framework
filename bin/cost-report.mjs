@@ -1,12 +1,13 @@
 // `bank cost`: ingest, then the ledger (bin/cost-ledger.mjs) aggregated per window and project into tables, rendered as text,
 // JSON or one self-contained HTML page. Domain module; imports node: builtins, paths.mjs, time.mjs, logs.mjs, frontmatter.mjs,
-// cost-ledger.mjs, cost-ingest.mjs. One owner of the table shapes and cell formatting: text and HTML print the cells `tables()` returns.
+// cc-usage.mjs, cost-ledger.mjs, cost-ingest.mjs. One owner of the table shapes and cell formatting: text and HTML print the cells `tables()` returns.
 import { join } from 'node:path';
 import { writeFileSync, statSync } from 'node:fs';
 import { BANK, dirs, mds, load2 } from './paths.mjs';
 import { today } from './time.mjs';
 import { logs } from './logs.mjs';
 import { parse } from './frontmatter.mjs';
+import { modelFamily } from './cc-usage.mjs';
 import { readLedger, ledgerFile, dashboardFile } from './cost-ledger.mjs';
 import { ingest } from './cost-ingest.mjs';
 
@@ -30,10 +31,11 @@ export function windowRows(rows, from) {
 
 const money = u => ({ usd: sum(u, r => r.usd), est: sum(u, r => r.usdEst), unpriced: sum(u, r => r.unpriced) });
 
-// Numbers of one scope (all projects, or one): every table reads this, never the rows.
+// Numbers of one scope (all projects, or one): every table reads this, never the rows. Models are grouped by modelFamily(), so a
+// background `haiku` row and a transcript `claude-haiku-5-5` row are one model.
 export function aggregate(rows, project = ALL) {
   const mine = project === ALL ? rows : rows.filter(r => r.project === project);
-  const usage = mine.filter(r => r.k === 'usage'), ret = mine.filter(r => r.k === 'retrieval'), cur = mine.filter(r => r.k === 'curate');
+  const usage = mine.filter(r => r.k === 'usage').map(r => ({ ...r, model: modelFamily(r.model) })), ret = mine.filter(r => r.k === 'retrieval'), cur = mine.filter(r => r.k === 'curate');
   const router = rows.filter(r => r.k === 'usd-day');
   const usageSum = u => ({ msgs: sum(u, r => r.msgs), joined: sum(u, r => r.joined), tok: sum(u, tokOf), in: sum(u, r => r.in), cw: sum(u, r => r.cw), cr: sum(u, r => r.cr), out: sum(u, r => r.out), ...money(u) });
   const runs = cur.map(c => {
