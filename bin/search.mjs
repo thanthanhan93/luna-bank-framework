@@ -1,10 +1,11 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from './frontmatter.mjs'; // same frontmatter parser as `context index`
 import { mdsDeep } from './paths.mjs';
+import { tokenCost } from './tokens.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -245,6 +246,7 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
       if (v) o.cos = v.cos;
       if (f) o.bm25 = f.bm25;
       o.snippet = f ? snippetOf(bank, h.path, query) : oneLine(v?.head);
+      try { o.tokens = tokenCost(statSync(join(bank, h.path)).size); } catch {}
       return o;
     });
     return { mode, status, hits };
@@ -263,8 +265,8 @@ async function withRebuild(bank, warn, fn) {
 }
 
 // searchFull(bankDir, query, { k=5, mode='hybrid'|'fts'|'sem', embed=ollamaEmbed, model, warn, budgetMs })
-//   -> { mode (actual, after fallback), status ('' normally; 'fts-only (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?}] }
-// cos = best chunk cosine (when semantic ran); bm25 = BM25 score, higher is better (when FTS matched).
+//   -> { mode (actual, after fallback), status ('' normally; 'fts-only (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?, tokens?}] }
+// cos = best chunk cosine (when semantic ran); bm25 = BM25 score, higher is better (when FTS matched); tokens = tokenCost of the full note file (omitted when it cannot be stat'ed).
 // embed(texts: string[], { timeoutMs, model }) -> Promise<number[][]>. If it throws or returns invalid vectors, falls back to FTS only and calls warn(message).
 export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = +process.env.BANK_EMBED_BUDGET_MS || BUDGET_MS } = {}) {
   const o = { k, mode, embed, model, warn, budgetMs };

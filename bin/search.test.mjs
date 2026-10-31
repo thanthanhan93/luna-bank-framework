@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput } from './testkit.mjs';
 import { spawnSync } from 'node:child_process';
@@ -241,6 +241,19 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
   const f = formatPlain(await searchFull(b, 'common', { mode: 'fts' })).split('\n');
   assert.match(f[0].split('\t')[2], /^bm25=\d+\.\d{2}$/);
   assert.equal(formatPlain({ status: '', hits: [] }), '# no matches');
+  rmSync(b, { recursive: true });
+});
+
+test('hits carry tokens = ceil(bytes/4) of the full note, bytes not chars', async () => {
+  const b = tmp();
+  put(b, 'knowledge/p/vi.md', note('Tìm kiếm ngữ nghĩa', 's', 'common ' + 'tiếng Việt có dấu '.repeat(40)));
+  put(b, 'knowledge/p/en.md', note('Plain', 's', 'common ' + 'ascii '.repeat(40)));
+  const { hits } = await searchFull(b, 'common', { mode: 'fts' });
+  assert.equal(hits.length, 2);
+  for (const h of hits) {
+    assert.equal(typeof h.tokens, 'number');
+    assert.equal(h.tokens, Math.ceil(statSync(join(b, h.path)).size / 4));
+  }
   rmSync(b, { recursive: true });
 });
 
