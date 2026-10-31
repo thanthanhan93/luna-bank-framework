@@ -92,7 +92,7 @@ function kindOf(name, cmd, gold) {
   if (name === 'Grep') return 'grep';
   if (name !== 'Bash') return 'other';
   if (SEARCH_RE.test(cmd)) return 'search';
-  if (/\b(rg|grep)\b/.test(cmd)) return 'grep';
+  if (/(?:^|[|&;])\s*(?:rg|grep)\b/.test(cmd)) return 'grep';
   return /\b(cat|head)\b/.test(cmd) && goldIn(cmd, gold) ? 'read' : 'other';
 }
 

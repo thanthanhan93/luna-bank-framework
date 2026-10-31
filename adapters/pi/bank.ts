@@ -12,7 +12,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 // dirnames up is the checkout root, home of bin/bank.mjs.
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 15000; // must exceed GIT_MS (bin/paths.mjs, 10 s per git probe) plus node startup, else a slow git kills a bank.mjs that would succeed and project rules drop
 
 type ExecOptions = { timeout: number; cwd?: string };
 type ExecResult = { stdout?: string; code?: number };
@@ -25,7 +25,7 @@ type BlockResult = { block: boolean; reason: string };
 // pi.exec, bound when a pi host registers (its process management, no stdio handle to pipe through).
 let hostExec: PiExec | null = null;
 
-// Awaited spawn of `node <SCRIPT> ...args`, 5000 ms bound, `opts.input` piped to stdin as JSON.
+// Awaited spawn of `node <SCRIPT> ...args`, 15000 ms bound, `opts.input` piped to stdin as JSON.
 // Routes through pi.exec when a pi host is present; opts.input needs a stdin handle, which pi.exec
 // does not expose, so those calls always use child_process. `context` exits 0 and may print nothing.
 // Any error: log, return ''.

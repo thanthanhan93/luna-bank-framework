@@ -63,11 +63,11 @@ test('no bank: prompt returned unchanged', { skip: !canTs }, async () => {
   assert.equal(res.systemPrompt, 'BASE'); // no trailing whitespace, no empty headers
 });
 
-test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
+test('every awaited spawn is bounded at 15000 ms (above bin/paths.mjs GIT_MS)', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
   assert.equal(h.calls.length, 4);
-  for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
+  for (const c of h.calls) assert.equal(c.opts.timeout, 15000);
 });
 
 // ADR 0038 bullet 2: tool_call on bash pipes the git-guard JSON to `bank.mjs git-guard`;

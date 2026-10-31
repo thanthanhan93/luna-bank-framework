@@ -208,7 +208,9 @@ test('settle: true on idle repo and missing dir; false (bounded) while a process
     assert.equal(settle(join(repo, 'nope')), true);
     const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { cwd: repo, stdio: 'ignore' }); // holds the repo as cwd until killed
     try {
-      assert.equal(settle(repo, 300), false); // returning false at all is the bound; the lsof scan time under load is not asserted
+      const t0 = Date.now();
+      assert.equal(settle(repo, 300), false);
+      assert.ok(Date.now() - t0 < 30000, 'settle returns within a generous bound even under load'); // 300 ms deadline + lsof scan time under load
     } finally { c.kill(); }
   } finally { rmBg(repo); }
 });

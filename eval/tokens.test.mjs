@@ -114,6 +114,15 @@ test('usefulOf: search hit blocks, rg lines, INDEX row', () => {
   assert.ok(idxOnly.useful_tok > 0 && idxOnly.useful_tok < idxOnly.ret_tok); assert.equal(idxOnly.reached, 0);
 });
 
+test('usefulOf: a path segment named grep does not make `cat` a grep call; a piped grep still is one', () => {
+  const body = 'p99 is 340ms\nline two';
+  const cat = { id: 'c', name: 'Bash', input: { command: `cat /tmp/grep/bank/${G}` }, text: body };
+  const r = T.usefulOf({ pairs: [cat], index: '' }, [G]);
+  assert.equal(r.reached, 1); assert.equal(r.useful_tok, T.est(body)); // one whole-text read unit, useful
+  const piped = { id: 'p', name: 'Bash', input: { command: `cd /tmp/b && ls | grep -rn slo ${A}` }, text: `${A}:3:p99` };
+  assert.equal(T.usefulOf({ pairs: [piped], index: '' }, [G]).reached, 1); // grep after a pipe/&&: per-line units
+});
+
 test('costOf: real stream + gold', () => {
   const c = T.costOf({ events: fx, index: '', gold: ['/tmp/fx/note.md'] });
   assert.ok(c.tok_in > 0 && c.tok_out > 0 && c.usd > 0 && c.turns >= 2);

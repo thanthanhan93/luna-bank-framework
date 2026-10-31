@@ -65,17 +65,17 @@ const dryRun = (q, e) => { // static checks, no claude
   const err = [];
   const chk = sh(e.bank, 'node', [BANK_MJS, 'check'], env);
   if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
-  const protocolOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'protocol'], env).stdout;
-  const rulesOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'rules'], env).stdout;
   const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
+  const hooks = sessionStartHooks().map(h => sh(e.repo, 'sh', ['-c', h.command], env).stdout).join('');
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
-  const rules = protocolOut + rulesOut + globals; // what the session sees: SessionStart hook output (protocol, rules, index) + symlinked global rules
+  const rules = hooks + globals; // what the session sees: the SessionStart hooks' output (glossary, protocol, rules, index; same list as the live run) + symlinked global rules
+  if (!rules.includes('# Bank glossary')) err.push('session text lacks glossary');
   const d = q.dry || {};
   if (q.workState) {
     const item = Object.entries(q.fixture || {}).find(([k]) => k.includes('/backlog/') && k.endsWith('.md'));
     const m = item && item[1].match(/^\s*-\s*\[ \]\s*(.*)$/m);
     const todo = m ? m[1].trim() : '';
-    const claimed = (rulesOut.match(/Claimed by this branch:[\s\S]*?(?=\n\n(?:Backlog|\d+ session logs)|$)/) || [''])[0];
+    const claimed = (hooks.match(/Claimed by this branch:[\s\S]*?(?=\n\n(?:Backlog|\d+ session logs)|$)/) || [''])[0];
     if (!todo || !claimed.includes(todo)) err.push('claimed backlog item not in context output');
   }
   for (const g of q.gold || []) if (!(g in (q.fixture || {}))) err.push(`gold path not in fixture "${g}"`);
