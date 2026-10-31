@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf } from './logs.mjs';
+import { mkbank, put } from './testkit.mjs';
+
+// One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import.
+const bank = mkbank();
+process.env.MEMORY_BANK = bank;
+const { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf, settledLogCount } = await import('./logs.mjs');
 
 test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
@@ -16,4 +21,13 @@ test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(stubId(stubName(new Date(), 'zz999999')), 'zz999999');
   assert.equal(sessionOf('# Log stub\n\nsession: sess-abcd-1234\ntranscript: /tmp/x.jsonl\n'), 'sess-abcd-1234');
   assert.equal(sessionOf('no field here\n'), '');
+});
+
+test('settledLogCount: uncurated non-stub logs that are not fresh', () => {
+  for (let i = 0; i < 3; i++) put(bank, `work/p/log/2026-01-0${i + 1}-1000-old${i}.md`, `---\nsession: s${i}\nclosed: 2026-01-0${i + 1}T10:00:00Z\n---\nDone:\nx${i}\n`);
+  put(bank, 'work/p/log/2026-01-09-1000-fresh.md', '---\nsession: f\n---\nDone:\nfresh\n', 0);
+  put(bank, 'work/p/log/2026-01-08-1000-cur.md', '---\nsession: c\ncurated: run1\n---\nDone:\ncur\n');
+  put(bank, 'work/p/log/2026-01-07-1000-stub-abcd1234.md', '# Log stub\n\nsession: z\n');
+  assert.equal(settledLogCount('p'), 3);
+  assert.equal(settledLogCount('missing'), 0);
 });

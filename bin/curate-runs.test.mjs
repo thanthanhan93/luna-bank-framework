@@ -2,10 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { writeStatus, readStatus, runState, openRuns } from './curate-runs.mjs';
-import { tmp } from './testkit.mjs';
+import { writeFileSync, mkdirSync, utimesSync } from 'node:fs';
+import { tmp, mkbank, put } from './testkit.mjs';
 import { writeJson } from './util.mjs';
+
+// One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import (gate counts the bank's logs).
+const bank = mkbank();
+process.env.MEMORY_BANK = bank;
+const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, LOCK_STALE_MS, RUN_STALE_MS } = await import('./curate-runs.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -59,4 +63,54 @@ test('openRuns: only running/ready runs with units.json, with project and files'
   assert.deepEqual(got.map(r => [r.run, r.project, r.state, r.files]), [['rdy', 'q', 'ready', ['a.md']], ['run', 'p', 'running', ['a.md']]]);
   assert.equal(got[0].dir, join(c, 'rdy'));
   assert.deepEqual(openRuns(join(c, 'missing'), now), []);
+});
+
+const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
+const yes = () => true;
+
+test('LOCK_STALE_MS is RUN_STALE_MS (one constant)', () => {
+  assert.equal(LOCK_STALE_MS, RUN_STALE_MS);
+});
+
+test('takeLock: second taker loses until released; stale lock (3 h) is reclaimed', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  assert.equal(takeLock(c), false);
+  releaseLock(c);
+  assert.equal(takeLock(c), true);
+  const t = (Date.now() - 3 * H) / 1000;
+  utimesSync(join(c, 'bg.lock'), t, t);
+  assert.equal(takeLock(c), true);
+});
+
+test('gate: ok holds the lock; second call locked; release frees it', () => {
+  logs('g1', 5);
+  const c = tmp();
+  assert.deepEqual(gate({ project: 'g1', cacheDir: c, which: yes }), { ok: true });
+  assert.deepEqual(gate({ project: 'g1', cacheDir: c, which: yes }), { ok: false, reason: 'locked' });
+  releaseLock(c);
+  assert.deepEqual(gate({ project: 'g1', cacheDir: c, which: yes }), { ok: true });
+});
+
+test('gate: no-claude and below-threshold', () => {
+  logs('g2', 5); logs('g3', 4);
+  assert.deepEqual(gate({ project: 'g2', cacheDir: tmp(), which: () => false }), { ok: false, reason: 'no-claude' });
+  assert.deepEqual(gate({ project: 'g3', cacheDir: tmp(), which: yes }), { ok: false, reason: 'below-threshold' });
+});
+
+test('gate: running run of another project, any unreviewed ready run, expired ready run', () => {
+  logs('g4', 5);
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'running', at: now } });
+  assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: false, reason: 'running' });
+  c = tmp();
+  mkrun(c, 'r', { project: 'g4', status: { state: 'ready', at: now } });
+  assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: false, reason: 'unreviewed' });
+  c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now } });
+  assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: false, reason: 'unreviewed' });
+  c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now - 8 * D } });
+  assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: true });
 });

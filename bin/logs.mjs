@@ -71,6 +71,17 @@ export function logState(fullPath, f, p, now = Date.now()) {
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
 }
+// Uncurated non-stub logs of a project that are settled (state readable, not fresh): the count `curate --bg` gates on.
+export function settledLogCount(proj, now = Date.now()) {
+  const dir = join(BANK, 'work', proj, 'log');
+  return mds(dir).filter(f => {
+    if (isStub(f)) return false;
+    const t = load2(join(dir, f));
+    if (isCuratedText(t)) return false;
+    const S = logState(join(dir, f), f, parse(t), now);
+    return !!S && !S.fresh;
+  }).length;
+}
 // Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
 export function stubNoise(content) {
   const header = (parse(content).body.split('\n').find(l => l.trim())) || '';

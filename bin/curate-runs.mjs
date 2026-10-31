@@ -1,8 +1,9 @@
-// Background-curate run state: status.json per run dir and the open-run listing. Domain module; imports node: builtins and util.mjs only.
+// Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs, paths.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts over the run's waves) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, constants } from 'node:fs';
+import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
+import { CURATE_AT, settledLogCount } from './logs.mjs';
 
 export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5;
 
@@ -35,4 +36,32 @@ export function openRuns(cacheDir, now = Date.now()) {
     out.push({ run, dir, project: u.project, state, files: Object.keys(u.files || {}) });
   }
   return out;
+}
+
+export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
+
+// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is removed and retaken once.
+export function takeLock(cacheDir, now = Date.now()) {
+  const lock = join(cacheDir, 'bg.lock');
+  mkdirSync(cacheDir, { recursive: true });
+  for (let i = 0; i < 2; i++) {
+    try { mkdirSync(lock); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
+    if (age <= LOCK_STALE_MS) return false;
+    rmSync(lock, { recursive: true, force: true });
+  }
+  return false;
+}
+export function releaseLock(cacheDir) { rmSync(join(cacheDir, 'bg.lock'), { recursive: true, force: true }); }
+
+const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
+
+// {ok:true} = lock held, caller releases. Order matters: the lock is taken last so a refused gate never leaves one.
+export function gate({ project, cacheDir, now = Date.now(), which = onPath }) {
+  if (!which('claude')) return { ok: false, reason: 'no-claude' };
+  if (settledLogCount(project, now) < CURATE_AT) return { ok: false, reason: 'below-threshold' };
+  const open = openRuns(cacheDir, now);
+  if (open.some(r => r.state === 'running')) return { ok: false, reason: 'running' };
+  if (open.some(r => r.state === 'ready')) return { ok: false, reason: 'unreviewed' };
+  return takeLock(cacheDir, now) ? { ok: true } : { ok: false, reason: 'locked' };
 }
