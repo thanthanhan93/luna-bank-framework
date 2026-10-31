@@ -1,6 +1,6 @@
 # Proposal: cost dashboard for curate and retrieval
 
-- **Status:** implemented (critic round 6)
+- **Status:** implemented (critic round 7)
 - **Date:** 2026-10-31
 - **Goal (user's words, Vietnamese):** "Bắt cost visible cho cost mỗi curate, retrieval: có dashboard; bắt nhiều signal (bao nhiêu fact, nhiêu lesson, nhiêu log,...); by agent, critic, model,...; kêu critic nhiều vòng để tìm ra phương án tốt nhất cho dashboard; và chạy implement luôn; không hỏi lại."
   English: make the cost of every curate run and of retrieval visible in a dashboard; capture many signals (how many facts, lessons, logs, ...); break down by agent, critic, model, ...
@@ -223,3 +223,14 @@ Both: CHANGES, no blocker.
 | S4 | `priceFamily` strips a bare Gemini name | applied: only `gemini-<v>-<name>-<variant>`; test |
 | S5, O6 | Status round, stray `,;` | applied |
 | S6, O10 | flaky `recent` and `curate-pure` tests under load | not in this diff: both depend on `project()`'s 2 s git timeout, which the parallel `eval-token-cost-1031` branch is raising; rerun passes |
+
+### Round 7 (proposal and implemented diff; sonnet reviewer, opus red-team)
+Sonnet: CHANGES, no blocker.
+
+| # | finding | verdict |
+|---|---|---|
+| S1 | model rows split one model in two: background `haiku` and transcript `claude-haiku-5-5` | applied: the report groups model rows by `modelFamily()`; test |
+| S2 | a bank path given with a trailing `/` never links a run | applied: roots lose trailing slashes; test |
+| S3 | the USD section says Gemini names lose "their last word", the code folds only `gemini-<version>-<name>-<variant>` | applied: wording |
+| S4 | two takers reclaiming one stale `dirLock` can both win | applied: comment; ingest is safe to repeat (latest gen per source wins) |
+| run | `adapters/opencode` "global rules over 10k" failed once at load average 66 (the adapter's 5 s `bank` spawn timeout) | not in this diff: owned by backlog item `opencode-adapter-and-git-child-timeouts-drop-context-under-l`; rerun passes |
