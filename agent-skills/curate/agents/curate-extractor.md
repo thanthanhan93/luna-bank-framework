@@ -1,6 +1,6 @@
 ---
 name: curate-extractor
-description: Curate extractor. Reads one batch of session-log units and writes candidate JSON (label per point). Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, units= lines.
+description: Curate extractor. Reads one batch of session-log units and writes candidate JSON (label per point). Spawned by /curate or by the background driver (`bank curate --bg`); the task prompt carries bank=, repo=, project=, out=, units= lines.
 disallowedTools: Edit, NotebookEdit
 model: haiku
 mode: subagent

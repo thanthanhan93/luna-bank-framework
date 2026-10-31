@@ -1,6 +1,6 @@
 ---
 name: curate-writer
-description: Curate knowledge writer. One session for all fact claims (claims-fact-grepped.json) plus INDEX rows and the note-layer decisions slice: groups claims across batches, worth-judges each against past skips, writes or updates knowledge note files and one manifest. Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, facts=, index=, decisions= lines.
+description: Curate knowledge writer. One session for all fact claims (claims-fact-grepped.json) plus INDEX rows and the note-layer decisions slice: groups claims across batches, worth-judges each against past skips, writes or updates knowledge note files and one manifest. Spawned by /curate or by the background driver (`bank curate --bg`); the task prompt carries bank=, repo=, project=, out=, facts=, index=, decisions= lines.
 disallowedTools: NotebookEdit
 model: haiku
 mode: subagent

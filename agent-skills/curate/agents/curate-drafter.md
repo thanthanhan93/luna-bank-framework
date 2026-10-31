@@ -1,6 +1,6 @@
 ---
 name: curate-drafter
-description: Curate rule drafter. Reads all lesson claims (claims-lesson.json) plus rules list, INDEX rows, skill names and the decisions= decision slice, groups lessons across batches and writes draft rule files to staging plus drafts.json. Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, lessons=, index=, rules=, skills=, decisions= lines.
+description: Curate rule drafter. Reads all lesson claims (claims-lesson.json) plus rules list, INDEX rows, skill names and the decisions= decision slice, groups lessons across batches and writes draft rule files to staging plus drafts.json. Spawned by /curate or by the background driver (`bank curate --bg`); the task prompt carries bank=, repo=, project=, out=, lessons=, index=, rules=, skills=, decisions= lines.
 disallowedTools: Edit, NotebookEdit
 model: haiku
 mode: subagent
