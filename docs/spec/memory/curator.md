@@ -129,7 +129,7 @@ Rule drafts are reviewed using `bank curate apply --run <id> --show` and applied
 Declined drafts need a user-supplied reason; the drafter's `decline-hint` is a suggestion the user confirms or edits, never the stored reason.
 Notes are reviewed in the same `--show` (MANIFEST block) and vetoed with `--veto-notes` before commit.
 For a staged run the user only approves drafts: staged notes are promoted unless vetoed, and a veto costs nothing (nothing to remove, nothing in history).
-The principle is "agent stages, human promotes".
+The principle is "agent appends, human erases": a background run only appends staged drafts and notes, and only the human's `/curate review` promotes them into the bank or erases them (veto).
 A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framework PR.
 
 ## Reference

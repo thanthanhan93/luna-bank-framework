@@ -20,7 +20,8 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, or `rules/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
-  A bg run (`curate --bg`) stages notes under `<run dir>/stage/knowledge/`; `apply` promotes them into `knowledge/`: agent stages, human promotes.
+  A bg run (`curate --bg`) stages notes under `<run dir>/stage/knowledge/`; `apply` promotes them into `knowledge/`.
+  Principle: agent appends, human erases; the bg run only appends staged drafts and notes, only the user's `/curate review` promotes into the bank or erases.
 - **No auto-fix.** `bank check` failures print as `warn:` lines at commit: report, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
