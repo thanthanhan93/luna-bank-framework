@@ -29,7 +29,6 @@ export function layerOf(target, project) {
 // Folder name of a skill target in any scope (callers guard the scope with layerOf).
 const ANY_SKILL_RE = skillRe('[^/]+');
 export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
-export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();

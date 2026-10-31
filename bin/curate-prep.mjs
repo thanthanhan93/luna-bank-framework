@@ -1,18 +1,18 @@
 // curate prep: group fresh session logs and stubs into batches and write run manifests.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { project } from './infra/git.mjs';
 import { isProjectName } from './entity/project.mjs';
 import { ensureCache } from './entity/cache.mjs';
+import { runStamp, newRunId, runDir, writeUnits } from './entity/run.mjs';
 import { dirs, mds, load2 } from './infra/fs.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
-import { writeJson } from './infra/util.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {
-  const { o, cacheDir } = ctx;
+  const { o } = ctx;
   const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
   if (!Number.isInteger(batch) || batch < 1) {
     console.error('bank: curate prep: --batch needs an integer >= 1');
@@ -34,7 +34,7 @@ export function prep(ctx) {
     return 2;
   }
   ensureCache(BANK);
-  const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
+  const stamp = runStamp();
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
@@ -79,17 +79,14 @@ export function prep(ctx) {
     keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
     if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
-    const started = Date.now(), base = `${stamp}-${p}`;
-    // Run ids are second-resolution: bump a numeric suffix so two preps in one second never alias into one run dir.
-    let run = base;
-    for (let n = 2; existsSync(join(cacheDir, run)); n++) run = `${base}-${n}`;
-    const rdir = join(cacheDir, run), nb = Math.ceil(keep.length / batch);
+    const started = Date.now(), run = newRunId(BANK, stamp, p);
+    const rdir = runDir(BANK, run), nb = Math.ceil(keep.length / batch);
     mkdirSync(rdir, { recursive: true });
     const files = Object.fromEntries(
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-    writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit });
+    writeUnits(BANK, run, { project: p, batch, units: keep, noise, files, started, startCommit });
     for (let k = 0; k < nb; k++) {
       writeFileSync(
         join(rdir, `batch-${k + 1}.prompt.md`),

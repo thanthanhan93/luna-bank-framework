@@ -1,0 +1,28 @@
+// Run entity: the one owner of a curate run's id format, its dir under the cache and the `units.json` schema.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { curateDir } from './cache.mjs';
+import { readJson, writeJson } from '../infra/util.mjs';
+
+export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/; // <yyyymmdd>-<hhmmss>-<project>[-<n>]
+
+export const runDir = (bank, run) => join(curateDir(bank), run);
+export const unitsPath = (bank, run) => join(runDir(bank, run), 'units.json');
+export const runExists = (bank, run) => RUN_RE.test(run) && existsSync(unitsPath(bank, run));
+
+// UTC second-resolution stamp: yyyymmdd-hhmmss.
+export const runStamp = (d = new Date()) => d.toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
+
+// Run ids are second-resolution: bump a numeric suffix so two preps in one second never alias into one run dir.
+export function newRunId(bank, stamp, project) {
+  const base = `${stamp}-${project}`;
+  let run = base;
+  for (let n = 2; existsSync(runDir(bank, run)); n++) run = `${base}-${n}`;
+  return run;
+}
+
+export const readUnits = (bank, run) => readJson(unitsPath(bank, run));
+
+// units.json schema; field order is the file's key order.
+export const writeUnits = (bank, run, { project, batch, units, noise, files, started, startCommit }) =>
+  writeJson(unitsPath(bank, run), { project, run, batch, units, noise, files, started, startCommit });

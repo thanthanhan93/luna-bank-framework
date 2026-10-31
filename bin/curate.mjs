@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { unitHash } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { gitBank } from './infra/git.mjs';
-import { curateDir } from './entity/cache.mjs';
-import { one, readJson } from './infra/util.mjs';
+import { runDir, runExists, readUnits } from './entity/run.mjs';
+import { one } from './infra/util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
 import { verify } from './curate-verify.mjs';
@@ -23,8 +23,6 @@ export {
   appendTodo, outcomeLines,
 } from './curate-lib.mjs';
 export { unitHash }; // re-exported from infra/frontmatter.mjs for tests
-
-const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 
 // ---- command ----
 
@@ -48,16 +46,16 @@ export async function curateCmd(sub, args) {
       throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`);
     }
   };
-  const cacheDir = curateDir(BANK), has = rel => existsSync(join(BANK, rel));
-  const ctx = { o, git, has, cacheDir };
+  const has = rel => existsSync(join(BANK, rel));
+  const ctx = { o, git, has };
   try {
     if (sub === 'prep') return prep(ctx);
     const run = typeof o.run === 'string' ? o.run : '';
-    if (!RUN_RE.test(run) || !existsSync(join(cacheDir, run, 'units.json'))) {
+    if (!runExists(BANK, run)) {
       console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`);
       return 2;
     }
-    const R = { run, dir: join(cacheDir, run), ...readJson(join(cacheDir, run, 'units.json')) };
+    const R = { run, dir: runDir(BANK, run), ...readUnits(BANK, run) };
     return await { validate, verify, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
