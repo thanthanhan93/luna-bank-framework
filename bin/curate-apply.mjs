@@ -1,4 +1,4 @@
-// curate apply: inspect and apply rule drafts to the bank.
+// curate apply: inspect and apply rule and skill drafts to the bank.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -161,13 +161,13 @@ function applyChosen(R, ctx) {
       const raw = readFileSync(stagedFile, 'utf8');
       const dest = join(BANK, d.target);
       const existed = existsSync(dest);
-      // an EDIT keeps the rule's creation date
+      // an EDIT keeps the draft's creation date
       const oldCreated = existsSync(dest)
         ? readFileSync(dest, 'utf8').match(
             /^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m,
           )?.[1]
         : null;
-      // an EDIT appends to the rule's source
+      // an EDIT appends to the draft's source
       const oldSource = existsSync(dest)
         ? readFileSync(dest, 'utf8').match(
             /^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m,
