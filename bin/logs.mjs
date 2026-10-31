@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK, mds, load2 } from './paths.mjs';
-import { parse, isCuratedText, setFm } from './frontmatter.mjs';
+import { parse, isCuratedText, setFm } from './infra/frontmatter.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
 const CLOSED_TOLERANCE = 5000;

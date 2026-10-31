@@ -7,7 +7,7 @@ import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0, gitBank, mdsDeep } from './paths.mjs';
 import { items, backlogOf, itemRel } from './backlog.mjs';
-import { parse, isCuratedText } from './frontmatter.mjs';
+import { parse, isCuratedText } from './infra/frontmatter.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 

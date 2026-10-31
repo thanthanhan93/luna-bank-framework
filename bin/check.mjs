@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX, SKILLS_DIR } from './paths.mjs';
-import { parse, isCuratedText } from './frontmatter.mjs';
+import { parse, isCuratedText } from './infra/frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { lintSkills, skillsWarnings } from './skills-lint.mjs';

@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';
-import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs';
+import { parse, isCuratedText, curatedTokens } from './infra/frontmatter.mjs';
 import { isStub, closedMs, OUTCOME_RE } from './logs.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');

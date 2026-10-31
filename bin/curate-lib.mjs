@@ -1,7 +1,7 @@
 // Curate helpers and constants: schemas, validation, reporting, and unit pairing.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash } from './frontmatter.mjs';
+import { unitHash } from './infra/frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { one, readJson, writeJson } from './infra/util.mjs';
 import { DATE_RE } from './infra/time.mjs';

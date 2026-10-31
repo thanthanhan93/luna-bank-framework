@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync, rmSync, realpathSync, lstatSync
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { parse, FM_RE, bodyOf } from './frontmatter.mjs'; // same frontmatter parser as `context index`
+import { parse, FM_RE, bodyOf } from './infra/frontmatter.mjs'; // same frontmatter parser as `context index`
 import { mdsDeep } from './paths.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;

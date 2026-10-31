@@ -74,7 +74,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
+const LEAVES = ['bin/paths.mjs', 'bin/infra/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -144,8 +144,8 @@ const INVARIANTS = [
   { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
   { target: 'bin/entity/log.mjs', invariant: 'log filename format (\\d\\d form)', re: String.raw`\\d\{4\}-\\d\\d-\\d\\d-\\d\{4\}-` },
   { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
-  { owner: 'bin/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
-  { owner: 'bin/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
+  { owner: 'bin/infra/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
+  { owner: 'bin/infra/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
   { owner: 'bin/infra/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
   { owner: 'bin/paths.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
   { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
@@ -198,6 +198,11 @@ test('infra move: time, secrets, util live in bin/infra/, no root-level copy', (
     assert.ok(!existsSync(resolve(root, `bin/${m}.mjs`)), `bin/${m}.mjs must not exist: moved to bin/infra/${m}.mjs`);
     assert.ok(existsSync(resolve(root, `bin/infra/${m}.mjs`)), `bin/infra/${m}.mjs missing`);
   }
+});
+
+test('infra move: frontmatter lives in bin/infra/, no root-level copy', () => {
+  assert.ok(!existsSync(resolve(root, 'bin/frontmatter.mjs')), 'bin/frontmatter.mjs must not exist: moved to bin/infra/frontmatter.mjs');
+  assert.ok(existsSync(resolve(root, 'bin/infra/frontmatter.mjs')), 'bin/infra/frontmatter.mjs missing');
 });
 
 test('graphFrom: static, dynamic and external specifiers', () => {

@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setFm } from './frontmatter.mjs';
+import { setFm } from './infra/frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './infra/util.mjs';
 import { lessonGroups, groupSrc } from './curate-lib.mjs';

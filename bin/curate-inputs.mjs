@@ -5,7 +5,7 @@
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FM_RE } from './frontmatter.mjs';
+import { FM_RE } from './infra/frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
 import { FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';

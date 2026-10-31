@@ -4,7 +4,7 @@ import { join, basename, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { parse } from './frontmatter.mjs';
+import { parse } from './infra/frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
 export { OUT_MAX };
