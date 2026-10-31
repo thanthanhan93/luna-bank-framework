@@ -7,7 +7,7 @@ import { readJson } from '../../bin/util.mjs';
 import { BANK } from '../../bin/paths.mjs';
 const RUNS = '/tmp/curate-pilot/runs';
 const gi = process.argv.indexOf('--gt');
-const GT_PATH = gi > 0 ? process.argv[gi + 1] : join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth.json');
+const GT_PATH = gi > 0 ? process.argv[gi + 1] : join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth-eval.json');
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
 const gt = readJson(GT_PATH);
 const i = process.argv.indexOf('--arms');
