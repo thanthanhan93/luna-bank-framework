@@ -66,6 +66,14 @@ test('system prompt: glossary once, right before the protocol; cached between; a
   assert.equal(count(await p.system('sg1'), G), 1);
 });
 
+test('BANK_ADAPTER_TIMEOUT_MS is honoured: a 1 ms budget yields an empty system prompt, the default budget works', async () => {
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '1';
+  try { assert.equal(await (await load()).system('to1'), ''); }
+  finally { process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
+  assert.match(await (await load()).system('to2'), /STATE P4/);
+});
+
 test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
   const prev = process.env.MEMORY_BANK;
   process.env.MEMORY_BANK = join(t(), 'missing');

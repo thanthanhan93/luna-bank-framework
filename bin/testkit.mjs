@@ -9,6 +9,8 @@ import { after } from 'node:test';
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Hooks spawned by tests inherit this: a loaded suite must not hit git() in paths.mjs at its 2s timeout (it returns '' and the hook writes nothing).
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
+// Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
+process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
