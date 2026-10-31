@@ -34,7 +34,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
-| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync` | CLI | CLI |
+| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
@@ -42,9 +42,11 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/orchestrate`, `/pr`, `/redesign`, `/changelog` | coordinator loop, PR body template, redesign, changelog update | skill | same skill dir |
+| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, changelog update | skill | same skill dir |
+| `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
+| pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-guard, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
-| eval | 29 questions, bank vs `--no-bank`, `--repeat N` | - | - |
+| eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
