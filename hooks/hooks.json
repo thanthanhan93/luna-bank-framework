@@ -2,7 +2,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume|clear|compact",
+        "matcher": "startup|clear|compact",
         "hooks": [
           {
             "type": "command",
@@ -14,11 +14,16 @@
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules"
-          },
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context index"
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context index"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules"
           },
           {
             "type": "command",

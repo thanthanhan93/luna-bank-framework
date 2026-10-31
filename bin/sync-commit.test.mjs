@@ -227,17 +227,16 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
   assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
 });
 
-test('hooks.json: SessionStart runs context glossary, protocol, rules, index, skills in order, then skills-sync', () => {
-  const hooks = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks;
-  const h = hooks.SessionStart[0].hooks.map(x => x.command);
-  assert.equal(h.length, 5);
-  assert.ok(h[0].endsWith('bank.mjs" context glossary'));
-  assert.ok(h[1].endsWith('bank.mjs" context protocol'));
-  assert.ok(h[2].endsWith('bank.mjs" context rules'));
-  assert.ok(h[3].endsWith('bank.mjs" context index'));
-  assert.ok(h[4].endsWith('bank.mjs" context skills'));
-  assert.equal(hooks.SessionStart.length, 2);
-  assert.ok(hooks.SessionStart[1].hooks[0].command.endsWith('bank.mjs" skills-sync'));
+test('hooks.json: SessionStart skips glossary, protocol and index on resume', () => {
+  const ss = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
+  const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
+  assert.equal(ss.length, 3);
+  assert.equal(ss[0].matcher, 'startup|clear|compact');
+  assert.ok(!ss[0].matcher.includes('resume'));
+  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
+  assert.ok(ss[1].matcher.includes('resume'));
+  assert.deepEqual(names(ss[1]), ['context rules', 'context skills']);
+  assert.deepEqual(names(ss[2]), ['skills-sync']);
 });
 
 const runNode = (bank, code) => {
