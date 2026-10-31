@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FM_RE, bodyOf, parse, setFm } from './frontmatter.mjs';
+import { FM_RE, bodyOf, parse, setFm, quoteDesc, canQuoteDesc } from './frontmatter.mjs';
 
 test('FM_RE/bodyOf: LF frontmatter', () => {
   assert.equal(FM_RE.exec('---\nsummary: s\n---\nbody\n')[1], 'summary: s');
@@ -22,4 +22,13 @@ test('FM_RE/bodyOf: closing --- at EOF without newline; non-ASCII value', () => 
 test('setFm: replaces key in CRLF block, creates block when missing', () => {
   assert.equal(setFm('---\r\nk: 1\r\n---\r\nb', { k: 2 }), '---\nk: 2\n---\nb');
   assert.equal(setFm('b', { k: 2 }), '---\nk: 2\n---\nb');
+});
+
+test('quoteDesc: round-trips through parse; canQuoteDesc rejects an apostrophe together with a double quote or backslash', () => {
+  for (const x of ['Use when x.', 'has: colon', `it's fine`, 'say "hi"', 'back\\slash', '[a, b]', '  padded  ']) {
+    assert.ok(canQuoteDesc(x), x);
+    assert.equal(parse(`---\ndescription: ${quoteDesc(x)}\n---\n`).fm.description, x, x);
+  }
+  assert.equal(canQuoteDesc(`it's "both"`), false);
+  assert.equal(canQuoteDesc(`it's C:\\x`), false);
 });

@@ -1,14 +1,16 @@
 // curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
 // index.txt = INDEX rows (global + project, via indexOutput); rules.json = [{path, summary}]
-// (global + project, via rulesOf); skills.txt = `name: <first description line>` per skill.
-// decisions-rule.txt / decisions-note.txt = bounded slices of the curate decision ledger
+// (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
+// decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FM_RE } from './infra/frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
-import { FRAMEWORK_SKILLS_DIR } from './paths.mjs';
-import { skillsHome } from './skills.mjs';
+import { BANK } from './infra/roots.mjs';
+import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR } from './paths.mjs';
+import { dirs, realOrSelf, underDir } from './infra/fs.mjs';
+import { isOurs, skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
 
@@ -24,30 +26,51 @@ export function firstDescLine(skillMd) {
   return '';
 }
 
-// Pure: directories (at any depth under dirs) holding a SKILL.md, as Map name -> SKILL.md path;
-// symlinked dirs count (statSync follows); deduped by name.
-function skillFiles(dirs) {
-  const names = new Map();
+// Directories (at any depth under dir) holding a SKILL.md, as [name, dirPath]; symlinked dirs count (statSync follows).
+function skillDirs(dir) {
+  const out = [];
   const walk = (d, depth) => {
     if (depth > 5) return;
     let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
       const p = join(d, e.name);
-      let dir; try { dir = statSync(p).isDirectory(); } catch { continue; }
-      if (!dir) continue;
-      if (existsSync(join(p, 'SKILL.md'))) names.set(e.name, join(p, 'SKILL.md')); else walk(p, depth + 1);
+      let isDir; try { isDir = statSync(p).isDirectory(); } catch { continue; }
+      if (!isDir) continue;
+      if (existsSync(join(p, 'SKILL.md'))) out.push([e.name, p]); else walk(p, depth + 1);
     }
   };
-  for (const d of dirs) walk(d, 0);
-  return names;
+  walk(dir, 0);
+  return out;
 }
 
-// Names of installed skills, deduped, sorted. Exported for tests.
-export const skillNames = dirs => [...skillFiles(dirs).keys()].sort();
+const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 
-// skills.txt lines `name: <first description line>`, sorted by name. Exported for tests.
-export const skillLines = dirs => [...skillFiles(dirs)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  .map(([name, f]) => `${name}: ${firstDescLine(readFileSync(f, 'utf8'))}`);
+// skills.txt lines `<name> | <owner> | <path> | <first description line>`; owner `bank:<scope>`, `framework` or `system`.
+// sources = {skillsHome, systemDir, frameworkDir}; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md,
+// scope `global` and the run's project only (the scopes verify/apply accept via layerOf).
+// Order bank, framework, system (then name); deduped by realpath; the same name under two owners keeps both lines.
+export function skillLines(sources, bank, project) {
+  const seen = new Set(), rows = [];
+  const add = (owner, name, dir, path) => {
+    const real = realOrSelf(dir);
+    if (seen.has(real)) return;
+    seen.add(real);
+    rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
+  };
+  for (const scope of dirs(join(bank, 'skills')).filter(s => s === 'global' || s === project))
+    for (const name of dirs(join(bank, 'skills', scope)))
+      if (existsSync(join(bank, 'skills', scope, name, 'SKILL.md')))
+        add(`bank:${scope}`, name, join(bank, 'skills', scope, name), `skills/${scope}/${name}/SKILL.md`);
+  for (const [name, d] of skillDirs(sources.frameworkDir)) add('framework', name, d, join(d, 'SKILL.md'));
+  for (const [name, d] of skillDirs(sources.skillsHome)) {
+    if (isOurs(d, bank) || underDir(d, join(bank, 'skills'))) continue; // learned skill: listed from the bank
+    add(underDir(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
+  }
+  for (const [name, d] of skillDirs(sources.systemDir)) add('system', name, d, join(d, 'SKILL.md'));
+  const rank = o => OWNER_RANK[o.split(':')[0]];
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return rows.sort((a, b) => rank(a.owner) - rank(b.owner) || cmp(a.name, b.name) || cmp(a.owner, b.owner)).map(r => r.line);
+}
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
@@ -61,10 +84,12 @@ export function curateInputs(R, ctx, opts = {}) {
   writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
-  const skills = skillLines(opts.skillsDirs || [
-    FRAMEWORK_SKILLS_DIR, // repo skills
-    skillsHome(), // installed skills (symlinked dirs count)
-  ]);
+  writeFileSync(join(R.dir, 'decisions-skill.txt'), sliceFor(led, 'skill'));
+  const skills = skillLines({
+    skillsHome: opts.skillsHome ?? skillsHome(),
+    systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
+    frameworkDir: opts.frameworkDir ?? FRAMEWORK_SKILLS_DIR,
+  }, BANK, R.project);
   writeFileSync(join(R.dir, 'skills.txt'), skills.map(s => `${s}\n`).join(''));
   return 0;
 }

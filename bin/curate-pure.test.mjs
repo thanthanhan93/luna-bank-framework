@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText, setClosedFrontmatter } from './entity/log.mjs';
 import { setFm } from './infra/frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
 import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt, validateReport } from './curate-lib.mjs';
-import { tmp, put, g, runT as run, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
+import * as lib from './curate-lib.mjs';
+import { tmp, put, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
@@ -43,6 +44,45 @@ test('outcomeLines: stub-attributed report and rule decision land in the unit ou
   const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
   assert.equal(out[0], '- l1.md -> knowledge:note-one, rules:r.md(added)');
   assert.equal(out[1], '- l2.md -> none');
+});
+
+test('layerOf: rules/ and learned-skill targets resolve to their layer, everything else (traversal, other scopes, non-slugs) is null', () => {
+  const table = [
+    ['rules/global/a.md', 'rule'], ['skills/global/x/SKILL.md', 'skill'],
+    ['skills/global/../../rules/x/SKILL.md', null], ['skills/global/x/NOTES.md', null], ['skills/x/SKILL.md', null],
+    ['skills/global/.hid/SKILL.md', null], ['skills/global/X_y/SKILL.md', null], ['skills/other/x/SKILL.md', null],
+    ['agent-skills/x/SKILL.md', null], ['rules/../x.md', null], ['notes/a.md', null], ['skills/proj/x/SKILL.md', null],
+  ];
+  for (const [t, want] of table) assert.equal(lib.layerOf(t), want, t);
+  assert.equal(lib.layerOf('skills/proj/x/SKILL.md', 'proj'), 'skill');
+  assert.equal(lib.layerOf('skills/global/x/SKILL.md', 'proj'), 'skill');
+  assert.equal(lib.layerOf('skills/other/x/SKILL.md', 'proj'), null);
+  assert.equal(lib.layerOf('skills/p.j/x/SKILL.md', 'p.j'), 'skill');
+  assert.equal(lib.layerOf('skills/pxj/x/SKILL.md', 'p.j'), null);
+  assert.equal(lib.layerOf('skills/global/a-b1/SKILL.md'), 'skill');
+  for (const bad of ['skills/global/A/SKILL.md', 'skills/global/a--b/SKILL.md', 'skills/global/-a/SKILL.md', 'skills/global/../SKILL.md'])
+    assert.equal(lib.layerOf(bad), null, bad);
+});
+
+test('skillName: folder name of a skill target, null otherwise', () => {
+  assert.equal(lib.skillName('skills/global/implementer-brief/SKILL.md'), 'implementer-brief');
+  assert.equal(lib.skillName('rules/a.md'), null);
+});
+
+test('skillName agrees with layerOf for any project scope layerOf accepts (uppercase repo basename)', () => {
+  const t = 'skills/MyRepo/a/SKILL.md';
+  assert.equal(lib.layerOf(t, 'MyRepo'), 'skill');
+  assert.equal(lib.skillName(t), 'a');
+});
+
+test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps rules:<basename>(outcome)', () => {
+  const R = { units: [{ log: 'l1.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [], [
+    { path: 'skills/global/x/SKILL.md', outcome: 'approved', src: 'l1.md' },
+    { path: 'rules/global/a.md', outcome: 'added', src: 'l1.md' },
+  ]);
+  assert.equal(out[0], '- l1.md -> skills:x(approved), rules:a.md(added)');
+  assert.doesNotMatch(out[0], /rules:SKILL|rules:x/);
 });
 
 test('logs() count and recent skip curated; check lint skips curated logs; stubRun drops curated on changed signals', () => {
