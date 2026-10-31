@@ -140,7 +140,7 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
 
 // One table of invariants (re: matches the invariant's defining source text, so a private copy is caught even renamed).
 // owner = today's single owner file (entries without one have no single owner yet); target = the file that owns it after migration.
-// structure[owners] (below) supersedes the strict test `design rules: one owner per invariant` as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
+// structure[owners] (below) fails on every violation (FAIL_MODE); the strict test `design rules: one owner per invariant` stays for entries that still carry an `owner`.
 const INVARIANTS = [
   { owner: 'bin/entity/log.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
   { target: 'bin/entity/log.mjs', invariant: 'log filename format (\\d\\d form)', re: String.raw`\\d\{4\}-\\d\\d-\\d\\d-\\d\{4\}-` },
@@ -200,7 +200,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set([]); // rules failing now; later calls add to it
+const FAIL_MODE = new Set(['owners']); // rules failing now; later calls add to it
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
   if (!violations.length) return;
@@ -356,32 +356,20 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
   return bad;
 };
 
-// OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs', 'bin/entity/rule.mjs', 'bin/entity/note.mjs', 'bin/entity/skill.mjs']);
-const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
-  fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
-  warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),
-}); // violations -> {fail: those ending 'outside <target in failTargets>', warn: the rest}
-
 test('structure[owners]: invariants live in their target owner', t => {
   const files = new Map(designFiles().map(f => [f, src(f)]));
   for (const { invariant, re } of INVARIANTS)
     if (![...files.values()].some(text => text.split('\n').some(line => new RegExp(re).test(line))))
       assert.fail(`stale pattern: '${invariant}' (${re}) matches no real line; the checklist would silently shrink`);
-  const { fail, warn } = splitOwners(checkOwners(INVARIANTS, files));
-  report(t, 'owners', fail, true);
-  report(t, 'owners', warn);
+  report(t, 'owners', checkOwners(INVARIANTS, files));
 });
 
-test('splitOwners: only violations outside an OWNER_FAIL target fail', () => {
-  const v = ['bin/a.mjs:1: project-name regex outside bin/entity/project.mjs', 'bin/b.mjs:2: run id regex outside bin/entity/run.mjs'];
-  assert.deepEqual(splitOwners(v, new Set(['bin/entity/project.mjs'])), { fail: [v[0]], warn: [v[1]] });
-  assert.deepEqual(splitOwners(v, new Set()), { fail: [], warn: v });
-  // a target that is only a prefix of the real one does not match
-  assert.deepEqual(splitOwners(v, new Set(['bin/entity/project'])), { fail: [], warn: v });
-  // strict handling throws for the fail set on synthetic input (a rule that can only pass is vacuous)
-  const { fail } = splitOwners(v, new Set(['bin/entity/project.mjs']));
-  assert.throws(() => report({ diagnostic() {} }, 'owners', fail, true), /structure\[owners\]: 1 violation\(s\)/);
+test('structure[owners]: the rule fails by default (FAIL_MODE) and throws on a synthetic violation', () => {
+  assert.ok(FAIL_MODE.has('owners'), 'owners must be in FAIL_MODE: every entity owner is strict');
+  const v = checkOwners([{ invariant: 'project-name regex', re: 'RX', target: 'bin/entity/project.mjs' }], new Map([['bin/a.mjs', 'x RX\n']]));
+  assert.deepEqual(v, ['bin/a.mjs:1: project-name regex outside bin/entity/project.mjs']);
+  assert.throws(() => report({ diagnostic() {} }, 'owners', v), /structure\[owners\]: 1 violation\(s\)/);
+  assert.doesNotThrow(() => report({ diagnostic() {} }, 'owners', []));
 });
 
 test('checkOwners: copies outside the target file on synthetic input', () => {
