@@ -3,7 +3,7 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
@@ -23,6 +23,15 @@ async function setup(execImpl, bankImpl, usage) {
   const ctx = (sid, file) => ({ sessionManager: { getSessionId: () => sid, getSessionFile: () => file }, getContextUsage: () => usage });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
+}
+
+// session_start spawns `log-sweep --bg`, which inherits process.env at spawn time: run the handler under a tmp HOME
+// (and tmp MEMORY_BANK) so the child never scans real transcripts or touches the real bank.
+async function withHome(home, f) {
+  const prev = process.env.HOME, prevBank = process.env.MEMORY_BANK;
+  process.env.HOME = home;
+  if (prevBank === undefined) process.env.MEMORY_BANK = tmp();
+  try { return await f(); } finally { process.env.HOME = prev; if (prevBank === undefined) delete process.env.MEMORY_BANK; }
 }
 
 const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:' };
@@ -52,7 +61,7 @@ test('second run re-appends the cached context without re-running the commands',
   assert.equal(h.calls.length, n); // commands once per session: no re-read at compaction either
   assert.ok(second.systemPrompt.includes('# Memory bank protocol')); // pi resets the returned prompt per run: re-append
   assert.equal(second.systemPrompt, first.systemPrompt);
-  await h.events.session_start({ reason: 'resume' }, h.ctx(sid)); // same session id resets the flag
+  await withHome(tmp(), () => h.events.session_start({ reason: 'resume' }, h.ctx(sid))); // same session id resets the flag
   await h.run(sid);
   assert.ok(h.calls.length > n);
 });
@@ -259,4 +268,26 @@ test('resources_discover returns the bank skills dir', { skip: !canTs }, async (
   const repo = realpathSync(join(import.meta.dirname, '..', '..'));
   const res = await h.events.resources_discover({}, h.ctx('s-skills'));
   assert.deepEqual(res.skillPaths, [join(repo, 'agent-skills')]);
+});
+
+// Episodic capture: session_start spawns `log-sweep --bg` (detached, never awaited); an idle pi session with no stub
+// gets one. HOME is a tmp dir holding the only pi session; the handler returns synchronously.
+test('session_start spawns log-sweep --bg', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const home = tmp(), dir = join(home, '.pi', 'agent', 'sessions', 'x');
+  mkdirSync(dir, { recursive: true });
+  const f = join(dir, 'idle-pi-session.jsonl');
+  writeFileSync(f, [
+    JSON.stringify({ type: 'session', version: 3, id: 'idlepi1234567890', cwd: env.repo }),
+    JSON.stringify({ type: 'message', timestamp: '2026-01-01T00:00:00Z', message: { role: 'user', content: 'hello from idle pi', timestamp: 1767225600000 } }),
+  ].join('\n') + '\n');
+  const at = new Date(Date.now() - 2 * 3600 * 1000); utimesSync(f, at, at); // idle > TRANSCRIPT_FRESH
+  const h = await setup();
+  await withCwd(env.repo, () => withHome(home, async () => {
+    const ret = h.events.session_start({ reason: 'startup' }, h.ctx('sweep-start'));
+    assert.equal(ret, undefined); // synchronous, void
+  }));
+  const [s] = await stubs(env.bank);
+  assert.ok(s, 'no stub from session_start log-sweep');
+  assert.match(s, /^user turns: 1$/m);
 });
