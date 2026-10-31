@@ -10,7 +10,7 @@
 
 ADR 0037 defines a skill and says /curate routes moment-of-use lessons to skills, but no place holds a learned skill.
 Three learned skills sit in this repo's `auto-learn-skills/` (editing-agent-files, compressing-prompt-files, implementer-brief).
-Nothing links them, so none loads (`bin/setup.mjs:44` links `agent-skills/` only).
+Nothing links them, so none loads (`bin/setup.mjs:45` links `agent-skills/` only).
 The folder also breaks this repo's own rule "this repo never holds bank data": the skills are distilled from bank logs.
 All three are project-independent, so a per-repo folder would tie global lessons to one checkout.
 
