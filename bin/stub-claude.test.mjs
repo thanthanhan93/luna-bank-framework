@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from './testkit.mjs';
-import { applies, read } from './stub-claude.mjs';
+import * as claude from './stub-claude.mjs';
+const { applies, read } = claude;
 
 const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
 const uRec = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: text }, ...extra });
@@ -96,4 +97,26 @@ test('claude source: read() is exact, non-user records keep markup untouched', (
   const r = read({ transcript_path: tr }, 'sid-1234');
   assert.equal(r.records.length, 2); // writer's `<` guard owns non-command markup; assistant records unparsed
   assert.equal(r.records[0].message.content, '<system-reminder>ctx</system-reminder>');
+});
+
+test('claude source: list() returns recent top-level transcripts newest first', () => {
+  const root = tmp();
+  mkdirSync(join(root, 'projA', 'aaaa1111-0000', 'subagents'), { recursive: true });
+  mkdirSync(join(root, 'projB'), { recursive: true });
+  const a = join(root, 'projA', 'aaaa1111-0000.jsonl'), old = join(root, 'projA', 'old.jsonl'), b = join(root, 'projB', 'bbbb2222.jsonl');
+  writeFileSync(a, jl({ sessionId: 'aaaa1111-0000', cwd: '/w/a', type: 'user', timestamp: '2026-01-01T00:00:00Z' }, { type: 'assistant', timestamp: '2026-01-01T00:10:00Z' }, { type: 'cost-state' }));
+  writeFileSync(old, jl({ sessionId: 'old', cwd: '/w/old' }));
+  writeFileSync(b, jl({ type: 'user' }));
+  writeFileSync(join(root, 'projA', 'aaaa1111-0000', 'subagents', 'agent-x.jsonl'), jl({ sessionId: 'agent-x', cwd: '/w/a' }));
+  const since = 1_700_000_000_000, mA = since + 1000, mB = since + 5000;
+  utimesSync(a, mA / 1000, mA / 1000);
+  utimesSync(b, mB / 1000, mB / 1000);
+  utimesSync(old, (since - 1000) / 1000, (since - 1000) / 1000);
+  assert.deepEqual(claude.list(since, root), [
+    { session_id: 'bbbb2222', transcript_path: b, cwd: '', mtimeMs: mB, lastRecordTs: 0 },
+    { session_id: 'aaaa1111-0000', transcript_path: a, cwd: '/w/a', mtimeMs: mA, lastRecordTs: Date.parse('2026-01-01T00:10:00Z') },
+  ]);
+  assert.deepEqual(claude.list(0, '/nonexistent'), []);
+  assert.equal(claude.idOf('aaaabbbb-1111'), 'aaaabbbb');
+  assert.equal(claude.SWEEP_EVENT, 'sweep');
 });
