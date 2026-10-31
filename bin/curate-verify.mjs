@@ -1,13 +1,14 @@
 // curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse } from './frontmatter.mjs';
-import { BANK } from './paths.mjs';
+import { parse, bodyOf } from './frontmatter.mjs';
+import { BANK, SKILL_DESC_MAX } from './paths.mjs';
 import { readJson } from './util.mjs';
 import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
+  layerOf,
   readReports,
   unitProblems,
   validateReport,
@@ -24,6 +25,8 @@ export function verify(R, _ctx) {
   }
   const reports = readReports(R);
   const bad = [];
+  const warns = [];
+  const nonEmpty = t => t.split('\n').filter(l => l.trim()).length;
 
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
   const greppedFile = join(R.dir, 'claims-fact-grepped.json');
@@ -150,6 +153,11 @@ export function verify(R, _ctx) {
           if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
             bad.push(`draft ${d.target}: decline_hint missing`);
           }
+          const layer = layerOf(d.target, p);
+          if (layer === null) {
+            bad.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+            continue;
+          }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
               bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
@@ -158,7 +166,7 @@ export function verify(R, _ctx) {
             }
           } else {
             if (!existsSync(join(R.dir, d.target))) {
-              bad.push(`draft ${d.target}: staged file missing`);
+              bad.push(`${layer === 'skill' ? 'skill ' : ''}draft ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
               bad.push(`draft ${d.target}: quote missing`);
@@ -193,6 +201,22 @@ export function verify(R, _ctx) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
+            if (layer === 'skill') {
+              const sk = m => bad.push(`skill draft ${d.target}: ${m}`);
+              const desc = d.description;
+              if (typeof desc !== 'string' || !desc.trim()) sk('description missing');
+              else if (/[\r\n]/.test(desc)) sk('description must be one line');
+              else if (desc.length > SKILL_DESC_MAX) sk(`description over ${SKILL_DESC_MAX} chars`);
+              else if (desc.includes('"') && desc.includes("'")) sk('description has both " and \' quotes');
+              if (d.from !== undefined) sk('from not allowed');
+              const staged = join(R.dir, d.target);
+              const existing = join(BANK, d.target);
+              if (existsSync(staged) && existsSync(existing)) {
+                const m = nonEmpty(bodyOf(readFileSync(existing, 'utf8')));
+                const n = nonEmpty(readFileSync(staged, 'utf8'));
+                if (n < m / 2) warns.push(`warn: skill edit ${d.target} removes ${m - n} of ${m} lines`);
+              }
+            }
             if (d.declined_before !== undefined) {
               const db = d.declined_before;
               const ok = db && typeof db === 'object' && !Array.isArray(db) &&
@@ -212,6 +236,7 @@ export function verify(R, _ctx) {
     }
   }
 
+  for (const w of warns) console.log(w);
   if (bad.length) {
     for (const m of bad) console.log(m);
     console.log('verify failed');
