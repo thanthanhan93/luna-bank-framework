@@ -231,9 +231,8 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume', ()
   const cmds = e => e.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 2);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
-  assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(cmds(ss[0]), ['context glossary', 'context protocol', 'context index']);
-  assert.ok(ss[1].matcher.includes('resume'));
+  assert.equal(ss[1].matcher, 'startup|resume|clear|compact');
   assert.deepEqual(cmds(ss[1]), ['context rules']);
 });
 

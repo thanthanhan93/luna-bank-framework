@@ -72,6 +72,9 @@ export function rulesOutput(proj, global = false) {
   return join_();
 }
 
+// One collapsed index line per scope folder: note count, names, total cost tag.
+const scopeLine = (scope, items) => clipTag(`- knowledge/${scope}: ${items.length} notes (${items.map(x => x.name).join(', ')})`, costTag(items.reduce((a, x) => a + x.bytes, 0)));
+
 export function indexOutput(proj) {
   const groups = [];
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
@@ -80,14 +83,15 @@ export function indexOutput(proj) {
       const file = join(BANK, 'knowledge', scope, f);
       const p = load(file); const fm = p && p.fm;
       if (!fm || fm.invalid_at || !fm.summary) continue;
-      const name = f.slice(0, -3), bytes = statSync(file).size, tag = costTag(bytes);
+      let bytes = 0; try { bytes = statSync(file).size; } catch { /* note vanished after listing: context always exits 0 */ }
+      const name = f.slice(0, -3), tag = costTag(bytes);
       items.push({ name, bytes, line: clipTag(`- ${name}: ${fm.summary}`, tag) });
     }
     if (items.length) groups.push([scope, items]);
   }
   let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i.map(x => x.line)]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => { const tag = costTag(i.reduce((a, x) => a + x.bytes, 0)); return clipTag(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`, tag); });
+  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => scopeLine(s, i));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;

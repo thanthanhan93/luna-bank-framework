@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { parse } from './frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
-export { INDEX_W, OUT_MAX };
+export { OUT_MAX };
 export const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank'); // CFG: `bank setup` links live here
 export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..')); // framework checkout
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank

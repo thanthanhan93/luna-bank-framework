@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { mkdtempSync, mkdirSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { mkbank, put, note, g } from '../bin/testkit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./token-count.mjs', import.meta.url));
@@ -54,4 +56,21 @@ test('token-count: a log and its own stub sharing a session id are not a resume'
 
 test('token-count: two logs sharing a session id are one resume', () => {
   assert.equal(resumeEvents({ '2026-10-24-0747-one.md': 'abc', '2026-10-24-0900-two.md': 'abc' }), '1');
+});
+
+test('token-count: a framework whose bank.mjs fails exits 2 with stderr', () => {
+  const fw = mkdtempSync(path.join(tmpdir(), 'tc-fw-')); mkdirSync(path.join(fw, 'hooks')); // hooks.json present, bin/bank.mjs missing
+  copyFileSync(path.join(FRAMEWORK, 'hooks/hooks.json'), path.join(fw, 'hooks/hooks.json'));
+  const r = spawnSync('node', [SCRIPT, '--framework', fw], { env: { ...process.env, MEMORY_BANK: mkbank() }, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.length > 0);
+  assert.doesNotMatch(r.stderr, /TypeError/);
+});
+
+test('token-count: unset MEMORY_BANK does not throw a TypeError', () => {
+  const env = { ...process.env }; delete env.MEMORY_BANK;
+  const home = mkdtempSync(path.join(tmpdir(), 'tc-home-')); mkdirSync(path.join(home, 'bank')); // default bank = $HOME/bank
+  const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...env, HOME: home }, encoding: 'utf8' });
+  assert.doesNotMatch(r.stderr, /TypeError/);
+  assert.equal(r.status, 0, r.stderr);
 });

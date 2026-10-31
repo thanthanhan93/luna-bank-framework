@@ -246,7 +246,7 @@ async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
       if (v) o.cos = v.cos;
       if (f) o.bm25 = f.bm25;
       o.snippet = f ? snippetOf(bank, h.path, query) : oneLine(v?.head);
-      try { o.tokens = tokenCost(statSync(join(bank, h.path)).size); } catch {}
+      try { o.tokens = tokenCost(statSync(join(bank, h.path)).size); } catch { /* stat fails: omit tokens (hit still valid) */ }
       return o;
     });
     return { mode, status, hits };

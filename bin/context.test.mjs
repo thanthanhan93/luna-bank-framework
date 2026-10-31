@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, statSync, symlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,6 +118,16 @@ test('index: rows end with ~Nt of the note file bytes, still <= 80 chars', () =>
     assert.equal(Number(row.match(/ ~(\d+)t$/)[1]), Math.ceil(statSync(join(bank, `knowledge/p5/${name}.md`)).size / 4));
   }
   assert.match(rows.find(r => r.startsWith('- big:')), / ~\d{4}t$/);
+});
+
+test('index: a dangling symlink note in knowledge/ does not crash (context exits 0)', () => {
+  const bank = tmp(), repo = mkrepo('p6');
+  put(bank, 'knowledge/p6/ok.md', note('fine'));
+  mkdirSync(join(bank, 'knowledge/p6'), { recursive: true });
+  symlinkSync(join(bank, 'gone.md'), join(bank, 'knowledge/p6/dangling.md'));
+  const r = run(bank, repo, 'context', 'index');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /- ok:/);
 });
 
 test('index: collapses over 120 lines', () => {

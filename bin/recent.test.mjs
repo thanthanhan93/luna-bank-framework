@@ -32,7 +32,9 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
     assert.ok(f, `${slug} line ends with path and ~Nt`);
     assert.equal(Number(f[2]), Math.ceil(statSync(f[1]).size / 4));
   }
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout.match(/^recent \(.*$/m)?.[0] ?? '', /~\d+t/);
+  const recentLn = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(.*$/m)?.[0];
+  assert.ok(recentLn, 'context rules has a recent line');
+  assert.doesNotMatch(recentLn, /~\d+t/);
   assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
   assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);

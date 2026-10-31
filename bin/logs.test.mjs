@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as logs from './logs.mjs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf } from './logs.mjs';
+import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf, stubTranscript } from './logs.mjs';
 
 test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
@@ -22,9 +21,9 @@ test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
 });
 
 test('stubTranscript reads the transcript: field of a stub', () => {
-  assert.equal(logs.stubTranscript('transcript: /tmp/a.jsonl\n'), '/tmp/a.jsonl');
-  assert.equal(logs.stubTranscript('transcript: ~/x/y.jsonl'), join(homedir(), '/x/y.jsonl'));
-  assert.equal(logs.stubTranscript('transcript: ?'), null);
-  assert.equal(logs.stubTranscript('transcript: opencode session export ses_1'), null);
-  assert.equal(logs.stubTranscript('no field'), null);
+  assert.equal(stubTranscript('transcript: /tmp/a.jsonl\n'), '/tmp/a.jsonl');
+  assert.equal(stubTranscript('transcript: ~/x/y.jsonl'), join(homedir(), '/x/y.jsonl'));
+  assert.equal(stubTranscript('transcript: ?'), null);
+  assert.equal(stubTranscript('transcript: opencode session export ses_1'), null);
+  assert.equal(stubTranscript('no field'), null);
 });

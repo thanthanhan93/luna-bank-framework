@@ -17,7 +17,7 @@ function recentData(days, deep = true) {
     try { st = statSync(file); } catch { continue; }
     if (!t) { t = st.mtimeMs; approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, bytes: st.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, bytes: st.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur, tr: isStub(f) ? stubTranscript(ft) : null });
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -25,7 +25,12 @@ function recentData(days, deep = true) {
     for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
   for (const es of Object.values(byProj)) for (const e of es) if (e.run) e.outcome = outcomes[e.f] || `run ${e.run}`;
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
-  return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
+  const res = names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
+  if (deep) for (const { entries } of res) { // newest stub's raw transcript size tag; all file I/O stays here, recent() only formats
+    const s = entries.find(e => e.stub);
+    if (s?.tr) try { s.tag = ' ' + costTag(statSync(s.tr).size); } catch { /* missing transcript: no tag */ }
+  }
+  return res;
 }
 export function recentLine(days = 2) {
   const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
@@ -51,9 +56,7 @@ export function recent(days) {
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
     }
     if (st.length) {
-      const tr = stubTranscript(load2(st[0].open)); let tag = '';
-      if (tr) try { tag = ' ' + costTag(statSync(tr).size); } catch { /* missing transcript: no tag */ }
-      L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}${tag}`);
+      L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}${st[0].tag || ''}`);
     }
   }
   if (L.length === 1) L.push('no sessions logged');

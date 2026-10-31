@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { inRoot, mdsDeep } from './paths.mjs';
+import { inRoot, mdsDeep, clipTag } from './paths.mjs';
 import { tmp, put } from './testkit.mjs';
 
 test('mdsDeep: missing dir is [] (default and soft)', () => {
@@ -37,4 +37,14 @@ test('mdsDeep: unreadable subdir throws by default, is skipped with soft', { ski
     assert.throws(() => mdsDeep(r), { code: 'EACCES' });
     assert.deepEqual(mdsDeep(r, { soft: true }), ['ok.md']);
   } finally { chmodSync(join(r, 'locked'), 0o755); }
+});
+
+test('clipTag: long summary is clipped, tag preserved, total <= 80 (also multibyte)', () => {
+  for (const s of ['- note: ' + 'x'.repeat(200), '- ghi-chú: ' + 'ệ'.repeat(200)]) {
+    const r = clipTag(s, '~1234t');
+    assert.ok(r.endsWith(' ~1234t'), r);
+    assert.ok(r.length <= 80, `${r.length}: ${r}`);
+    assert.ok(r.includes('…'));
+  }
+  assert.equal(clipTag('- a: b', '~3t'), '- a: b ~3t');
 });
