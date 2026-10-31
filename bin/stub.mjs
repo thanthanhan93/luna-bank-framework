@@ -155,7 +155,7 @@ export function scanSession(read, proj, dir) {
   return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, files: { modified, read: [...readFiles] }, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
-const END_EVENTS = ['SessionEnd', 'pi SessionEnd']; // events that close a session; closed: = last record ts
+const END_EVENTS = ['SessionEnd', 'pi SessionEnd', claudeSource.SWEEP_EVENT, piSource.SWEEP_EVENT]; // events that close a session; closed: = last record ts
 
 // Writes/updates/removes the stub for one session.
 function stubRun(h, proj, cwdDir) {

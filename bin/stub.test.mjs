@@ -335,6 +335,36 @@ test('log-stub: closed is the last record ts; a newer transcript reopens the stu
   assert.match(text(), /^closed: 2026-01-01T00:20:00.000Z$/m);
 });
 
+test('log-stub: sweep and pi sweep behave as SessionEnd', () => {
+  const bank = tmp(), repo = mkrepo('p27'), dir = join(bank, 'work/p27/log'), tr = join(tmp(), 't.jsonl'), elsewhere = tmp();
+  const go = h => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ cwd: repo, ...h }), encoding: 'utf8' });
+  const stubText = () => readFileSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))), 'utf8');
+  const logPath = `${dir}/2026-01-01-0000-real.md`;
+  const use = (name, input, id) => JSON.stringify({ timestamp: '2026-01-01T00:05:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const res = JSON.stringify({ timestamp: '2026-01-01T00:10:00Z', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', is_error: true, content: 'File does not exist.' }] } });
+  writeFileSync(tr, [JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi there' } }), use('Write', { file_path: logPath, content: 'x' }, 'w1'), use('Read', { file_path: '/nope' }, 'r1'), res].join('\n') + '\n');
+  mkdirSync(dir, { recursive: true }); writeFileSync(logPath, '# real log\n- done\n');
+  const h = { session_id: 'abcdef12-3456', transcript_path: tr };
+  go({ ...h, hook_event_name: 'PreCompact' });
+  assert.doesNotMatch(stubText(), /^closed:/m); assert.doesNotMatch(readFileSync(logPath, 'utf8'), /^closed:/m);
+  go({ ...h, hook_event_name: 'sweep' });
+  assert.match(stubText(), /^closed: 2026-01-01T00:10:00.000Z$/m);
+  assert.match(stubText(), /signals:\n- tool errors: 1\n/);
+  assert.match(readFileSync(logPath, 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
+  // pi
+  const fix = join(tmp(), 'pi.jsonl'), msg = (id, n, message) => ({ type: 'message', id, parentId: null, timestamp: `2024-12-03T14:00:0${n}.000Z`, message });
+  writeFileSync(fix, [
+    { type: 'session', version: 3, id: 'x', timestamp: '2024-12-03T14:00:00.000Z', cwd: repo },
+    msg('a1', 1, { role: 'user', content: 'fix it' }),
+    msg('a2', 2, { role: 'assistant', content: [{ type: 'text', text: 'ok' }] }),
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+  go({ session_id: 'pi-sess-ab12cd34', transcript_path: fix, hook_event_name: 'pi PreCompact' });
+  const piStub = () => readFileSync(join(dir, readdirSync(dir).find(f => /-stub-ab12cd34\.md$/.test(f))), 'utf8');
+  assert.doesNotMatch(piStub(), /^closed:/m);
+  go({ session_id: 'pi-sess-ab12cd34', transcript_path: fix, hook_event_name: 'pi sweep' });
+  assert.match(piStub(), /^closed: 2024-12-03T14:00:02.000Z$/m);
+});
+
 // task 10: dead-cwd walk-up, branch fallback, explicit dir
 const deadRun = (bank, spawnCwd, h, lines) => {
   const tr = join(tmp(), 't.jsonl');
