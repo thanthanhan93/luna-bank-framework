@@ -2,7 +2,8 @@
 // `node bin/bank.mjs <subcommand>` per event, never importing bank code. Erasable-syntax TS only:
 // type imports + annotations (no enums/namespaces); pi loads this from ~/.pi/agent/extensions/.
 import { execFile, spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
@@ -13,6 +14,13 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
 const TIMEOUT_MS = 5000;
+
+// mirrors bin/paths.mjs BANK (process boundary: no import): $MEMORY_BANK > realpath ~/.config/luna-bank/bank > ~/bank.
+// A function, read per call: MEMORY_BANK may change between calls (tests).
+function bankPath(): string {
+  if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;
+  try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return join(homedir(), 'bank'); }
+}
 
 type ExecOptions = { timeout: number; cwd?: string };
 type ExecResult = { stdout?: string; code?: number };
@@ -69,12 +77,13 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     const sid = ctx.sessionManager.getSessionId();
     const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
     if (injected.has(sid)) return guard ? { systemPrompt: `${event.systemPrompt}\n\n${guard}` } : undefined; // once per session
-    const [glossary, protocol, rules, index] = await Promise.all([
+    const [glossary, protocol, rules, index, skills] = await Promise.all([
       bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
       bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
+      bankFn(['context', 'skills']),
     ]);
     injected.add(sid);
-    const joined = [glossary, protocol, rules, index, guard].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
+    const joined = [glossary, protocol, rules, index, skills, guard].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
     return { systemPrompt: joined ? `${event.systemPrompt}\n\n${joined}` : event.systemPrompt };
   });
 
@@ -122,8 +131,11 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   pi.on('session_compact', compact);
 
   // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —
-  // the served dir is the checkout's agent-skills/, loaded from ROOT like every other bank path.
-  pi.on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => ({ skillPaths: [join(ROOT, 'agent-skills')] }));
+  // the served dirs are the checkout's agent-skills/ (from ROOT) and the bank's skills/global when it exists.
+  pi.on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => {
+    const global = join(bankPath(), 'skills', 'global');
+    return { skillPaths: [join(ROOT, 'agent-skills'), ...(existsSync(global) ? [global] : [])] };
+  });
 
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
   // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
