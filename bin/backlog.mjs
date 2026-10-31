@@ -5,6 +5,7 @@ import { BANK } from './infra/roots.mjs';
 import { git, branch } from './infra/git.mjs';
 import { isDir, load2, load, clip } from './infra/fs.mjs';
 import { today } from './infra/time.mjs';
+import { isProjectName } from './entity/project.mjs';
 
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 
@@ -72,6 +73,7 @@ export const itemLine = x => {
 };
 
 export function backlogCmd(proj, [verb, ...args]) {
+  if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const d = bdir(proj), p = id => itemPath(proj, id), c = id => claimPath(proj, id);
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];

@@ -35,9 +35,10 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
   for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
 });
 
-test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
+test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/entity/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
   const files = [...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin', f)),
     ...readdirSync(resolve(root, 'bin/infra')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/infra', f)),
+    ...readdirSync(resolve(root, 'bin/entity')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/entity', f)),
     ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/cmd', f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
@@ -342,12 +343,32 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
   return bad;
 };
 
+// OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
+const OWNER_FAIL = new Set(['bin/entity/project.mjs']);
+const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
+  fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
+  warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),
+}); // violations -> {fail: those ending 'outside <target in failTargets>', warn: the rest}
+
 test('structure[owners]: invariants live in their target owner', t => {
   const files = new Map(designFiles().map(f => [f, src(f)]));
   for (const { invariant, re } of INVARIANTS)
     if (![...files.values()].some(text => text.split('\n').some(line => new RegExp(re).test(line))))
       assert.fail(`stale pattern: '${invariant}' (${re}) matches no real line; the checklist would silently shrink`);
-  report(t, 'owners', checkOwners(INVARIANTS, files));
+  const { fail, warn } = splitOwners(checkOwners(INVARIANTS, files));
+  report(t, 'owners', fail, true);
+  report(t, 'owners', warn);
+});
+
+test('splitOwners: only violations outside an OWNER_FAIL target fail', () => {
+  const v = ['bin/a.mjs:1: project-name regex outside bin/entity/project.mjs', 'bin/b.mjs:2: run id regex outside bin/entity/run.mjs'];
+  assert.deepEqual(splitOwners(v, new Set(['bin/entity/project.mjs'])), { fail: [v[0]], warn: [v[1]] });
+  assert.deepEqual(splitOwners(v, new Set()), { fail: [], warn: v });
+  // a target that is only a prefix of the real one does not match
+  assert.deepEqual(splitOwners(v, new Set(['bin/entity/project'])), { fail: [], warn: v });
+  // strict handling throws for the fail set on synthetic input (a rule that can only pass is vacuous)
+  const { fail } = splitOwners(v, new Set(['bin/entity/project.mjs']));
+  assert.throws(() => report({ diagnostic() {} }, 'owners', fail, true), /structure\[owners\]: 1 violation\(s\)/);
 });
 
 test('checkOwners: copies outside the target file on synthetic input', () => {

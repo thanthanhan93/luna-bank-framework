@@ -14,7 +14,6 @@ export default {
       console.error('usage: bank backlog <list|add|claim|done|release|drop> [args]');
       return 2;
     }
-    if (!proj || !/^\w[\w.-]*$/.test(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
     try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
   },
 };
