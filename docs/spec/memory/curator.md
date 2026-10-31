@@ -9,7 +9,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 - Two entry points: the user runs `/curate` (manual, non-staged, unchanged), or a background run (`bank curate --bg`) stages the mechanical stages after a session ends and the user reviews with `/curate review`.
   The SessionEnd hook runs `log-stub`, `sync --bg`, then `curate --bg --quiet`; crashes and Ctrl-C skip the hook, so manual `/curate` stays.
 - Manual `/curate` runs the non-staged path exactly as described in Steps: notes are written into `knowledge/` by the writer, one run, one commit.
-  A background run writes nothing into the bank outside `.cache/curate/<run>/`: no bank commit, no push, and the agent never writes `rules/`.
+  A background run writes nothing into the bank outside `.cache/curate/` (the lock lives in `.cache/curate/bg.lock`): no bank commit, no push, and the agent never writes `rules/`.
 - One run and one `curate:` commit per curated project's logs (a background run commits once, at review); `/curate all` loops projects, one commit each.
   The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.
@@ -97,14 +97,14 @@ An interrupted run leaves its run dir in `.cache/`; rerun prep.
 Module owners: `bin/curate-bg.mjs` (entry and gate), `bin/curate-bg-run.mjs` (driver), `bin/curate-bg-agent.mjs` (headless agents), `bin/curate-runs.mjs` (status, lock, gate), `bin/curate-stale.mjs` (stale units).
 
 - **Trigger and gate:** SessionEnd and the pi `session_shutdown` handler run `curate --bg --quiet` after `log-stub` and `sync --bg`.
-  The gate (`gate()`) passes only when `claude` is on PATH, the project has at least `CURATE_AT` (5, `bin/logs.mjs`) uncurated, settled (not fresh) logs, no run is `running`, no run is unreviewed (`ready`), and the atomic lock is taken.
+  The gate (`gate()`) passes only when `claude` is on PATH, the project has at least `CURATE_AT` (5, `bin/logs.mjs`) uncurated, settled (not fresh) logs, no run is `running`, no run is unreviewed (`ready`), no run of the project failed within `FAILED_COOLDOWN_MS` (6 h, `bin/curate-runs.mjs`; refusal reason `cooldown`), and the atomic lock is taken.
   `--quiet` makes every refusal a silent exit 0; without it a manual call prints the reason and exits 1 (`unreviewed` prints "a run is waiting for review; run /curate review").
   The hook returns at once: the entry spawns itself detached with `--bg-run`, and that child runs the driver and releases the lock on every exit path.
 - **Driver:** plain Node, no LLM orchestrator.
   It runs `prep --stage --batch 3 --latest 30`, then extract (waves of at most 4 extractors), `validate`, `grep`, `inputs`, writer and drafter in parallel, `verify`, each as a `bank curate <sub>` CLI call; a failing validate or verify respawns the blamed agents once.
   Roles are `claude -p --agent curate-<role> --model haiku` children with cwd = run dir, a per-role budget and timeout, and path-scoped `--allowedTools` (Read on the bank and transcript dirs; Edit and Write only in the run dir; no Bash).
   `claude` missing, a failed agent (non-zero exit, timeout, budget) or a failed stage ends the run `failed:<step>`.
-- **Status and lock:** `<run>/status.json` is `{state: running|ready|failed, project, step?, counts?: {drafts, updates, newNotes}, at}`; a run with `committed.txt` is reviewed.
+- **Status and lock:** `<run>/status.json` is `{state: running|ready|failed, project, step?, counts?: {drafts, updates, newNotes}, costUsd?, at}`; a run with `committed.txt` is reviewed.
   A `running` run older than `RUN_STALE_MS` (2 h, above the worst-case run time) reads as `failed` and blocks nothing; a `ready` run older than `READY_EXPIRY_MS` (7 days) reads as expired and blocks nothing, so one forgotten review cannot block curate forever.
   The lock is the directory `.cache/curate/bg.lock`, taken with a non-recursive `mkdir` (the second taker loses); a lock older than `LOCK_STALE_MS` (= `RUN_STALE_MS`) is reclaimed.
   A `failed` run frees its units: later runs and manual `/curate` take them again.

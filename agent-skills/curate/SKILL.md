@@ -79,11 +79,13 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 ## Review mode
 `/curate review [<run id>]`: steps 8-9 only, on a staged run (`units.json` `staged: true`, made by `curate --bg`).
 No subagents, no prep, no extract or write.
-1. **Run id**: the argument, else the run id in the SessionStart notice (`curate run <id> ready ...`), else list `$MEMORY_BANK/.cache/curate/` newest first and take the newest run whose `status.json` has `state: ready`. None: stop and report.
+1. **Run id**: the argument, else the run id in the SessionStart notice (`curate run <id> ready ...`), else pick the newest run of this project with `status.json` `state: ready`, no `committed.txt` and not older than 7 days (list `$MEMORY_BANK/.cache/curate/` newest first), else ask the user for the id.
 2. **Report**: step 8 as written (read `references/report-format.md` first), `bank curate apply --run <id> --show`.
    Show lines `dropped stale: <log>`, `dropped note: <target>` and `dropped draft: <target>` verbatim: those units changed since prep and were removed from this review.
+   The report lists staged notes that are not yet in the bank until `apply --yes` promotes them.
+   Staged veto semantics: `references/report-format.md` (Note veto).
    The user approves drafts only: staged notes are promoted unless vetoed; a veto discards the staged file.
-3. **Apply**: always run `bank curate apply --run <id> --yes <numbers|none> ...` even with zero drafts (apply promotes the staged notes); same `--decline-reasons` and `--veto-notes` rules as step 8.
+3. **Apply**: always run `bank curate apply --run <id> --yes <numbers|none> ...` even with zero drafts (apply promotes the staged notes); a missing `drafts.json` is not an error, apply handles it; same `--decline-reasons` and `--veto-notes` rules as step 8.
    Show lines `refused <target>: <reason>; ...` verbatim: that note was not promoted (`exists` or `target-changed`) and its units stay uncurated for a later run.
    Exit 1 with `units went stale since --show; rerun --show`: rerun `--show`, ask again, apply again.
 4. **Commit**: step 9, `bank curate commit --run <id>`.

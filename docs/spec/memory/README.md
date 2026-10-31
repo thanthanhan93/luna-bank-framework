@@ -193,7 +193,7 @@ RULES over budget, in this order: (1) turn the lesson into a mechanical check (l
 |---|---|
 | [`../../overview/memory.html`](../../overview/memory.html) | layered visual overview (anyone, user, contributor): memory vs session, lifecycle, mechanisms |
 | [`../../overview/session-start.html`](../../overview/session-start.html) | visual guide: session start context, rules, and index |
-| [`curator.md`](curator.md) | the manual `/curate` run and approval flow |
+| [`curator.md`](curator.md) | the manual `/curate` flow, the background staged run and the review flow |
 | [`adapters.md`](adapters.md) | the script and per-CLI wiring |
 | [`eval.md`](eval.md) | the 33-question eval and budget tuning |
 

@@ -100,7 +100,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics), then detached `sync --bg`,
-  // then detached `curate --bg --quiet` (background curate) — all three spawned up front, in that order, unref'd and
+  // then detached `curate --bg --quiet` (background curate) - all three spawned up front, in that order, unref'd and
   // never awaited. No chaining on the log-stub child's
   // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
   // quit path (and `sync --bg` is itself fire-and-forget per adapters.md); order alone keeps the sync from committing

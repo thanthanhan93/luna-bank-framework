@@ -1,4 +1,4 @@
-# 0032: One memory bank, shared by all projects and CLIs, curated manually
+# 0032: One memory bank, shared by all projects and CLIs, curated by manual `/curate` plus a background staged run
 
 - **Status:** accepted; amended by [0034](0034-backlog-replaces-state.md) (WORK layer: backlog replaces `state.md` and branch states); amended by [bank search](../proposals/2026-10-21-bank-search.md) (retrieval: `bank search` replaces `rg -i`); amended by [work docs](../proposals/2026-10-23-work-docs-dir.md) (work docs: `work/<project>/docs/` for repos forbidding docs); amended by [docs/proposals/2026-10-23-protocol-sections.md](../proposals/2026-10-23-protocol-sections.md); amended by [docs/proposals/2026-10-24-memory-layers.md](../proposals/2026-10-24-memory-layers.md) (session edits any bank file incl. `rules/` on explicit user order, logged and re-checked by /curate; scope criterion); amended by [drop paths](../proposals/2026-10-25-drop-paths-rules.md) (`paths:` rules dropped with their mirror, `context paths` and read hook); amended by [0037](0037-layer-membership-definitions.md) (layer membership defined by intrinsic properties: RULES 4 conditions, KNOWLEDGE 4 clauses; a lesson's `source` is a witness, an explicit user order stands in); amended by [background curate](../proposals/2026-10-31-background-curate.md) (a background run stages notes and rule drafts; `/curate review` promotes and commits once)
 - **Date:** 2026-10-16
@@ -25,7 +25,7 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - **SQLite as source of truth:** not diffable or reviewable in git; an FTS5 index stays an optional, rebuildable cache.
 - **Onyx:** about 10 GB RAM for a standard install, ignores YAML frontmatter, no local folder watch.
 - **Per-type folders (`decisions/`, `facts/`, `lessons/`):** a type does not say how a note loads; layer folders do.
-- **Curator as a session-end hook:** crashes and Ctrl-C skip it, and CLIs differ in hook support.
+- **Curator as a session-end hook:** crashes and Ctrl-C skip it, and CLIs differ in hook support. Superseded in part: a session-end hook now starts only the staging run (`curate --bg`); promotion stays manual in `/curate review`.
 - **Committed INDEX via a user-level symlink:** loads every project's notes into every session; replaced by the load-time INDEX for global + current project.
 - **Copying plain project rules into the repo:** they load only next session (tested 2026-10-17); plain project rules go through `SessionStart` stdout.
 - **PreToolUse hook for project `paths:` lessons:** not built; `paths:` rules themselves were dropped later, see [drop paths](../proposals/2026-10-25-drop-paths-rules.md).
