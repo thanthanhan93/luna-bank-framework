@@ -4,7 +4,7 @@ import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { stubName } from './logs.mjs';
-import { SCRIPT, tmp, mkput, g, run, mkrepo, stub } from './testkit.mjs';
+import { SCRIPT, tmp, mkput, run, mkrepo } from './testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
