@@ -223,3 +223,48 @@ test('isUrlSource: urls true, evidence false', () => {
   assert.equal(S.isUrlSource('bin/x.mjs:3'), false);
   assert.equal(S.isUrlSource(undefined), false);
 });
+
+const mkDest = (descs) => {
+  const dest = tmp();
+  descs.forEach((n, i) => { const d = join(dest, `s${i}`); mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: s${i}\ndescription: ${'x'.repeat(n)}\n---\nbody\n`); });
+  return dest;
+};
+
+test('skillBudgetChars defaults to 8000', () => {
+  assert.equal(S.skillBudgetChars(), 8000);
+});
+
+test('skillsWarnings warns when descriptions pass the budget', () => {
+  const w = S.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4001]), system: tmp(), framework: tmp() });
+  assert.equal(w.length, 1);
+  assert.match(w[0], /descriptions total 8001 chars > budget 8000/);
+  for (const s of ['skillListingBudgetFraction', 'skillOverrides', '4 chars/token', 'descriptions only']) assert.ok(w[0].includes(s), s);
+});
+
+test('skillsWarnings is silent at exactly the budget', () => {
+  assert.deepEqual(S.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4000]), system: tmp(), framework: tmp() }), []);
+});
+
+test('skillsWarnings counts symlinked skills and skips entries without SKILL.md', () => {
+  const dest = mkDest([4000]), real = tmp();
+  mkdirSync(join(real, 'ln')); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(4001)}\n---\n`);
+  symlinkSync(join(real, 'ln'), join(dest, 'ln'));
+  mkdirSync(join(dest, 'empty'));
+  assert.match(S.skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 8001 chars/);
+});
+
+test('skillsWarnings flags a learned skill named like a system skill', () => {
+  const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
+  mkdirSync(join(system, 'dup'));
+  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system, framework: tmp() }), ['skills/global/dup: same name as a system or framework skill']);
+});
+
+test('skillsWarnings flags a learned skill named like a framework skill', () => {
+  const bank = tmp(), framework = tmp(); mkSkill(bank, 'dup');
+  mkdirSync(join(framework, 'dup'));
+  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system: tmp(), framework }), ['skills/global/dup: same name as a system or framework skill']);
+});
+
+test('skillsWarnings silent with no skills dir', () => {
+  assert.deepEqual(S.skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: join(tmp(), 'm2') }), []);
+});
