@@ -103,8 +103,7 @@ const graphFrom = files => { // Map<path, text> -> Map<path, [{t, at, dynamic}]>
 };
 const graphOf = () => graphFrom(new Map(designFiles().map(f => [f, src(f)])));
 
-test('design rules: one-way imports (acyclic, nothing imports the entry, leaves import leaves only)', () => {
-  const g = graphOf(), bad = [];
+const findCycle = g => { // graphFrom result -> first cycle as a path array ([a, b, a]) or null
   const safe = new Set(), path = [], onPath = new Set();
   let cycle = null;
   const dfs = n => {
@@ -117,6 +116,12 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
     path.pop(); onPath.delete(n); safe.add(n);
   };
   for (const n of g.keys()) dfs(n);
+  return cycle;
+};
+
+test('design rules: one-way imports (acyclic, nothing imports the entry, leaves import leaves only)', () => {
+  const g = graphOf(), bad = [];
+  const cycle = findCycle(g);
   if (cycle) bad.push(`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`);
   for (const [f, es] of g) for (const { t, at } of es) {
     if ((t === 'bin/bank.mjs' || t === 'bin/registry.mjs') && !(f === 'bin/bank.mjs' && t === 'bin/registry.mjs'))
@@ -212,4 +217,75 @@ test('report: non-strict warns, strict throws, empty is silent', () => {
   assert.equal(msgs.length, 1);
   assert.match(msgs[0], /^structure\[demo\]: 1 violation\(s\) - migration checklist\nbin\/a\.mjs:1: bad$/);
   assert.throws(() => report(t, 'demo', ['bin/a.mjs:1: bad'], true), /structure\[demo\]: 1 violation\(s\)/);
+});
+
+// Rule 1: folder import direction (proposal 1C table). Deviations from the table, each deliberate:
+// - `entry` (bank.mjs, registry.mjs) may import cmd, entry, infra (registry loads cmd; bank.mjs imports registry).
+// - `entity` may import entity and infra: the table's "down the entity list" order is guarded only by no-cycles.
+// - `feature` may import feature when both files sit under the same `bin/feature/<dir>/` folder (feature/curate/*).
+// Files in layer 'unplaced' or null are skipped on both ends; they are listed once by the test below.
+const ALLOWED = { entry: ['cmd', 'entry', 'infra'], cmd: ['feature'], feature: ['entity', 'infra', 'source'], entity: ['entity', 'infra'], infra: ['infra'], source: ['infra'] };
+const featureDir = p => p.match(/^bin\/feature\/([^/]+)\//)?.[1] ?? null;
+const checkImports = g => { // graphFrom result -> violation strings
+  const bad = [];
+  const cycle = findCycle(g);
+  if (cycle) bad.push(`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`);
+  for (const [f, es] of g) {
+    const from = layerOf(f);
+    if (!from || from === 'unplaced') continue;
+    for (const { t, at } of es) {
+      const to = layerOf(t);
+      if (!to || to === 'unplaced') continue;
+      if (ALLOWED[from].includes(to)) continue;
+      if (from === 'feature' && to === 'feature' && featureDir(f) && featureDir(f) === featureDir(t)) continue;
+      bad.push(`${at}: ${from} imports ${to} (${t}) - ${from} may import ${[...ALLOWED[from], ...(from === 'feature' ? ['feature (same bin/feature/<dir>/ only)'] : [])].join(', ')}; move the shared piece down a layer`);
+    }
+  }
+  return bad;
+};
+
+test('structure[imports]: folder import direction', t => {
+  const g = graphOf();
+  report(t, 'imports', checkImports(g));
+  const unplaced = [...g.keys()].filter(f => layerOf(f) === 'unplaced');
+  const OPEN = new Set(['bin/skills.mjs', 'bin/skills-lint.mjs']);
+  t.diagnostic(`structure[imports]: unplaced (not yet in a layer folder): ${unplaced.length} file(s)\n` +
+    unplaced.map(f => f + (OPEN.has(f) ? ' (open placement: no target in the proposal tree)' : '')).join('\n'));
+});
+
+test('checkImports: layer edges on synthetic graphs', () => {
+  const run = files => checkImports(graphFrom(new Map(Object.entries(files))));
+  // (a) entity -> feature is upward
+  const a = run({ 'bin/entity/a.mjs': "import { b } from '../feature/b.mjs';\n", 'bin/feature/b.mjs': '' });
+  assert.equal(a.length, 1);
+  assert.match(a[0], /^bin\/entity\/a\.mjs:1: entity imports feature \(bin\/feature\/b\.mjs\) - /);
+  // (b) cmd -> feature -> entity -> infra is the allowed chain
+  assert.deepEqual(run({
+    'bin/cmd/x.mjs': "import '../feature/y.mjs';\n",
+    'bin/feature/y.mjs': "import '../entity/z.mjs';\n",
+    'bin/entity/z.mjs': "import '../infra/w.mjs';\n",
+    'bin/infra/w.mjs': '',
+  }), []);
+  // (c) feature -> feature only inside one bin/feature/<dir>/ folder
+  assert.deepEqual(run({ 'bin/feature/curate/a.mjs': "import './b.mjs';\n", 'bin/feature/curate/b.mjs': '' }), []);
+  const c = run({
+    'bin/feature/c.mjs': "import './curate/a.mjs';\n",
+    'bin/feature/curate/a.mjs': "import '../other/d.mjs';\n",
+    'bin/feature/other/d.mjs': '',
+  });
+  assert.equal(c.length, 2);
+  assert.match(c[0], /^bin\/feature\/c\.mjs:1: feature imports feature \(bin\/feature\/curate\/a\.mjs\) - /);
+  assert.match(c[1], /^bin\/feature\/curate\/a\.mjs:1: feature imports feature \(bin\/feature\/other\/d\.mjs\) - /);
+  // (d) entity may not import source (1C table: entity -> entity, infra)
+  const d = run({ 'bin/entity/a.mjs': "import '../source/s.mjs';\n", 'bin/source/s.mjs': '' });
+  assert.equal(d.length, 1);
+  assert.match(d[0], /^bin\/entity\/a\.mjs:1: entity imports source \(bin\/source\/s\.mjs\) - /);
+  // (e) edges to or from unplaced files are skipped
+  assert.deepEqual(run({ 'bin/entity/a.mjs': "import '../paths.mjs';\n", 'bin/paths.mjs': "import './feature/f.mjs';\n", 'bin/feature/f.mjs': '' }), []);
+  // (f) a cycle is a violation
+  const f = run({ 'bin/infra/a.mjs': "import './b.mjs';\n", 'bin/infra/b.mjs': "import './a.mjs';\n" });
+  assert.equal(f.length, 1);
+  assert.match(f[0], /^cycle bin\/infra\/a\.mjs -> bin\/infra\/b\.mjs -> bin\/infra\/a\.mjs - /);
+  // (g) entry -> cmd is allowed
+  assert.deepEqual(run({ 'bin/registry.mjs': "import './cmd/a.mjs';\n", 'bin/cmd/a.mjs': '' }), []);
 });
