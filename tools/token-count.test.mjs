@@ -21,3 +21,18 @@ test('token-count prints a token table for all outputs, startup sum and resume w
   assert.equal(+t['startup|clear|compact'], +t.glossary + +t.protocol + +t.rules + +t.index);
   assert.equal(+t.resume, +t.rules);
 });
+
+test('token-count infers resume events from session ids repeated across recent logs and prices the saving', () => {
+  const b = mkbank();
+  put(b, 'knowledge/global/a.md', note('retrieval memory bank note'));
+  put(b, 'rules/global/r.md', '---\nsummary: a rule\n---\nAlways write tests.\n');
+  for (const n of [1, 2, 3]) put(b, `work/p/log/s1-${n}.md`, `---\nsession: s1\n---\nentry ${n}\n`);
+  put(b, 'work/p/log/s2-1.md', '---\nsession: s2\n---\nentry\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK, '--days', '30', '--before-resume', '6440'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const t = Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')));
+  assert.equal(t['resume-events'], '2');
+  assert.ok(t['resume-rule'], 'resume-rule line present');
+  assert.equal(+t['resume-saving'], 2 * (6440 - +t.resume));
+});
