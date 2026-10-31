@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { usageByMessage, resultUsage, agentLabel, subagentDir, projectsDir } from './cc-usage.mjs';
+import { usageByMessage, resultUsage, agentLabel, subagentDir, projectsDir, modelFamily } from './cc-usage.mjs';
 
 const a = (id, u, model = 'claude-opus-5-5', extra = {}) => ({ type: 'assistant', message: { id, role: 'assistant', model, usage: u }, ...extra });
 
@@ -45,4 +45,14 @@ test('subagentDir and projectsDir own the Claude Code layout', () => {
   assert.equal(subagentDir('/p/x/abc.jsonl'), join('/p/x/abc', 'subagents'));
   assert.equal(projectsDir({ CLAUDE_CONFIG_DIR: '/c' }), join('/c', 'projects'));
   assert.ok(projectsDir({ HOME: '/h' }).endsWith(join('.claude', 'projects')));
+});
+
+test('modelFamily groups transcript names and requested aliases; others stay as written', () => {
+  assert.equal(modelFamily('claude-haiku-5-5'), 'haiku');
+  assert.equal(modelFamily('haiku'), 'haiku');
+  assert.equal(modelFamily('claude-opus-5-5'), 'opus');
+  assert.equal(modelFamily('claude-sonnet-5-5'), 'sonnet');
+  assert.equal(modelFamily('gemini-3.8-flash-medium'), 'gemini-3.8-flash-medium');
+  assert.equal(modelFamily('tier-3'), 'tier-3');
+  assert.equal(modelFamily(undefined), '?');
 });

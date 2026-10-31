@@ -1,10 +1,10 @@
 // Background curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify on headless agents; stages everything under the run dir.
-// Domain module: calls the bank only as CLI (spawnSync bank.mjs), never imports bin/curate.mjs. Imports node: builtins, paths.mjs, util.mjs, curate-runs.mjs, curate-bg-agent.mjs.
+// Domain module: calls the bank only as CLI (spawnSync bank.mjs), never imports bin/curate.mjs. Imports node: builtins, paths.mjs, util.mjs, curate-runs.mjs (status, agents.jsonl, runCounts), curate-bg-agent.mjs.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { BANK, CURATE_CACHE, ROOT } from './paths.mjs';
-import { readJson, BG_ENV } from './util.mjs';
-import { writeStatus, releaseLock } from './curate-runs.mjs';
+import { BG_ENV } from './util.mjs';
+import { writeStatus, releaseLock, appendAgentRow, runCounts } from './curate-runs.mjs';
 import { runAgent } from './curate-bg-agent.mjs';
 
 export const BG_LATEST = 30, BG_BATCH = 3, BG_PARALLEL = 4; // units per run, units per extractor, extractors at once
@@ -17,7 +17,6 @@ const cli = args => {
 const curate = (sub, ...a) => cli(['curate', sub, ...a]);
 const ctxOf = role => cli(['context', 'agent', role]).stdout.trim();
 const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
-const slurp = (f, d) => { try { return readJson(f); } catch { return d; } };
 
 // Verify error lines about drafts go to the drafter; every other line to the writer; no attributable line -> both.
 const DRAFTER_LINE = /^(drafts\.json|draft |bad draft entry|duplicate draft target|claim (?!id )\S+ (not in |in more than one))|rules\//;
@@ -53,6 +52,10 @@ export async function runBg({ project }) {
       const r = await runAgent({ role, runDir, bank: BANK, prompt });
       called = true;
       if (typeof r.costUsd === 'number') cost += r.costUsd;
+      const u = r.usage;
+      try {
+        appendAgentRow(runDir, { role, ok: r.ok, ms: r.ms, model: u?.model ?? null, in: u?.input ?? null, cw: u?.cw ?? null, cr: u?.cr ?? null, out: u?.out ?? null, reportedUsd: r.costUsd ?? null, ...(r.error ? { error: r.error } : {}) });
+      } catch { /* cost rows are best effort; the run goes on */ }
       return r;
     };
 
@@ -102,10 +105,8 @@ export async function runBg({ project }) {
       if (curate('verify', '--run', id).code !== 0) return fail('verify');
     }
 
-    const drafts = slurp(join(runDir, 'drafts.json'), []).filter(e => !e.skip).length;
-    const man = slurp(join(runDir, 'writer', 'manifest.json'), []);
-    const count = s => man.filter(e => e.status === s).length;
-    writeStatus(runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
+    const c = runCounts(runDir);
+    writeStatus(runDir, { state: 'ready', project, counts: { drafts: c.drafts ?? 0, updates: c.notesUpdated ?? 0, newNotes: c.notesNew ?? 0 }, ...costField() });
     return 0;
   } catch {
     return fail('verify');

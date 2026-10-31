@@ -9,7 +9,7 @@ import { writeJson } from './util.mjs';
 // One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, FAILED_COOLDOWN_MS, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
+const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, FAILED_COOLDOWN_MS, LOCK_STALE_MS, RUN_STALE_MS, noticeRun, appendAgentRow, readAgentRows, runCounts } = await import('./curate-runs.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -165,4 +165,44 @@ test('noticeRun: recent failed run is returned; the newest of two runs wins', ()
   assert.equal(n.run, 'r3');
   assert.equal(n.status.state, 'failed');
   assert.equal(n.status.step, 'write');
+});
+
+test('appendAgentRow / readAgentRows: round trip adds at; missing file and bad lines read as none', () => {
+  const d = tmp();
+  assert.deepEqual(readAgentRows(d), []);
+  appendAgentRow(d, { role: 'writer', ok: true, in: 1 });
+  writeFileSync(join(d, 'agents.jsonl'), '{bad\n', { flag: 'a' });
+  appendAgentRow(d, { role: 'extractor', ok: false, in: null });
+  const r = readAgentRows(d);
+  assert.deepEqual(r.map(x => [x.role, x.ok, x.in]), [['writer', true, 1], ['extractor', false, null]]);
+  assert.equal(typeof r[0].at, 'number');
+});
+
+test('runCounts: current schema counts every outcome; background mode from status.json', () => {
+  const d = tmp();
+  writeJson(join(d, 'units.json'), { project: 'p', started: 5, units: [{ log: 'a.md', stub: 's1.md' }, { log: 'b.md', stub: null }, { log: 's2.md', stub: null, orphan: true }], noise: ['n.md'] });
+  writeJson(join(d, 'claims-fact.json'), [{}, {}, {}]);
+  writeJson(join(d, 'claims-lesson.json'), [{}]);
+  writeJson(join(d, 'drops.json'), [{}, {}]);
+  writeJson(join(d, 'writer', 'manifest.json'), [{ status: 'new' }, { status: 'updated' }, { status: 'skip' }, { status: 'skip' }]);
+  writeJson(join(d, 'drafts.json'), [{ target: 'rules/p/x.md' }, { skip: true }]);
+  writeJson(join(d, 'apply.json'), { applied: [{ target: 'rules/p/x.md', kind: 'rule' }, { target: 'knowledge/p/n.md', kind: 'note' }], declined: [{ target: 'rules/p/y.md' }], vetoed: [] });
+  writeJson(join(d, 'status.json'), { state: 'ready' });
+  writeFileSync(join(d, 'committed.txt'), 'abc');
+  assert.deepEqual(runCounts(d), { project: 'p', started: 5, mode: 'background', units: 3, logs: 2, stubs: 2, noise: 1, facts: 3, lessons: 1, drops: 2,
+    notesNew: 1, notesUpdated: 1, notesSkipped: 2, drafts: 1, draftsSkipped: 1, applied: 2, rulesApplied: 1, declined: 1, vetoed: 0, committed: true, partial: false });
+});
+
+test('runCounts: old schema and missing files read null, partial; older apply.json array is counted', () => {
+  const d = tmp();
+  writeJson(join(d, 'units.json'), { project: 'p', units: [{ log: 'a.md', stub: null }] });
+  writeJson(join(d, 'apply.json'), [{ target: 'rules/p/x.md', outcome: 'written' }, { target: 'knowledge/p/n.md', outcome: 'written' }, { target: 'rules/p/y.md', outcome: 'declined' }]);
+  const c = runCounts(d);
+  assert.equal(c.partial, true);
+  assert.equal(c.mode, 'manual');
+  assert.equal(c.facts, null);
+  assert.equal(c.notesNew, null);
+  assert.equal(c.drafts, null);
+  assert.deepEqual([c.applied, c.rulesApplied, c.declined, c.vetoed], [2, 1, 1, null]);
+  assert.equal(runCounts(join(d, 'nope')).units, null);
 });

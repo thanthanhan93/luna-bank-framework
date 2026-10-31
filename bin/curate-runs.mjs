@@ -1,8 +1,9 @@
-// Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs, paths.mjs.
+// Curate run dirs: status.json, agents.jsonl (one row per background agent call), outcome counts (runCounts), the open-run listing, the lock and the start gate.
+// Domain module; imports node: builtins, util.mjs, logs.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts over the run's waves) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, constants } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, appendFileSync, accessSync, constants } from 'node:fs';
 import { join, delimiter } from 'node:path';
-import { readJson, writeJson } from './util.mjs';
+import { readJson, writeJson, dirLock, dirUnlock } from './util.mjs';
 import { CURATE_AT, settledLogCount } from './logs.mjs';
 
 export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5;
@@ -13,6 +14,44 @@ export function writeStatus(runDir, s) {
 
 export function readStatus(runDir) {
   try { return readJson(join(runDir, 'status.json')); } catch { return null; }
+}
+
+// agents.jsonl: one row per background agent call {role, ok, ms, model, in, cw, cr, out, reportedUsd, error?, at}; tokens null = spend unknown (no result json).
+export function appendAgentRow(runDir, row) {
+  appendFileSync(join(runDir, 'agents.jsonl'), JSON.stringify({ ...row, at: Date.now() }) + '\n');
+}
+export function readAgentRows(runDir) {
+  let t; try { t = readFileSync(join(runDir, 'agents.jsonl'), 'utf8'); } catch { return []; }
+  return t.split('\n').flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });
+}
+
+// Outcome counts of one run dir, one owner of its file names. null = that file is missing; partial = the run predates
+// claims-fact.json (older schema, or stopped before validate). apply.json: {applied, declined, vetoed} or the older [{target, outcome}].
+export function runCounts(runDir) {
+  const j = f => { try { return readJson(join(runDir, f)); } catch { return null; } };
+  const len = f => { const v = j(f); return Array.isArray(v) ? v.length : null; };
+  const u = j('units.json'), units = Array.isArray(u?.units) ? u.units : null;
+  const man = j(join('writer', 'manifest.json')), dr = j('drafts.json'), ap = j('apply.json');
+  const st = s => Array.isArray(man) ? man.filter(e => e?.status === s).length : null;
+  const old = Array.isArray(ap), arr = k => old ? null : Array.isArray(ap?.[k]) ? ap[k] : null;
+  return {
+    project: u?.project ?? null, started: typeof u?.started === 'number' ? u.started : null,
+    mode: existsSync(join(runDir, 'status.json')) ? 'background' : 'manual',
+    units: units?.length ?? null,
+    logs: units ? units.filter(x => !x?.orphan).length : null,
+    stubs: units ? units.filter(x => x?.orphan || x?.stub).length : null,
+    noise: Array.isArray(u?.noise) ? u.noise.length : null,
+    facts: len('claims-fact.json'), lessons: len('claims-lesson.json'), drops: len('drops.json'),
+    notesNew: st('new'), notesUpdated: st('updated'), notesSkipped: st('skip'),
+    drafts: Array.isArray(dr) ? dr.filter(e => !e?.skip).length : null,
+    draftsSkipped: Array.isArray(dr) ? dr.filter(e => e?.skip).length : null,
+    applied: ap === null ? null : old ? ap.filter(e => e?.outcome === 'written').length : arr('applied')?.length ?? null,
+    rulesApplied: ap === null ? null : old ? ap.filter(e => e?.outcome === 'written' && /^rules\//.test(e?.target || '')).length : arr('applied')?.filter(e => e?.kind === 'rule').length ?? null,
+    declined: ap === null ? null : old ? ap.filter(e => e?.outcome === 'declined').length : arr('declined')?.length ?? null,
+    vetoed: ap === null || old ? null : arr('vetoed')?.length ?? null,
+    committed: existsSync(join(runDir, 'committed.txt')),
+    partial: !existsSync(join(runDir, 'claims-fact.json')),
+  };
 }
 
 export function runState(runDir, now = Date.now()) {
@@ -64,19 +103,9 @@ function recentFailure(cacheDir, project, now) {
 
 export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
 
-// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is removed and retaken once.
-export function takeLock(cacheDir, now = Date.now()) {
-  const lock = join(cacheDir, 'bg.lock');
-  mkdirSync(cacheDir, { recursive: true });
-  for (let i = 0; i < 2; i++) {
-    try { mkdirSync(lock); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
-    let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
-    if (age <= LOCK_STALE_MS) return false;
-    rmSync(lock, { recursive: true, force: true });
-  }
-  return false;
-}
-export function releaseLock(cacheDir) { rmSync(join(cacheDir, 'bg.lock'), { recursive: true, force: true }); }
+// Atomic (util.mjs dirLock): the second taker loses; a lock older than LOCK_STALE_MS (crashed driver) is reclaimed.
+export function takeLock(cacheDir, now = Date.now()) { return dirLock(join(cacheDir, 'bg.lock'), LOCK_STALE_MS, now); }
+export function releaseLock(cacheDir) { dirUnlock(join(cacheDir, 'bg.lock')); }
 
 const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
 

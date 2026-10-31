@@ -34,3 +34,6 @@ export function resultUsage(r) {
 
 // Plugin agents carry a `<plugin>:` prefix; `luna-bank:critic` and `critic` are the same reviewer.
 export const agentLabel = t => t ? String(t).replace(/^[\w.-]+:/, '') : '?';
+
+// Model family: `claude-haiku-5-5` (transcripts, 9router) and `haiku` (the `--model` a background call requests) are one row.
+export const modelFamily = m => (String(m || '?').match(/^(?:claude-)?(opus|sonnet|haiku)\b/) || [])[1] || String(m || '?');

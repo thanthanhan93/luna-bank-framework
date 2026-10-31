@@ -63,6 +63,9 @@ test('runBg: happy path ends ready with zero counts, bank untouched, lock releas
   assert.equal(x.status.state, 'ready');
   assert.deepEqual(x.status.counts, { drafts: 0, updates: 0, newNotes: 0 });
   assert.equal(x.status.costUsd, 0.03); // extractor + writer + drafter, 0.01 each
+  const rows = readFileSync(join(x.runDir, 'agents.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(rows.map(r => r.role).sort(), ['drafter', 'extractor', 'writer']);
+  for (const r of rows) { assert.equal(r.ok, true); assert.equal(r.model, 'haiku'); assert.equal(r.reportedUsd, 0.01); assert.equal(typeof r.ms, 'number'); }
   const dirty = g(x.bank, 'status', '--short').split('\n').filter(l => l && !l.includes('.cache'));
   assert.deepEqual(dirty, []);
   assert.ok(x.lockGone);
@@ -75,6 +78,8 @@ test('runBg: writer exit 1 -> failed write, lock released, units free', () => {
   assert.equal(x.status.step, 'write');
   assert.ok(x.lockGone);
   assert.equal(runState(x.runDir), 'failed');
+  const w = readFileSync(join(x.runDir, 'agents.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).find(r => r.role === 'writer');
+  assert.equal(w.ok, false, 'a failed call still leaves its row');
 });
 
 test('runBg: extractor invalid JSON twice -> failed validate after one respawn', () => {
