@@ -125,6 +125,11 @@ test('index: collapses over 120 lines', () => {
   for (let i = 0; i < 70; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
   assert.equal(o.length, 3); assert.match(o[1], /knowledge\/p4: 70 notes/); assert.match(o[2], /knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80));
+  for (const [line, scope, prefix] of [[o[1], 'p4', 'm'], [o[2], 'global', 'n']]) {
+    let sum = 0; for (let i = 0; i < 70; i++) sum += statSync(join(bank, `knowledge/${scope}/${prefix}${i}.md`)).size;
+    assert.match(line, / ~\d+t$/); assert.ok(line.length <= 80);
+    assert.equal(Number(line.match(/ ~(\d+)t$/)[1]), Math.ceil(sum / 4));
+  }
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 

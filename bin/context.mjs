@@ -87,7 +87,7 @@ export function indexOutput(proj) {
   }
   let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i.map(x => x.line)]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`));
+  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => { const tag = costTag(i.reduce((a, x) => a + x.bytes, 0)); return clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`, 80 - (tag.length + 1)) + ' ' + tag; });
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
