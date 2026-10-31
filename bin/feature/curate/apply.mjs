@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, writeJson, one } from '../../infra/util.mjs';
-import { lessonGroups, groupSrc, layerOf, skillName, LAYER } from './lib.mjs';
-import { recordDecisions } from '../../entity/ledger.mjs';
+import { lessonGroups, groupSrc, layerOf, skillName } from './lib.mjs';
+import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
 function showDrafts(R, ctx) {

@@ -6,7 +6,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../check.mjs';
 import { isStub } from '../../entity/stub.mjs';
 import { syncBank } from '../sync.mjs';
-import { readJson } from '../../infra/util.mjs';
+import { readJson, one } from '../../infra/util.mjs';
 import { closedTargets } from '../../entity/backlog.mjs';
 import {
   WRITES,
@@ -19,11 +19,8 @@ import {
   summaryLines,
   outcomeLines,
   layerOf,
-  LAYER,
-  isDraftLayer,
-  one,
 } from './lib.mjs';
-import { recordDecisions } from '../../entity/ledger.mjs';
+import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
 // Rule and skill decision body lines from apply.json

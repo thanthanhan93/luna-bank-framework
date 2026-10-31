@@ -3,9 +3,9 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
-import { one, readJson, writeJson } from '../../infra/util.mjs';
+import { one, readJson } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
-import { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm } from '../../entity/ledger.mjs';
+import { SKIP_REASONS, LAYER, norm } from '../../entity/ledger.mjs';
 import { ITEM_ID } from '../../entity/backlog.mjs';
 
 export const LABELS = ['fact', 'lesson'];
@@ -28,8 +28,6 @@ const ANY_SKILL_RE = skillRe('[^/]+');
 export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
-export { one, readJson, writeJson }; // owned by infra/util.mjs (one owner per invariant); re-exported for the curate layer
-export { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm }; // owned by entity/ledger.mjs; re-exported for the curate layer
 
 // ---- pure helpers (exported for tests) ----
 

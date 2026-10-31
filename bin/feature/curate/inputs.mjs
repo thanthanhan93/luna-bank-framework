@@ -9,7 +9,7 @@ import { indexOutput } from '../context.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
-import { writeJson } from './lib.mjs';
+import { writeJson } from '../../infra/util.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);

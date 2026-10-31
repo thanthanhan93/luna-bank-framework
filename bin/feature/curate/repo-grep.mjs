@@ -8,7 +8,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { cwdOf } from '../../entity/log.mjs';
 import { STUB_MARK } from '../../entity/stub.mjs';
 import { overviewPath } from '../../entity/note.mjs';
-import { readJson, writeJson } from './lib.mjs';
+import { readJson, writeJson } from '../../infra/util.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
 

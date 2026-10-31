@@ -5,10 +5,9 @@ import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs'
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
+import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import {
   WRITES,
-  DRAFT_SKIPS,
-  LAYER,
   layerOf,
   readReports,
   unitProblems,

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../bin/infra/util.mjs';
-import { unitText, validateBatch, validateReport, DRAFT_SKIPS, layerOf, skillName } from '../../bin/feature/curate/lib.mjs';
+import { unitText, validateBatch, validateReport, layerOf, skillName } from '../../bin/feature/curate/lib.mjs';
 import { SKILL_DESC_MAX } from '../../bin/entity/skill.mjs';
-import { sliceFor } from '../../bin/entity/ledger.mjs';
+import { sliceFor, DRAFT_SKIPS } from '../../bin/entity/ledger.mjs';
 import { today } from '../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
