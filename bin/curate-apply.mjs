@@ -31,8 +31,9 @@ function showDrafts(R, ctx) {
   const { has } = ctx;
   reviewStale(R, { show: true });
   const draftsFile = join(R.dir, 'drafts.json');
-  if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
+  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -129,8 +130,9 @@ function applyChosen(R, ctx) {
   const { o } = ctx;
   if (!reviewStale(R, { show: false })) return 1;
   const draftsFile = join(R.dir, 'drafts.json');
-  if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
+  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
     if (

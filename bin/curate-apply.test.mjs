@@ -1,9 +1,9 @@
 import test from 'node:test';
 import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, put, flow, rep, g } from './testkit.mjs';
+import { runT, put, flow, rep, g, commitC } from './testkit.mjs';
 import { today } from './time.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
@@ -689,4 +689,18 @@ test('apply --veto-notes: staged run, target not in the manifest exits 1', () =>
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--veto-notes', 'demo/nope');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /no vetoable note "demo\/nope" in writer manifest/);
+});
+
+test('apply --yes: staged run without drafts.json still promotes notes, writes apply.json, commit succeeds', () => {
+  const { b, id, d } = stagedNotes();
+  rmSync(join(d, 'drafts.json'), { force: true });
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(d, 'apply.json')), 'apply.json written');
+  assert.equal(readFileSync(join(b, 'knowledge/demo/fresh.md'), 'utf8'), 'staged fresh\n');
+  assert.deepEqual(applyJson(d).applied.map(e => e.target), ['demo/fresh', 'demo/old']);
+  writeFileSync(join(d, 'summary.txt'), 'verified\n'); // verify's own checks (note frontmatter, claim ids) are out of scope for this fixture
+  const c = commitC(b, id);
+  assert.doesNotMatch(c.stderr, /missing apply\.json/);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
 });
