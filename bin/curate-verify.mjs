@@ -1,4 +1,4 @@
-// curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
+// curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from './frontmatter.mjs';

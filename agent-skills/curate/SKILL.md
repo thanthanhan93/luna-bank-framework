@@ -19,7 +19,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
-- **You never edit** `knowledge/`, `work/*/backlog/`, logs, or `rules/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
+- **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
 - **No auto-fix.** `bank check` failures print as `warn:` lines at commit: report, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.

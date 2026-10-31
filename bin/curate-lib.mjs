@@ -24,7 +24,7 @@ export function layerOf(target, project) {
   return skillTargetRe(project).test(target) ? 'skill' : null;
 }
 // Folder name of a skill target in any scope (callers guard the scope with layerOf).
-const ANY_SKILL_RE = skillRe('[a-z0-9][\\w.-]*');
+const ANY_SKILL_RE = skillRe('[^/]+');
 export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
@@ -258,7 +258,7 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-// Reports attribute by claim log; rule decisions by their src log.
+// Reports attribute by claim log; rule and skill decisions by their src log.
 export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];

@@ -70,6 +70,12 @@ test('skillName: folder name of a skill target, null otherwise', () => {
   assert.equal(lib.skillName('rules/a.md'), null);
 });
 
+test('skillName agrees with layerOf for any project scope layerOf accepts (uppercase repo basename)', () => {
+  const t = 'skills/MyRepo/a/SKILL.md';
+  assert.equal(lib.layerOf(t, 'MyRepo'), 'skill');
+  assert.equal(lib.skillName(t), 'a');
+});
+
 test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps rules:<basename>(outcome)', () => {
   const R = { units: [{ log: 'l1.md', stub: null }], noise: [] };
   const out = outcomeLines(R, [], [

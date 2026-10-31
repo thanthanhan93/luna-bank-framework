@@ -41,7 +41,7 @@ ___
 - Skips render as one `✂️ SKIPPED` group under KNOWLEDGE, one `<reason>: <n>` count line per reason (`n` = entries with that `reason` in the `MANIFEST` block; `summary.txt` prints the same counts as `skip <reason>: <n>` lines). A skip has no note file and no per-slug line. Omit the group when there are none (never print "none").
 - Every `warn:` line `bank curate verify` printed (e.g. `warn: skill edit <target> removes <n> of <m> lines`) is shown to the user verbatim above the report block; verify exits 0 on a warn, so it is easy to drop.
 - DROPS = count of `drops.json` (claims dropped at extract: `not-durable`, or `unknown-project:<scope>` when the scope's folders are absent). Their text lives only in `drops.json` and the run's files, not in the commit body; the user may record a dropped claim by hand from its source log.
-- There is no backlog section: curate writes no backlog items. An empty section says "none". Show the block even when there are no rule drafts.
+- There is no backlog section: curate writes no backlog items. An empty section says "none". Show the block even when there are no drafts.
 
 ## Rule drafts
 

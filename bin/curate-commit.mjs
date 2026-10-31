@@ -23,7 +23,7 @@ import {
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 
-// Rule-decision body lines from apply.json
+// Rule and skill decision body lines from apply.json
 // (pinned shape {applied: [{target, kind: 'rule'|'skill'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
 // absent file or sections -> no lines, no error.
 export function applyLines(ap) {

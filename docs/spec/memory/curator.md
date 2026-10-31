@@ -1,7 +1,7 @@
 # Memory: curator
 
 The curator turns session logs into durable memory.
-It is the only one who applies RULES changes; `bank sync` is the only git writer and commits the whole bank (`protocol/protocol.md`).
+It is the only one who applies RULES and SKILLS changes; `bank sync` is the only git writer and commits the whole bank (`protocol/protocol.md`).
 Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel redesign: `docs/proposals/2026-10-28-curate-funnel.md`.
 
 ## Behaviour
