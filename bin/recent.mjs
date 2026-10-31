@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs';
-import { isStub, closedMs, OUTCOME_RE } from './logs.mjs';
+import { isStub, stubNoise, closedMs, OUTCOME_RE } from './logs.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
@@ -15,7 +15,7 @@ function recentData(days, deep = true) {
     if (!isStub(f)) t = closedMs(load2(file));
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), noise: isStub(f) && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -28,7 +28,7 @@ function recentData(days, deep = true) {
 export function recentLine(days = 2) {
   const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
   for (const { proj, entries } of recentData(days, false)) {
-    stubs += entries.filter(e => e.stub).length;
+    stubs += entries.filter(e => e.stub && !e.noise).length;
     const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
     shown.forEach((x, i) => {
       const piece = `${i ? ', ' : (s ? '; ' : '') + proj + ': '}${x}`;
@@ -43,7 +43,7 @@ export function recent(days) {
   const L = [`recent (${days}d; ~ = approx time):`];
   for (const { proj, entries } of recentData(days)) {
     L.push(`${proj}:`);
-    const st = entries.filter(e => e.stub);
+    const st = entries.filter(e => e.stub && !e.noise);
     for (const e of entries.filter(e => !e.stub)) {
       L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
