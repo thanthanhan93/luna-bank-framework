@@ -154,9 +154,10 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
   p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
-  for (let i = 0; i < 20; i++) {
+  // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
+  for (const end = Date.now() + 15000; Date.now() < end;) {
     if ((await p.system('ses_main1')).includes('context-guard')) break;
-    await new Promise(f => setTimeout(f, 50));
+    await new Promise(f => setTimeout(f, 25));
   }
   assert.match(await p.system('ses_main1'), /context-guard/);
   // after compaction: gone
