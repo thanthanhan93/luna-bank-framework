@@ -56,7 +56,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/backlog.mjs` reads this layout; exceptions: `bin/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: handoff notes.
-- `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
+- `bank:work/<p>/docs/`: project work docs: plans always; proposals, specs, reports, design notes when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:curate/decisions.jsonl`: decision ledger (one bank-wide file), written by `curate apply` (declines) and `curate commit` (skips) through `recordDecisions()`, read by `curateInputs()` into the slices; not a rule file.
 - Format and budgets: `protocol/protocol.md` and reference files; `bank check` enforces them.
@@ -74,6 +74,13 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`; `eval/select.mjs`: pure question selection and `refsRead`; `eval/search.mjs`: search eval, rg baseline vs fts/sem/hybrid on `eval/search-queries*.jsonl`; `eval/curate-pilot/`: curate extractor pilot harness; `eval/curate-roles/`: curate writer/dedup/extractor role eval, haiku vs sonnet); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
 - `protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
+
+## Code architecture
+
+Current: flat `bin/` modules; imports go down from `bin/cmd/` to domain modules to the leaf owners (`paths`, `frontmatter`, `logs`, `secrets`, `time`, `util`, `curate-lib`); `bin/map.test.mjs` checks import direction and 6 owner regexes.
+Target: layers as folders under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge), one `LAYERS` table, hot path derived from `hooks/hooks.json` and adapters, contract tests on recorded adapter fixtures.
+`main` does not match the target yet; rules for new code are in `CODING_STANDARDS.md`.
+Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
 
 ## Entry points and external dependencies
 
@@ -144,7 +151,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 - Writer manifest schema (frozen; `bank:.cache/curate/<run>/writer/manifest.json`, one JSON array of entries): `{target, status: new|updated|skip, claims: [id] (non-empty), summary (<=80 chars), reason?, note?, ungrepped?}`; `target` = `<scope>/<slug>` (scope = project or `global`, as in `agent-skills/curate/agents/curate-writer.md`); skip entries need `reason` `in-repo|dup-note|thin|pointer` and still carry their claim ids in `claims`; `src` (source log file names) is derived by the script from claim ids via `drafts.json` (`lessonGroups`). `curate verify` rejects invented, duplicate or missing claim ids (the manifest's id union must equal `claims-fact-grepped.json`/`claims-fact.json`), false receipts (`new|updated` whose note mtime predates run `started`, `skip` whose note changed during the run), bad note frontmatter (missing `source`/`created`/`summary`, `summary` >80 chars) and bad staged rule drafts; `summary.txt` gets one `<status> <slug>: <summary> (src: ...)` line per write and `skip <reason>: <n>` per skip reason.
 - `curated: <run-id> <hash12>` frontmatter on a log (`curated: <run-id>` on a stub) marks it processed; `isCuratedText()` (`bin/frontmatter.mjs`) is true with a run id and either no hash or a hash equal to `unitHash(text).slice(0, 12)`, so a log whose body was edited after the stamp is uncurated again (`unitHash` hashes the body, frontmatter excluded: `closed:`, `session:`, `cwd:` are written at SessionEnd); `logs()`, `curateCmd()` prep, `check()` log lint, the recent listing and the nudge use it; `stubRun()` keeps it on rewrite only while the stub's signals and `user turns:`/`tool uses:` counts are unchanged (a resumed session drops it); nothing deletes logs. Run paths for a run of project `<p>`: notes from writer manifest entries (`knowledge/<scope>/`, any existing project or `global`), unit logs/stubs (`work/<p>/log/`), and the rules approved via `apply --yes` (recorded in run-dir `apply.json` `{applied, declined, vetoed}`; declined rows carry a user-supplied reason from `apply --decline-reasons`).
 - Log files: `<yyyy-mm-dd>-<hhmm>-<slug>.md`; stubs `<yyyy-mm-dd>-<hhmm>-stub-<sid8>.md`. Backlog: `<id>.md`, `<id>.claim`.
-- Workflow rules (worktrees, no npm deps, Node version) are in `CLAUDE.md`.
+- Workflow rules (worktrees, PRs) are in `CLAUDE.md`; code rules (Node version, no npm deps, imports, owners) are in `CODING_STANDARDS.md`.
 
 ## Invariants and gotchas
 
