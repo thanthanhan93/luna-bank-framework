@@ -20,8 +20,9 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - `agent-skills/` (skills, and curate agents in `agent-skills/curate/agents/`) and `agents/implementer.md` are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live (agents linked per file; new agent needs `bank setup` re-run after merge).
 - `agents/critic.md` reaches Claude Code only through the plugin cache (`luna-bank:critic`, not live on merge) and opencode through a symlink.
 
-## Coding standards
-@CODING_STANDARDS.md
+## Standards
+- Before editing code (`bin/`, `adapters/`, `hooks/`, `tools/`): Read `rules/CODING_STANDARDS.md`.
+- Before editing a product prompt (`protocol/`, `agent-skills/`, `agents/`): Read `rules/DESIGN_STANDARDS.md`.
 
 ## Commands
 - Tests: `node --test --test-reporter=dot bin/ adapters/ tools/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)

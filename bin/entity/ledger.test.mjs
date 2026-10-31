@@ -318,3 +318,39 @@ test('sliceFor: empty or all-old ledger -> header line only', () => {
   assert.equal(sliceFor([], 'rule', NOW), header('rule') + '\n');
   assert.equal(sliceFor([noteSkip({ date: '2026-01-01' })], 'note', NOW), header('note') + '\n');
 });
+
+// ---- skill layer ----
+
+const skillDecline = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'new', reason: 'not needed', summary: 'Do the skill thing', claims: ['a.md:2:1'], ...base, ...o });
+const skillSkip = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });
+
+test('validateDecision accepts skill new, edit and a drafter skip', () => {
+  assert.deepEqual(validateDecision(skillDecline()), []);
+  assert.deepEqual(validateDecision(skillDecline({ kind: 'edit' })), []);
+  assert.deepEqual(validateDecision(skillSkip()), []);
+});
+
+test('validateDecision rejects a skill skip with a note-only reason', () => {
+  assert.ok(problem(skillSkip({ skip: 'in-repo' }), /in-repo/));
+});
+
+test('validateDecision: kind new on a note names the rule and skill layers', () => {
+  assert.ok(problem(noteSkip({ kind: 'new', skip: undefined }), /rule and skill/));
+});
+
+test('validateDecision: bad layer message lists rule|note|skill', () => {
+  assert.ok(problem(ruleDecline({ layer: 'foo' }), /must be rule\|note\|skill/));
+});
+
+test('sliceFor: skill rows only, within 90 days, skip line in the rule shape', () => {
+  const out = sliceFor([
+    skillSkip({ target: 'skills/global/old/SKILL.md', date: '2026-07-31' }),
+    skillSkip({ reason: 'lesson text' }),
+    skillDecline({ target: 'skills/global/y/SKILL.md' }),
+    ruleDecline(),
+  ], 'skill', NOW);
+  assert.ok(!out.includes('old/SKILL.md'));
+  assert.ok(!out.includes('rules/p/rule-x.md'));
+  assert.equal(dataLines(out).length, 2);
+  assert.ok(out.includes('2026-10-30 skip:not-rule skills/global/x/SKILL.md | lesson text\n'));
+});
