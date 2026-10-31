@@ -7,6 +7,7 @@ import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
+import { LAYERS } from '../entity/layers.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
@@ -119,7 +120,7 @@ export async function contextMain([sub, ...rest]) {
     } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
     return 0;
   }
-  if (!['rules', 'index', 'skills', 'glossary', 'protocol'].includes(sub)) {
+  if (![...LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
     console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role>>');
     return 0;
   }

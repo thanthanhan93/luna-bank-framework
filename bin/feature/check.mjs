@@ -11,9 +11,10 @@ import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
-import { rulesOf, ruleProblems } from '../entity/rule.mjs';
-import { noteProblems, noteDir, noteRel, isInvalid } from '../entity/note.mjs';
-import { SKILLS_DIR, lintSkills, skillsWarnings } from '../entity/skill.mjs';
+import { rulesOf } from '../entity/rule.mjs';
+import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
+import { lintSkills, skillsWarnings } from '../entity/skill.mjs';
+import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
@@ -72,15 +73,15 @@ export function checkData() {
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   const projects = new Set();
-  for (const k of ['rules', 'work', 'knowledge', SKILLS_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
+  for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
   const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
   if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
-  for (const k of ['rules', 'knowledge']) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
+  for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
-    bad.push(...(k === 'knowledge' ? noteProblems : ruleProblems)(rel, fm));
+    bad.push(...lint(rel, fm));
   }
   const skillScopes = ['global', ...projects];
   bad.push(...lintSkills(BANK, skillScopes));
@@ -89,7 +90,7 @@ export function checkData() {
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
-  for (const k of ['rules', 'work', 'knowledge', SKILLS_DIR]) for (const f of mdsDeep(join(BANK, k))) {
+  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;

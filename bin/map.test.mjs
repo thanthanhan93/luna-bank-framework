@@ -183,10 +183,8 @@ const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry';
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools']);
-const NON_STRICT = { // rules the tree cannot satisfy yet -> the migration step that closes each
-  layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, feature/context',
-};
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers']);
+const NON_STRICT = {}; // rules the tree cannot satisfy yet -> the migration step that closes each; empty since step 6
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
   if (!violations.length) return;
