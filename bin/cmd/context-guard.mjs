@@ -1,4 +1,4 @@
-import { contextGuard } from '../feature/guards.mjs';
+import { contextGuard } from '../feature/context-guard.mjs';
 
 export default {
   name: 'context-guard',
