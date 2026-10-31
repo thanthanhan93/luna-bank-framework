@@ -354,17 +354,19 @@ export function readReports(R) {
   });
 }
 
+// One unit file against its prep hash: 'missing', 'edited during run' or null (unchanged). Owner of the unit-file hash test.
+export function unitFileIssue(R, f, h) {
+  const p = join(BANK, `work/${R.project}/log/${f}`);
+  if (!existsSync(p)) return 'missing';
+  return unitHash(readFileSync(p, 'utf8')) !== h ? 'edited during run' : null;
+}
+
 // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
 export function unitProblems(R) {
   const out = [];
   for (const [f, h] of Object.entries(R.files || {})) {
-    const rel = `work/${R.project}/log/${f}`;
-    const p = join(BANK, rel);
-    if (!existsSync(p)) {
-      out.push(`unit file missing: ${rel}`);
-    } else if (unitHash(readFileSync(p, 'utf8')) !== h) {
-      out.push(`unit file edited during run: ${rel}`);
-    }
+    const issue = unitFileIssue(R, f, h);
+    if (issue) out.push(`unit file ${issue}: work/${R.project}/log/${f}`);
   }
   return out;
 }
