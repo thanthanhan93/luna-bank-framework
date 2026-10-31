@@ -323,7 +323,14 @@ test('context skills caps at SKILLS_MAX lines', () => {
   const bank = tmp(), repo = mkrepo('sk5');
   for (let i = 0; i < 60; i++) put(bank, `skills/sk5/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
   const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
-  assert.equal(o.length, SKILLS_MAX); assert.match(o[0], /^# SKILLS:/); assert.match(o[1], /^- s00:/); assert.match(o.at(-1), /^- s38:/);
+  assert.equal(o.length, SKILLS_MAX); assert.match(o[0], /^# SKILLS:/); assert.match(o[1], /^- s00:/); assert.match(o.at(-2), /^- s37:/);
+});
+
+test('context skills over the cap ends with a not-listed count line', () => {
+  const bank = tmp(), repo = mkrepo('sk5b');
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk5b/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
+  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
+  assert.equal(o.length, SKILLS_MAX); assert.match(o.at(-2), /^- s37:/); assert.equal(o.at(-1), '- (+22 more not listed)');
 });
 
 test('context skills keeps the whole absolute path for a long description', () => {

@@ -80,7 +80,7 @@ Parity (pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/00
 
 Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/setup.mjs:71-72`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
 
-Budgets: pi injects the same five outputs as opencode (glossary + protocol + `rules --global` + index + skills); the opencode total and `OC_MAX` cover it, no new check budget (`bin/check.mjs:104-112`).
+Budgets: pi injects the same five outputs as opencode (glossary + protocol + `rules --global` + index + skills); the opencode total and `OC_MAX` cover it, no new check budget (`bin/check.mjs:124-125`).
 
 Package pin: `@earendil-works/pi-coding-agent`; the npm names `pi` and `@mariozechner/pi` are unrelated packages (ADR 0038).
 

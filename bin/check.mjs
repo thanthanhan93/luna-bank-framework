@@ -8,7 +8,8 @@ import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT
 import { parse, isCuratedText } from './frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
-import { isUrlSource, lintSkills, skillsWarnings } from './skills.mjs';
+import { lintSkills, skillsWarnings } from './skills.mjs';
+import { isUrlSource } from './util.mjs';
 import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
@@ -83,7 +84,8 @@ export function checkData() {
       if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: lesson source must be external evidence, not a url`);
     }
   }
-  bad.push(...lintSkills(BANK, ['global', ...projects]));
+  const skillScopes = ['global', ...projects];
+  bad.push(...lintSkills(BANK, skillScopes));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
@@ -124,7 +126,7 @@ export function checkData() {
     info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
-  warn.push(...skillsWarnings({ bank: BANK }).map(m => `warn: ${m}`));
+  warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, info };
 }

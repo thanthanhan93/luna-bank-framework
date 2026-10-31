@@ -90,9 +90,8 @@ The protocol gains a Skills section and a short example block mapping user phras
 | "từ giờ đừng dùng em dash" | rule | `rules/global/` (no moment prompts a lookup) |
 | "nhớ là bảng X nằm ở dataset Y" | knowledge | `knowledge/<project>/` note |
 | "khi deploy Z dùng dataset Y, chạy A rồi B" | knowledge + skill | the dataset fact to a note, the steps to a skill pointing to it |
-| "trước đây mình chốt gì về X?" | read | `node "$BANK_BIN" recent`, then the log |
-| "X là gì?" | read | `node "$BANK_BIN" search X` |
-| "project / repo / bảng X ở đâu?" | read | `node "$BANK_BIN" search X`, then `knowledge/<p>/overview.md` |
+
+The shipped table lists write phrasings only: with three `read` rows added, `context protocol` reached 9,915 chars, over the 9,000 warn limit, and read routing already lives in the protocol Read section.
 
 ## Changes
 
