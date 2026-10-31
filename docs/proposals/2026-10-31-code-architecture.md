@@ -95,7 +95,7 @@ Rejected:
 ### 3B. Hot path derived from hooks and adapters
 
 Hot path = commands named in `hooks/hooks.json` plus commands spawned by `adapters/opencode/bank.js` and `adapters/pi/bank.ts`, derived by the test, never hand-listed.
-Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`.
+Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`, `skills-sync`.
 Rule: hot features import only entity and infra (plus `source/` for `log-stub`, see Open questions); the registry lazy-loads every cold command; `context` always exits 0.
 Why: hot commands run on every prompt and tool call; a slow or throwing import drops context.
 Blocks: a static import of a cold feature from a hot feature or from `registry.mjs`.
@@ -153,7 +153,7 @@ Rejected:
 bin/
   bank.mjs                  entry, stays
   registry.mjs              entry, stays; lazy loaders only
-  cmd/                      14 thin descriptors, stay; each calls one feature
+  cmd/                      15 thin descriptors, stay; each calls one feature
   feature/
     context.mjs             <- bin/context.mjs (rulesOutput, indexOutput, protocol, glossary)
     check.mjs               <- bin/check.mjs
@@ -221,7 +221,7 @@ Incremental, one PR per step, each step keeps `node --test --test-reporter=dot b
 8. **Spec edits.** Rewrite `CODING_STANDARDS.md` design rules and `docs/map.md` module list; the `map.md` tests (`bin/map.test.mjs`) follow the new folders.
 
 Risk: hooks run from the main checkout, so a bad move is live on merge.
-Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`) on real inputs.
+Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol|skills`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`, `skills-sync`) on real inputs.
 
 ## Not in scope
 

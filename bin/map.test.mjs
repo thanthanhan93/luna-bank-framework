@@ -337,3 +337,123 @@ test('checkOwners: copies outside the target file on synthetic input', () => {
   // (c) exact format: file:line: <invariant> outside <target>
   assert.deepEqual(checkOwners(table, new Map([['bin/z.mjs', 'a\nb\n/^\\d{8}-/\n']])), ['bin/z.mjs:3: run id outside bin/entity/run.mjs']);
 });
+
+// Rule 3: hot path (proposal 3B). Hot set is derived from hooks.json and the adapters, never hand-listed.
+// Allowed layers inside a hot closure: entity, infra, source. `source/` is allowed for every hot module pending
+// Open question 2 (proposal), and exit-0 of `context` is not tested here.
+const hookTokens = hooksJson => { // parsed hooks.json -> word after `bank.mjs` in every command string
+  const out = [];
+  const walk = v => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (typeof v.command === 'string') { const m = v.command.match(/bank\.mjs"?\s+([\w-]+)/); if (m) out.push(m[1]); }
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(hooksJson);
+  return out;
+};
+const hotSet = (hooksJson, adapterTexts, commandNames) => { // sorted command names named by hooks.json or quoted in an adapter
+  const tokens = new Set(hookTokens(hooksJson));
+  for (const text of adapterTexts) for (const m of text.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) tokens.add(m[1] ?? m[2]);
+  return commandNames.filter(n => tokens.has(n)).sort();
+};
+const commandMap = files => { // Map<path, text> of bin/cmd/*.mjs -> Map<command name, descriptor path>
+  const out = new Map();
+  for (const [f, text] of files) {
+    const m = f.startsWith('bin/cmd/') && text.match(/\bname:\s*['"]([\w-]+)['"]/);
+    if (m) out.set(m[1], f);
+  }
+  return out;
+};
+const HOT_LAYERS = ['entity', 'infra', 'source', 'unplaced'];
+const walkHot = (g, hot, commands) => { // -> { violations, unplaced }
+  const violations = [], unplaced = new Set();
+  const nameOf = new Map([...commands].map(([n, p]) => [p, n]));
+  for (const { t, at, dynamic } of g.get('bin/registry.mjs') ?? []) {
+    const n = nameOf.get(t);
+    if (!dynamic && n && !hot.includes(n)) violations.push(`${at}: registry statically imports cold cmd ${n} (${t})`);
+  }
+  for (const name of hot) {
+    const d = commands.get(name);
+    if (!d || !g.has(d)) continue;
+    const seen = new Set([d]), queue = [];
+    for (const { t } of g.get(d)) if (!seen.has(t)) { seen.add(t); queue.push([t, [d, t]]); } // direct imports: the cmd's feature, exempt
+    while (queue.length) {
+      const [n, chain] = queue.shift();
+      for (const { t, at, dynamic } of g.get(n)) {
+        if (dynamic || seen.has(t)) continue;
+        seen.add(t);
+        const layer = layerOf(t);
+        if (layer === 'unplaced') unplaced.add(t);
+        else if (!HOT_LAYERS.includes(layer)) {
+          violations.push(`${at}: hot ${name} reaches ${layer} module ${t} (via ${[...chain, t].join(' -> ')})`);
+          continue;
+        }
+        queue.push([t, [...chain, t]]);
+      }
+    }
+  }
+  return { violations, unplaced: [...unplaced].sort() };
+};
+const checkHot = (g, hot, commands) => walkHot(g, hot, commands).violations;
+
+const hooksPath = resolve(root, 'hooks/hooks.json');
+const ADAPTERS = ['adapters/opencode/bank.js', 'adapters/pi/bank.ts'];
+
+test('structure[hotpath]: hot set derived, cold commands not statically imported by registry', t => {
+  const names = COMMANDS.map(c => c.name);
+  const hooks = readJson(hooksPath);
+  const hot = hotSet(hooks, ADAPTERS.map(src), names);
+  assert.ok(hot.length, 'hot set is empty: hooks.json/adapters name no known command');
+  for (const tok of hookTokens(hooks)) assert.ok(names.includes(tok), `hooks.json names '${tok}', which is not in COMMANDS (renamed or dropped?)`);
+  t.diagnostic(`structure[hotpath]: hot set = ${hot.join(', ')}`);
+  const files = new Map(designFiles().map(f => [f, src(f)]));
+  const g = graphFrom(files), commands = commandMap(files);
+  const { violations, unplaced } = walkHot(g, hot, commands);
+  if (unplaced.length) t.diagnostic(`structure[hotpath]: unplaced modules in hot closure: ${unplaced.join(', ')}`);
+  report(t, 'hotpath', violations);
+});
+
+test('hotSet: hooks.json commands and quoted adapter literals only', () => {
+  const hooks = { hooks: { Stop: [{ hooks: [
+    { type: 'command', command: 'node "${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs" context-guard' },
+    { type: 'command', command: 'node "$X/bin/bank.mjs" context rules' },
+  ] }] } };
+  assert.deepEqual(hookTokens(hooks), ['context-guard', 'context']);
+  const adapter = "// run setup first\nspawn('node', [SCRIPT, 'sync', '--bg']);\nconst x = \"log-stub\";\n";
+  assert.deepEqual(hotSet(hooks, [adapter], ['context', 'context-guard', 'log-stub', 'setup', 'sync', 'ui']), ['context', 'context-guard', 'log-stub', 'sync']);
+});
+
+test('commandMap: name -> descriptor path from bin/cmd texts', () => {
+  const m = commandMap(new Map([['bin/cmd/a.mjs', "export default {\n  name: 'a-b',\n}"], ['bin/x.mjs', "name: 'zz'"]]));
+  assert.deepEqual([...m], [['a-b', 'bin/cmd/a.mjs']]);
+});
+
+test('checkHot: registry static imports and hot closure on synthetic graphs', () => {
+  const commands = new Map([['h', 'bin/cmd/h.mjs'], ['c', 'bin/cmd/c.mjs']]);
+  const run = files => checkHot(graphFrom(new Map(Object.entries(files))), ['h'], commands);
+  // (a) registry: static import of a cold cmd is flagged, dynamic and hot ones are not
+  const a = run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nimport c from './cmd/c.mjs';\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' });
+  assert.deepEqual(a, ['bin/registry.mjs:2: registry statically imports cold cmd c (bin/cmd/c.mjs)']);
+  assert.deepEqual(run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nconst c = await import('./cmd/c.mjs');\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' }), []);
+  // (b) hot -> feature -> second feature is flagged
+  const b = run({
+    'bin/cmd/h.mjs': "import '../feature/f.mjs';\n",
+    'bin/feature/f.mjs': "import './g.mjs';\n",
+    'bin/feature/g.mjs': '',
+  });
+  assert.deepEqual(b, ['bin/feature/f.mjs:1: hot h reaches feature module bin/feature/g.mjs (via bin/cmd/h.mjs -> bin/feature/f.mjs -> bin/feature/g.mjs)']);
+  // (c) hot -> feature -> entity -> infra is allowed
+  assert.deepEqual(run({
+    'bin/cmd/h.mjs': "import '../feature/f.mjs';\n",
+    'bin/feature/f.mjs': "import '../entity/e.mjs';\n",
+    'bin/entity/e.mjs': "import '../infra/i.mjs';\n",
+    'bin/infra/i.mjs': '',
+  }), []);
+  // (d) a dynamic import inside the closure is not followed
+  assert.deepEqual(run({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "await import('./g.mjs');\n", 'bin/feature/g.mjs': '' }), []);
+  // (e) unplaced modules are collected, not violations
+  const w = walkHot(graphFrom(new Map(Object.entries({ 'bin/cmd/h.mjs': "import '../feature/f.mjs';\n", 'bin/feature/f.mjs': "import '../paths.mjs';\n", 'bin/paths.mjs': '' }))), ['h'], commands);
+  assert.deepEqual(w, { violations: [], unplaced: ['bin/paths.mjs'] });
+});
