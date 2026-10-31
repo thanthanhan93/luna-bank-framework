@@ -53,7 +53,7 @@ export function rulesOutput(proj, global = false) {
   try { add(recentLine(), 'recent'); } catch {}
   const HEAD = '# Bank rules & work (loaded at session start)';
   const join_ = () => { const b = out.filter(x => x.t).map(x => x.t).join('\n\n'); return b ? `${HEAD}\n\n${b}\n` : '\n'; };
-  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index stays under OC_MAX (check fails there)
+  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, skills, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index + skills stays under OC_MAX (check fails there)
   const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
   if (join_().length < budget) return join_();
   for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
