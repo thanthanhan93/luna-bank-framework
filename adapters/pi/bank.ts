@@ -2,7 +2,7 @@
 // `node bin/bank.mjs <subcommand>` per event, never importing bank code. Erasable-syntax TS only:
 // type imports + annotations (no enums/namespaces); pi loads this from ~/.pi/agent/extensions/.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,18 @@ const TIMEOUT_MS = 5000;
 function bankPath(): string {
   if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;
   try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch { return join(homedir(), 'bank'); }
+}
+
+// BANK_DUMP_EVENTS=<dir>: write every pi event this adapter receives (event + the ctx values it reads) to <dir>/<n>-<event>.json,
+// so adapters/pi/bank.test.mjs can replay recorded events instead of hand-built payloads. Off when unset; a write error never reaches pi.
+export function dumpEvent(dir: string, name: string, event: unknown, ctx: Ctx | undefined): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const n = String(readdirSync(dir).length + 1).padStart(3, '0');
+    const sm = ctx?.sessionManager;
+    const c = { sessionId: sm?.getSessionId?.(), sessionFile: sm?.getSessionFile?.(), usage: ctx?.getContextUsage?.() };
+    writeFileSync(join(dir, `${n}-${name}.json`), JSON.stringify({ name, event, ctx: c }, null, 2));
+  } catch (e) { console.error('bank: dump:', e instanceof Error ? e.message : e); }
 }
 
 type ExecOptions = { timeout: number; cwd?: string };
@@ -65,15 +77,17 @@ export function detached(args: string[], input: object): void {
 
 export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
+  const dump = process.env.BANK_DUMP_EVENTS;
+  const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-guard warning; rides the system prompt until compaction clears it
-  const CTX_WARN = 150000; // mirrors bin/guards.mjs:9 (process boundary: no import); the guard owns the message, this only gates the call
+  const CTX_WARN = 150000; // mirrors CTX_WARN in bin/feature/context-guard.mjs (process boundary: no import); the guard owns the message, this only gates the call
 
-  pi.on('session_start', (_event: unknown, ctx: Ctx): void => {
+  on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
   });
 
-  pi.on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
+  on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
     const sid = ctx.sessionManager.getSessionId();
     const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
     // pi forces the returned systemPrompt for one run only and resets it when the run ends (agent-session.js
@@ -93,10 +107,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038 bullet 2: at agent_settled, read ctx.getContextUsage() and run `bank.mjs context-guard` (same stdin
-  // contract as the UserPromptSubmit hook, bin/guards.mjs:27-42) once per session when tokens are present and no
+  // contract as the UserPromptSubmit hook, bin/feature/context-guard.mjs) once per session when tokens are present and no
   // warning is stored; a warning reply is appended to the system prompt by before_agent_start (pi's verified
   // injection channel) until compaction clears it.
-  pi.on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
+  on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
     const sid = ctx.sessionManager.getSessionId();
     if (guards.has(sid)) return;
     const tokens = ctx.getContextUsage?.()?.tokens;
@@ -113,7 +127,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
   // quit path (and `sync --bg` is itself fire-and-forget per adapters.md); order alone keeps the sync from committing
   // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
-  pi.on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
+  on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
     if (!transcript) return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
@@ -122,7 +136,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   });
 
   // ADR 0038 bullet 2 names both compaction events: before_compact and compact each write a 'pi compaction' stub and
-  // clear the context-guard warning (opencode parity, compaction hook). bin/stub.mjs dedupes repeated stubs by session
+  // clear the context-guard warning (opencode parity, compaction hook). bin/feature/log-stub.mjs dedupes repeated stubs by session
   // id, so a compaction firing both handlers writes one stub, and a cancelled compaction (before_compact without
   // compact) still leaves one. Transcript via ctx.sessionManager.getSessionFile() (ADR 0038).
   const compact = (_event: unknown, ctx: Ctx): void => {
@@ -132,20 +146,20 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     if (!transcript) return;
     detached(['log-stub'], { session_id: sid, cwd: process.cwd(), hook_event_name: 'pi compaction', transcript_path: transcript });
   };
-  pi.on('session_before_compact', compact);
-  pi.on('session_compact', compact);
+  on('session_before_compact', compact);
+  on('session_compact', compact);
 
   // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —
   // the served dirs are the checkout's agent-skills/ (from ROOT) and the bank's skills/global when it exists.
-  pi.on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => {
+  on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => {
     const global = join(bankPath(), 'skills', 'global');
     return { skillPaths: [join(ROOT, 'agent-skills'), ...(existsSync(global) ? [global] : [])] };
   });
 
   // ADR 0038: git-guard on bash. Pipe the guard JSON to `bank.mjs git-guard` (same stdin contract as the
-  // PreToolUse hook, bin/guards.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
+  // PreToolUse hook, bin/feature/git-guard.mjs); a deny reply blocks the tool. Anything else (allow reply, empty
   // output, spawn error) returns undefined: the tool proceeds.
-  pi.on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
+  on('tool_call', async (event: ToolCallEvent): Promise<BlockResult | undefined> => {
     if (String(event.toolName).toLowerCase() !== 'bash') return undefined;
     const command = event.input?.command;
     if (typeof command !== 'string' || !command) return undefined;

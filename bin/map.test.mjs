@@ -183,10 +183,8 @@ const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry';
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools']);
-const NON_STRICT = { // rules the tree cannot satisfy yet -> the migration step that closes each
-  layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, feature/context',
-};
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers']);
+const NON_STRICT = {}; // rules the tree cannot satisfy yet -> the migration step that closes each; empty since step 6
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
   if (!violations.length) return;
@@ -537,8 +535,7 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
 });
 
 // Rule 4: no hand-written layer-name array outside LAYERS (proposal 4B). Array literals only; `join(...)` path arguments are covered by structure[owners].
-// Hits are review candidates, not all real copies: `bin/feature/context.mjs` (`contextMain` sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
-// NOT exempted here; a human reviews them when the layers entity is built. `bin/serve.mjs` KINDS includes 'work', which is not a layer per 4B, so it is a review item too.
+// Single-line array literals only: nested pairs and `serve.html` tabs are not seen, so they stay a review item.
 const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<path, text> -> 'file:line: layer-name array (<names>) - review: ...' per single-line array holding >=2 distinct layer names
   const bad = [];
   for (const [f, text] of files) {

@@ -107,8 +107,9 @@ Rejected:
 
 ### 4B. One `LAYERS` table; episodic is not a layer
 
-One table for rules, knowledge, skills: `{name, dir, scopes, lint, context, curateInput}`.
-`check`, `context`, `curate-inputs`, `setup` loop over it.
+One table for rules, knowledge, skills: `{dir, context, lint}` (built in step 6; `dir` is the layer name, `lint` is absent for skills, which lint by folder).
+`check`, `context`, `setup`, `serve` loop over it.
+`curate-inputs` does not: `LAYERS` lives in `entity/` and cannot import the `feature/` builders of `rules.json`, `index.txt` and `skills.txt`, whose formats differ; its inputs stay hand-written (decided at step 6, 2026-10-31).
 Layer specifics stay outside the table: rules budget shedding, knowledge search DB, skills links and shadow warning.
 Episodic is not a layer: it extends the work layer's stub entity.
 Evidence: episodic shares 0 of 8 operations with skills; rules, knowledge and skills share 5.

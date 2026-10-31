@@ -2,9 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
 const t = () => tmp('bank-oc-');
+// Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
+const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
+const REC_SID = fx('hook.context').sessionID;
+// Not recorded (both runs hit a provider quota or work-context error before a step finished): session.execution.succeeded, session.step.ended and its `tokens` field, session.deleted, hooks.compaction.
+// Those reuse the recorded envelope with a swapped type and session; the `tokens` placement is a guess until re-recorded (backlog code-architecture-bank-entities-core-layer-folders-hot-path).
+const ev = (type, sessionID, data = {}) => ({ ...fx('event.session.execution.started'), type, data: { sessionID, ...data } });
 const bank = t();
 const kput = mkput(0), put = (rel, s) => kput(bank, rel, s);
 const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
@@ -113,7 +120,7 @@ async function stubEnv() {
   const { default: plugin } = await import('./bank.js');
   const hooks = {}, q = [], children = new Set(); let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
@@ -131,13 +138,13 @@ test('compaction leaves one stub with session id and cwd; repeat does not duplic
 
 test('session.execution.succeeded leaves a stub; session.deleted is ignored', async () => {
   const p1 = await stubEnv();
-  p1.emit({ type: 'session.step.started', properties: { sessionID: 'ses_other0001' } }); // ignored
-  p1.emit({ type: 'session.execution.succeeded', properties: { sessionID: 'ses_end123456' } });
+  p1.emit(ev('session.step.started', 'ses_other0001')); // ignored
+  p1.emit(ev('session.execution.succeeded', 'ses_end123456'));
   const all = await p1.stubs();
   assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes('session.execution.succeeded'));
 
   const p2 = await stubEnv();
-  p2.emit({ type: 'session.deleted', properties: { sessionID: 'ses_del123456' } });
+  p2.emit(ev('session.deleted', 'ses_del123456'));
   await new Promise(f => setTimeout(f, 300));
   assert.equal((await p2.stubs(0)).length, 0);
 });
@@ -145,7 +152,7 @@ test('session.execution.succeeded leaves a stub; session.deleted is ignored', as
 test('child session: end events and compaction leave no stub', async () => {
   const p = await stubEnv();
   p.children.add('ses_child1');
-  p.emit({ type: 'session.execution.succeeded', properties: { sessionID: 'ses_child1' } });
+  p.emit(ev('session.execution.succeeded', 'ses_child1'));
   await p.hooks.compaction({ sessionID: 'ses_child1' });
   await new Promise(f => setTimeout(f, 300));
   assert.equal((await p.stubs(0)).length, 0);
@@ -154,14 +161,14 @@ test('child session: end events and compaction leave no stub', async () => {
 test('context-guard: checked at turn end from the last step tokens; >= 150k warns in later context calls, cleared by compaction', async () => {
   const p = await stubEnv();
   // below threshold: nothing
-  p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 40000, cache: { read: 10000 } } } });
-  p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
+  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
+  p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await new Promise(f => setTimeout(f, 200));
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
   // at or above threshold: next context call contains context-guard
-  p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
+  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 100000, cache: { read: 60000 } } }));
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
-  p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
+  p.emit(ev('session.execution.succeeded', 'ses_main1'));
   // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
   for (const end = Date.now() + 15000; Date.now() < end;) {
     if ((await p.system('ses_main1')).includes('context-guard')) break;
@@ -191,4 +198,27 @@ test('context hook links global skills once and injects the project index', asyn
     await p.system('sk1');
     assert.equal(existsSync(link), false); // sync ran once per session
   } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+});
+
+test('recorded events: the real stream and the recorded session.get reply run through the adapter', async () => {
+  const p = await stubEnv();
+  assert.match(REC_SID, /^[\w-]{8,}$/);
+  for (const k of ['event.session.created', 'event.session.inbox.enqueued', 'event.session.execution.started', 'event.session.instructions.updated', 'event.session.inbox.delivered']) p.emit(fx(k));
+  p.emit(fx('event.session.execution.failed')); // a failed turn is not a turn end: no stub
+  await new Promise(f => setTimeout(f, 300));
+  assert.equal((await p.stubs(0)).length, 0);
+  assert.match(await p.system(REC_SID), /# Memory bank protocol/);
+});
+
+test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are written as <n>-<kind>.json', async () => {
+  const dir = join(t(), 'd');
+  const code = `import p from ${JSON.stringify(new URL('./bank.js', import.meta.url).href)};
+    const q = [{ type: 'session.execution.failed', data: { sessionID: 'ses_dump0001' } }], hooks = {};
+    await p.setup({ location: { directory: process.cwd() }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: process.cwd() } }) }, tool: { hook() {} }, event: { subscribe: async function* () { yield* q; } } });
+    await hooks.context({ sessionID: 'ses_dump0001', system: [] });
+    await new Promise(f => setTimeout(f, 300));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_DUMP_EVENTS: dir }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const kinds = readdirSync(dir).map(f => f.replace(/^\d+-|\.json$/g, '')).sort();
+  assert.deepEqual(kinds, ['event.session.execution.failed', 'hook.context', 'session.get']);
 });

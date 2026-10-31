@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Bank browser: `node bin/serve.mjs [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
-// Lists .md under rules/ knowledge/ work/ skills/; delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/serve.html (re-read per request).
+// Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
+// Lists .md under rules/ knowledge/ work/ skills/; delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/feature/serve.html (re-read per request).
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
@@ -11,13 +11,13 @@ import { mdsDeep } from '../infra/fs.mjs';
 import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
+import { KINDS } from '../entity/layers.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
 const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
-const KINDS = ['rules', 'knowledge', 'work', 'skills']; // the page gets this list as `kinds` in /api/state (one owner)
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''

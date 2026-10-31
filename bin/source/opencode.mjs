@@ -1,4 +1,4 @@
-// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/stub.mjs
+// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs
 import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';

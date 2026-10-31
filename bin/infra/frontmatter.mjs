@@ -1,4 +1,4 @@
-// Frontmatter parse/set and body hash shared by all bank readers; the `curated:` marker lives in bin/entity/log.mjs. Used by: bin/infra/fs.mjs, bin/entity/log.mjs, logs, search, stub, check, curate, curate-* scripts.
+// Frontmatter parse/set and body hash shared by all bank readers; the `curated:` marker lives in bin/entity/log.mjs. Used by: bin/infra/fs.mjs, bin/entity/log.mjs and the entity and feature modules that read bank files.
 import { createHash } from 'node:crypto';
 // Frontmatter block at the start of a text: group 1 = its lines; the match includes the closing `---` and one line break.
 export const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;

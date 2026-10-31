@@ -1,4 +1,4 @@
-// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/bank.mjs `sync`, bin/curate-commit.mjs, bin/serve.mjs.
+// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
@@ -25,7 +25,7 @@ export async function snapshotBank(msgFile = '') {
     }
   }
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
-  // async sibling of syncBank's spawnSync helper: serve.mjs /api/commit runs on the event loop, git must not block it
+  // async sibling of syncBank's spawnSync helper: feature/serve.mjs /api/commit runs on the event loop, git must not block it
   const runGit = async args => {
     try {
       const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1024 * 1024 * 64 });

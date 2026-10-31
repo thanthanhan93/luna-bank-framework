@@ -1,0 +1,19 @@
+{
+  "name": "before_agent_start",
+  "event": {
+    "messageType": "user",
+    "prompt": "reply with the single word ok",
+    "type": "before_agent_start",
+    "systemPromptOptions": "<recorded options, cut>",
+    "systemPrompt": "<recorded pi system prompt, cut>"
+  },
+  "ctx": {
+    "sessionId": "01a19414-0a63-77b5-adef-fc211b5ffe4e",
+    "sessionFile": "/home/user/.pi/agent/sessions/--Users-user-workspace-luna-bank-framework-.worktrees-arch-s7-fixtures-1031--/2026-10-31T22-28-23-780Z_01a19414-0a63-77b5-adef-fc211b5ffe4e.jsonl",
+    "usage": {
+      "tokens": 0,
+      "contextWindow": 200000,
+      "percent": 0
+    }
+  }
+}
