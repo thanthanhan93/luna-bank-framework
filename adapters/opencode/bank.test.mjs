@@ -9,7 +9,7 @@ const t = () => tmp('bank-oc-');
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;
-// Not recorded: session.deleted, hooks.compaction (opencode run ends without deleting the session; compaction needs a long session).
+// Not recorded: session.deleted, hooks.compaction (the recorded `opencode run` emitted no session.deleted; compaction needs a long session).
 // ev() builds one event from the recorded envelope of its type (session.step.ended and session.execution.succeeded are recorded; `tokens` sits in data) with a swapped session and data; an unrecorded type reuses the execution.started envelope (backlog re-record-opencode-and-pi-compaction-and-step-end-adapter-fi).
 const ev = (type, sessionID, data = {}) => {
   const rec = existsSync(new URL(`./fixtures/event.${type}.json`, import.meta.url)) ? fx(`event.${type}`) : fx('event.session.execution.started');
