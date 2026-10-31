@@ -26,7 +26,7 @@
         150,
         68
       ],
-      "tag": "hooks.json:1-86"
+      "tag": "hooks.json:1-91"
     },
     {
       "id": "opencode_cli",
@@ -542,7 +542,7 @@
       "dot": "violet",
       "title": "Điểm căng thẳng: Bất đối xứng Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:74-84 git-guard chạy ở PreToolUse trong Claude Code; bin/guards.mjs:55-113 chặn checkout/switch ở main checkout và push vào PR đã MERGED",
+        "hooks/hooks.json:79-89 git-guard chạy ở PreToolUse trong Claude Code; bin/guards.mjs:55-113 chặn checkout/switch ở main checkout và push vào PR đã MERGED",
         "adapters/pi/bank.ts:131-142: pi có guard tương đương qua tool_call bash; Adapter Opencode không có hook PreToolUse (hoàn toàn thiếu git-guard)",
         "worktree add thiếu backlog claim không bị chặn: chỉ nhận lời nhắc additionalContext"
       ]

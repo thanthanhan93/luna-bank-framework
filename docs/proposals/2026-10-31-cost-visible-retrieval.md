@@ -112,9 +112,13 @@ The baseline task (eval-measures-token-cost-per-retrieval) has no commits, so th
 It runs `context glossary|protocol|rules|index` and `bank search "<fixed query>"` against `$MEMORY_BANK`, measures bytes from command stdout only, and prints `tokenCost(bytes)` per output and the sum.
 It imports the divisor from `bin/tokens.mjs` on the branch (single owner); main needs no copy of it.
 - Search runs in FTS mode so the result does not depend on ollama.
-- Before: run on `main`. After: run on the branch. Both tables go in the PR.
+- Before: run on `main`.
+  After: run on the branch.
+  Both tables go in the PR.
 - Per event: startup/clear/compact total = sum of four; resume after = rules only; resume before = all four (~6440).
-- Resume weight: count resume events from the bank logs (session logs and stubs) over the same window; saving = resume count x ~5.1k tokens. Logs do not store a resume marker today, so the script states the rule it uses to infer a resume.
+- Resume weight: the script counts inferred resume events from the bank logs (session logs and stubs) over `--days`.
+  Saving = `events * (before-resume - resume)`, where `--before-resume <tokens>` is the pre-change resume cost (~6440) and `resume` is the measured rules-only cost.
+  Logs do not store a resume marker today, so the script prints the rule it uses to infer a resume (`resume-rule`) and the count is a lower bound.
 - Expected, to be confirmed by the script: index tokens ~unchanged at 82 rows (rows still <= 80 chars); resume 6440 to ~1353; search output grows by ~2 tokens per hit.
 - Tests (see Rollout): every tag equals `ceil(bytes/4)`, matcher, collapsed-row regex.
 - Goal check (cost visible): every index row, including collapsed per-scope lines, matches `/ ~\d+t$/`; every search hit has the tab column; `bank recent` log entries and the aggregate stub line carry a tag (except opencode stubs, no file).
@@ -125,7 +129,7 @@ It imports the divisor from `bin/tokens.mjs` on the branch (single owner); main 
 
 1. Merge the PR to `main`.
 2. Refresh the marketplace copy: `claude plugin marketplace update luna-bank`.
-3. Update the plugin: `claude plugin update luna-bank@luna-bank` (confirm the exact subcommand with `claude plugin --help`; reinstall with `claude plugin install luna-bank@luna-bank` if update is unavailable).
+3. Update the plugin: `claude plugin update luna-bank@luna-bank` (subcommand `update <plugin>` exists in `claude plugin --help`; restart required to apply).
 4. Restart Claude Code; hooks load at session start.
 5. Verify: `claude plugin list | grep luna-bank`; start, then resume a session and check that glossary, protocol and index are absent and rules present.
 
@@ -139,7 +143,8 @@ Tests to add:
 
 ## Follow-ups
 
-- **Startup injection usage check** (backlog item to add): measure by eval whether each startup part (glossary, protocol, rules, index) is used enough to pay for itself. Not rejected; decided after this proposal's cost tags exist.
+- **Startup injection usage check** (backlog item to add): measure by eval whether each startup part (glossary, protocol, rules, index) is used enough to pay for itself.
+  Not rejected; decided after this proposal's cost tags exist.
 
 ## Rejected options
 
@@ -160,7 +165,9 @@ Tests to add:
 - **Estimate error:** bytes/4 overcounts non-English and non-ASCII text (VI queries or notes); the tag is relative guidance only.
 - **Parser breakage:** search plain output gains a trailing column; the parser tests `bin/search.test.mjs:149` and `:235` split on tab and read indices 1-3, so the trailing column keeps them passing; check any adapter that parses it.
 - **Summary clip:** about 6-7 summary chars are cut on almost every row (81 of 82 live rows are already 74+ chars); a summary whose key words sit at the end is cut sooner.
-- **Resume skips refresh:** skipping glossary, protocol and index on resume leaves them as of the original start; a framework update or `/curate` in between is not seen until the next start, clear or compact. Accepted.
+- **Resume skips refresh:** skipping glossary, protocol and index on resume leaves them as of the original start.
+  A framework update or `/curate` in between is not seen until the next start, clear or compact.
+  Accepted.
 - **Hook rollout:** the matcher change goes live only through the plugin refresh in Rollout; until then resume still re-injects.
 - **Resume count inference:** logs hold no resume marker, so the saving weight is an estimate.
 - **Hook order:** the split puts `context index` before `context rules` in file order on Claude Code; the agent reads all of it, so the order carries no meaning.
