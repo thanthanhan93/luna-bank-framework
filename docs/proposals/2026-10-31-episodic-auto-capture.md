@@ -6,7 +6,7 @@
 
 ## Problem
 A session leaves a record only if the agent writes a log, or if the session had tool errors.
-`logStub()` (`bin/stub.mjs`) drops the stub when the session wrote a manual log and has no error signals, and writes nothing for a session with no signals (`if (!sig)` branch, `bin/stub.mjs:156-157`).
+`logStub()` (`bin/stub.mjs`) removes the stub when the session wrote a manual log and has no error signals, and returns without a stub for a session that wrote a log or already has a stub (`if (!sig)` branch, `bin/stub.mjs:156-157`; a no-log, no-signal, no-stub session already gets a stub, so no creation change is needed).
 Observed: 11 of 40 transcripts had no record; a removed worktree (`h.cwd` gone, `stub.mjs:33`) yields no project and no stub.
 A stub carries no files and no start time; its filename timestamp comes from `new Date()` at write time (`stub.mjs:158`).
 Topic 2 (recall by time/file) and topic 6 (background curate) need one record format that exists for every session.
@@ -38,24 +38,25 @@ Not taken: daemon, SQLite spool, LLM generator in the capture path.
    - Unchanged: `signals:` (tool-error lines only), user turns, tool uses, assistant final.
    - No Bash commands stored: `bin/secrets.mjs:10` misses `PGPASSWORD=...`.
 4. **Always-keep and creation path.**
-   Every session with user text gets a stub: the `if (!sig)` branch at `stub.mjs:156-157` is rewritten (creation), not only the `rmSync`.
+   Every session with user text gets a stub: the `if (!sig)` branch at `stub.mjs:156-157` drops the `rmSync` and the `wrote` return (a session with no log, no signals and no stub already gets one) and, for rewrite on every run, the `stub` return.
    The header keeps the text "session wrote a log" so `stubNoise` (`logs.mjs:74-78`) keeps classing log-paired stubs as noise.
    The extractor reads only `signals` (`curate-lib.mjs:123-125`): zero added curate token cost.
    Rewrite on every run, no early return when a stub exists; `curated:` is kept only while content is unchanged (existing behaviour, `stub.mjs` preserves it).
    This stops records freezing at first write (opencode turn 1, post-PreCompact).
 5. **Sweep for sessions whose end hook never ran (phase b).**
    `log-sweep --bg` at SessionStart; lock and <=20 sessions per run.
-   Sources: `list(sinceMs)` returns `{session_id, transcript_path, cwd}` for CC and pi, cwd from the CC per-line `cwd` field or the pi header.
+   Sources: `list(sinceMs)` returns `{session_id, transcript_path, cwd, mtimeMs, lastRecordTs}` for CC and pi, cwd from the CC per-line `cwd` field or the pi header; `lastRecordTs` = timestamp of the last transcript line that carries one (real CC transcripts end with timestamp-less lines such as `cost-state`, so mtime is later than the last record).
    opencode keeps turn-end capture only (`session.execution.succeeded` fires every turn) unless its `list` is verified.
    `sweep` and SessionEnd set `closed:`; a non-SessionEnd rewrite drops `closed:` if the transcript is newer than it.
-   Eligibility: no record for the session id exists, OR the record's `closed` < transcript last-record time AND transcript idle >= `TRANSCRIPT_FRESH` (60 min, `logs.mjs:8`).
+   Eligibility: no record for the session id exists, OR the record's `closed` < the transcript's last RECORD timestamp (`lastRecordTs`, never mtime) AND transcript mtime idle >= `TRANSCRIPT_FRESH` (60 min, `logs.mjs:8`; mtime serves only this idle gate).
    Ledger `bank:.cache/sweep-seen` (session id + transcript mtime) holds sessions that yield no record (no user text `stub.mjs:145`, tmp dir `:36`, no project) so they are not reread each SessionStart.
    The writer of `.cache/sweep-seen` creates `.cache/.gitignore` through one shared helper, also used by `curate-prep.mjs:33-34`.
 6. **Order and recall.**
    `recent` orders by `closed:` then `started:`, not mtime (`curate-commit` bumps mtime of noise stubs).
 7. **Dead-cwd fix.**
    When `h.cwd` no longer exists, walk up from it to the nearest existing dir inside a git repo (worktrees live in `.worktrees/` inside the main repo).
-   The resolved dir is passed to `project(dir)`, `branch(dir)` (`paths.mjs:23-24` accept a cwd arg), the tmp-dir guard (`stub.mjs:36`) and the log-stamp `cwd:`; never `process.cwd()`.
+   The resolved dir is passed to `project(dir)`, `branch(dir)` (`paths.mjs:23-24` accept a cwd arg), the tmp-dir guard (`stub.mjs:36`) and the log-stamp `cwd:`; `process.cwd()` is never read for these.
+   `process.chdir(h.cwd)` stays when `h.cwd` exists: opencode resolves relative `path`/`apply_patch` args through `process.cwd()` (`stub-opencode.mjs:25-26`) and its adapter spawns `log-stub` without `cwd` (`adapters/opencode/bank.js:47`).
    No fallback beyond that: no project, no record (ledger entry in sweep).
 8. **Sources fixed in all 3 harnesses.**
    pi passes raw `arguments`, not `file_path` (`stub-pi.mjs:31-32`); opencode maps no read tool (`stub-opencode.mjs:24-27`); both fixed so files read/modified work everywhere.
@@ -70,7 +71,7 @@ Not taken: daemon, SQLite spool, LLM generator in the capture path.
     These count only stubs with no paired log / not `stubNoise`: `logs()` (`logs.mjs:28`), the `context.mjs:46-47` nudge, the `recentLine` "+N stubs" (`recent.mjs:31,40`), and `recent()` "stubs (pointer): N" (`recent.mjs:46,51`; `recent.test.mjs:28`).
     Accepted cost: `curate-prep.mjs:60-72` and `curate-commit.mjs:130` stamp `curated:` on every always-kept noise stub (one extra rewrite per session per curate run).
 11. **Contract inventory (tests and specs that flip or are amended in the same change).**
-    - Tests: `stub.test.mjs:24,47,57,61,156,165,207,223,270`; `stub-opencode.test.mjs:117`; `stub-quality.test.mjs:64`; `curate-prep.test.mjs:53-54,170`; `recent.test.mjs:28`.
+    - Tests: `stub.test.mjs:20,24,42,45,47,57,61,156,165,207,223,270`; `stub-opencode.test.mjs:117,127`; `stub-quality.test.mjs:64`; `curate-prep.test.mjs:53-54,170`; `recent.test.mjs:28`.
     - Specs: `docs/spec/memory/adapters.md:16,59`; `docs/map.md:32`.
     - ADR 0032 records the reversal as an amendment (episodic tier).
 12. **Phasing.**
