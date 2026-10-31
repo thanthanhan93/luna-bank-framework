@@ -1,10 +1,11 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, rmSync, realpathSync, lstatSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from './infra/frontmatter.mjs'; // same frontmatter parser as `context index`
-import { mdsDeep } from './infra/fs.mjs';
+import { knowledgeFiles, isInvalid } from './entity/note.mjs';
+export { knowledgeFiles }; // moved to the note entity; search tests import it from here
 import { cacheRoot, dbPath, ensureCache } from './entity/cache.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
@@ -61,18 +62,6 @@ export function rrf(lists) {
   return [...s].sort((a, b) => b[1] - a[1]).map(([path, score]) => ({ path, score }));
 }
 
-// Notes under knowledge/ (mdsDeep rules: symlinked dirs not followed, a symlinked .md counts only when its realpath is a file inside knowledge/); a symlink whose realpath is a listed file or an earlier link is dropped.
-export function knowledgeFiles(bank) {
-  const root = join(bank, 'knowledge'), all = mdsDeep(root); if (!all.length) return [];
-  const real = realpathSync(root), isLink = f => { try { return lstatSync(join(root, f)).isSymbolicLink(); } catch { return false; } };
-  const files = all.filter(f => !isLink(f)), seen = new Set(files.map(f => join(real, f))), out = [...files];
-  for (const f of all.filter(isLink)) {
-    let rp; try { rp = realpathSync(join(root, f)); } catch { continue; }
-    if (seen.has(rp)) continue;
-    seen.add(rp); out.push(f);
-  }
-  return out.sort();
-}
 const summaryOf = t => { const m = t.match(FM_RE); const s = m && m[1].match(/^summary:\s*(.*)$/m); return s ? s[1].trim().replace(/^["']|["']$/g, '') : ''; };
 const oneLine = (s, n = 140) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const headOf = c => oneLine(bodyOf(c).split('\n').find(l => l.trim()) || '');
@@ -141,7 +130,7 @@ function syncNotes(db, bank) {
   for (const f of knowledgeFiles(bank)) {
     const path = join('knowledge', f);
     let text; try { text = readFileSync(join(bank, path), 'utf8'); } catch { continue; }
-    if (parse(text).fm?.invalid_at) continue; // invalidated: not indexed, and dropped below if it was
+    if (isInvalid(parse(text).fm)) continue; // invalidated: not indexed, and dropped below if it was
     seen.add(path);
     const hash = createHash('sha1').update(text).digest('hex');
     if (have.get(path) === hash) continue;

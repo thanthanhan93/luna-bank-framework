@@ -157,8 +157,10 @@ const INVARIANTS = [
   { target: 'bin/entity/log.mjs', invariant: 'session: field parse', re: String.raw`\^session:` },
   { target: 'bin/entity/log.mjs', invariant: 'cwd: field parse', re: String.raw`\^cwd:` },
   // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
-  { target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
-  { target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
+  { owner: 'bin/entity/rule.mjs', target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'invalid_at filter (invalidated note)', re: String.raw`\bfm\??\.invalid_at` },
+  { owner: 'bin/entity/note.mjs', target: 'bin/entity/note.mjs', invariant: 'knowledge/<p>/overview.md path', re: String.raw`join\(noteDir\(\w+\), 'overview\.md'\)|'knowledge'[^\n]*'overview\.md'` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog dir path join (work/<p>/backlog)', re: String.raw`join\(BANK, 'work', proj, 'backlog'\)` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog claim file path (<id>.claim)', re: String.raw`id \+ '\.claim'` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'item id regex ([a-z0-9][a-z0-9-]*)', re: String.raw`\[a-z0-9\]\[a-z0-9-\]\*` },
@@ -352,7 +354,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs', 'bin/entity/rule.mjs', 'bin/entity/note.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

@@ -6,7 +6,8 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FM_RE } from './infra/frontmatter.mjs';
-import { indexOutput, rulesOf } from './context.mjs';
+import { indexOutput } from './context.mjs';
+import { rulesOf } from './entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';

@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from './infra/roots.mjs';
 import { dirs } from './infra/fs.mjs';
+import { rulesDir } from './entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 import { check } from './check.mjs';
@@ -49,7 +50,7 @@ const agentDirs = ['curate'].map(d => join(FRAMEWORK_SKILLS_DIR, d, 'agents')).f
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
 link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
-link(join(HOME, '.claude', 'rules', 'bank'), join(BANK, 'rules', 'global'), true);
+link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
 // 6 plugin
 const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
 const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
