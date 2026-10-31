@@ -31,6 +31,8 @@ export const project = cwd => {
 export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 // .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).
 // A symlinked .md counts only when its realpath is a file inside the walked root (same rule as search).
+export const realOrSelf = p => { try { return realpathSync(p); } catch { return p; } };
+export const underDir = (p, dir) => (realOrSelf(p) + sep).startsWith(realOrSelf(dir) + sep); // realpath prefix check; a missing path compares as itself
 export const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
 // soft: an unreadable dir yields [] for its subtree instead of throwing (serve's rule); default throws (check's rule). A missing d is [] either way.
 export const mdsDeep = (d, { soft = false, rel = '', root = d } = {}) => {

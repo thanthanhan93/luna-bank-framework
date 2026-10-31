@@ -57,6 +57,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 7. **Verify**: only after the writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks the writer manifest (`writer/manifest.json`) against note mtimes, the draft staged files, and prints summary lines.
    Keep its `<new|updated> <slug>: <summary> (src: <log>)` and `skip <reason>: <n>` lines for the step 8 report.
+   Show the user every `warn:` line verify prints (e.g. `warn: skill edit <target> removes <n> of <m> lines`) before step 8; verify exits 0 on a warn.
    On failure: respawn the writer or drafter once with the verify error lines appended to its task prompt, rerun verify.
    Still failing: stop, report errors.
 8. **Report changes, approve rules and skills**:

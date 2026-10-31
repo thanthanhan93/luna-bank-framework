@@ -3,11 +3,11 @@
 // (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
 // decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
-import { BANK, FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, dirs } from './paths.mjs';
+import { BANK, FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, dirs, realOrSelf, underDir } from './paths.mjs';
 import { isOurs, skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
@@ -41,8 +41,6 @@ function skillDirs(dir) {
   return out;
 }
 
-const rp = p => { try { return realpathSync(p); } catch { return p; } };
-const under = (p, dir) => (rp(p) + sep).startsWith(rp(dir) + sep);
 const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 
 // skills.txt lines `<name> | <owner> | <path> | <first description line>`; owner `bank:<scope>`, `framework` or `system`.
@@ -52,7 +50,7 @@ const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 export function skillLines(sources, bank, project) {
   const seen = new Set(), rows = [];
   const add = (owner, name, dir, path) => {
-    const real = rp(dir);
+    const real = realOrSelf(dir);
     if (seen.has(real)) return;
     seen.add(real);
     rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
@@ -63,8 +61,8 @@ export function skillLines(sources, bank, project) {
         add(`bank:${scope}`, name, join(bank, 'skills', scope, name), `skills/${scope}/${name}/SKILL.md`);
   for (const [name, d] of skillDirs(sources.frameworkDir)) add('framework', name, d, join(d, 'SKILL.md'));
   for (const [name, d] of skillDirs(sources.skillsHome)) {
-    if (isOurs(d, bank) || under(d, join(bank, 'skills'))) continue; // learned skill: listed from the bank
-    add(under(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
+    if (isOurs(d, bank) || underDir(d, join(bank, 'skills'))) continue; // learned skill: listed from the bank
+    add(underDir(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
   }
   for (const [name, d] of skillDirs(sources.systemDir)) add('system', name, d, join(d, 'SKILL.md'));
   const rank = o => OWNER_RANK[o.split(':')[0]];

@@ -259,14 +259,14 @@ export function appendTodo(content, line) {
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
 // Reports attribute by claim log; rule decisions by their src log.
-export function outcomeLines(R, reports, rules = []) {
+export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
-      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => skillName(r.path)
+      ...by(drafts, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => skillName(r.path)
         ? `skills:${skillName(r.path)}(${r.outcome})` : `rules:${r.path.split('/').pop()}(${r.outcome})`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);

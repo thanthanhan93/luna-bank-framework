@@ -166,7 +166,7 @@ export function verify(R, _ctx) {
             }
           } else {
             if (!existsSync(join(R.dir, d.target))) {
-              bad.push(`${layer === 'skill' ? 'skill ' : ''}draft ${d.target}: staged file missing`);
+              bad.push(`${layer === 'skill' ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
               bad.push(`draft ${d.target}: quote missing`);
@@ -205,13 +205,13 @@ export function verify(R, _ctx) {
               const sk = m => bad.push(`skill draft ${d.target}: ${m}`);
               const desc = d.description;
               if (typeof desc !== 'string' || !desc.trim()) sk('description missing');
-              else if (/[\r\n]/.test(desc)) sk('description must be one line');
+              else if (/[\x00-\x1f]/.test(desc)) sk('description must be one line, no control characters');
               else if (desc.length > SKILL_DESC_MAX) sk(`description over ${SKILL_DESC_MAX} chars`);
               else if (!canQuoteDesc(desc)) sk('description has both " and \' quotes');
               if (d.from !== undefined) sk('from not allowed');
               const staged = join(R.dir, d.target);
               const existing = join(BANK, d.target);
-              if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) bad.push(`draft ${d.target}: staged skill body has frontmatter`);
+              if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) sk('staged body has frontmatter');
               if (existsSync(staged) && existsSync(existing)) {
                 const m = nonEmpty(bodyOf(readFileSync(existing, 'utf8')));
                 const n = nonEmpty(readFileSync(staged, 'utf8'));

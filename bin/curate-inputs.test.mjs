@@ -79,6 +79,16 @@ test('curate-inputs: skillsHome entries classified by realpath (ours skipped, fr
   assert.equal(lines.length, 3, lines.join('\n'));
 });
 
+test('curate-inputs: a skillsHome link to a skill nested inside a framework skill is labelled framework', async () => {
+  clearSkills();
+  const frameworkDir = tmp(), home = tmp();
+  mkSkill(frameworkDir, 'outer', SK('outer', 'Outer.')); // framework walk stops at a SKILL.md dir, so `inner` is only reachable via home
+  const inner = mkSkill(frameworkDir, 'outer/inner', SK('inner', 'Inner.'));
+  symlinkSync(inner, join(home, 'inner'));
+  const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk5'), { skillsHome: home, systemDir: join(tmp(), 'none'), frameworkDir })).split('\n').filter(Boolean);
+  assert.deepEqual(lines.filter(l => l.startsWith('inner |')), [`inner | framework | ${join(home, 'inner', 'SKILL.md')} | Inner.`]);
+});
+
 test('curate-inputs: skills.txt description is the first line of a folded description, empty when missing', async () => {
   clearSkills();
   const frameworkDir = tmp();
