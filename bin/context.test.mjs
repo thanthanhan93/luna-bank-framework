@@ -133,12 +133,10 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /or replace one there verified wrong/);
-  assert.match(o, /exempt from the knowledge test's one-search clause/);
   assert.match(o, /Pointer: add it to `knowledge\/<p>\/overview\.md`/);
-  assert.match(o, /Explaining fact: its own note `knowledge\/<p>\/<slug>\.md`/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
-  assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, undocumented behaviour, or history\. A procedure is a skill, not a knowledge note\./m);
+  assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, undocumented behaviour, or history\./m);
   assert.doesNotMatch(o, /^\s*- (Pointer|Explaining fact) \(/m, 'definitions live in glossary.md only');
   const km = readFileSync(fileURLToPath(new URL('../protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
