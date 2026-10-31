@@ -8,9 +8,28 @@ import { readJson, writeJson, one } from './util.mjs';
 import { lessonGroups, groupSrc } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
+import { staleLogs, dropUnits } from './curate-stale.mjs';
+
+// Staged runs only: units whose log changed since prep must not be reviewed or stamped.
+// show: drop them (and what they sourced) and print it; otherwise refuse when anything went stale since --show.
+function reviewStale(R, { show }) {
+  if (!R.staged) return true;
+  const stale = staleLogs(R);
+  if (!stale.size) return true;
+  if (!show) {
+    console.error('bank: curate apply: units went stale since --show; rerun --show');
+    return false;
+  }
+  const out = dropUnits(R, stale);
+  for (const l of out.units) console.log(`dropped stale: ${l}`);
+  for (const t of out.notes) console.log(`dropped note: ${t}`);
+  for (const t of out.drafts) console.log(`dropped draft: ${t}`);
+  return true;
+}
 
 function showDrafts(R, ctx) {
   const { has } = ctx;
+  reviewStale(R, { show: true });
   const draftsFile = join(R.dir, 'drafts.json');
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
@@ -76,6 +95,7 @@ function showDrafts(R, ctx) {
 
 function applyChosen(R, ctx) {
   const { o } = ctx;
+  if (!reviewStale(R, { show: false })) return 1;
   const draftsFile = join(R.dir, 'drafts.json');
   if (!existsSync(draftsFile)) return 0;
   const drafts = readJson(draftsFile);
