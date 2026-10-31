@@ -5,7 +5,7 @@ import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
-import { writeStatus } from './curate-runs.mjs';
+import { writeStatus, openRuns } from './curate-runs.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {
@@ -38,11 +38,13 @@ export function prep(ctx) {
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
+    const held = new Set(openRuns(cacheDir).filter(r => r.project === p).flatMap(r => r.files));
     const E = mds(dir).map(f => {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
     })
       .filter(e => !isCuratedText(e.text))
+      .filter(e => !held.has(e.f))
       .filter(e => !skip || !(
         e.session.startsWith(skip) ||
         (isStub(e.f) && stubId(e.f) === skip.slice(0, 8))
