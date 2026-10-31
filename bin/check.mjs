@@ -6,8 +6,9 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT_MAX } from './paths.mjs';
 import { parse, isCuratedText } from './frontmatter.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
+import { isUrlSource, lintSkills, skillsWarnings } from './skills.mjs';
 import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
@@ -66,7 +67,7 @@ export function checkData() {
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   const projects = new Set();
-  for (const k of ['rules', 'work', 'knowledge']) for (const p of dirs(join(BANK, k))) projects.add(p);
+  for (const k of ['rules', 'work', 'knowledge', 'skills']) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
   const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
   if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
@@ -79,15 +80,16 @@ export function checkData() {
     if (k === 'knowledge') need(rel, fm, ['source', 'created', 'summary']);
     else if (fm) { // ponytail: a rules file with frontmatter is a lesson; plain rules need none (spec silent).
       need(rel, fm, ['source', 'created']);
-      if (fm.source && /^(\w+:\/\/|www\.)/i.test(String(fm.source).trim())) bad.push(`${rel}: lesson source must be external evidence, not a url`);
+      if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: lesson source must be external evidence, not a url`);
     }
   }
+  bad.push(...lintSkills(BANK, ['global', ...projects]));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
-  for (const k of ['rules', 'work', 'knowledge']) for (const f of mdsDeep(join(BANK, k))) {
+  for (const k of ['rules', 'work', 'knowledge', 'skills']) for (const f of mdsDeep(join(BANK, k))) {
     load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;
@@ -111,17 +113,18 @@ export function checkData() {
     const tag = p || 'global';
     const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
     if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p); // CC hooks run `glossary` + `protocol` + plain `rules`; opencode runs `glossary` + `protocol` + `rules --global` + `index`
-    for (const [name, o] of [['rules', r], ['index', i]]) bound(`context ${name} (${tag})`, o);
+    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p), k = skillsOutput(p); // CC hooks run `glossary` + `protocol` + plain `rules`; opencode runs `glossary` + `protocol` + `rules --global` + `index` + `skills`
+    for (const [name, o] of [['rules', r], ['index', i], ['skills', k]]) bound(`context ${name} (${tag})`, o);
     for (const [name, o] of [['rules', r], ['rules --global', g]]) {
       const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
       if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
     }
-    const oc = gl.length + pr.length + g.length + i.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index ${oc} chars, limit ${OC_MAX}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode glossary + protocol + rules --global + index ${oc} chars`);
+    const oc = gl.length + pr.length + g.length + i.length + k.length;
+    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index + skills ${oc} chars, limit ${OC_MAX}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
+  warn.push(...skillsWarnings({ bank: BANK }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, info };
 }

@@ -18,9 +18,17 @@ test('fresh run creates all, rerun all ok', () => {
   assert.match(r.stdout, /created .*\.config\/luna-bank\/framework/);
   assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
   assert.ok(existsSync(join(home, 'bank/rules/global')) && existsSync(join(home, '.claude/skills/curate')) && existsSync(join(home, '.claude/rules/bank')));
+  assert.ok(existsSync(join(home, 'bank/skills/global')));
   const calls = readFileSync(log, 'utf8'); assert.match(calls, /plugin marketplace add/); assert.match(calls, /plugin install luna-bank@luna-bank/);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
   assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
+});
+
+test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
+  const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(join(cfg, 'skills/curate')).isSymbolicLink());
+  assert.ok(!existsSync(join(home, '.claude/skills/curate')));
 });
 
 test('curate agents linked into claude and opencode, rerun ok', () => {
