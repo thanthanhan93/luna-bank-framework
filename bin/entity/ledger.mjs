@@ -1,16 +1,26 @@
-// Curate decision ledger: line format, validation, merge, IO, migration, bounded slices.
+// Ledger entity: the one owner of the curate decision ledger (line format, skip-reason enums, text normalisation, validation, merge, IO, migration, bounded slices).
 // One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DRAFT_SKIPS, SKIP_REASONS, LAYER, isDraftLayer, norm } from './curate-lib.mjs';
-import { BANK } from './infra/roots.mjs';
-import { DATE_RE, today } from './infra/time.mjs';
-import { one } from './infra/util.mjs';
+import { BANK } from '../infra/roots.mjs';
+import { DATE_RE, today } from '../infra/time.mjs';
+import { one } from '../infra/util.mjs';
+import { ITEM_ID } from './backlog.mjs';
+
+// Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
+export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
+export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
+// Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
+export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
+export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
+// Text key: drop a trailing `(backlog <id>)` tag, lowercase, strip punctuation, collapse spaces.
+export const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
+export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
 export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm(d.summary)].join('\0');
 
-// Returns problems ([] = ok). Enums come from curate-lib (one owner per invariant); target is required (R9).
+// Returns problems ([] = ok). Enums are defined above (one owner per invariant); target is required (R9).
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];

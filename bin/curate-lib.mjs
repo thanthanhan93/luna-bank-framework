@@ -5,16 +5,13 @@ import { unitHash } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { one, readJson, writeJson } from './infra/util.mjs';
 import { DATE_RE } from './infra/time.mjs';
+import { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm } from './entity/ledger.mjs';
+import { ITEM_ID } from './entity/backlog.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
-export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
-export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
-// Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
-export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
-export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
 const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // lowercase slug; stricter than lintSkills (which only compares frontmatter name to folder name)
 const skillRe = scope => new RegExp(`^skills/(${scope})/(${SKILL_SLUG})/SKILL\\.md$`);
 function skillTargetRe(project) {
@@ -29,12 +26,10 @@ export function layerOf(target, project) {
 // Folder name of a skill target in any scope (callers guard the scope with layerOf).
 const ANY_SKILL_RE = skillRe('[^/]+');
 export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
-export const SLUG = '[a-z0-9][a-z0-9-]*';
-export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
-export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 export { one, readJson, writeJson }; // owned by infra/util.mjs (one owner per invariant); re-exported for the curate layer
+export { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm }; // owned by entity/ledger.mjs; re-exported for the curate layer
 
 // ---- pure helpers (exported for tests) ----
 
@@ -157,7 +152,7 @@ export const unitText = (u, logText, stubText) => {
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], cands = [], seen = new Map(), slugRe = new RegExp(`^${SLUG}$`);
+  const errors = [], cands = [], seen = new Map(), slugRe = new RegExp(`^${ITEM_ID}$`);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);

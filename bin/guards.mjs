@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { BANK } from './infra/roots.mjs';
 import { project } from './infra/git.mjs';
 import { isStub } from './entity/stub.mjs';
-import { claimedBy } from './backlog.mjs';
+import { claimedBy } from './entity/backlog.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 const say = (event, msg) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: msg } }));

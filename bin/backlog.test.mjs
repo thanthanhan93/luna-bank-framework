@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 import { today as localToday } from './infra/time.mjs';
-import { itemRel, bdirRel, backlogOf } from './backlog.mjs';
+import { itemRel, bdirRel, backlogOf } from './entity/backlog.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -289,7 +289,7 @@ test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
   put(bank, 'work/p/backlog/a.md', '# a\n'); put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
   put(bank, 'work/p/backlog/b.claim', 'feat-b\n'); // leftover claim, no open b.md
   put(bank, 'work/p/backlog/done/c-2026-10-01.md', 'closed\n'); put(bank, 'work/p/backlog/done/d.md', 'undated\n');
-  const href = new URL('./backlog.mjs', import.meta.url).href;
+  const href = new URL('./entity/backlog.mjs', import.meta.url).href;
   const q = expr => {
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as b from ${JSON.stringify(href)}; console.log(JSON.stringify(${expr}))`], {
       cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',

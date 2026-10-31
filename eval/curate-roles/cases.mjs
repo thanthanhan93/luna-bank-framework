@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../bin/infra/util.mjs';
 import { unitText, validateBatch, validateReport, DRAFT_SKIPS, layerOf, skillName } from '../../bin/curate-lib.mjs';
 import { SKILL_DESC_MAX } from '../../bin/paths.mjs';
-import { sliceFor } from '../../bin/curate-ledger.mjs';
+import { sliceFor } from '../../bin/entity/ledger.mjs';
 import { today } from '../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';

@@ -7,7 +7,7 @@ import { checkData } from './check.mjs';
 import { isStub } from './entity/stub.mjs';
 import { syncBank } from './sync.mjs';
 import { readJson } from './infra/util.mjs';
-import { closedTargets } from './backlog.mjs';
+import { closedTargets } from './entity/backlog.mjs';
 import {
   WRITES,
   readReports,
@@ -23,7 +23,7 @@ import {
   isDraftLayer,
   one,
 } from './curate-lib.mjs';
-import { recordDecisions } from './curate-ledger.mjs';
+import { recordDecisions } from './entity/ledger.mjs';
 import { today } from './infra/time.mjs';
 
 // Rule and skill decision body lines from apply.json

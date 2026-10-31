@@ -5,7 +5,7 @@ import { parse, bodyOf, FM_RE, canQuoteDesc } from './infra/frontmatter.mjs';
 import { SKILL_DESC_MAX } from './paths.mjs';
 import { BANK } from './infra/roots.mjs';
 import { readJson } from './infra/util.mjs';
-import { closedTargets } from './backlog.mjs';
+import { closedTargets } from './entity/backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
