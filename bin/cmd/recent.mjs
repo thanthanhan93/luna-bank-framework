@@ -3,8 +3,6 @@ import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { recent } from '../feature/recent.mjs';
 
 export default {
-  name: 'recent',
-  help: ['recent [--days N]'],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {

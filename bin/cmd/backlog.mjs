@@ -2,8 +2,6 @@ import { project } from '../infra/git.mjs';
 import { backlogCmd } from '../feature/backlog.mjs';
 
 export default {
-  name: 'backlog',
-  help: ['backlog list|add|claim|release|drop|done [--project p]'],
   needsBank: 2,
   stdin: false,
   run([sub, ...rest]) {

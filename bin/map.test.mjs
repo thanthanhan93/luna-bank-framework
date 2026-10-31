@@ -183,11 +183,10 @@ const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry';
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'boundary', 'root', 'tools']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'boundary', 'root', 'tools']);
 const NON_STRICT = { // rules the tree cannot satisfy yet -> the migration step that closes each
   layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, cmd/context',
   'cmd-thin': 'cmd descriptors still import infra (project(), BANK, NO_BANK, clip, cap): needs a feature entry per command, outside step 4',
-  'hotpath-registry': 'step 5 (cmd lazy loading): registry.mjs still statically imports cold commands',
 };
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -421,23 +420,17 @@ const hotSet = (hooksJson, adapterTexts, commandNames) => { // sorted command na
   for (const text of adapterTexts) for (const m of text.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) tokens.add(m[1] ?? m[2]);
   return commandNames.filter(n => tokens.has(n)).sort();
 };
-const commandMap = files => { // Map<path, text> of bin/cmd/*.mjs -> Map<command name, descriptor path>
+const commandMap = files => { // Map<path, text> -> Map<command name, descriptor path>, read from the registry entries `{name: '<n>', ..., load: () => import('./cmd/<x>.mjs')}`
   const out = new Map();
-  for (const [f, text] of files) {
-    const m = f.startsWith('bin/cmd/') && text.match(/\bname:\s*['"]([\w-]+)['"]/);
-    if (m) out.set(m[1], f);
-  }
+  for (const m of (files.get(ENTRY_REGISTRY) ?? '').matchAll(/\bname:\s*['"]([\w-]+)['"][\s\S]*?import\(\s*['"]\.\/(cmd\/[\w-]+\.mjs)['"]\s*\)/g)) out.set(m[1], `bin/${m[2]}`);
   return out;
 };
 const HOT_LAYERS = ['entity', 'infra', 'source', 'unplaced'];
 // Q2 (decided): hot features import entity, infra and source (log-stub reads transcripts); a static import of any other feature is a violation.
-const walkHot = (g, hot, commands) => { // -> { violations (closure), registry (registry static imports of cold cmds), unplaced }
+const walkHot = (g, hot, commands) => { // -> { violations (closure), registry (registry static imports of any cmd), unplaced }
   const violations = [], registry = [], unplaced = new Set();
-  const nameOf = new Map([...commands].map(([n, p]) => [p, n]));
-  for (const { t, at, dynamic } of g.get(ENTRY_REGISTRY) ?? []) {
-    const n = nameOf.get(t);
-    if (!dynamic && n && !hot.includes(n)) registry.push(`${at}: registry statically imports cold cmd ${n} (${t})`);
-  }
+  for (const { t, at, dynamic } of g.get(ENTRY_REGISTRY) ?? []) // step 5: the registry loads every cmd by dynamic import, so a hot command never pulls a cold module through it
+    if (!dynamic && layerOf(t) === 'cmd') registry.push(`${at}: registry statically imports cmd ${t} - load it with () => import('./cmd/<x>.mjs')`);
   for (const name of hot) {
     const d = commands.get(name);
     if (!d || !g.has(d)) continue;
@@ -490,18 +483,35 @@ test('hotSet: hooks.json commands and quoted adapter literals only', () => {
   assert.deepEqual(hotSet(hooks, [adapter], ['context', 'context-guard', 'log-stub', 'setup', 'sync', 'ui']), ['context', 'context-guard', 'log-stub', 'sync']);
 });
 
-test('commandMap: name -> descriptor path from bin/cmd texts', () => {
-  const m = commandMap(new Map([['bin/cmd/a.mjs', "export default {\n  name: 'a-b',\n}"], ['bin/x.mjs', "name: 'zz'"]]));
-  assert.deepEqual([...m], [['a-b', 'bin/cmd/a.mjs']]);
+test('commandMap: name -> descriptor path from the registry entries', () => {
+  const reg = "export const COMMANDS = [\n  { name: 'a-b', help: ['a-b x'], load: () => import('./cmd/a.mjs') },\n  {\n    name: 'c',\n    help: ['c', 'c y'],\n    load: () => import('./cmd/c-d.mjs'),\n  },\n];\n";
+  assert.deepEqual([...commandMap(new Map([['bin/registry.mjs', reg], ['bin/cmd/zz.mjs', "name: 'zz'"]]))], [['a-b', 'bin/cmd/a.mjs'], ['c', 'bin/cmd/c-d.mjs']]);
+  assert.deepEqual([...commandMap(new Map())], []);
+});
+
+test('structure[hotpath-registry]: the rule fails by default (FAIL_MODE) and throws on a registry with a static cmd import', () => {
+  assert.ok(FAIL_MODE.has('hotpath-registry'), 'hotpath-registry must be in FAIL_MODE');
+  assert.ok(!('hotpath-registry' in NON_STRICT), 'hotpath-registry must not be listed as NON_STRICT');
+  const files = new Map(Object.entries({ 'bin/registry.mjs': "import hCmd from './cmd/h.mjs';\nexport const COMMANDS = [{ name: 'h', help: ['h'], load: () => import('./cmd/h.mjs') }];\n", 'bin/cmd/h.mjs': '' }));
+  const { registry } = walkHot(graphFrom(files), ['h'], commandMap(files));
+  assert.deepEqual(registry, ["bin/registry.mjs:1: registry statically imports cmd bin/cmd/h.mjs - load it with () => import('./cmd/<x>.mjs')"]);
+  assert.throws(() => report({ diagnostic() {} }, 'hotpath-registry', registry), /structure\[hotpath-registry\]: 1 violation\(s\)/);
+});
+
+test('registry.mjs imports no bin/cmd module statically, and its own import graph holds no static edge at all', () => {
+  const g = graphOf();
+  assert.ok(g.get(ENTRY_REGISTRY).length >= COMMANDS.length, 'registry must hold one dynamic import per command');
+  assert.deepEqual(g.get(ENTRY_REGISTRY).filter(e => !e.dynamic), []);
+  assert.deepEqual(g.get(ENTRY_REGISTRY).map(e => e.t).sort(), tracked.filter(f => f.startsWith('bin/cmd/') && isDesignSource(f)).sort(), 'one dynamic import per bin/cmd file');
 });
 
 test('checkHot: registry static imports and hot closure on synthetic graphs', () => {
   const commands = new Map([['h', 'bin/cmd/h.mjs'], ['c', 'bin/cmd/c.mjs']]);
   const run = files => checkHot(graphFrom(new Map(Object.entries(files))), ['h'], commands);
-  // (a) registry: static import of a cold cmd is flagged, dynamic and hot ones are not
+  // (a) registry: a static import of any cmd (hot or cold) is flagged, dynamic ones are not
   const a = run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nimport c from './cmd/c.mjs';\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' });
-  assert.deepEqual(a, ['bin/registry.mjs:2: registry statically imports cold cmd c (bin/cmd/c.mjs)']);
-  assert.deepEqual(run({ 'bin/registry.mjs': "import h from './cmd/h.mjs';\nconst c = await import('./cmd/c.mjs');\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' }), []);
+  assert.deepEqual(a, ["bin/registry.mjs:1: registry statically imports cmd bin/cmd/h.mjs - load it with () => import('./cmd/<x>.mjs')", "bin/registry.mjs:2: registry statically imports cmd bin/cmd/c.mjs - load it with () => import('./cmd/<x>.mjs')"]);
+  assert.deepEqual(run({ 'bin/registry.mjs': "const h = await import('./cmd/h.mjs');\nconst c = () => import('./cmd/c.mjs');\n", 'bin/cmd/h.mjs': '', 'bin/cmd/c.mjs': '' }), []);
   // (b) hot -> feature -> second feature is flagged
   const b = run({
     'bin/cmd/h.mjs': "import '../feature/f.mjs';\n",

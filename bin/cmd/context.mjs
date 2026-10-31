@@ -5,8 +5,6 @@ import { clip, cap } from '../infra/fs.mjs';
 import { rulesOutput, indexOutput, skillsOutput, protocolOutput, glossaryOutput, OC_MAX } from '../feature/context.mjs';
 
 export default {
-  name: 'context',
-  help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>'],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {

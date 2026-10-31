@@ -1,8 +1,6 @@
 import { gitGuard } from '../feature/git-guard.mjs';
 
 export default {
-  name: 'git-guard',
-  help: ['git-guard < hook.json'],
   needsBank: false,
   stdin: true,
   run(_args, { rawStdin }) {

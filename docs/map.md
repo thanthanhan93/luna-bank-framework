@@ -79,8 +79,8 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 ## Code architecture
 
 Current: layers are folders under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge); `bin/bank.mjs`, `bin/registry.mjs` and `bin/testkit.mjs` are the only non-test files in the `bin/` root.
-`bin/map.test.mjs` derives each file's layer from its folder: `structure[imports]` (direction, no cycles), `structure[root]`, `structure[tools]` (`tools/` imports `bin/infra` only), `structure[hotpath]` (hot features reach only entity, infra, source), `structure[boundary]` (adapters and hooks never import `bin/`), `structure[owners]`.
-Open (non-strict, print a checklist): `structure[cmd-thin]` (cmd descriptors still import infra), `structure[hotpath-registry]` (step 5: `bin/registry.mjs` still imports every cmd statically), `structure[layers]` (step 6: one `LAYERS` table).
+`bin/map.test.mjs` derives each file's layer from its folder: `structure[imports]` (direction, no cycles), `structure[root]`, `structure[tools]` (`tools/` imports `bin/infra` only), `structure[hotpath]` (hot features reach only entity, infra, source), `structure[hotpath-registry]` (`bin/registry.mjs` imports no cmd statically), `structure[boundary]` (adapters and hooks never import `bin/`), `structure[owners]`.
+Open (non-strict, print a checklist): `structure[cmd-thin]` (cmd descriptors still import infra), `structure[layers]` (step 6: one `LAYERS` table).
 Rules for new code are in `rules/CODING_STANDARDS.md`.
 Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
 
@@ -88,8 +88,8 @@ Decisions, target tree, migration order and open questions: `docs/proposals/2026
 
 Entry points:
 - `bin/bank.mjs`: builds `USAGE` from `COMMANDS`, `printUsage()`, handles `--help`/`-h`, unknown command, the `NO_BANK` pre-check, the stdin TTY check, then calls the command's `run`; no module imports it (no cycle).
-- `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, needsBank, stdin, run}`); cmd files do not import it (no cycle).
-- `bin/cmd/`: one default-export descriptor file per command (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them; `context agent` imports `bin/feature/curate/lib.mjs` (`buildRolePrompt`) dynamically inside its `agent` branch only.
+- `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, load}`; the one owner of command names, help lines and USAGE order; `load` is `() => import('./cmd/<x>.mjs')`, so importing the registry loads no command); cmd files do not import it (no cycle). `bin/bank.mjs` loads only the matched command's descriptor.
+- `bin/cmd/`: one default-export descriptor `{needsBank, stdin, run}` per command (name and help live in the registry) (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them; `context agent` imports `bin/feature/curate/lib.mjs` (`buildRolePrompt`) dynamically inside its `agent` branch only.
 - Modules (by layer folder: `bin/infra/` leaf owners, `bin/entity/` bank file types, `bin/feature/` use cases, `bin/source/` transcript readers; leaf first, imports go downward):
   - `bin/infra/roots.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout), `OUT_MAX`, `cfgBank()`, `inRoot()`.
   - `bin/infra/git.mjs` (leaf): `git()`, `gitBank()`, `project()`, `branch()`.

@@ -1,6 +1,4 @@
 export default {
-  name: 'setup',
-  help: ['setup [--dry]'],
   needsBank: false,
   stdin: false,
   async run() {

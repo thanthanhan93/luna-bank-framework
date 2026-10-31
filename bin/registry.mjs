@@ -1,33 +1,32 @@
-import contextCmd from './cmd/context.mjs';
-import checkCmd from './cmd/check.mjs';
-import logStubCmd from './cmd/log-stub.mjs';
-import logCloseCmd from './cmd/log-close.mjs';
-import contextGuardCmd from './cmd/context-guard.mjs';
-import gitGuardCmd from './cmd/git-guard.mjs';
-import backlogCmd from './cmd/backlog.mjs';
-import recentCmd from './cmd/recent.mjs';
-import curateCmd from './cmd/curate.mjs';
-import searchCmd from './cmd/search.mjs';
-import syncCmd from './cmd/sync.mjs';
-import skillsSyncCmd from './cmd/skills-sync.mjs';
-import uiCmd from './cmd/ui.mjs';
-import setupCmd from './cmd/setup.mjs';
-import uninstallCmd from './cmd/uninstall.mjs';
-
+// Command registry: one owner of command names, help lines and order (USAGE order). Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
-  contextCmd,
-  logStubCmd,
-  logCloseCmd,
-  contextGuardCmd,
-  gitGuardCmd,
-  checkCmd,
-  backlogCmd,
-  recentCmd,
-  curateCmd,
-  searchCmd,
-  syncCmd,
-  skillsSyncCmd,
-  uiCmd,
-  setupCmd,
-  uninstallCmd,
+  { name: 'context', help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>'], load: () => import('./cmd/context.mjs') },
+  { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
+  { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
+  { name: 'context-guard', help: ['context-guard < hook.json'], load: () => import('./cmd/context-guard.mjs') },
+  { name: 'git-guard', help: ['git-guard < hook.json'], load: () => import('./cmd/git-guard.mjs') },
+  { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
+  { name: 'backlog', help: ['backlog list|add|claim|release|drop|done [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },
+  {
+    name: 'curate',
+    help: [
+      'curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>]',
+      'curate validate|verify|grep|inputs|apply|commit --run <id>',
+    ],
+    load: () => import('./cmd/curate.mjs'),
+  },
+  {
+    name: 'search',
+    help: [
+      'search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty)',
+      'search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2)',
+    ],
+    load: () => import('./cmd/search.mjs'),
+  },
+  { name: 'sync', help: ['sync [--msg <file>] [--bg]'], load: () => import('./cmd/sync.mjs') },
+  { name: 'skills-sync', help: ['skills-sync'], load: () => import('./cmd/skills-sync.mjs') },
+  { name: 'ui', help: ['ui [port] [--no-open]'], load: () => import('./cmd/ui.mjs') },
+  { name: 'setup', help: ['setup [--dry]'], load: () => import('./cmd/setup.mjs') },
+  { name: 'uninstall', help: ['uninstall [--dry]'], load: () => import('./cmd/uninstall.mjs') },
 ];

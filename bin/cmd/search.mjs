@@ -2,11 +2,6 @@ import { existsSync } from 'node:fs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 
 export default {
-  name: 'search',
-  help: [
-    'search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty)',
-    'search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2)',
-  ],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {
