@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resultUsage } from '../tokens.mjs';
+import { flagFrom } from '../repo.mjs';
 import { PROJECT, CASES, mkCaseBank, snapshot, check } from './cases.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
@@ -77,7 +78,7 @@ function summarize(recs, models, cases) {
 }
 
 async function main() {
-  const argv = process.argv.slice(2), flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const argv = process.argv.slice(2), flag = flagFrom(argv);
   const models = flag('models', 'haiku,sonnet').split(','), repeat = +flag('repeat', 2), jobs = +flag('jobs', 4), cap = +flag('cap', 15), dry = argv.includes('--dry');
   const only = flag('only', '') ? flag('only').split(',') : null, agentsDir = flag('agents-dir', join(REPO, 'agent-skills/curate/agents'));
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));

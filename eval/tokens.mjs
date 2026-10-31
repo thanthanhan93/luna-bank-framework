@@ -83,6 +83,9 @@ export function parseSearchHits(text) {
 // One unit per search hit; useful when the hit's path line names a gold file.
 export const usefulOfHits = (hits, gold) => hits.map(h => goldUnit(h.text, gold, h.head));
 
+// Cost of one search result: tok = est of the full output text the agent reads; useful_tok = tokens of the hit blocks that name a gold file (0 when no gold).
+export const hitCost = (hits, text, gold) => ({ tok: est(text), useful_tok: gold.length ? usefulOfHits(hits, gold).reduce((a, u) => a + (u.useful ? u.tok : 0), 0) : 0 });
+
 // What one retrieval tool call is: read (Read, or cat/head of a gold file) | search (bank search) | grep (Grep, rg, grep) | other.
 function kindOf(name, cmd, gold) {
   if (name === 'Read') return 'read';

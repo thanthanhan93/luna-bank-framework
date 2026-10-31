@@ -27,17 +27,17 @@ test('evaluate: aggregates by kind, n/a runner, empty expected', async () => {
 });
 
 test('searchRunner: noEmbed resets per query; only "embeddings unavailable" marks n/a', async () => {
-  const fake = async (_b, q, { warn }) => {
+  const fakeSearch = async (_b, q, { warn }) => {
     if (q === 'down') warn('bank: search: embeddings unavailable (x); keyword only');
     if (q === 'busy') warn('bank: search: index busy (x); using existing index');
     return { status: '', hits: [{ path: `${q}.md` }] };
   };
-  const run = searchRunner(fake, '/b', 5, 'hybrid');
+  const run = searchRunner(fakeSearch, '/b', 5, 'hybrid');
   assert.deepEqual((await run('ok1')).paths, ['ok1.md']);
   assert.equal(await run('down'), null);
   assert.deepEqual((await run('ok2')).paths, ['ok2.md']); // flag reset
   assert.deepEqual((await run('busy')).paths, ['busy.md']); // other warnings keep results
-  assert.deepEqual((await searchRunner(fake, '/b', 5, 'fts')('down')).paths, ['down.md']);
+  assert.deepEqual((await searchRunner(fakeSearch, '/b', 5, 'fts')('down')).paths, ['down.md']);
 });
 
 test('evaluate: any kind value (mixed) gets its own group; --queries repeats', async () => {

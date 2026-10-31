@@ -84,6 +84,11 @@ test('usefulOfHits: one unit per hit, useful when its path line names a gold fil
   assert.deepEqual(T.usefulOfHits(hits, [G]), [{ tok: 10, useful: true, named: true }, { tok: 10, useful: false, named: false }]);
   assert.deepEqual(T.usefulOfHits(hits, []).map(u => u.useful), [false, false]);
 });
+test('hitCost: tok = est of the whole output; useful_tok = tokens of hits naming gold; no gold -> 0 useful', () => {
+  const hits = [{ head: `${G}\tfts`, text: 'x'.repeat(40) }, { head: 'knowledge/payments-api/z.md\tfts', text: 'y'.repeat(40) }];
+  assert.deepEqual(T.hitCost(hits, 'z'.repeat(100), [G]), { tok: 25, useful_tok: 10 });
+  assert.deepEqual(T.hitCost(hits, 'z'.repeat(100), []), { tok: 25, useful_tok: 0 });
+});
 test('usefulOf: a gold name must end at a boundary: a.md.bak and a.md2 are not a.md; a.md:3:, quote, apostrophe, trailing dot and end of string are', () => {
   const gp = 'knowledge/p/a.md';
   const useful = (name, input, text) => T.usefulOf({ pairs: [{ id: 'x', name, input, text }], index: '' }, [gp]).useful_tok;

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/paths.mjs';
 import { flagFrom } from './repo.mjs';
-import { est, usefulOfHits } from './tokens.mjs';
+import { hitCost } from './tokens.mjs';
 import { formatPlain, searchFull } from '../bin/search.mjs';
 
 export const defaultBank = () => BANK;
@@ -33,13 +33,8 @@ export async function evaluate(queries, runners, k = 5) {
     for (const [name, run] of Object.entries(runners)) {
       const r = await run(q.q);
       if (!r) { row.modes[name] = null; continue; }
-      let tok = null, useful_tok = null;
-      if (r.hits) {
-        tok = est(formatPlain({ status: r.status, hits: r.hits })); // what the agent reads: the full formatted output
-        const blocks = r.hits.map(h => ({ head: h.path, text: formatPlain({ hits: [h] }) })); // one block per hit, straight from the result (no parse of the text)
-        useful_tok = q.expected.length ? usefulOfHits(blocks, q.expected).reduce((a, u) => a + (u.useful ? u.tok : 0), 0) : 0;
-      }
-      row.modes[name] = { got: r.paths.slice(0, k), ...score(r.paths, q.expected, k), tok, useful_tok };
+      const cost = r.hits ? hitCost(r.hits.map(h => ({ head: h.path, text: formatPlain({ hits: [h] }) })), formatPlain({ status: r.status, hits: r.hits }), q.expected) : { tok: null, useful_tok: null }; // one block per hit straight from the result (no parse of the text); the full output is what the agent reads
+      row.modes[name] = { got: r.paths.slice(0, k), ...score(r.paths, q.expected, k), ...cost };
     }
     perQuery.push(row);
   }
@@ -100,9 +95,9 @@ function table(summary, groups) {
 }
 
 // Runner for one mode. Per query: a warning matching "embeddings unavailable" makes sem/hybrid n/a (null) for that query only; other warnings (busy, partial embed) do not.
-export const searchRunner = (search, bank, k, mode) => async q => {
+export const searchRunner = (searchFn, bank, k, mode) => async q => {
   let noEmbed = false;
-  const r = await search(bank, q, { k, mode, warn: m => { if (/embeddings unavailable/.test(m)) noEmbed = true; } });
+  const r = await searchFn(bank, q, { k, mode, warn: m => { if (/embeddings unavailable/.test(m)) noEmbed = true; } });
   return noEmbed && mode !== 'fts' ? null : { paths: r.hits.map(h => h.path), hits: r.hits, status: r.status };
 };
 
