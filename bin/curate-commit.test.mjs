@@ -163,11 +163,11 @@ test('commit D3: approved path outside rules/ or with .. halts, nothing committe
 });
 
 test('commit: approved skill path accepted; agent-skills and traversal refused', () => {
-  const SK = 'skills/global/x/SKILL.md';
-  const ok = flow(b => put(b, SK, '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0));
+  const SKILL_TARGET = 'skills/global/x/SKILL.md';
+  const ok = flow(b => put(b, SKILL_TARGET, '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0));
   put(ok.b, 'knowledge/p/note-one.md', KN(), 0); rep(ok.d, 'w1', {});
   assert.equal(verify(ok.b, ok.id).status, 0);
-  decide(ok.d, [[SK, 'approved']]);
+  decide(ok.d, [[SKILL_TARGET, 'approved']]);
   const r0 = commitC(ok.b, ok.id); assert.equal(r0.status, 0, r0.stdout + r0.stderr);
   for (const bad of ['agent-skills/x/SKILL.md', 'skills/global/../x/SKILL.md']) {
     const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));

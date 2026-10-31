@@ -2,7 +2,7 @@
 // One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DRAFT_SKIPS, SKIP_REASONS, norm } from './curate-lib.mjs';
+import { DRAFT_SKIPS, SKIP_REASONS, LAYER, isDraftLayer, norm } from './curate-lib.mjs';
 import { BANK } from './paths.mjs';
 import { DATE_RE, today } from './time.mjs';
 import { one } from './util.mjs';
@@ -10,20 +10,18 @@ import { one } from './util.mjs';
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
 export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm(d.summary)].join('\0');
 
-const draftLayer = layer => layer === 'rule' || layer === 'skill';
-
 // Returns problems ([] = ok). Enums come from curate-lib (one owner per invariant); target is required (R9).
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];
-  if (!draftLayer(d.layer) && d.layer !== 'note') p.push(`layer '${d.layer}' must be rule|note|skill`);
+  if (!isDraftLayer(d.layer) && d.layer !== LAYER.note) p.push(`layer '${d.layer}' must be rule|note|skill`);
   if (typeof d.target !== 'string' || !d.target.trim()) p.push('target must be a non-empty string');
   if (!['new', 'edit', 'skip'].includes(d.kind)) p.push(`kind '${d.kind}' must be new|edit|skip`);
-  if ((d.kind === 'new' || d.kind === 'edit') && !draftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule and skill layers`);
+  if ((d.kind === 'new' || d.kind === 'edit') && !isDraftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule and skill layers`);
   if (d.kind === 'skip') {
     if (typeof d.skip !== 'string' || !d.skip.trim()) p.push('kind skip requires skip');
     else {
-      const ok = draftLayer(d.layer) ? DRAFT_SKIPS : SKIP_REASONS;
+      const ok = isDraftLayer(d.layer) ? DRAFT_SKIPS : SKIP_REASONS;
       if (!ok.includes(d.skip)) p.push(`skip '${d.skip}' not in ${ok.join('|')}`);
     }
   } else if (d.skip !== undefined) p.push('skip set but kind is not skip');
@@ -110,7 +108,7 @@ export function migrateDeclined(bank = BANK) {
     } catch {
       throw new Error(`${OLD_DECLINED_REL}:${i + 1}: invalid JSON`);
     }
-    const d = { layer: 'rule', target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
+    const d = { layer: LAYER.rule, target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
     const p = validateDecision(d);
     if (p.length) throw new Error(`${OLD_DECLINED_REL}:${i + 1}: ${p[0]}`);
     olds.push(d);
@@ -160,7 +158,7 @@ export function sliceFor(decisions, layer, now = new Date()) {
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {
     const line = d.kind === 'skip'
-      ? (draftLayer(layer)
+      ? (isDraftLayer(layer)
         ? `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary || d.reason)}`
         : `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary)} | ${clip80(d.reason)}`)
       : `${d.date} declined-${d.kind} ${d.target} | ${clip80(d.summary)} | reason: ${clip80(d.reason)} | src: ${d.src} | run: ${d.run}`;

@@ -699,15 +699,15 @@ test('verify: staged skill body with frontmatter fails', () => {
 
 test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer target fails even for skip', () => {
   const { b, id, d, lid } = skillSetup();
-  const sk = (target, skip, reason = 'r') => ({ target, skip, reason, decline_hint: 'h', claims: [lid] });
-  wDrafts(d, [sk('skills/global/x/SKILL.md', 'not-rule')]);
+  const skillSkipDraft = (target, skip, reason = 'r') => ({ target, skip, reason, decline_hint: 'h', claims: [lid] });
+  wDrafts(d, [skillSkipDraft('skills/global/x/SKILL.md', 'not-rule')]);
   assert.equal(verify(b, id).status, 0);
-  wDrafts(d, [sk('skills/global/x/SKILL.md', 'in-repo')]);
+  wDrafts(d, [skillSkipDraft('skills/global/x/SKILL.md', 'in-repo')]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /bad skip reason 'in-repo'/);
-  wDrafts(d, [sk('skills/global/implementer-brief-x/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
   assert.equal(verify(b, id).status, 0);
-  wDrafts(d, [sk('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  wDrafts(d, [skillSkipDraft('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /target agent-skills\/implementer-brief\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
 });

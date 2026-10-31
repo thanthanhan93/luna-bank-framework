@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './util.mjs';
-import { lessonGroups, groupSrc, layerOf, skillName } from './curate-lib.mjs';
+import { lessonGroups, groupSrc, layerOf, skillName, LAYER } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
 
@@ -50,7 +50,7 @@ function showDrafts(R, ctx) {
     const kind = d.from ? 'move' : has(d.target) ? 'EDIT' : 'NEW';
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
-    if (layerOf(d.target, R.project) === 'skill' && d.description) console.log(`description: ${d.description}`);
+    if (layerOf(d.target, R.project) === LAYER.skill && d.description) console.log(`description: ${d.description}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
     if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
     if (d.declined_before) {
@@ -180,7 +180,7 @@ function applyChosen(R, ctx) {
           ? oldSource
           : `${oldSource}; ${quote}`;
       const layer = layerOf(d.target, R.project);
-      const content = setFm(raw, layer === 'skill'
+      const content = setFm(raw, layer === LAYER.skill
         ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
         : { source, created: oldCreated || now, summary: d.summary || '' });
       mkdirSync(join(dest, '..'), { recursive: true });
@@ -222,7 +222,7 @@ function applyChosen(R, ctx) {
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
     if (vetoTargets.has(e.target)) continue;
-    applyLog.applied.push({ target: e.target, kind: 'note', status: e.status });
+    applyLog.applied.push({ target: e.target, kind: LAYER.note, status: e.status });
   }
   writeJson(join(R.dir, 'apply.json'), applyLog);
   return 0;

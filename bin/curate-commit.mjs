@@ -18,6 +18,8 @@ import {
   summaryLines,
   outcomeLines,
   layerOf,
+  LAYER,
+  isDraftLayer,
   one,
 } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
@@ -32,7 +34,7 @@ export function applyLines(ap) {
   const declined = Array.isArray(ap.declined) ? ap.declined : [];
   const vetoed = Array.isArray(ap.vetoed) ? ap.vetoed : [];
   const lines = [];
-  for (const [kind, plural] of [['rule', 'rules'], ['note', 'notes']]) {
+  for (const [kind, plural] of [[LAYER.rule, 'rules'], [LAYER.note, 'notes']]) {
     const es = applied.filter(e => e?.kind === kind);
     if (!es.length) continue;
     const by = ['new', 'updated']
@@ -41,7 +43,7 @@ export function applyLines(ap) {
       .map(([s, n]) => `${s}: ${n}`);
     lines.push(`applied: ${es.length} ${plural} (${by.join(', ')})`);
   }
-  for (const e of applied.filter(e => e?.kind === 'skill')) lines.push(`applied: ${e.target} (${e.status === 'updated' ? 'edit' : 'new'})`);
+  for (const e of applied.filter(e => e?.kind === LAYER.skill)) lines.push(`applied: ${e.target} (${e.status === 'updated' ? 'edit' : 'new'})`);
   for (const d of declined) lines.push(`declined ${d?.target}: ${one(d?.reason || '?')}`);
   for (const v of vetoed) lines.push(`vetoed ${v?.target}: ${v?.status}`);
   return lines;
@@ -58,7 +60,7 @@ export function skipDecisions(R, drafts, reports, lg) {
   }
   for (const r of Array.isArray(reports) ? reports : []) {
     if (!r || typeof r !== 'object' || r.status !== 'skip') continue;
-    out.push({ layer: 'note', target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '(none)', run: R.run, date: today() });
+    out.push({ layer: LAYER.note, target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '(none)', run: R.run, date: today() });
   }
   return out;
 }
@@ -88,9 +90,9 @@ export async function commit(R, ctx) {
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
   // apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
   // leaves the body and the head count; with no apply.json the raw manifest reports.
-  const noteApplied = new Set(applied.filter(e => e?.kind === 'note').map(e => e?.target));
+  const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const dec = [
-    ...applied.filter(e => e?.kind === 'rule' || e?.kind === 'skill').map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
+    ...applied.filter(e => isDraftLayer(e?.kind)).map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
     ...declined.map(e => ({ path: e?.target, outcome: 'declined', src: srcOf(e?.target) })),
   ];
   const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
@@ -151,9 +153,9 @@ export async function commit(R, ctx) {
     ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
     : reports;
   const nk = shown.filter(r => WRITES.includes(r.status)).length;
-  const nOf = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
-  const nr = nOf('rule'), ns = nOf('skill');
-  const head = `curate: ${p}: ${nk} knowledge, ${nr} rules, ${ns > 0 ? `${ns} skills, ` : ''}${files.length} logs`;
+  const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
+  const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
+  const head = `curate: ${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${files.length} logs`;
   const body = [
     head,
     '',

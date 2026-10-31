@@ -513,16 +513,16 @@ test('apply --yes: malformed --decline-reasons exits 2', () => {
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 });
 
-const SK = 'skills/global/x/SKILL.md';
-const skDraft = (o = {}) => ({ target: SK, summary: 'skill x', quote: 'q "new"', description: 'Use when x.', decline_hint: 'h', claims: [], ...o });
+const SKILL_TARGET = 'skills/global/x/SKILL.md';
+const skillDraft = (o = {}) => ({ target: SKILL_TARGET, summary: 'skill x', quote: 'q "new"', description: 'Use when x.', decline_hint: 'h', claims: [], ...o });
 
 test('apply --yes: new skill into bank without skills/ dir gets frontmatter, no summary', () => {
   const { b, id, d } = flow();
-  wDrafts(d, [skDraft()]);
-  wStaged(d, SK, 'body line\n');
+  wDrafts(d, [skillDraft()]);
+  wStaged(d, SKILL_TARGET, 'body line\n');
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const txt = readFileSync(join(b, SK), 'utf8');
+  const txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
   const { fm, body } = parse(txt);
   assert.equal(fm.name, 'x');
   assert.equal(fm.description, 'Use when x.');
@@ -534,34 +534,34 @@ test('apply --yes: new skill into bank without skills/ dir gets frontmatter, no 
 
 test('apply --yes: skill edit keeps created and appends source; apply.json kind skill', () => {
   const { b, id, d } = flow();
-  put(b, SK, '---\nname: x\ndescription: old\nsource: user 2026-01-01 "a"\ncreated: 2026-01-01\n---\nold body\n');
-  wDrafts(d, [skDraft({ quote: 'user 2026-02-02 "b"' })]);
-  wStaged(d, SK, 'new body\n');
+  put(b, SKILL_TARGET, '---\nname: x\ndescription: old\nsource: user 2026-01-01 "a"\ncreated: 2026-01-01\n---\nold body\n');
+  wDrafts(d, [skillDraft({ quote: 'user 2026-02-02 "b"' })]);
+  wStaged(d, SKILL_TARGET, 'new body\n');
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const { fm, body } = parse(readFileSync(join(b, SK), 'utf8'));
+  const { fm, body } = parse(readFileSync(join(b, SKILL_TARGET), 'utf8'));
   assert.equal(fm.created, '2026-01-01');
   assert.ok(fm.source.includes('user 2026-01-01 "a"') && fm.source.includes('user 2026-02-02 "b"'), fm.source);
   assert.equal(body, 'new body\n');
   const aj = readJson(join(d, 'apply.json'));
-  assert.deepEqual(aj.applied, [{ target: SK, kind: 'skill', status: 'updated' }]);
+  assert.deepEqual(aj.applied, [{ target: SKILL_TARGET, kind: 'skill', status: 'updated' }]);
 });
 
 test('apply --yes: skill descriptions with ": ", leading quote chars read back equal', () => {
   for (const desc of ['Use when: parsing x files', '"Quoted" start, then more', "'single' lead", 'has \\ backslash: "q"']) {
     const { b, id, d } = flow();
-    wDrafts(d, [skDraft({ description: desc })]);
-    wStaged(d, SK, 'body\n');
+    wDrafts(d, [skillDraft({ description: desc })]);
+    wStaged(d, SKILL_TARGET, 'body\n');
     const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.equal(parse(readFileSync(join(b, SK), 'utf8')).fm.description, desc);
+    assert.equal(parse(readFileSync(join(b, SKILL_TARGET), 'utf8')).fm.description, desc);
   }
 });
 
 test('apply --yes: declined skill needs a reason, row has layer skill', () => {
   const { b, id, d } = flow();
-  wDrafts(d, [skDraft()]);
-  wStaged(d, SK, 'body\n');
+  wDrafts(d, [skillDraft()]);
+  wStaged(d, SKILL_TARGET, 'body\n');
   const r1 = runT(b, 'curate', 'apply', '--run', id, '--yes', '0');
   assert.equal(r1.status, 1, r1.stdout + r1.stderr);
   const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'not wanted' }));
@@ -571,13 +571,13 @@ test('apply --yes: declined skill needs a reason, row has layer skill', () => {
   assert.equal(rows[0].layer, 'skill');
   assert.equal(rows[0].kind, 'new');
   assert.equal(rows[0].reason, 'not wanted');
-  assert.ok(!existsSync(join(b, SK)));
+  assert.ok(!existsSync(join(b, SKILL_TARGET)));
 });
 
 test('apply --yes: skill target escaping the layer rejected, nothing written', () => {
   for (const t of ['skills/global/../../rules/x/SKILL.md', 'agent-skills/x/SKILL.md', 'rules/../x.md']) {
     const { b, id, d } = flow();
-    wDrafts(d, [skDraft({ target: t })]);
+    wDrafts(d, [skillDraft({ target: t })]);
     wStaged(d, t, 'body\n');
     const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
     assert.equal(r.status, 1, t);
@@ -589,12 +589,12 @@ test('apply --yes: skill target escaping the layer rejected, nothing written', (
 
 test('apply --show: skill edit prints description line and diff hunk', () => {
   const { b, id, d } = flow();
-  put(b, SK, '---\nname: x\ndescription: old\nsource: s\ncreated: 2026-01-01\n---\nold body\n');
-  wDrafts(d, [skDraft({ description: 'Use when: shown' })]);
-  wStaged(d, SK, 'new body\n');
+  put(b, SKILL_TARGET, '---\nname: x\ndescription: old\nsource: s\ncreated: 2026-01-01\n---\nold body\n');
+  wDrafts(d, [skillDraft({ description: 'Use when: shown' })]);
+  wStaged(d, SKILL_TARGET, 'new body\n');
   const r = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, new RegExp(`1\\. EDIT ${SK.replace(/\./g, '\\.')}\\ndescription: Use when: shown\\n`));
+  assert.match(r.stdout, new RegExp(`1\\. EDIT ${SKILL_TARGET.replace(/\./g, '\\.')}\\ndescription: Use when: shown\\n`));
   assert.match(r.stdout, /-old body/);
   assert.match(r.stdout, /\+new body/);
 });
