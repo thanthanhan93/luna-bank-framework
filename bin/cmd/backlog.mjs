@@ -1,5 +1,5 @@
 import { project } from '../infra/git.mjs';
-import { backlogCmd } from '../backlog.mjs';
+import { backlogCmd } from '../feature/backlog.mjs';
 
 export default {
   name: 'backlog',

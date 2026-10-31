@@ -1,0 +1,101 @@
+// curate prep: group fresh session logs and stubs into batches and write run manifests.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { unitHash, parse } from '../../infra/frontmatter.mjs';
+import { isCuratedText, sessionOf } from '../../entity/log.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { project } from '../../infra/git.mjs';
+import { isProjectName } from '../../entity/project.mjs';
+import { ensureCache } from '../../entity/cache.mjs';
+import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
+import { dirs, mds, load2 } from '../../infra/fs.mjs';
+import { logState } from '../../entity/log-list.mjs';
+import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
+import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './lib.mjs';
+
+export function prep(ctx) {
+  const { o } = ctx;
+  const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
+  if (!Number.isInteger(batch) || batch < 1) {
+    console.error('bank: curate prep: --batch needs an integer >= 1');
+    return 2;
+  }
+  const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
+  if (!all && !isProjectName(projs[0] || '')) {
+    console.error('bank: curate prep needs a project (git repo or --project <name>) or --all');
+    return 2;
+  }
+  const latest = o.latest === undefined ? 0 : Number(o.latest);
+  if (!Number.isInteger(latest) || latest < 0) {
+    console.error('bank: curate prep: --latest needs an integer >= 1');
+    return 2;
+  }
+  const skip = o['skip-session'];
+  if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) {
+    console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)');
+    return 2;
+  }
+  ensureCache(BANK);
+  const stamp = runStamp();
+  for (const p of projs) {
+    const dir = join(BANK, 'work', p, 'log'), now = Date.now();
+    let skipped = 0;
+    const E = mds(dir).map(f => {
+      const t = load2(join(dir, f)), pp = parse(t);
+      return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
+    })
+      .filter(e => !isCuratedText(e.text))
+      .filter(e => !skip || !(
+        e.session.startsWith(skip) ||
+        (isStub(e.f) && stubId(e.f) === skip.slice(0, 8))
+      ) || (skipped++, false));
+    if (skipped) console.log(`skip session ${skip}: ${skipped} files`);
+    if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
+    const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
+    const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
+    for (const u of units) {
+      const l = byF[u.log], s = u.stub && byF[u.stub];
+      if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u);
+    }
+    for (const f of orphans) {
+      const e = byF[f];
+      if (!e.S || e.S.fresh || e.S.liveTr) continue;
+      if (stubNoise(e.text)) noise.push(f);
+      else keep.push({ log: f, stub: null, orphan: true });
+    }
+    // A unit whose every extract section is blank (e.g. a stub without a `signals:` heading, or a
+    // log with no Lessons/Failures/Facts) has nothing to curate: the extractor would return [] and
+    // validation would deadlock the run. Route it to noise so the extractor never sees an empty unit.
+    const curatable = [];
+    for (const u of keep) {
+      const l = byF[u.log], s = u.stub && byF[u.stub];
+      const logSections = u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log;
+      const blank = !sliceSections(l.text, logSections).length &&
+        (!u.stub || !sliceSections(s.text, EXTRACT_SECTIONS.stub).length);
+      if (blank) noise.push(...[u.log, u.stub].filter(Boolean));
+      else curatable.push(u);
+    }
+    keep.length = 0;
+    keep.push(...curatable);
+    // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphans included)
+    keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
+    if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
+    if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
+    const started = Date.now(), run = newRunId(BANK, stamp, p);
+    const rdir = runDir(BANK, run), nb = Math.ceil(keep.length / batch);
+    mkdirSync(rdir, { recursive: true });
+    const files = Object.fromEntries(
+      [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
+    );
+    const startCommit = ctx.git('rev-parse', 'HEAD').trim();
+    writeUnits(BANK, run, { project: p, batch, units: keep, noise, files, started, startCommit });
+    for (let k = 0; k < nb; k++) {
+      writeFileSync(
+        join(rdir, `batch-${k + 1}.prompt.md`),
+        keep.slice(k * batch, (k + 1) * batch).map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : '')).join('\n')
+      );
+    }
+    console.log(`run ${run} ${p}: ${keep.length} units in ${nb} batches, ${noise.length} noise, dir ${rdir}`);
+  }
+  return 0;
+}

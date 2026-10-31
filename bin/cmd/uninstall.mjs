@@ -4,6 +4,6 @@ export default {
   needsBank: false,
   stdin: false,
   async run() {
-    await import('../uninstall.mjs');
+    await import('../feature/uninstall.mjs');
   },
 };

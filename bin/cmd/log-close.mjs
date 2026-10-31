@@ -1,4 +1,4 @@
-import { closeLogFile } from '../logs.mjs';
+import { closeLogFile } from '../feature/log-close.mjs';
 
 export default {
   name: 'log-close',

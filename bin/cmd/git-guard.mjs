@@ -1,4 +1,4 @@
-import { gitGuard } from '../guards.mjs';
+import { gitGuard } from '../feature/git-guard.mjs';
 
 export default {
   name: 'git-guard',
