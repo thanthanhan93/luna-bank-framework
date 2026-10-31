@@ -29,7 +29,7 @@ export function pairResults(events) {
   return { pairs, unmatched };
 }
 
-const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
+export const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const SEARCH_RE = /bank\.mjs\\?"?\s+search/;
 const RETRIEVAL_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash']);
 

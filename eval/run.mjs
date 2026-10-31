@@ -6,14 +6,14 @@ import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
+import { costOf, fmtCost, PROTOCOL_DIR } from './tokens.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
-const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const RESULTS = (flag('out', null) ?? new URL('./results/', import.meta.url).pathname).replace(/\/?$/, '/');
 const opt = {
   only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
   jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'), repeat: +flag('repeat', 1),
@@ -60,7 +60,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
   const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
-  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
+  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('glossary'), hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
 }
@@ -118,11 +118,13 @@ async function realRun(q, e) {
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
   const resEv = events.findLast(x => x.type === 'result');
   const text = resEv?.result ?? events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
-  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
+  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), cost: null };
   const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
   let out = q.check(ctx);
   if (out === 'judge') out = await judge(q, text, e);
-  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
+  const index = opt.noBank ? '' : sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], { MEMORY_BANK: e.bank }).stdout;
+  const cost = costOf({ events, index, gold: q.gold });
+  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), cost };
 }
 
 async function one(q) {
@@ -148,10 +150,11 @@ await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : opt.jobs, qs.lengt
 
 const pad = (s, n) => String(s).padEnd(n);
 console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
-for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}`);
+for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}${r.cost ? ` | ${fmtCost(r.cost)}` : ''}`);
 const tot = {};
 for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
 console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
+if (!opt.dry) console.log(`usd total ${results.reduce((a, r) => a + (r.cost?.usd ?? 0), 0).toFixed(2)} (judge excluded)`);
 if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
   const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
   const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));
