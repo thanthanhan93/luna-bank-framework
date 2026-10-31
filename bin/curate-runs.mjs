@@ -38,7 +38,7 @@ export function openRuns(cacheDir, now = Date.now()) {
     if (state !== 'running' && state !== 'ready') continue;
     let u;
     try { u = readJson(join(dir, 'units.json')); } catch { continue; }
-    out.push({ run, dir, project: u.project, state, files: Object.keys(u.files || {}) });
+    out.push({ run, dir, project: u.project, state, manual: !!readStatus(dir)?.manual, files: Object.keys(u.files || {}) });
   }
   return out;
 }
@@ -48,7 +48,7 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
   for (const run of readdirSync(cacheDir).sort().reverse()) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.project !== project) continue;
+    if (!s || s.manual || s.project !== project) continue;
     const state = runState(dir, now);
     return state === 'ready' || (state === 'failed' && within(s.at, READY_EXPIRY_MS, now)) ? { run, status: { ...s, state } } : null;
   }
@@ -61,7 +61,7 @@ function recentFailure(cacheDir, project, now) {
   let best = null;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.project !== project || runState(dir, now) !== 'failed' || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
+    if (!s || s.manual || s.project !== project || runState(dir, now) !== 'failed' || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
     if (!best || s.at > best.at) best = { at: s.at, step: s.step };
   }
   return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };

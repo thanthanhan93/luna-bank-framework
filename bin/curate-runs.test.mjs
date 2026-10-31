@@ -144,6 +144,18 @@ test('gate: a failed run of the project within FAILED_COOLDOWN_MS blocks with co
   assert.deepEqual(gate({ project: 'g5', cacheDir: c, which: yes, now }), { ok: true });
 });
 
+test('gate: a fresh manual run blocks (running); an old abandoned manual run starts no cooldown and no notice', () => {
+  logs('g6', 5);
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - H } });
+  assert.deepEqual(gate({ project: 'g6', cacheDir: c, which: yes, now }), { ok: false, reason: 'running' });
+  c = tmp();
+  mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - 3 * H } });
+  assert.deepEqual(gate({ project: 'g6', cacheDir: c, which: yes, now }), { ok: true });
+  assert.equal(noticeRun(c, 'g6', now), null);
+});
+
 test('noticeRun: ready run is returned with its run id and status', () => {
   const c = tmp(), now = Date.now();
   mkrun(c, 'r1', { status: { state: 'ready', counts: { drafts: 2, updates: 1, newNotes: 3 }, at: now } });

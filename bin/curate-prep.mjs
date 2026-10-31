@@ -39,7 +39,7 @@ export function prep(ctx) {
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
-    const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
+    const held = new Set(open.filter(r => r.project === p && !r.manual).flatMap(r => r.files));
     const E = mds(dir).map(f => {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
@@ -93,7 +93,7 @@ export function prep(ctx) {
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
     writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });
-    if (staged) writeStatus(rdir, { state: 'running', project: p });
+    writeStatus(rdir, { state: 'running', project: p, ...(staged ? {} : { manual: true }) }); // manual: the gate sees a /curate in progress, notices and cooldowns ignore it
     for (let k = 0; k < nb; k++) {
       writeFileSync(
         join(rdir, `batch-${k + 1}.prompt.md`),

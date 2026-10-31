@@ -265,13 +265,12 @@ test('prep --stage: units.json staged:true and status.json running with project'
   assert.ok(Number.isFinite(s.at));
 });
 
-test('prep without --stage: no staged key, no status.json', () => {
+test('prep without --stage: no staged key', () => {
   const b = prepBank();
   const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.ok(!('staged' in u));
-  assert.ok(!existsSync(join(d, 'status.json')));
 });
 
 const runsOf = b => readdirSync(join(b, '.cache/curate')).filter(x => x.endsWith('-p') || /-p-\d+$/.test(x));
@@ -312,4 +311,11 @@ test('prep: a legacy run without status.json does not hold its units', () => {
   run(b, 'curate', 'prep', '--project', 'p');
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /^run \S+ p: 3 units/m);
   assert.equal(runsOf(b).length, 2);
+});
+
+test('prep: non-staged run writes status running with manual:true', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const st = readStatus(runDir(b, 'p'));
+  assert.deepEqual({ state: st.state, project: st.project, manual: st.manual }, { state: 'running', project: 'p', manual: true });
 });
