@@ -1,7 +1,7 @@
 // curate commit: stamps logs, runs checkData, writes commit body, syncs bank.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash, setFm } from './infra/frontmatter.mjs';
+import { stampCurated } from './entity/log.mjs';
 import { BANK } from './infra/roots.mjs';
 import { checkData } from './check.mjs';
 import { isStub } from './logs.mjs';
@@ -135,12 +135,7 @@ export async function commit(R, ctx) {
     // logs get `curated: <run> <hash>`: a later edit makes them uncurated again;
     // stubs keep the plain run id; setFm is idempotent, a rerun restamps the same text
     const f = join(BANK, rel);
-    let u = setFm(readFileSync(f, 'utf8'), { curated: R.run });
-    if (!isStub(rel.split('/').pop())) {
-      // hash the setFm-normalised text, so the stamp verifies
-      u = setFm(u, { curated: `${R.run} ${unitHash(u).slice(0, 12)}` });
-    }
-    writeFileSync(f, u);
+    writeFileSync(f, stampCurated(readFileSync(f, 'utf8'), R.run, !isStub(rel.split('/').pop())));
   }
   const { bad, warn } = checkData(); // errors are shown, never halt
   for (const m of [...bad, ...warn]) {

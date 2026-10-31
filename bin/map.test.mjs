@@ -75,7 +75,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/logs.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
+const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -142,11 +142,11 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
 // owner = today's single owner file (entries without one have no single owner yet); target = the file that owns it after migration.
 // structure[owners] (below) supersedes the strict test `design rules: one owner per invariant` as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
 const INVARIANTS = [
-  { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
+  { owner: 'bin/entity/log.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
   { target: 'bin/entity/log.mjs', invariant: 'log filename format (\\d\\d form)', re: String.raw`\\d\{4\}-\\d\\d-\\d\\d-\\d\{4\}-` },
-  { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
+  { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: String.raw`LOG_NAME_HEAD \+ 'stub-'` },
   { owner: 'bin/infra/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
-  { owner: 'bin/infra/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
+  { owner: 'bin/entity/log.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
   { owner: 'bin/infra/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
   { owner: 'bin/infra/roots.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
   { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
@@ -154,6 +154,7 @@ const INVARIANTS = [
   { target: 'bin/entity/cache.mjs', invariant: '.cache root builder (join(BANK, .cache))', re: String.raw`join\((BANK|bank), *'\.cache'` },
   { target: 'bin/entity/project.mjs', invariant: 'project-name regex', re: String.raw`\^\\w\[\\w\.-\]\*\$` },
   { target: 'bin/entity/stub.mjs', invariant: "stub marker literal '-stub-'", re: String.raw`'-stub-'` },
+  { target: 'bin/entity/log.mjs', invariant: 'session: field parse', re: String.raw`\^session:` },
   { target: 'bin/entity/log.mjs', invariant: 'cwd: field parse', re: String.raw`\^cwd:` },
   // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
   { target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
@@ -345,7 +346,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

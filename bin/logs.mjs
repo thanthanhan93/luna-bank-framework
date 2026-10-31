@@ -4,12 +4,11 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK } from './infra/roots.mjs';
 import { mds, load2 } from './infra/fs.mjs';
-import { parse, isCuratedText, setFm } from './infra/frontmatter.mjs';
+import { parse } from './infra/frontmatter.mjs';
+import { LOG_NAME_HEAD, logDate, setClosedFrontmatter, isCuratedText } from './entity/log.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
 const CLOSED_TOLERANCE = 5000;
-
-export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });
 
 export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
@@ -17,16 +16,15 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
 }
 
 // Stubs counted apart: curate waits 1h on them (live transcript), so they never trigger the y/n prompt.
-export const STUB_PREFIX = String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`; // regex source of the stub-name head; single owner of the stub/log name format
+export const STUB_PREFIX = LOG_NAME_HEAD + 'stub-'; // regex source of the stub-name head; the log name head is owned by bin/entity/log.mjs
 export const STUB_PREFIX_RE = new RegExp('^' + STUB_PREFIX); // true when a filename starts like a stub
 export const stubName = (d, id) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`; };
 export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
 export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
-export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // sole owner of the session: line parse - no other module keeps a copy
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
   const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
-  return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
+  return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(isStub).length };
 }
 
 export function extractSignals(content) {
@@ -79,6 +77,3 @@ export function stubNoise(content) {
   const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }
-
-export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/;
-export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;

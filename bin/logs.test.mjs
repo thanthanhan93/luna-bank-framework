@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf, logState } from './logs.mjs';
+import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, logState } from './logs.mjs';
 
-test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
+test('stub name format (one owner: logs.mjs)', () => {
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
   assert.equal(isStub('2026-10-18-0615-stub-abcdef12.md'), true);
   // PR #166: a log with `-stub-` in its slug is not a stub
@@ -17,8 +17,6 @@ test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(stubId('2026-10-18-0615-a.md'), '');
   assert.equal(stubName(new Date(2026, 9, 18, 6, 15), 'abcdef12'), '2026-10-18-0615-stub-abcdef12.md');
   assert.equal(stubId(stubName(new Date(), 'zz999999')), 'zz999999');
-  assert.equal(sessionOf('# Log stub\n\nsession: sess-abcd-1234\ntranscript: /tmp/x.jsonl\n'), 'sess-abcd-1234');
-  assert.equal(sessionOf('no field here\n'), '');
 });
 
 test('logState: a bare transcript: field does not read the next line as the path', () => {

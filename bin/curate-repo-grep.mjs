@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { BANK } from './infra/roots.mjs';
+import { cwdOf } from './entity/log.mjs';
 import { readJson, writeJson } from './curate-lib.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
@@ -74,10 +75,10 @@ export function resolveRepoPath(project, claimLog) {
     if (existsSync(stubFile)) {
       try {
         const text = readFileSync(stubFile, 'utf8');
-        const cwdMatch = text.match(/^cwd:\s*(\S+)/m);
-        if (cwdMatch) {
+        const stubCwd = cwdOf(text);
+        if (stubCwd) {
           // Strip a .worktrees/<branch> component so the path points at the main checkout root
-          const cwd = expandHome(cwdMatch[1]).replace(/\/\.worktrees\/[^/]+/, '');
+          const cwd = expandHome(stubCwd).replace(/\/\.worktrees\/[^/]+/, '');
           try {
             if (existsSync(cwd)) {
               const root = gitRoot(cwd);
