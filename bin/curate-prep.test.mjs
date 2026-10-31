@@ -4,6 +4,7 @@ import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from './testkit.mjs';
 import { extractSignals, stubNoise } from './logs.mjs';
+import { readStatus } from './curate-runs.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
@@ -252,4 +253,23 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     '4: - lesson 1\n'
   );
   assert.doesNotMatch(textInline, /Done: x/);
+});
+
+test('prep --stage: units.json staged:true and status.json running with project', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), s = readStatus(d);
+  assert.equal(u.staged, true);
+  assert.equal(s.state, 'running'); assert.equal(s.project, 'p');
+  assert.ok(Number.isFinite(s.at));
+});
+
+test('prep without --stage: no staged key, no status.json', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.ok(!('staged' in u));
+  assert.ok(!existsSync(join(d, 'status.json')));
 });

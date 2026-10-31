@@ -5,6 +5,7 @@ import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
+import { writeStatus } from './curate-runs.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {
@@ -24,7 +25,7 @@ export function prep(ctx) {
     console.error('bank: curate prep: --latest needs an integer >= 1');
     return 2;
   }
-  const skip = o['skip-session'];
+  const staged = !!o.stage, skip = o['skip-session'];
   if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) {
     console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)');
     return 2;
@@ -88,7 +89,8 @@ export function prep(ctx) {
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-    writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit });
+    writeJson(join(rdir, 'units.json'), { project: p, run, batch, units: keep, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });
+    if (staged) writeStatus(rdir, { state: 'running', project: p });
     for (let k = 0; k < nb; k++) {
       writeFileSync(
         join(rdir, `batch-${k + 1}.prompt.md`),
