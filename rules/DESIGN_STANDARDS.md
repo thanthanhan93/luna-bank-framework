@@ -5,7 +5,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 
 | File | Holds | Never holds |
 |-|-|-|
-| `protocol/glossary.md` | what a term is: one definition per term | procedure (who does what, when) |
+| `protocol/glossary.md` | what a term is and where it lives: one definition per term | procedure (who does what, when), load mechanics, another file's conditions or format |
 | `protocol/protocol.md` | what a session does with each bank entity; the Rules block (membership conditions) | term definitions, file formats, curate internals |
 | `protocol/{knowledge,log,backlog,handoff}.md` | the format of one bank file type | when to write that file (`protocol.md` owns it) |
 | `agent-skills/<skill>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
@@ -20,8 +20,9 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 
 ## Rules
 - A sentence that fits two rows is two sentences, one in each file.
-- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `protocol/`, `agent-skills/`, `agents/` and fix each hit in the same commit.
+- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `protocol/`, `agent-skills/`, `agents/` and fix each hit in the same commit.
 - An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
+- Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
 - Adding to `protocol/protocol.md` or `protocol/glossary.md`: run `node bin/bank.mjs check`; the opencode total stays under its limit.
