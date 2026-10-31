@@ -226,13 +226,14 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
   assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
 });
 
-test('hooks.json: SessionStart runs context glossary, protocol, rules, index in order', () => {
+test('hooks.json: SessionStart runs context glossary, protocol, rules, index, then log-sweep --bg', () => {
   const h = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks.SessionStart[0].hooks.map(x => x.command);
-  assert.equal(h.length, 4);
+  assert.equal(h.length, 5);
   assert.ok(h[0].endsWith('bank.mjs" context glossary'));
   assert.ok(h[1].endsWith('bank.mjs" context protocol'));
   assert.ok(h[2].endsWith('bank.mjs" context rules'));
   assert.ok(h[3].endsWith('bank.mjs" context index'));
+  assert.ok(h[4].endsWith('bank.mjs" log-sweep --bg'));
 });
 
 const runNode = (bank, code) => {
