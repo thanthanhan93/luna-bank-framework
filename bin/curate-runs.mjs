@@ -5,7 +5,7 @@ import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
 import { CURATE_AT, settledLogCount } from './logs.mjs';
 
-export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5;
+export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5;
 
 export function writeStatus(runDir, s) {
   writeJson(join(runDir, 'status.json'), { ...s, at: Date.now() });
@@ -50,6 +50,18 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
   return null;
 }
 
+// Newest failed run of the project whose `at` is within FAILED_COOLDOWN_MS: {step, until} or null. A stale running run reads as failed (runState).
+function recentFailure(cacheDir, project, now) {
+  if (!existsSync(cacheDir)) return null;
+  let best = null;
+  for (const run of readdirSync(cacheDir)) {
+    const dir = join(cacheDir, run), s = readStatus(dir);
+    if (!s || s.project !== project || runState(dir, now) !== 'failed' || now - s.at >= FAILED_COOLDOWN_MS) continue;
+    if (!best || s.at > best.at) best = { at: s.at, step: s.step };
+  }
+  return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };
+}
+
 export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
 
 // Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is removed and retaken once.
@@ -75,5 +87,7 @@ export function gate({ project, cacheDir, now = Date.now(), which = onPath }) {
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === 'running')) return { ok: false, reason: 'running' };
   if (open.some(r => r.state === 'ready')) return { ok: false, reason: 'unreviewed' };
+  const failed = recentFailure(cacheDir, project, now);
+  if (failed) return { ok: false, reason: 'cooldown', ...failed };
   return takeLock(cacheDir, now) ? { ok: true } : { ok: false, reason: 'locked' };
 }

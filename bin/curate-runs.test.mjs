@@ -9,7 +9,7 @@ import { writeJson } from './util.mjs';
 // One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
+const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, FAILED_COOLDOWN_MS, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -113,6 +113,25 @@ test('gate: running run of another project, any unreviewed ready run, expired re
   c = tmp();
   mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now - 8 * D } });
   assert.deepEqual(gate({ project: 'g4', cacheDir: c, which: yes }), { ok: true });
+});
+
+test('gate: a failed run of the project within FAILED_COOLDOWN_MS blocks with cooldown; older or other-project failures do not', () => {
+  logs('g5', 5);
+  const now = Date.now();
+  assert.equal(FAILED_COOLDOWN_MS, 6 * H);
+  let c = tmp();
+  mkrun(c, 'r', { project: 'g5', status: { state: 'failed', step: 'extract', at: now - H } });
+  const g = gate({ project: 'g5', cacheDir: c, which: yes, now });
+  assert.equal(g.ok, false);
+  assert.equal(g.reason, 'cooldown');
+  assert.equal(g.step, 'extract');
+  assert.equal(g.until, now - H + FAILED_COOLDOWN_MS);
+  c = tmp();
+  mkrun(c, 'r', { project: 'g5', status: { state: 'failed', step: 'extract', at: now - 7 * H } });
+  assert.deepEqual(gate({ project: 'g5', cacheDir: c, which: yes, now }), { ok: true });
+  c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'failed', step: 'extract', at: now - H } });
+  assert.deepEqual(gate({ project: 'g5', cacheDir: c, which: yes, now }), { ok: true });
 });
 
 test('noticeRun: ready run is returned with its run id and status', () => {

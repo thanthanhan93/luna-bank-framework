@@ -88,3 +88,17 @@ test('BANK_BG=1 curate --bg --bg-run --project p (detached child argv): reaches 
   assert.equal(f.statusOf()?.state, 'ready');
   assert.ok(!existsSync(join(f.cache, 'bg.lock')));
 });
+
+test('curate --bg after a recent failed run: manual exit 1 with cooldown text and no new run; --quiet silent', () => {
+  const f = fixture(), rd = join(f.cache, '2026-01-01-000000');
+  mkdirSync(rd, { recursive: true });
+  writeFileSync(join(rd, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'extract', at: Date.now() - 36e5 }));
+  const m = f.run(['--bg', '--project', 'demo']);
+  assert.equal(m.r.status, 1);
+  assert.match(m.r.stderr, /a recent run failed \(extract\); retry after \d\d:\d\d/);
+  assert.deepEqual(f.runs(), ['2026-01-01-000000']);
+  const q = f.run(['--bg', '--quiet', '--project', 'demo']);
+  assert.equal(q.r.status, 0);
+  assert.equal(q.r.stdout + q.r.stderr, '');
+  assert.deepEqual(f.runs(), ['2026-01-01-000000']);
+});

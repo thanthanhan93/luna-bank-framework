@@ -6,7 +6,11 @@ import { isBg, BG_ENV } from './util.mjs';
 import { gate, releaseLock } from './curate-runs.mjs';
 import { runBg } from './curate-bg-run.mjs';
 
-const REASON = { unreviewed: 'a run is waiting for review; run /curate review' };
+const hhmm = ms => new Date(ms).toTimeString().slice(0, 5);
+const REASON = {
+  unreviewed: () => 'a run is waiting for review; run /curate review',
+  cooldown: g => `a recent run failed (${g.step || 'unknown step'}); retry after ${hhmm(g.until)}`,
+};
 
 export async function curateBg(args) {
   const quiet = args.includes('--quiet'), pi = args.indexOf('--project');
@@ -21,7 +25,7 @@ export async function curateBg(args) {
   const g = gate({ project, cacheDir });
   if (!g.ok) {
     if (quiet) return 0;
-    console.error(`bank: curate --bg: ${REASON[g.reason] || g.reason}`);
+    console.error(`bank: curate --bg: ${REASON[g.reason]?.(g) || g.reason}`);
     return 1;
   }
   let err = '';
