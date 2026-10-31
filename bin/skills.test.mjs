@@ -202,6 +202,12 @@ test('lintSkills: missing SKILL.md', () => {
   assert.deepEqual(lintSkill(null), ['skills/global/a/SKILL.md: missing SKILL.md']);
 });
 
+test('lintSkills: SKILL.md that exists but cannot be read is unreadable, not missing', () => {
+  const bank = tmp(), d = join(bank, 'skills', 'global', 'a');
+  mkdirSync(join(d, 'SKILL.md'), { recursive: true }); // a directory: readFileSync throws, load() returns null
+  assert.deepEqual(S.lintSkills(bank, ['global']), ['skills/global/a/SKILL.md: unreadable SKILL.md']);
+});
+
 for (const k of ['name', 'description', 'source', 'created']) test(`lintSkills: missing field '${k}'`, () => {
   assert.deepEqual(lintSkill(SK({ [k]: null })), [`skills/global/a/SKILL.md: missing frontmatter field '${k}'`]);
 });

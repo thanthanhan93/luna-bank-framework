@@ -1,15 +1,14 @@
 // Domain module: learned-skill links (bank skills/global -> harness skills dir). Owns skillsHome, the "ours" rule, link sync and skill lint/warnings; skill constants live in paths.mjs.
 import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
-import { homedir } from 'node:os';
 import { isUrlSource } from './util.mjs';
-import { BANK, dirs, load, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
+import { BANK, HOME, dirs, load, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
 
 // Skills dir read by Claude Code and opencode: $CLAUDE_CONFIG_DIR/skills when set, else ~/.claude/skills.
-export const skillsHome = (env = process.env, home = homedir()) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, 'skills') : join(home, '.claude', 'skills');
+export const skillsHome = (env = process.env, home = HOME) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, 'skills') : join(home, '.claude', 'skills');
 
 // Ours = symlink whose target lies under <bank>/skills/ (realpath, or resolved readlink when dangling).
 export const isOurs = (linkPath, bank = BANK) => {
@@ -50,8 +49,10 @@ export const syncSkills = (bank = BANK, dest = skillsHome()) => {
 export const lintSkills = (bank = BANK, scopes = ['global']) => {
   const bad = [];
   for (const scope of scopes) for (const n of dirs(join(bank, 'skills', scope))) {
-    const rel = join('skills', scope, n, 'SKILL.md'), p = existsSync(join(bank, rel)) ? load(join(bank, rel)) : null;
-    if (!p) { bad.push(`${rel}: missing SKILL.md`); continue; }
+    const rel = join('skills', scope, n, 'SKILL.md');
+    if (!existsSync(join(bank, rel))) { bad.push(`${rel}: missing SKILL.md`); continue; }
+    const p = load(join(bank, rel));
+    if (!p) { bad.push(`${rel}: unreadable SKILL.md`); continue; }
     const { fm } = p;
     if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
     for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);

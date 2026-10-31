@@ -60,6 +60,7 @@ Not linked into `~/.agents/skills/`: that is the system skills' home, and openco
 A new `bank skills-sync` command (one descriptor + one domain module), run by its own SessionStart hook entry and by the opencode adapter at session start; always exits 0.
 "Ours" means a symlink whose realpath lies under `$MEMORY_BANK/skills/`.
 It creates missing links, leaves an existing entry that is not ours untouched and prints one `conflict` line, removes ours whose target is gone, and treats EEXIST pointing at the same target as ok (parallel sessions).
+Our own link pointing at a different bank skill dir (bank or skill moved) is replaced and reported `relinked`; `conflict` stays for foreign entries.
 `bank uninstall` also removes ours.
 Tests set a temporary `HOME` and `CLAUDE_CONFIG_DIR`, so no run leaves links in the real skills dir.
 
