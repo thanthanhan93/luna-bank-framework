@@ -37,6 +37,18 @@ test('opencode source: export -> normalized records with _l; read() fields exact
   assert.equal(r.signalEveryRun, true);
 });
 
+test('opencode source: read tool maps to Read with absolute file_path', () => {
+  const oc = fakeOpencode();
+  const tool = (id, input) => ({ type: 'tool', id, name: 'read', state: { status: 'completed', input } });
+  writeFileSync(oc.fixPath, JSON.stringify({ messages: [
+    { type: 'assistant', time: { created: 1100 }, content: [tool('t9', { filePath: '/abs/x.ts' }), tool('t10', {})] },
+  ] }));
+  const r = oc.withPath(() => read({}, 'ses_aaaaaaaa55555555'));
+  const items = r.records.map(o => o.message.content[0]);
+  assert.deepEqual(items.filter(c => c.type === 'tool_use'), [{ type: 'tool_use', id: 't9', name: 'Read', input: { file_path: '/abs/x.ts' } }]);
+  assert.deepEqual(items.filter(c => c.tool_use_id === 't10').map(c => c.type), ['tool_result']);
+});
+
 test('opencode source: missing binary or failed export -> records null; zero messages -> [] not null', () => {
   const oc = fakeOpencode();
   // (b) binary missing from PATH -> records: null
