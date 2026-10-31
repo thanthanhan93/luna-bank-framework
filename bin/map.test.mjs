@@ -183,10 +183,9 @@ const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry';
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'boundary', 'root', 'tools']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools']);
 const NON_STRICT = { // rules the tree cannot satisfy yet -> the migration step that closes each
-  layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, cmd/context',
-  'cmd-thin': 'cmd descriptors still import infra (project(), BANK, NO_BANK, clip, cap): needs a feature entry per command, outside step 4',
+  layers: 'step 6 (LAYERS table): hand-written layer-name arrays remain in check, setup, serve, feature/context',
 };
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -264,7 +263,7 @@ test('report: non-strict warns, strict throws, empty is silent', () => {
 // - `entry` (bank.mjs, registry.mjs) may import cmd, entry, infra (registry loads cmd; bank.mjs imports registry); nothing else imports an entry file.
 // - `entity` may import entity and infra: the table's "down the entity list" order is guarded only by no-cycles.
 // - `feature` may import feature (one use case calling another); the hot-path rule below keeps hot features from reaching cold ones.
-// - `cmd` -> `infra` edges are the separate non-strict rule structure[cmd-thin]; structure[imports] skips them.
+// - `cmd` -> `infra` edges are the separate rule structure[cmd-thin] (fail mode); structure[imports] skips them.
 // Files in layer 'unplaced' or null are skipped on both ends (structure[root] flags unplaced files).
 const ALLOWED = { entry: ['cmd', 'entry', 'infra'], cmd: ['feature'], feature: ['feature', 'entity', 'infra', 'source'], entity: ['entity', 'infra'], infra: ['infra'], source: ['infra'] };
 const importViolations = g => { // graphFrom result -> [{from, to, msg}] for every placed edge that goes against ALLOWED
@@ -285,13 +284,13 @@ const checkImports = g => { // strict part: cycles plus every layer violation ex
   const cycle = findCycle(g);
   return [...(cycle ? [`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`] : []), ...importViolations(g).filter(v => !isCmdInfra(v)).map(v => v.msg)];
 };
-const checkCmdThin = g => importViolations(g).filter(isCmdInfra).map(v => v.msg.replace(/ - cmd may import .*$/, ' - cmd descriptors call one feature; move the infra use into it')); // non-strict part
+const checkCmdThin = g => importViolations(g).filter(isCmdInfra).map(v => v.msg.replace(/ - cmd may import .*$/, ' - cmd descriptors call one feature; move the infra use into it')); // cmd-thin part
 
 test('structure[imports]: folder import direction', t => {
   report(t, 'imports', checkImports(graphOf()));
 });
 
-test('structure[cmd-thin]: cmd imports only feature (non-strict until cmd descriptors lose their infra imports)', t => {
+test('structure[cmd-thin]: cmd imports only feature', t => {
   report(t, 'cmd-thin', checkCmdThin(graphOf()));
 });
 
@@ -340,6 +339,8 @@ test('checkImports: layer edges on synthetic graphs', () => {
   assert.deepEqual(checkImports(h), []);
   assert.equal(checkCmdThin(h).length, 1);
   assert.match(checkCmdThin(h)[0], /^bin\/cmd\/a\.mjs:1: cmd imports infra \(bin\/infra\/i\.mjs\) - cmd descriptors call one feature/);
+  assert.ok(FAIL_MODE.has('cmd-thin') && !('cmd-thin' in NON_STRICT), 'cmd-thin fails by default');
+  assert.throws(() => report({ diagnostic() {} }, 'cmd-thin', checkCmdThin(h)), /structure\[cmd-thin\]: 1 violation\(s\)/);
   assert.throws(() => report({ diagnostic() {} }, 'imports', run({ 'bin/entity/a.mjs': "import '../feature/b.mjs';\n", 'bin/feature/b.mjs': '' }), true), /structure\[imports\]: 1 violation\(s\)/);
 });
 
@@ -536,7 +537,7 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
 });
 
 // Rule 4: no hand-written layer-name array outside LAYERS (proposal 4B). Array literals only; `join(...)` path arguments are covered by structure[owners].
-// Hits are review candidates, not all real copies: `bin/cmd/context.mjs` (sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
+// Hits are review candidates, not all real copies: `bin/feature/context.mjs` (`contextMain` sub-command names) and `bin/check.mjs` (name/value pairs) are known false positives,
 // NOT exempted here; a human reviews them when the layers entity is built. `bin/serve.mjs` KINDS includes 'work', which is not a layer per 4B, so it is a review item too.
 const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => { // Map<path, text> -> 'file:line: layer-name array (<names>) - review: ...' per single-line array holding >=2 distinct layer names
   const bad = [];

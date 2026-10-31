@@ -1,7 +1,7 @@
 // backlogCmd: the `backlog list|add|claim|release|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs; handoff paths in bin/entity/handoff.mjs.
 import { existsSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from '../infra/git.mjs';
+import { git, project } from '../infra/git.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
@@ -96,4 +96,16 @@ export function backlogCmd(proj, [verb, ...args]) {
     return 0;
   }
   return 2;
+}
+
+// `bank backlog <verb> [--project p]`: project and verb check, error mapping (moved from bin/cmd/backlog.mjs). Returns the exit code.
+export function backlogMain([sub, ...rest]) {
+  const allRest = [sub, ...rest].filter(Boolean);
+  const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
+  const verb = allRest[0];
+  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'drop'].includes(verb)) {
+    console.error('usage: bank backlog <list|add|claim|done|release|drop> [args]');
+    return 2;
+  }
+  try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
 }
