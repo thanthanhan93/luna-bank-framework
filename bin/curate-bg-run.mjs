@@ -38,7 +38,9 @@ async function pool(items, n, fn) {
 export async function runBg({ project }) {
   const cacheDir = join(BANK, '.cache', 'curate');
   let runDir = null;
-  const fail = step => { if (runDir) writeStatus(runDir, { state: 'failed', project, step }); return 1; };
+  let cost = 0, called = false; // summed costUsd of every runAgent call, respawns included
+  const costField = () => called ? { costUsd: Math.round(cost * 1e4) / 1e4 } : {};
+  const fail = step => { if (runDir) writeStatus(runDir, { state: 'failed', project, step, ...costField() }); return 1; };
   const step = s => writeStatus(runDir, { state: 'running', project, step: s });
   try {
     const prep = curate('prep', '--project', project, '--stage', '--batch', String(BG_BATCH), '--latest', String(BG_LATEST));
@@ -47,7 +49,12 @@ export async function runBg({ project }) {
     const id = m[1], units = Number(m[2]), nb = Number(m[3]);
     runDir = join(cacheDir, id);
     const common = { bank: BANK, repo: ROOT, project };
-    const ask = (role, prompt) => runAgent({ role, runDir, bank: BANK, prompt });
+    const ask = async (role, prompt) => {
+      const r = await runAgent({ role, runDir, bank: BANK, prompt });
+      called = true;
+      if (typeof r.costUsd === 'number') cost += r.costUsd;
+      return r;
+    };
 
     if (units > 0) {
       step('extract');
@@ -98,7 +105,7 @@ export async function runBg({ project }) {
     const drafts = slurp(join(runDir, 'drafts.json'), []).filter(e => !e.skip).length;
     const man = slurp(join(runDir, 'writer', 'manifest.json'), []);
     const count = s => man.filter(e => e.status === s).length;
-    writeStatus(runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') } });
+    writeStatus(runDir, { state: 'ready', project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, ...costField() });
     return 0;
   } catch {
     return fail('verify');

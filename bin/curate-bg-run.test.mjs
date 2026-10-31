@@ -62,6 +62,7 @@ test('runBg: happy path ends ready with zero counts, bank untouched, lock releas
   assert.equal(x.r.status, 0, x.r.stderr);
   assert.equal(x.status.state, 'ready');
   assert.deepEqual(x.status.counts, { drafts: 0, updates: 0, newNotes: 0 });
+  assert.equal(x.status.costUsd, 0.03); // extractor + writer + drafter, 0.01 each
   const dirty = g(x.bank, 'status', '--short').split('\n').filter(l => l && !l.includes('.cache'));
   assert.deepEqual(dirty, []);
   assert.ok(x.lockGone);
@@ -82,6 +83,7 @@ test('runBg: extractor invalid JSON twice -> failed validate after one respawn',
   assert.equal(x.status.state, 'failed');
   assert.equal(x.status.step, 'validate');
   assert.equal(x.calls.filter(c => c.agent === 'curate-extractor').length, 2);
+  assert.equal(x.status.costUsd, 0.02); // failed after agent calls still carries cost
 });
 
 test('runBg: extractor invalid once -> one respawn with batch-1 error line, then ready', () => {
@@ -92,6 +94,7 @@ test('runBg: extractor invalid once -> one respawn with batch-1 error line, then
   assert.equal(ex.length, 2);
   assert.ok(!/^batch-1:/m.test(ex[0].prompt));
   assert.match(ex[1].prompt, /^batch-1: /m);
+  assert.equal(x.status.costUsd, 0.04); // respawn call included: 2 extractor + writer + drafter
 });
 
 test('runBg: false receipt once -> one writer respawn carrying the verify error, then ready', () => {
