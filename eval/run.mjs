@@ -7,12 +7,12 @@ import { spawn } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 import { costOf, fmtCost } from './tokens.mjs';
-import { BANK_MJS, PROTOCOL_DIR, mkRepo, put, sh, flagOf, sessionStartHooks } from './repo.mjs';
+import { BANK_MJS, PROTOCOL_DIR, mkRepo, put, sh, flagFrom, sessionStartHooks } from './repo.mjs';
 
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 const argv = process.argv.slice(2);
-const flag = (n, d) => flagOf(argv, n, d);
+const flag = flagFrom(argv);
 const RESULTS = (flag('out', null) ?? new URL('./results/', import.meta.url).pathname).replace(/\/?$/, '/');
 const opt = {
   only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
@@ -148,7 +148,10 @@ for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad
 const tot = {};
 for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
 console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
-if (!opt.dry) console.log(`usd total ${results.reduce((a, r) => a + (r.cost?.usd ?? 0), 0).toFixed(2)} (judge excluded)`);
+if (!opt.dry) {
+  const noCost = results.filter(r => r.cost?.usd == null).length; // no result event, or a result without total_cost_usd: counted as 0 in the total
+  console.log(`usd total ${results.reduce((a, r) => a + (r.cost?.usd ?? 0), 0).toFixed(2)} (judge excluded${noCost ? `; ${noCost} run${noCost > 1 ? 's' : ''} without cost` : ''})`);
+}
 if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
   const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
   const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));

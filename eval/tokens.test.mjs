@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { est, usageOf } from './tokens.mjs';
+import { est } from './tokens.mjs';
 import { PROTOCOL_DIR } from './repo.mjs';
 import * as T from './tokens.mjs'; // namespace import: a missing export is a TypeError on the call, not an import SyntaxError
 const fx = readFileSync(new URL('./fixtures/stream-tiny.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
@@ -10,10 +10,19 @@ test('est: ceil(chars/4)', () => {
   assert.equal(est(''), 0); assert.equal(est(null), 0);
   assert.equal(est('abcd'), 1); assert.equal(est('abcde'), 2);
 });
-test('usageOf: result event -> tok_in (cache included), tok_out, usd, turns', () => {
+test('resultUsage: result event -> tokens_in (cache included), tokens_out, cost, turns; absent event -> zero tokens, null cost, is_error', () => {
   const ev = { type: 'result', total_cost_usd: 0.25, num_turns: 3, usage: { input_tokens: 5, cache_creation_input_tokens: 100, cache_read_input_tokens: 10, output_tokens: 7 } };
-  assert.deepEqual(usageOf(ev), { tok_in: 115, tok_out: 7, usd: 0.25, turns: 3 });
-  assert.deepEqual(usageOf(null), { tok_in: null, tok_out: null, usd: null, turns: null });
+  const u = T.resultUsage(ev);
+  assert.deepEqual([u.tokens_in, u.tokens_out, u.cost, u.turns, u.is_error], [115, 7, 0.25, 3, false]);
+  const none = T.resultUsage(null);
+  assert.deepEqual([none.tokens_in, none.tokens_out, none.cost, none.turns, none.is_error], [0, 0, null, null, true]);
+});
+test('costOf: result event -> tok_in (cache included), tok_out, usd, turns; no result event -> all four null', () => {
+  const ev = { type: 'result', total_cost_usd: 0.25, num_turns: 3, usage: { input_tokens: 5, cache_creation_input_tokens: 100, cache_read_input_tokens: 10, output_tokens: 7 } };
+  const c = T.costOf({ events: [ev], index: '', gold: [] });
+  assert.deepEqual([c.tok_in, c.tok_out, c.usd, c.turns], [115, 7, 0.25, 3]);
+  const n = T.costOf({ events: [], index: '', gold: [] });
+  assert.deepEqual([n.tok_in, n.tok_out, n.usd, n.turns], [null, null, null, null]);
 });
 test('pairResults: real captured stream pairs every tool_use', () => {
   const { pairs, unmatched } = T.pairResults(fx);
@@ -74,6 +83,17 @@ test('usefulOfHits: one unit per hit, useful when its path line names a gold fil
   const hits = [{ head: `${G}\tfts`, text: 'x'.repeat(40) }, { head: 'knowledge/payments-api/z.md\tfts', text: 'y'.repeat(40) }];
   assert.deepEqual(T.usefulOfHits(hits, [G]), [{ tok: 10, useful: true, named: true }, { tok: 10, useful: false, named: false }]);
   assert.deepEqual(T.usefulOfHits(hits, []).map(u => u.useful), [false, false]);
+});
+test('usefulOf: a gold name must end at a boundary: a.md.bak and a.md2 are not a.md; a.md:3:, quote, apostrophe, trailing dot and end of string are', () => {
+  const gp = 'knowledge/p/a.md';
+  const useful = (name, input, text) => T.usefulOf({ pairs: [{ id: 'x', name, input, text }], index: '' }, [gp]).useful_tok;
+  assert.equal(useful('Read', { file_path: '/b/knowledge/p/a.md.bak' }, 'x'.repeat(40)), 0);
+  assert.equal(useful('Read', { file_path: '/b/knowledge/p/a.md2' }, 'x'.repeat(40)), 0);
+  assert.equal(useful('Read', { file_path: '/b/knowledge/p/a.md' }, 'x'.repeat(40)), 10);
+  for (const line of ['/b/knowledge/p/a.md:3:hit', '"/b/knowledge/p/a.md"', "'/b/knowledge/p/a.md'", 'see /b/knowledge/p/a.md.', '/b/knowledge/p/a.md'])
+    assert.ok(useful('Grep', { path: '/b/knowledge' }, line) > 0, line);
+  for (const line of ['/b/knowledge/p/a.md.bak:1:x', '/b/knowledge/p/a.md2:1:x', '/b/knowledge/p/a.md-old:1:x'])
+    assert.equal(useful('Grep', { path: '/b/knowledge' }, line), 0, line);
 });
 test('usefulOf: search hit blocks, rg lines, INDEX row', () => {
   const search = '# mode: fts-only (x)\n' + `${G}\tfts\tbm25=1.00\tslo\n  > p99 is 340ms\n` + 'knowledge/payments-api/other.md\tfts\tbm25=0.5\to\n  > zzz\n';

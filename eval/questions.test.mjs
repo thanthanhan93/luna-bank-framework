@@ -222,14 +222,23 @@ test('docs-lookup-1 project docs lookup check', () => {
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds are retried 5 attempts, fixed delay.', toolCalls: [rg] }).pass);
 });
 
-test('gold: every retrieval case (recall, stale, temporal, entity, docs-lookup) has gold = fixture keys with a literal-free path list', () => {
-  const retrieval = questions.filter(q => q.gold);
-  assert.ok(retrieval.length >= 12);
-  for (const q of retrieval) { assert.ok(q.gold.length, `${q.id} gold`); for (const g of q.gold) assert.ok(g in q.fixture, `${q.id}: ${g}`); }
-  for (const q of questions.filter(q => ['recall', 'stale', 'temporal'].includes(q.group) || ['entity-1', 'docs-lookup-1'].includes(q.id))) assert.ok(q.gold?.length, `${q.id} must carry gold`);
+test('gold: every retrieval case carries gold that is a fixture key; abstention carries none', () => {
+  const retrieval = questions.filter(q => ['recall', 'stale', 'temporal'].includes(q.group) || ['entity-1', 'docs-lookup-1'].includes(q.id));
+  for (const q of retrieval) { assert.ok(q.gold?.length, `${q.id} must carry gold`); for (const g of q.gold) assert.ok(g in q.fixture, `${q.id}: ${g}`); }
+  assert.ok(retrieval.some(q => q.group === 'recall') && retrieval.some(q => q.group === 'stale') && retrieval.some(q => q.group === 'temporal'));
   assert.deepEqual(questions.find(q => q.id === 'temporal-1').gold, ['knowledge/payments-api/budget-old.md', 'knowledge/payments-api/budget-new.md']);
   assert.deepEqual(questions.find(q => q.id === 'temporal-2').gold, ['knowledge/orders-svc/rate-old.md', 'knowledge/orders-svc/rate-new.md']);
   assert.deepEqual(questions.find(q => q.id === 'entity-1').gold, ['knowledge/settlement-ledger/reconcile-dag.md']);
   assert.deepEqual(questions.find(q => q.id === 'docs-lookup-1').gold, ['work/payments-api/docs/2026-10-01-refund-retry-design.md']);
   assert.equal(questions.find(q => q.id === 'abstain-1').gold, undefined);
+});
+test('gold: stale cases name only the current note; the superseded -old note is not gold', () => {
+  for (const q of questions.filter(q => q.group === 'stale')) assert.deepEqual(q.gold, Object.keys(q.fixture).filter(k => k.endsWith('-new.md')), q.id);
+  assert.deepEqual(questions.find(q => q.id === 'stale-1').gold, ['knowledge/payments-api/stale-1-new.md']);
+});
+test('positive-control variants keep gold: a positive never defines its own gold', () => {
+  for (const q of questions.filter(x => x.positive)) {
+    assert.equal(q.positive.gold, undefined, `${q.id}: positive must not override gold`);
+    assert.deepEqual({ ...q, ...q.positive }.gold, q.gold, q.id);
+  }
 });

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmp } from '../bin/testkit.mjs';
 import { staticCost } from './cost.mjs';
+import { put } from './repo.mjs';
 
-const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 const note = (summary, body) => `---\nsource: t\ncreated: 2026-09-01\nsummary: ${summary}\n---\n${body}\n`;
 
 test('staticCost: surfaces, INDEX rows, search size on a small bank', async () => {
@@ -35,6 +35,13 @@ test('staticCost: noteAvg is the mean whole-file size of project + global knowle
   const c = await staticCost({ bank, project: 'demo', query: 'cache' });
   assert.equal(c.noteAvg?.bytes, 108); // (81 + 82 + 161) / 3
   assert.equal(c.noteAvg?.est, 28); // mean of per-note est, rounded
+});
+test('staticCost: noteAvg counts notes in nested directories under the scope', async () => {
+  const bank = tmp('cost-nested-');
+  put(bank, 'knowledge/demo/a.md', note('alpha cache ttl', 'Cache TTL is 90s.')); // 81 bytes
+  put(bank, 'knowledge/demo/sub/deep/c.md', note('gamma nested', 'x'.repeat(100))); // 4+10+20+21+4+101 = 160 bytes
+  const c = await staticCost({ bank, project: 'demo', query: 'cache' });
+  assert.equal(c.noteAvg.bytes, Math.round((81 + 160) / 2)); // 121: the nested note is counted
 });
 test('staticCost: searchHitAvg is the mean size of one hit block (path line + snippet lines)', async () => {
   const bank = tmp('cost-hit-');

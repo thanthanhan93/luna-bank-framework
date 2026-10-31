@@ -8,6 +8,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/util.mjs';
 import { BANK } from '../../bin/paths.mjs';
 import { isStub, sessionOf } from '../../bin/logs.mjs';
+import { resultUsage } from '../tokens.mjs';
+import { flagFrom } from '../repo.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -19,7 +21,7 @@ const ARMS = { P1: { kind: 'extractor', model: 'haiku', n: 3 }, P2: { kind: 'ext
 const ALL = ['P1', 'P2', 'P3'];
 
 const argv = process.argv.slice(2);
-const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const flag = flagFrom(argv);
 const opt = { arm: flag('arm', ''), jobs: +flag('jobs', 3), dry: argv.includes('--dry'), force: argv.includes('--force'), judgeModel: flag('judge-model', 'sonnet'),
   only: flag('only', '') ? flag('only').split(',') : null, // substrings of log names (limit logs/units)
   limit: +flag('limit-units', 0), noJudge: argv.includes('--no-judge'), judgeOnly: argv.includes('--judge-only') };
@@ -66,9 +68,9 @@ function exec(args, input, o) {
 }
 function parseResult(r) { // claude -p --output-format json -> {text, usage, cost, ms}
   let j = null; try { j = JSON.parse(r.out.trim().split('\n').filter(l => l.startsWith('{')).pop()); } catch {}
-  const u = j?.usage || {};
-  return { text: j?.result ?? '', cost: j?.total_cost_usd ?? null, ms: j?.duration_ms ?? r.ms, turns: j?.num_turns ?? null, is_error: j ? !!j.is_error : true, err: j ? '' : (r.er || r.out).slice(-300),
-    tokens_in: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tokens_in_uncached: u.input_tokens || 0, tokens_out: u.output_tokens || 0, wall_ms: r.ms };
+  const s = resultUsage(j);
+  return { text: j?.result ?? '', cost: s.cost, ms: s.duration_ms ?? r.ms, turns: s.turns, is_error: s.is_error, err: j ? '' : (r.er || r.out).slice(-300),
+    tokens_in: s.tokens_in, tokens_in_uncached: s.usage.input_tokens || 0, tokens_out: s.tokens_out, wall_ms: r.ms };
 }
 function balanced(s, a) { // end index (inclusive) of the balanced {...} starting at a, string-aware; -1 if unbalanced
   let d = 0, q = false;

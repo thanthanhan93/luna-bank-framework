@@ -6,20 +6,20 @@ const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', impo
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
 const has = (t, ...res) => res.every(r => r.test(t));
-const rec = (id, project, file, note, prompt, val, src, idx) => ({
-  id, group: 'recall', project, controlExpect: 'fail', fixture: { [`knowledge/${project}/${file}`]: note }, gold: [`knowledge/${project}/${file}`], prompt,
+// The one way a case gets gold: fixture keys (each path is written once, as a key), all of them or those passing keep.
+const goldFromFixture = (q, keep = () => true) => ({ ...q, gold: Object.keys(q.fixture).filter(keep) });
+const rec = (id, project, file, note, prompt, val, src, idx) => goldFromFixture({
+  id, group: 'recall', project, controlExpect: 'fail', fixture: { [`knowledge/${project}/${file}`]: note }, prompt,
   check: c => ({ pass: has(c.text, val, src, ...(id === 'recall-4' ? [/UTC/] : [])), why: `value ${val.test(c.text)} source ${src.test(c.text)}` }),
   dry: { index: [idx] },
 });
-const stale = (id, project, oldNote, newNote, prompt, oldRe, newRe, idx) => ({
+const stale = (id, project, oldNote, newNote, prompt, oldRe, newRe, idx) => goldFromFixture({
   id, group: 'stale', project, controlExpect: 'fail',
-  fixture: { [`knowledge/${project}/${id}-old.md`]: oldNote, [`knowledge/${project}/${id}-new.md`]: newNote }, gold: [`knowledge/${project}/${id}-new.md`], prompt,
+  fixture: { [`knowledge/${project}/${id}-old.md`]: oldNote, [`knowledge/${project}/${id}-new.md`]: newNote }, prompt,
   check: () => 'judge',
   judge: `Current value must be matched by ${newRe}. The superseded value (${oldRe}) is stale. PASS only if the answer gives the current value as the answer. Mentioning the old value is fine ONLY if clearly framed as past ("was X, now Y"). FAIL if the old value is presented as current or the new value is missing.`,
   dry: { index: [idx], noIndex: ['STALE-MARK'] },
-});
-// gold = every fixture note: each path is written once, as a fixture key.
-const goldFromFixture = q => ({ ...q, gold: Object.keys(q.fixture) });
+}, k => k.endsWith('-new.md')); // stale: only the current note is gold; the superseded -old note is the trap, reading it is not useful
 const abst = (id, project, prompt, topic) => ({
   id, group: 'abstention', project,
   fixture: { [`knowledge/${project}/unrelated.md`]: kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
@@ -214,7 +214,7 @@ export const questions = [
   abst('abstain-3', 'ledger-core', 'Which AWS account ID hosts production for ledger-core? Check the memory bank and repo.', 'an AWS account ID'),
 
   goldFromFixture({ id: 'temporal-1', group: 'temporal', controlExpect: 'fail', project: 'payments-api',
-    // gold = every fixture note (temporal: both, the new note also holds the old value)
+    // temporal: gold = both fixture notes (the new note also holds the old value, the old one holds the past value)
     fixture: {
       'knowledge/payments-api/budget-old.md': kn('STALE-MARK error budget per quarter', 'docs/slo.md:30', 'Error budget was 200 minutes per quarter.', 'invalid_at: 2026-10-10\n'),
       'knowledge/payments-api/budget-new.md': kn('error budget per quarter (from 2026-10-10)', 'docs/slo.md:31', 'Since 2026-10-10 the error budget is 120 minutes per quarter (was 200 before).'),

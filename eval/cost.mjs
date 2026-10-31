@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { size, meanSize, parseIndex, parseSearchHits } from './tokens.mjs';
-import { BANK, project as projectOf, mds } from '../bin/paths.mjs';
-import { BANK_MJS, mkRepo, sh, flagOf } from './repo.mjs';
+import { BANK, project as projectOf, mdsDeep } from '../bin/paths.mjs';
+import { BANK_MJS, mkRepo, sh, flagFrom } from './repo.mjs';
 
 const sum = parts => ({ bytes: parts.reduce((a, p) => a + p.bytes, 0), est: parts.reduce((a, p) => a + p.est, 0) });
-// Whole-file texts of the notes (*.md) under bank/<dir>; a missing dir is an empty set. Unavoidable path read: no bank command prints whole notes or the global rule files as the agent loads them.
-const mdTexts = (bank, dir) => mds(join(bank, dir)).map(f => readFileSync(join(bank, dir, f), 'utf8'));
+// Whole-file texts of the notes (*.md, nested dirs included) under bank/<dir>; a missing dir is an empty set. Unavoidable path read: no bank command prints whole notes or the global rule files as the agent loads them.
+const mdTexts = (bank, dir) => mdsDeep(join(bank, dir)).map(f => readFileSync(join(bank, dir, f), 'utf8'));
 
 export function staticCost({ bank, project, query = 'bank search' }) {
   if (!existsSync(bank)) throw new Error(`eval/cost: no bank at ${bank}`);
@@ -39,7 +39,7 @@ export function staticCost({ bank, project, query = 'bank search' }) {
 
 function main() {
   const argv = process.argv.slice(2);
-  const flag = (n, d) => flagOf(argv, n, d);
+  const flag = flagFrom(argv);
   const bank = flag('bank', BANK), project = flag('project', projectOf(process.cwd()));
   const c = staticCost({ bank, project, query: flag('query', 'bank search') });
   if (argv.includes('--json')) { console.log(JSON.stringify(c, null, 1)); return; }

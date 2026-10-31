@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/paths.mjs';
-import { est, parseSearchHits, usefulOfHits } from './tokens.mjs';
-import { formatPlain } from '../bin/search.mjs';
+import { flagFrom } from './repo.mjs';
+import { est, usefulOfHits } from './tokens.mjs';
+import { formatPlain, searchFull } from '../bin/search.mjs';
 
 export const defaultBank = () => BANK;
 
@@ -34,9 +35,9 @@ export async function evaluate(queries, runners, k = 5) {
       if (!r) { row.modes[name] = null; continue; }
       let tok = null, useful_tok = null;
       if (r.hits) {
-        const text = formatPlain({ status: r.status, hits: r.hits });
-        tok = est(text);
-        useful_tok = q.expected.length ? usefulOfHits(parseSearchHits(text).hits, q.expected).reduce((a, u) => a + (u.useful ? u.tok : 0), 0) : 0;
+        tok = est(formatPlain({ status: r.status, hits: r.hits })); // what the agent reads: the full formatted output
+        const blocks = r.hits.map(h => ({ head: h.path, text: formatPlain({ hits: [h] }) })); // one block per hit, straight from the result (no parse of the text)
+        useful_tok = q.expected.length ? usefulOfHits(blocks, q.expected).reduce((a, u) => a + (u.useful ? u.tok : 0), 0) : 0;
       }
       row.modes[name] = { got: r.paths.slice(0, k), ...score(r.paths, q.expected, k), tok, useful_tok };
     }
@@ -107,12 +108,11 @@ export const searchRunner = (search, bank, k, mode) => async q => {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const flag = flagFrom(argv);
   const k = +flag('k', 5);
   const bank = flag('bank', BANK);
   const qfiles = queryFiles(argv);
   const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
-  const { searchFull } = await import('../bin/search.mjs');
   const mk = mode => searchRunner(searchFull, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);

@@ -1,4 +1,4 @@
-// Token-cost helpers for the eval. est = ceil(chars/4), no tokenizer. resultUsage is the one owner of the stream-json result-event usage fields (curate-roles/run.mjs imports it).
+// Token-cost helpers for the eval. est = ceil(chars/4), no tokenizer. resultUsage is the one owner of the stream-json result-event usage fields (curate-roles/run.mjs and curate-pilot/run.mjs import it; bin/guards.mjs keeps its own context-size sum because bin/ must not import from eval/).
 import { PROTOCOL_DIR } from './repo.mjs';
 
 export const est = text => Math.ceil(String(text ?? '').length / 4);
@@ -17,12 +17,6 @@ export function resultUsage(res) {
   return { usage: u, cost: res?.total_cost_usd ?? null, duration_ms: res?.duration_ms ?? null, turns: res?.num_turns ?? null,
     tokens_in: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tokens_out: u.output_tokens || 0,
     is_error: res ? !!res.is_error : true, permission_denials: res?.permission_denials ?? [] };
-}
-
-export function usageOf(ev) {
-  if (!ev) return { tok_in: null, tok_out: null, usd: null, turns: null };
-  const s = resultUsage(ev);
-  return { tok_in: s.tokens_in, tok_out: s.tokens_out, usd: s.cost, turns: s.turns };
 }
 
 const textOf = c => Array.isArray(c) ? c.filter(b => b?.type === 'text').map(b => b.text ?? '').join('\n') : String(c ?? '');
@@ -48,8 +42,14 @@ export function pairResults(events) {
 const SEARCH_RE = /bank\.mjs"?\s+search/;
 const RETRIEVAL_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash']);
 
-// gold path named in s: bank-relative suffix, so a match starts at string start or after a non-name char (/, quote, space).
-const goldIn = (s, gold) => gold.find(g => { for (let i = s.indexOf(g); i >= 0; i = s.indexOf(g, i + 1)) if (i === 0 || !/[\w.-]/.test(s[i - 1])) return true; return false; });
+// gold path named in s: bank-relative suffix. A match starts at string start or after a non-name char (/, quote, space) and ends at string end or before a non-name char (`a.md:3:`, quote, space), not before [\w-] or `.`+word (a.md.bak, a.md2, a.md-old).
+const goldIn = (s, gold) => gold.find(g => {
+  for (let i = s.indexOf(g); i >= 0; i = s.indexOf(g, i + 1)) {
+    const e = i + g.length, next = s[e] ?? '';
+    if ((i === 0 || !/[\w.-]/.test(s[i - 1])) && !/[\w-]/.test(next) && !(next === '.' && /\w/.test(s[e + 1] ?? ''))) return true;
+  }
+  return false;
+});
 
 // The one Unit constructor: tok = est(text); useful = counts as useful tokens; named = names a gold file (reaching it).
 const unit = (text, useful = false, named = false) => ({ tok: est(text), useful, named });
@@ -129,7 +129,9 @@ export function usefulOf({ pairs, index }, gold) {
 export function costOf({ events, index, gold }) {
   const result = [...events].reverse().find(e => e?.type === 'result');
   const { pairs, unmatched } = pairResults(events);
-  return { ...usageOf(result), ...usefulOf({ pairs, index }, gold ?? []), unmatched };
+  const u = result ? resultUsage(result) : null; // public key names tok_in/tok_out/usd/turns; all null without a result event
+  const usage = { tok_in: u?.tokens_in ?? null, tok_out: u?.tokens_out ?? null, usd: u?.cost ?? null, turns: u?.turns ?? null };
+  return { ...usage, ...usefulOf({ pairs, index }, gold ?? []), unmatched };
 }
 
 export function fmtCost(c) {
