@@ -24,6 +24,7 @@ Definitions (glossary terms, log-section meanings) arrive with your task prompt;
   Test: it reads naturally rewritten as an imperative.
 - **fact**: describes the external world or the user, external and stable: measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
+- A mixed point (a fact plus steps in one line) is extracted as two claims, one per label, each citing its own evidence; never fold both halves into one claim.
 
 ### Keep
 Every candidate carries `keep`, a boolean. `keep: false` candidates are turned into drops by validate (`not-durable`); the extractor never writes a drop reason.
