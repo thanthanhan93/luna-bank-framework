@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from './frontmatter.mjs';
@@ -9,7 +9,7 @@ import { setFm } from './frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './curate.mjs';
 import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt, validateReport } from './curate-lib.mjs';
 import * as lib from './curate-lib.mjs';
-import { tmp, put, g, runT as run, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
+import { tmp, put, mkrepo, mkbank, LOG, stub, SCRIPT } from './testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
