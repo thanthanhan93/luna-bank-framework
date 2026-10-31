@@ -167,12 +167,6 @@ function stubRun(h, proj, cwdDir) {
   }
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
-  if (!sig) {
-    if (!wrote && stub && !isSessionEnd && S.lastTs) { // no rewrite on this path until task 11: a stale closed: is dropped in place
-      try { const f = join(dir, stub), t = readFileSync(f, 'utf8'); if (Date.parse(S.lastTs) > closedMs(t)) writeFileSync(f, t.replace(/^closed:.*\n/m, '')); } catch {}
-    }
-    if (!wrote && stub) return;
-  }
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);

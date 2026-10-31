@@ -369,3 +369,19 @@ test('log-stub: dead cwd with gitBranch HEAD gives branch ?', () => {
   deadRun(bank, tmp(), { cwd: join(repo, '.worktrees/gone') }, turn({ gitBranch: 'HEAD' }));
   assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^branch: \?$/m);
 });
+
+// task 12: rewrite on every run
+test('log-stub: a stub is rewritten on every run; curated kept while counts and signals match', () => {
+  const bank = tmp(), repo = mkrepo('p12'), dir = join(bank, 'work/p12/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
+  const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
+  const go = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' }), encoding: 'utf8' });
+  const file = () => join(dir, readdirSync(dir)[0]), text = () => readFileSync(file(), 'utf8');
+  const mark = v => writeFileSync(file(), text().replace(/^---\n/, `---\ncurated: ${v}\n`));
+  writeFileSync(tr, line('2026-01-01T00:00:00Z', 'first'));
+  go(); assert.match(text(), /^user turns: 1$/m);
+  mark('run-1');
+  writeFileSync(tr, line('2026-01-01T00:00:00Z', 'first') + line('2026-01-01T00:05:00Z', 'second'));
+  go(); assert.match(text(), /^user turns: 2$/m); assert.doesNotMatch(text(), /^curated:/m);
+  mark('run-2');
+  go(); assert.match(text(), /^curated: run-2$/m);
+});
