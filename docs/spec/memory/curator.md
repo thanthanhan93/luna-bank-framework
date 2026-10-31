@@ -6,9 +6,11 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 
 ## Behaviour
 
-- Manual only: the user runs `/curate`, or runs it at handoff.
-  The curator has no session-end hook: crashes and Ctrl-C skip it and CLIs differ; the SessionEnd hook only runs `bank sync`.
-- One run and one `curate:` commit per curated project's logs; `/curate all` loops projects, one commit each.
+- Two entry points: the user runs `/curate` (manual, non-staged, unchanged), or a background run (`bank curate --bg`) stages the mechanical stages after a session ends and the user reviews with `/curate review`.
+  The SessionEnd hook runs `log-stub`, `sync --bg`, then `curate --bg --quiet`; crashes and Ctrl-C skip the hook, so manual `/curate` stays.
+- Manual `/curate` runs the non-staged path exactly as described in Steps: notes are written into `knowledge/` by the writer, one run, one commit.
+  A background run writes nothing into the bank outside `.cache/curate/` (the lock lives in `.cache/curate/bg.lock`): no bank commit, no push, and the agent never writes `rules/`.
+- One run and one `curate:` commit per curated project's logs (a background run commits once, at review); `/curate all` loops projects, one commit each.
   The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.
 - Never deletes logs or stubs.
@@ -58,6 +60,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 ## Steps
 
 1. `bank curate prep [--project p|--all] [--batch 3] [--latest N] [--skip-session <id>]` writes `$MEMORY_BANK/.cache/curate/<run>/` (`units.json` with run start `started` in ms and `startCommit` (bank HEAD sha, used by note vetoes), `batch-<k>.prompt.md`); run id `<yyyymmdd-hhmmss>-<project>`.
+   `prep` skips every file listed in `units.json` `files` of an open run (`running` or `ready`) of the same project, so manual `/curate` never re-extracts them; `--stage` (background runs) also writes `staged: true` in `units.json` and `status.json` `{state: 'running', project}`.
    A unit is a log plus its stub (same `session:`), or a lone stub; unit text is sliced at read time to `EXTRACT_SECTIONS` (log `Lessons`/`Failures`/`Facts`, stub `signals` only) and lines are numbered in the prompt.
 2. Extractors (`curate-extractor`, spawned by name) run one per batch, in waves of at most 10 (next wave after every agent of the previous wave has returned), each writing `batch-<k>.json`.
    Task prompt: `bank=`, `repo=`, `project=`, `out=`, `units=` lines only; protocol and glossary slices come from `bank context agent extractor`.
@@ -65,7 +68,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
    Success assigns claim ids `<log>:<line>:<k>` and writes `claims-fact.json`, `claims-lesson.json`, `drops.json`.
 4. `bank curate grep --run <id>` greps each fact claim against the curated project's repo (`rg --fixed-strings` + `git log --grep`; repo path from the `knowledge/<project>/overview.md` repo pointer, falling back to the stub `cwd:` line).
    It attaches per claim the top 5 hits (`file:line: matching-line`; commit hits as sha + subject) and the match count of the most distinctive term in `claims-fact-grepped.json`; 50+ matches flag the claim `generic` without dumping matches; a claim already citing `file:line` skips grep; an unresolvable repo or missing `rg` flags it `ungrepped`.
-5. `bank curate inputs --run <id>` writes the drafter's input files: `index.txt` (INDEX rows, global + project), `rules.json` (`[{path, summary}]`), `skills.txt` (installed skill names), `decisions-rule.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
+5. `bank curate inputs --run <id>` writes the drafter's input files: `index.txt` (INDEX rows, global + project, plus one `## staged (unreviewed run <id>)` row per `new|updated` note in the writer manifest of every other open run of the project, so the writer neither duplicates nor re-extracts them), `rules.json` (`[{path, summary}]`), `skills.txt` (installed skill names), `decisions-rule.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
 6. The writer and the drafter, one subagent each, run in parallel; after both returned, `bank curate verify --run <id>` gates the run:
    - Writer (`curate-writer`): reads all fact claims with their grep hits, `index.txt` and `decisions-note.txt`, groups claims across batches (each id in exactly one group), worth-judges, writes kept groups into `knowledge/` (`new` creates, `updated` edits in place, small diffs) and `writer/manifest.json` (entries `{target, status: new|updated|skip, claims, summary, reason?, ungrepped?}`; skip reasons `in-repo|dup-note|thin|pointer`; `summary` <= 80 chars).
    - Drafter (`curate-drafter`): reads all lesson claims, `index.txt`, `rules.json`, `skills.txt` and `decisions-rule.txt`, groups lessons by root cause, stages rule bodies under `<run>/rules/<scope>/<slug>.md` and writes `drafts.json` (entries `{target, from?, claims, summary, quote, decline_hint, declined_before?}`, or `{target, claims, skip, reason, decline_hint}`).
@@ -76,8 +79,9 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
    `bank curate apply --run <id> --yes <numbers> [--decline-reasons '{"<n>": "<reason>"}'] [--veto-notes <targets>]`:
    - applies approved drafts (copies to `rules/`, sets `source`/`created`/`summary` frontmatter, deletes any `from` path);
    - records each declined draft in `curate/decisions.jsonl`; every decline needs a user-supplied reason or `apply` exits 1 (a decline hint is never stored as the reason);
-   - vetoes notes: `new` -> file removed, `updated` -> restored from `startCommit`, refused when the note changed after run start;
-   - writes `apply.json` `{applied, declined, vetoed}`.
+   - vetoes notes: `new` -> file removed, `updated` -> restored from `startCommit`, refused when the note changed after run start (a staged run: veto = discard the staged file, the bank is untouched);
+   - staged run: promotes every non-vetoed `new|updated` note from `<run>/stage/knowledge/` into `knowledge/` (see Background run);
+   - writes `apply.json` `{applied, declined, vetoed}` (`refused` too for a staged run).
    All drafts declined: run with `--yes none` so `apply.json` exists.
 8. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), records drafter and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints errors as `warn:` without halting, and refuses to run when non-skip drafts exist but `apply.json` does not.
    It writes `body.txt` from the run data, never an LLM: head `curate: <project>: <n> knowledge, <n> rules, <n> logs` (counts from the writer manifest and apply.json), the manifest summary lines, the `applied:`/`declined`/`vetoed` lines from apply.json, one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), and `run: <id>`. No dedup or todo artifacts exist.
@@ -87,18 +91,52 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 Completion: one `curate:` commit exists, processed logs carry `curated:`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.
 
+## Background run
+
+`bank curate --bg [--project p] [--quiet]` runs steps 1-6 unattended and stages the result; `/curate review` (`SKILL.md`) runs steps 7-8 on it.
+Module owners: `bin/curate-bg.mjs` (entry and gate), `bin/curate-bg-run.mjs` (driver), `bin/curate-bg-agent.mjs` (headless agents), `bin/curate-runs.mjs` (status, lock, gate), `bin/curate-stale.mjs` (stale units).
+
+- **Trigger and gate:** SessionEnd and the pi `session_shutdown` handler run `curate --bg --quiet` after `log-stub` and `sync --bg`.
+  The gate (`gate()`) passes only when `claude` is on PATH, the project has at least `CURATE_AT` (5, `bin/logs.mjs`) uncurated, settled (not fresh) logs, no run is `running`, no run is unreviewed (`ready`), no run of the project failed within `FAILED_COOLDOWN_MS` (6 h, `bin/curate-runs.mjs`; refusal reason `cooldown`), and the atomic lock is taken.
+  `--quiet` makes every refusal a silent exit 0; without it a manual call prints the reason and exits 1 (`unreviewed` prints "a run is waiting for review; run /curate review").
+  The hook returns at once: the entry spawns itself detached with `--bg-run`, and that child runs the driver and releases the lock on every exit path.
+- **Driver:** plain Node, no LLM orchestrator.
+  It runs `prep --stage --batch 3 --latest 30`, then extract (waves of at most 4 extractors), `validate`, `grep`, `inputs`, writer and drafter in parallel, `verify`, each as a `bank curate <sub>` CLI call; a failing validate or verify respawns the blamed agents once.
+  Roles are `claude -p --agent curate-<role> --model haiku` children with cwd = run dir, a per-role budget and timeout, and path-scoped `--allowedTools` (Read on the bank and transcript dirs; Edit and Write only in the run dir; no Bash).
+  `claude` missing, a failed agent (non-zero exit, timeout, budget) or a failed stage ends the run `failed:<step>`.
+- **Status and lock:** `<run>/status.json` is `{state: running|ready|failed, project, step?, counts?: {drafts, updates, newNotes}, costUsd?, at}`; a run with `committed.txt` is reviewed.
+  A `running` run older than `RUN_STALE_MS` (2 h, above the worst-case run time) reads as `failed` and blocks nothing; a `ready` run older than `READY_EXPIRY_MS` (7 days) reads as expired and blocks nothing, so one forgotten review cannot block curate forever.
+  The lock is the directory `.cache/curate/bg.lock`, taken with a non-recursive `mkdir` (the second taker loses); a lock older than `LOCK_STALE_MS` (= `RUN_STALE_MS`) is reclaimed.
+  A `failed` run frees its units: later runs and manual `/curate` take them again.
+  SessionStart prints one notice for the newest `ready` run, or `failed` run within 7 days, of the project: "curate run <id> ready: k rule drafts, j note updates, m new notes; run /curate review" or "curate run <id> failed at <step>".
+  While a run is open for the project the "Run curate now?" ask is not printed.
+- **Staging:** `units.json` `staged: true` moves the note root from the bank to `<run>/stage/`: the writer writes notes to `<run>/stage/knowledge/<scope>/<slug>.md` (`noteRoot()` in `bin/curate-lib.mjs`); `verify` and `commit` read that root.
+  Rule drafts stay at `<run>/rules/` as before.
+  Drafts and staged notes are machine-local: `.cache` is not synced, so a run is reviewable only on the machine that ran it.
+- **`BANK_BG=1`:** the driver sets it for the CLI calls and agent children it spawns.
+  Under it `log-stub`, `sync`, `context-guard`, `curate --bg` and the SessionStart `context` commands print nothing and exit 0, so a headless child writes no stub, syncs nothing and loads no bank context; `context agent <role>` still prints the role's slice.
+  The detached `--bg-run` child runs with it set and still reaches the driver (checked before the nested guard).
+- **Review (`apply` on a staged run):** `--show` and `--yes` first drop stale units: a unit whose log changed since prep (hash differs or file gone) is removed from `units.json`, together with every manifest note (staged file deleted) and draft sourced from it; `--show` prints `dropped stale:`, `dropped note:`, `dropped draft:` lines.
+  `--yes` refuses with exit 1 (`units went stale since --show; rerun --show`) when a log went stale after `--show`.
+  Then each non-vetoed `new|updated` note is promoted (copied into `knowledge/`), unless refused: `new` refused as `exists` when the bank file exists; `updated` refused as `target-changed` when the bank file is gone or differs from `startCommit` (a later commit or an uncommitted edit).
+  A refused note is deleted from the stage, leaves the manifest, its units are dropped without cascade so they are not stamped `curated:`, and a later run re-stages them; `apply.json` lists them under `refused: [{target, reason}]` and only promoted notes under `applied`.
+  A veto discards the staged file and nothing else; the vetoed note's logs are still stamped.
+  `commit` refuses a staged run without `apply.json` (a commit before `apply` would stamp logs and lose the notes).
+
 ## Approval
 
 Rule drafts are reviewed using `bank curate apply --run <id> --show` and applied with `bank curate apply --run <id> --yes <numbers> --decline-reasons ...`.
 Declined drafts need a user-supplied reason; the drafter's `decline-hint` is a suggestion the user confirms or edits, never the stored reason.
 Notes are reviewed in the same `--show` (MANIFEST block) and vetoed with `--veto-notes` before commit.
+For a staged run the user only approves drafts: staged notes are promoted unless vetoed, and a veto costs nothing (nothing to remove, nothing in history).
+The principle is "agent stages, human promotes".
 A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framework PR.
 
 ## Reference
 
 | Item | Value |
 |---|---|
-| Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
+| Trigger | `bank curate --bg` (SessionEnd, pi `session_shutdown`; review with `/curate review`), or `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
-| Outputs | `knowledge/**`, `rules/**`, `curated:` markers, one `curate:` commit per project |
+| Outputs | `knowledge/**`, `rules/**`, `curated:` markers, one `curate:` commit per project; a background run stages under `.cache/curate/<run>/` until review |
 | Script | `$BANK_FRAMEWORK/bin/curate.mjs` via `bank curate`, `bank check` ([adapters](adapters.md#script)) |

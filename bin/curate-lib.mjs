@@ -186,6 +186,8 @@ export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
+// Root holding note files: the run's stage dir for staged runs (units.json staged:true), else the bank.
+export const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
 export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
 
 // Writer manifest entries -> summary lines (also the commit body notes section).

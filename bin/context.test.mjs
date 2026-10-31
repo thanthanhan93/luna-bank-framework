@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT } from './testkit.mjs';
 import { OC_MAX } from './context.mjs';
+import * as logsMod from './logs.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -178,6 +180,8 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
   assert.match(ext, /`keep: false` only for a stub `signals:` line/, 'keep:false limited to circumstantial stub signals');
+  assert.match(ext, /Read[^\n]*offset[^\n]*limit/, 'extractor reads a transcript line with Read offset/limit');
+  assert.doesNotMatch(ext, /sed -n/, 'extractor needs no Bash: no sed | jq on transcripts');
   const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
   assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
@@ -208,6 +212,8 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /writer\/manifest\.json/, 'manifest output path');
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
+  assert.match(wr, /`stage=`/, 'optional stage= input: staging dir for bg runs');
+  assert.match(wr, /<stage>\/knowledge\//, 'with stage= notes are written under <stage>/knowledge/');
 });
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
@@ -438,4 +444,73 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.equal(nobank.status, 0);
   assert.equal(nobank.stdout, '');
   assert.equal(nobank.stderr, '');
+});
+
+test('CURATE_AT: single owner logs.mjs, context imports it', () => {
+  assert.equal(logsMod.CURATE_AT, 5);
+  assert.ok(!/CURATE_AT\s*=/.test(readFileSync(new URL('./context.mjs', import.meta.url), 'utf8')), 'context.mjs must import CURATE_AT, not define it');
+});
+
+test('BANK_BG=1: context rules|index|glossary|protocol print nothing, agent still prints, context-guard is silent and writes no marker', () => {
+  const bank = tmp(), repo = mkrepo('pbg');
+  put(bank, 'rules/pbg/r.md', 'BG RULE\n');
+  put(bank, 'knowledge/pbg/n.md', note('bg note'));
+  const bg = (input, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1' }, cwd: repo, input, encoding: 'utf8' });
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /BG RULE/); // control: same call without BANK_BG prints
+  for (const sub of ['rules', 'index', 'glossary', 'protocol']) {
+    const r = bg(undefined, 'context', sub);
+    assert.equal(r.status, 0, sub); assert.equal(r.stdout, '', `context ${sub} under BANK_BG`);
+  }
+  const ag = bg(undefined, 'context', 'agent', 'extractor');
+  assert.equal(ag.status, 0); assert.ok(ag.stdout.length > 500, 'context agent is not guarded');
+  const sid = `bgguard${process.pid}`, mark = join(tmpdir(), `bank-ctx-guard-${sid}`), hook = JSON.stringify({ hook_event_name: 'Stop', session_id: sid, stop_hook_active: true, tokens: 200000 });
+  const cg = bg(hook, 'context-guard');
+  assert.equal(cg.status, 0); assert.equal(cg.stdout, ''); assert.equal(existsSync(mark), false);
+});
+
+const curRun = (bank, id, proj, status, extra = {}) => {
+  put(bank, `.cache/curate/${id}/units.json`, JSON.stringify({ project: proj, files: { 'a.md': 'h' } }));
+  put(bank, `.cache/curate/${id}/status.json`, JSON.stringify({ project: proj, at: Date.now(), ...status }));
+  if (extra.committed) put(bank, `.cache/curate/${id}/committed.txt`, 'x');
+};
+const setLogs = (bank, proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-02-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
+
+test('rulesOutput: ready run prints a review notice; failed run prints the failed step; none prints neither', () => {
+  const bank = tmp(), repo = mkrepo('pn1');
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /curate run/);
+  curRun(bank, 'r-ready', 'pn1', { state: 'ready', counts: { drafts: 2, updates: 1, newNotes: 3 } });
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /curate run r-ready ready: 2 rule drafts, 1 note updates, 3 new notes; run \/curate review/);
+  const bank2 = tmp(), repo2 = mkrepo('pn2');
+  curRun(bank2, 'r-bad', 'pn2', { state: 'failed', step: 'write' });
+  assert.match(run(bank2, repo2, 'context', 'rules').stdout, /curate run r-bad failed at write/);
+});
+
+test('rulesOutput: notice sits before the "session logs not curated" line', () => {
+  const bank = tmp(), repo = mkrepo('pn3');
+  setLogs(bank, 'pn3', 2);
+  curRun(bank, 'r1', 'pn3', { state: 'ready', counts: { drafts: 0, updates: 0, newNotes: 1 } });
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.ok(o.indexOf('curate run r1 ready') >= 0 && o.indexOf('curate run r1 ready') < o.indexOf('session logs not curated'));
+});
+
+test('rulesOutput: "Run curate now?" dropped when a running or ready run of the project exists, kept for failed, expired or no run', () => {
+  const ask = /Run curate now\?/, D = 864e5;
+  const mk = (proj, status) => { const bank = tmp(), repo = mkrepo(proj); setLogs(bank, proj, 5); if (status) curRun(bank, 'r1', proj, status); return run(bank, repo, 'context', 'rules').stdout; };
+  assert.match(mk('pa0'), ask);
+  assert.match(mk('pa1', { state: 'failed', step: 'write' }), ask);
+  assert.match(mk('pa2', { state: 'ready', at: Date.now() - 8 * D }), ask);
+  const running = mk('pa3', { state: 'running' }), ready = mk('pa4', { state: 'ready', counts: { drafts: 1, updates: 0, newNotes: 0 } });
+  assert.doesNotMatch(running, ask); assert.match(running, /5 session logs not curated/);
+  assert.doesNotMatch(ready, ask); assert.match(ready, /5 session logs not curated/);
+});
+
+test('curate review mode: SKILL.md documents /curate review for staged runs; veto discards the staged file', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const sk = readFileSync(join(root, 'agent-skills/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'agent-skills/curate/references/report-format.md'), 'utf8');
+  assert.match(sk, /\/curate review/, 'SKILL.md has a /curate review mode');
+  assert.match(sk, /agent stages, human promotes/, 'Rules: agent stages, human promotes');
+  assert.match(sk, /always run `bank curate apply --run <id> --yes/, 'review mode always runs apply --yes, even with zero drafts');
+  assert.match(rf, /discards the staged file/, 'report-format veto bullet: a staged veto discards the staged file');
 });

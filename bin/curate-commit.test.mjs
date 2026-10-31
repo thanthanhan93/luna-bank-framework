@@ -210,6 +210,21 @@ test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
   assert.match(r.stderr, /^bank: curate commit: missing apply\.json; run curate apply first$/m);
 });
 
+test('commit: staged run without apply.json exit 1, logs not stamped', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const uf = join(d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...JSON.parse(readFileSync(uf, 'utf8')), staged: true }));
+  rmSync(join(d, 'drafts.json'), { force: true });
+
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /missing apply\.json; run curate apply first \(staged notes are promoted by apply\)/);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /^curated:/m);
+  assert.equal(existsSync(join(d, 'committed.txt')), false);
+});
+
 test('commit: no apply.json needed when all skipped', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});

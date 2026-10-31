@@ -122,10 +122,12 @@ test('design rules: one owner per invariant', () => {
   const OWNERS = [ // re: matches the invariant's defining source text, so a private copy is caught even renamed
     { owner: 'bin/logs.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
     { owner: 'bin/logs.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
+    { owner: 'bin/util.mjs', invariant: 'BANK_BG guard name', re: "'BANK_BG'" },
     { owner: 'bin/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
     { owner: 'bin/frontmatter.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
     { owner: 'bin/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
     { owner: 'bin/paths.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
+    { owner: 'bin/paths.mjs', invariant: 'curate cache dir (CURATE_CACHE)', re: "'\\.cache',\\s*'curate'" },
   ];
   const bad = [];
   for (const { owner, invariant, re } of OWNERS) {

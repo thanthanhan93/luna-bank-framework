@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, utimesSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from './testkit.mjs';
 import { extractSignals, stubNoise } from './logs.mjs';
+import { readStatus } from './curate-runs.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
@@ -252,4 +253,63 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     '4: - lesson 1\n'
   );
   assert.doesNotMatch(textInline, /Done: x/);
+});
+
+test('prep --stage: units.json staged:true and status.json running with project', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), s = readStatus(d);
+  assert.equal(u.staged, true);
+  assert.equal(s.state, 'running'); assert.equal(s.project, 'p');
+  assert.ok(Number.isFinite(s.at));
+});
+
+test('prep without --stage: no staged key, no status.json', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.ok(!('staged' in u));
+  assert.ok(!existsSync(join(d, 'status.json')));
+});
+
+const runsOf = b => readdirSync(join(b, '.cache/curate')).filter(x => x.endsWith('-p') || /-p-\d+$/.test(x));
+const setStatus = (d, s) => writeFileSync(join(d, 'status.json'), JSON.stringify(s));
+
+test('prep: units held by a running staged run are not prepped again', () => {
+  const b = prepBank();
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--stage').status, 0);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /p: nothing to curate/);
+  assert.equal(runsOf(b).length, 1);
+});
+
+test('prep: a failed run frees its units', () => {
+  const b = prepBank();
+  run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  setStatus(runDir(b, 'p'), { state: 'failed', project: 'p', step: 'extract', at: Date.now() });
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.match(r.stdout, /^run \S+ p: 3 units/m);
+  assert.equal(runsOf(b).length, 2);
+});
+
+test('prep: an unexpired ready run holds its units, an expired one frees them', () => {
+  const b = prepBank();
+  run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  const d = runDir(b, 'p');
+  setStatus(d, { state: 'ready', project: 'p', at: Date.now() });
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
+  assert.equal(runsOf(b).length, 1);
+  setStatus(d, { state: 'ready', project: 'p', at: Date.now() - 8 * 864e5 });
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /^run \S+ p: 3 units/m);
+  assert.equal(runsOf(b).length, 2);
+});
+
+test('prep: a legacy run without status.json does not hold its units', () => {
+  const b = prepBank();
+  run(b, 'curate', 'prep', '--project', 'p');
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /^run \S+ p: 3 units/m);
+  assert.equal(runsOf(b).length, 2);
 });

@@ -631,3 +631,34 @@ test('lessonGroups: returns target -> ids from drafts.json and merges repeated t
 });
 
 
+
+// Staged runs (units.json staged:true): notes live under <run dir>/stage, not in the bank.
+const stagedFlow = () => {
+  const f = flow(), uf = join(f.d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...JSON.parse(readFileSync(uf, 'utf8')), staged: true }));
+  return f;
+};
+const stagedTouch = (d, rel, ms) => touch(join(d, 'stage'), rel, ms);
+
+test('verify: staged run accepts a new note present only under the stage root', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('verify: staged run rejects a new note present only in the bank', () => {
+  const { b, id, d } = stagedFlow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout + r.stderr, /false receipt: new .* not written during run/);
+});
+
+test('verify: staged skip whose staged file changed during run fails', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note' });
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout + r.stderr, /changed during run/);
+});

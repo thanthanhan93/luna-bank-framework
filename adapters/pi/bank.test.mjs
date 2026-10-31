@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
@@ -233,6 +234,34 @@ test('shutdown without a session file (ephemeral) spawns no log-stub', { skip: !
     await new Promise(r => setTimeout(r, 600));
     assert.equal(anyStub(env.bank).length, 0);
   });
+});
+
+// Task 20: session_shutdown spawns log-stub, sync --bg, curate --bg --quiet, in that order. spawn is replaced on the
+// node:child_process object and syncBuiltinESMExports() makes bank.ts's named import see the recorder.
+async function shutdownSpawns(sessionFile) {
+  const { default: cp } = await import('node:child_process'); // default export = mutable module.exports; the namespace is read-only
+  const orig = cp.spawn, spawned = [];
+  cp.spawn = (cmd, args) => {
+    spawned.push(args.slice(1).join(' '));
+    return { on() {}, unref() {}, stdin: { on() {}, end() {} } };
+  };
+  syncBuiltinESMExports();
+  try {
+    const h = await setup();
+    h.events.session_shutdown({}, h.ctx('shutdown-spawns', sessionFile));
+  } finally {
+    cp.spawn = orig;
+    syncBuiltinESMExports();
+  }
+  return spawned;
+}
+
+test('shutdown spawns log-stub, sync --bg, curate --bg --quiet in order', { skip: !canTs }, async () => {
+  assert.deepEqual(await shutdownSpawns('/tmp/pi-session.jsonl'), ['log-stub', 'sync --bg', 'curate --bg --quiet']);
+});
+
+test('shutdown of an ephemeral session spawns nothing', { skip: !canTs }, async () => {
+  assert.deepEqual(await shutdownSpawns(undefined), []);
 });
 
 test("compaction leaves a 'pi compaction' stub and clears the guard warning", { skip: !canTs }, async () => {

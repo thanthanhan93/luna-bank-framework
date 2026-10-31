@@ -9,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
-import { writeJson } from './curate-lib.mjs';
+import { writeJson, WRITES } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
+import { openRuns } from './curate-runs.mjs';
+import { readJson } from './util.mjs';
 
 // First line of a SKILL.md frontmatter `description:` (inline, or the first line of a `>`/`|` block); '' when absent.
 export function firstDescLine(skillMd) {
@@ -51,6 +53,20 @@ export const skillLines = dirs => [...skillFiles(dirs)].sort(([a], [b]) => (a < 
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
+// index.txt block per other open run of R's project: its staged new|updated notes, so the writer sees them as existing. Missing or invalid manifest: run skipped.
+function stagedRows(R, cacheDir) {
+  let out = '';
+  for (const o of openRuns(cacheDir)) {
+    if (o.project !== R.project || o.run === R.run) continue;
+    let mf; try { mf = readJson(join(o.dir, 'writer', 'manifest.json')); } catch { continue; }
+    if (!Array.isArray(mf)) continue;
+    const rows = mf.filter(e => e && WRITES.includes(e.status) && typeof e.target === 'string')
+      .map(e => `- ${e.target.split('/').pop()}: ${e.summary ?? ''} (staged: knowledge/${e.target}.md)\n`);
+    if (rows.length) out += `## staged (unreviewed run ${o.run})\n${rows.join('')}`;
+  }
+  return out;
+}
+
 export function curateInputs(R, ctx, opts = {}) {
   const led = readLedger(); // throws on a bad ledger line: the dispatcher prints and exits 1
   const rules = [];
@@ -58,7 +74,8 @@ export function curateInputs(R, ctx, opts = {}) {
     for (const [path, p] of rulesOf(scope)) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(join(R.dir, 'rules.json'), rules);
-  writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
+  const idx = indexOutput(R.project), staged = stagedRows(R, ctx.cacheDir);
+  writeFileSync(join(R.dir, 'index.txt'), staged ? `${idx}${idx.endsWith('\n') ? '' : '\n'}${staged}` : idx);
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
   const skills = skillLines(opts.skillsDirs || [

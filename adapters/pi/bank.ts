@@ -99,17 +99,19 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     if (extra) guards.set(sid, extra);
   });
 
-  // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics) then immediately detached
-  // `sync --bg` — both spawned up front, in that order, unref'd and never awaited. No chaining on the log-stub child's
+  // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics), then detached `sync --bg`,
+  // then detached `curate --bg --quiet` (background curate) - all three spawned up front, in that order, unref'd and
+  // never awaited. No chaining on the log-stub child's
   // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
   // quit path (and `sync --bg` is itself fire-and-forget per adapters.md); order alone keeps the sync from committing
-  // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
+  // before the stub exists. No session file = ephemeral session: nothing to stub, sync or curate.
   pi.on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
     if (!transcript) return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
     detached(['log-stub'], input);
     detached(['sync', '--bg'], null); // sync --bg never reads stdin; the null keeps detached()'s object signature
+    detached(['curate', '--bg', '--quiet'], null); // third: background curate (gate, lock and claude-on-PATH checks live in the CLI)
   });
 
   // ADR 0038 bullet 2 names both compaction events: before_compact and compact each write a 'pi compaction' stub and

@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
-import { BANK, gitBank } from './paths.mjs';
+import { BANK, CURATE_CACHE, gitBank } from './paths.mjs';
 import { one, readJson } from './util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
@@ -46,7 +46,7 @@ export async function curateCmd(sub, args) {
       throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`);
     }
   };
-  const cacheDir = join(BANK, '.cache', 'curate'), has = rel => existsSync(join(BANK, rel));
+  const cacheDir = CURATE_CACHE, has = rel => existsSync(join(BANK, rel));
   const ctx = { o, git, has, cacheDir };
   try {
     if (sub === 'prep') return prep(ctx);

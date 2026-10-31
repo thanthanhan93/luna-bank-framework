@@ -148,3 +148,44 @@ test('curate-inputs: bad ledger line fails through bank curate inputs with exit 
   assert.equal(res.status, 1, res.stdout + res.stderr);
   assert.match(res.stderr, /bank: curate inputs: curate\/decisions\.jsonl:1:/);
 });
+
+// Open run of project `p` under cacheDir: status.json, units.json and a writer manifest.
+const openRun = (cacheDir, id, state, manifest) => {
+  const d = join(cacheDir, id);
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'status.json'), JSON.stringify({ state, project: 'p', at: Date.now() }));
+  writeFileSync(join(d, 'units.json'), JSON.stringify({ project: 'p', run: id, files: { 'a.md': 'h' }, units: [], noise: [] }));
+  if (manifest !== undefined) writeFileSync(join(d, 'writer', 'manifest.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
+  return d;
+};
+const STAGED_MF = [
+  { target: 'demo/retry-note', status: 'new', summary: 'Retries 3x' },
+  { target: 'demo/old-note', status: 'updated', summary: 'Newer text' },
+  { target: 'demo/skipped-note', status: 'skip', summary: 'not worth it' },
+];
+
+test('curate-inputs: index.txt lists staged new|updated notes of another open run', async () => {
+  clearLedger();
+  const cacheDir = tmp();
+  openRun(cacheDir, 'A', 'ready', STAGED_MF);
+  const dirB = openRun(cacheDir, 'B', 'running');
+  await curateInputs({ run: 'B', dir: dirB, project: 'p' }, { cacheDir }, { skillsDirs: [tmp()] });
+  const idx = readFileSync(join(dirB, 'index.txt'), 'utf8');
+  const block = idx.slice(idx.indexOf('## staged (unreviewed run A)'));
+  assert.ok(idx.includes('## staged (unreviewed run A)'), idx);
+  assert.ok(block.includes('- retry-note: Retries 3x (staged: knowledge/demo/retry-note.md)'), block);
+  assert.ok(block.includes('- old-note: Newer text (staged: knowledge/demo/old-note.md)'), block);
+  assert.ok(!idx.includes('skipped-note'), idx);
+  assert.ok(!idx.includes('unreviewed run B'), idx);
+});
+
+test('curate-inputs: no staged block for a failed run, a missing or invalid manifest', async () => {
+  clearLedger();
+  const cacheDir = tmp();
+  openRun(cacheDir, 'A', 'failed', STAGED_MF);
+  openRun(cacheDir, 'C', 'ready'); // no manifest
+  openRun(cacheDir, 'D', 'ready', '{not json');
+  const dirB = openRun(cacheDir, 'B', 'running');
+  await curateInputs({ run: 'B', dir: dirB, project: 'p' }, { cacheDir }, { skillsDirs: [tmp()] });
+  assert.ok(!readFileSync(join(dirB, 'index.txt'), 'utf8').includes('## staged'));
+});

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from './util.mjs';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
@@ -219,11 +219,12 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
   assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
 });
 
-test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
+test('hooks.json: SessionEnd runs log-stub, sync --bg, then curate --bg --quiet', () => {
   const h = readJson(new URL('../hooks/hooks.json', import.meta.url)).hooks.SessionEnd[0].hooks.map(x => x.command);
-  assert.equal(h.length, 2);
+  assert.equal(h.length, 3);
   assert.ok(h[0].endsWith('bank.mjs" log-stub'));
   assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
+  assert.ok(h[2].endsWith('curate --bg --quiet || true'));
 });
 
 test('hooks.json: SessionStart skips glossary, protocol and index on resume', () => {

@@ -7,7 +7,6 @@ import { checkData } from './check.mjs';
 import { isStub } from './logs.mjs';
 import { syncBank } from './sync.mjs';
 import { readJson } from './util.mjs';
-import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   readReports,
@@ -67,6 +66,10 @@ export async function commit(R, ctx) {
   const p = R.project;
   const draftsFile = join(R.dir, 'drafts.json'),
     applyFile = join(R.dir, 'apply.json');
+  if (R.staged && !existsSync(applyFile)) {
+    console.error('bank: curate commit: missing apply.json; run curate apply first (staged notes are promoted by apply)');
+    return 1;
+  }
   if (existsSync(draftsFile)) {
     const drafts = readJson(draftsFile);
     if (Array.isArray(drafts) && drafts.some(d => !d?.skip) && !existsSync(applyFile)) {

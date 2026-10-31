@@ -1,0 +1,103 @@
+// Tests for stale-unit detection and dropping (Task 9).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { existsSync, appendFileSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmp, put } from './testkit.mjs';
+import { readJson, writeJson } from './util.mjs';
+import { unitHash } from './frontmatter.mjs';
+
+// paths.mjs pins BANK at first import: set MEMORY_BANK before importing the modules under test.
+const bank = tmp();
+process.env.MEMORY_BANK = bank;
+const { staleLogs, dropUnits } = await import('./curate-stale.mjs');
+
+const LOGTXT = n => `---\nsession: ${n}\n---\nFacts:\n- fact ${n}\n`;
+const logPath = f => join(bank, 'work/p/log', f);
+
+function fixture({ crossNote = false } = {}) {
+  const dir = tmp('run-');
+  const files = {};
+  for (const f of ['a.md', 'b.md']) {
+    put(bank, `work/p/log/${f}`, LOGTXT(f));
+    files[f] = unitHash(LOGTXT(f));
+  }
+  const R = { project: 'p', run: 'r', dir, staged: true, units: [{ log: 'a.md', stub: null }, { log: 'b.md', stub: null }], noise: [], files };
+  writeJson(join(dir, 'units.json'), { project: 'p', run: 'r', units: R.units, noise: R.noise, files, staged: true });
+  for (const t of ['demo/n-a', 'demo/n-b']) {
+    mkdirSync(join(dir, 'stage/knowledge/demo'), { recursive: true });
+    writeFileSync(join(dir, `stage/knowledge/${t}.md`), 'body\n');
+  }
+  mkdirSync(join(dir, 'writer'), { recursive: true });
+  writeJson(join(dir, 'writer/manifest.json'), [
+    { target: 'demo/n-a', status: 'new', summary: 's', claims: crossNote ? ['b.md:2:1', 'a.md:3:1'] : ['a.md:3:1'] },
+    { target: 'demo/n-b', status: 'new', summary: 's', claims: ['b.md:2:1'] },
+  ]);
+  mkdirSync(join(dir, 'rules/x'), { recursive: true });
+  writeFileSync(join(dir, 'rules/x/from-a.md'), 'draft\n');
+  writeFileSync(join(dir, 'rules/x/from-b.md'), 'draft\n');
+  writeJson(join(dir, 'drafts.json'), [
+    { target: 'rules/x/from-a.md', claims: ['a.md:4:1'] },
+    { target: 'rules/x/from-b.md', claims: ['b.md:4:1'] },
+  ]);
+  return R;
+}
+
+test('staleLogs: edited log is stale', () => {
+  const R = fixture();
+  appendFileSync(logPath('a.md'), '- more\n');
+  assert.deepEqual([...staleLogs(R)], ['a.md']);
+});
+
+test('staleLogs: deleted log is stale', () => {
+  const R = fixture();
+  rmSync(logPath('b.md'));
+  assert.ok(staleLogs(R).has('b.md'));
+  assert.ok(!staleLogs(R).has('a.md'));
+});
+
+test('dropUnits cascade: drops unit, its note and draft, rewrites files', () => {
+  const R = fixture();
+  const out = dropUnits(R, new Set(['a.md']));
+  assert.deepEqual(out, { units: ['a.md'], notes: ['demo/n-a'], drafts: ['rules/x/from-a.md'] });
+  const u = readJson(join(R.dir, 'units.json'));
+  assert.deepEqual(u.units.map(x => x.log), ['b.md']);
+  assert.deepEqual(Object.keys(u.files), ['b.md']);
+  assert.equal(R.units.length, 1);
+  assert.deepEqual(readJson(join(R.dir, 'writer/manifest.json')).map(e => e.target), ['demo/n-b']);
+  assert.deepEqual(readJson(join(R.dir, 'drafts.json')).map(d => d.target), ['rules/x/from-b.md']);
+  assert.ok(!existsSync(join(R.dir, 'stage/knowledge/demo/n-a.md')));
+  assert.ok(existsSync(join(R.dir, 'stage/knowledge/demo/n-b.md')));
+  assert.ok(!existsSync(join(R.dir, 'rules/x/from-a.md')));
+  assert.ok(existsSync(join(R.dir, 'rules/x/from-b.md')));
+});
+
+test('dropUnits cascade:false: units only, manifest and drafts untouched', () => {
+  const R = fixture();
+  const out = dropUnits(R, new Set(['a.md']), { cascade: false });
+  assert.deepEqual(out, { units: ['a.md'], notes: [], drafts: [] });
+  assert.equal(readJson(join(R.dir, 'writer/manifest.json')).length, 2);
+  assert.equal(readJson(join(R.dir, 'drafts.json')).length, 2);
+  assert.ok(existsSync(join(R.dir, 'stage/knowledge/demo/n-a.md')));
+  assert.deepEqual(readJson(join(R.dir, 'units.json')).units.map(x => x.log), ['b.md']);
+});
+
+test('dropUnits: note sourced from a.md and b.md drops when only a.md drops', () => {
+  const R = fixture({ crossNote: true });
+  const out = dropUnits(R, new Set(['a.md']));
+  assert.deepEqual(out.notes, ['demo/n-a']);
+  assert.deepEqual(readJson(join(R.dir, 'writer/manifest.json')).map(e => e.target), ['demo/n-b']);
+});
+
+test('dropUnits: stub and noise files in logs are dropped', () => {
+  const R = fixture();
+  R.units[0].stub = 'a-stub.md';
+  R.files['a-stub.md'] = 'h';
+  R.noise = ['n.md'];
+  R.files['n.md'] = 'h';
+  dropUnits(R, new Set(['a-stub.md', 'n.md']), { cascade: false });
+  const u = readJson(join(R.dir, 'units.json'));
+  assert.deepEqual(u.units.map(x => x.log), ['b.md']);
+  assert.deepEqual(u.noise, []);
+  assert.deepEqual(Object.keys(u.files), ['b.md']);
+});

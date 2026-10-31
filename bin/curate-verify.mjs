@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { parse } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson } from './util.mjs';
-import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
@@ -13,6 +12,7 @@ import {
   validateReport,
   reportSlug,
   reportPath,
+  noteRoot,
   summaryLines,
 } from './curate-lib.mjs';
 
@@ -64,7 +64,7 @@ export function verify(R, _ctx) {
 
   const mt = rel => {
     try {
-      return statSync(join(BANK, rel)).mtimeMs;
+      return statSync(join(noteRoot(R), rel)).mtimeMs;
     } catch {
       return null;
     }
@@ -80,7 +80,7 @@ export function verify(R, _ctx) {
       } else {
         // Validate note frontmatter
         try {
-          const content = readFileSync(join(BANK, path), 'utf8');
+          const content = readFileSync(join(noteRoot(R), path), 'utf8');
           const { fm } = parse(content);
           if (!fm || typeof fm !== 'object') {
             bad.push(`note frontmatter missing in ${path}`);

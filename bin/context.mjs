@@ -2,15 +2,16 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, load, load2, clipTag, OUT_MAX } from './paths.mjs';
+import { BANK, CURATE_CACHE, mds, load, load2, clipTag, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
-import { logs } from './logs.mjs';
+import { logs, CURATE_AT } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 import { costTag } from './tokens.mjs';
+import { noticeRun, openRuns } from './curate-runs.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
 export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
-const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
+const ITEM_WARN = 20, BACKLOG_MAX = 30; // internal to rulesOutput
 
 export function rulesOf(scope) {
   return mds(join(BANK, 'rules', scope)).map(f => [join('rules', scope, f), load(join(BANK, 'rules', scope, f))]).filter(([, p]) => p);
@@ -26,6 +27,18 @@ export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
+const curateDir = () => CURATE_CACHE;
+function curateNotice(proj) {
+  try {
+    const n = noticeRun(curateDir(), proj);
+    if (!n) return '';
+    const { run, status: s } = n, c = s.counts || {};
+    return s.state === 'ready' ? `curate run ${run} ready: ${c.drafts ?? 0} rule drafts, ${c.updates ?? 0} note updates, ${c.newNotes ?? 0} new notes; run /curate review` : `curate run ${run} failed at ${s.step ?? 'unknown'}`;
+  } catch { return ''; }
+}
+function bgCovers(proj) { // a running or ready bg run holds the project's logs
+  try { return openRuns(curateDir()).some(r => r.project === proj); } catch { return false; }
+}
 export function rulesOutput(proj, global = false) {
   const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
   let backlog = '';
@@ -44,9 +57,11 @@ export function rulesOutput(proj, global = false) {
         }
       } catch { add('backlog: unavailable'); }
     }
+    const notice = curateNotice(proj);
+    if (notice) add(notice);
     const { real, stubs } = logs(proj);
     if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
-      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+      (real.length >= CURATE_AT && !bgCovers(proj) ? ' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   if (global) for (const [rel, p] of rulesOf('global')) add(p.body.trim(), 'rule', rel);
   if (proj) for (const [rel, p] of rulesOf(proj)) add(p.body.trim(), 'rule', rel);

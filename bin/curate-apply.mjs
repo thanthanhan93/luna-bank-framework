@@ -5,15 +5,35 @@ import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './util.mjs';
-import { lessonGroups, groupSrc } from './curate-lib.mjs';
+import { lessonGroups, groupSrc, noteRoot, reportPath, reportSrc, WRITES } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
 import { today } from './time.mjs';
+import { staleLogs, dropUnits } from './curate-stale.mjs';
+
+// Staged runs only: units whose log changed since prep must not be reviewed or stamped.
+// show: drop them (and what they sourced) and print it; otherwise refuse when anything went stale since --show.
+function reviewStale(R, { show }) {
+  if (!R.staged) return true;
+  const stale = staleLogs(R);
+  if (!stale.size) return true;
+  if (!show) {
+    console.error('bank: curate apply: units went stale since --show; rerun --show');
+    return false;
+  }
+  const out = dropUnits(R, stale);
+  for (const l of out.units) console.log(`dropped stale: ${l}`);
+  for (const t of out.notes) console.log(`dropped note: ${t}`);
+  for (const t of out.drafts) console.log(`dropped draft: ${t}`);
+  return true;
+}
 
 function showDrafts(R, ctx) {
   const { has } = ctx;
+  reviewStale(R, { show: true });
   const draftsFile = join(R.dir, 'drafts.json');
-  if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
+  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -74,11 +94,45 @@ function showDrafts(R, ctx) {
   return 0;
 }
 
+// Staged runs: copy each writer note (new|updated, not vetoed) from the stage dir into the bank.
+// Refuse a note whose bank target exists (new) or moved since R.startCommit (updated); the refused
+// entry's units are dropped without cascade so they are not stamped and a later run re-stages them.
+function promoteNotes(R, ctx, manifest, vetoTargets) {
+  const promoted = [], refused = [];
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  for (const e of Array.isArray(manifest) ? manifest : []) {
+    if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
+    const rel = reportPath(e);
+    const dest = join(BANK, rel), src = join(noteRoot(R), rel);
+    let reason = '';
+    if (e.status === 'new') {
+      if (existsSync(dest)) reason = 'exists';
+    } else if (!existsSync(dest)) reason = 'target-changed';
+    else {
+      try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); } catch { reason = 'target-changed'; }
+    }
+    if (reason) {
+      rmSync(src, { force: true });
+      writeJson(mf, readJson(mf).filter(x => x?.target !== e.target));
+      dropUnits(R, new Set(reportSrc(e)), { cascade: false });
+      console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
+      refused.push({ target: e.target, reason });
+      continue;
+    }
+    mkdirSync(join(dest, '..'), { recursive: true });
+    writeFileSync(dest, readFileSync(src));
+    promoted.push(e);
+  }
+  return { promoted, refused };
+}
+
 function applyChosen(R, ctx) {
   const { o } = ctx;
+  if (!reviewStale(R, { show: false })) return 1;
   const draftsFile = join(R.dir, 'drafts.json');
-  if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
+  // a staged run with no drafts (e.g. noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
     if (
@@ -106,8 +160,8 @@ function applyChosen(R, ctx) {
       return 2;
     }
   }
-  // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
-  // that: new -> rm, updated -> restore from R.startCommit.
+  // Task 18: note veto. Non-staged: the writer already wrote the notes into knowledge/; a veto undoes
+  // that: new -> rm, updated -> restore from R.startCommit. Staged: delete the staged file only.
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
   const vetoed = [];
@@ -122,14 +176,14 @@ function applyChosen(R, ctx) {
     const found = [];
     for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
       const e = byTarget.get(t);
-      if (!e || (e.status !== 'new' && e.status !== 'updated')) {
+      if (!e || !WRITES.includes(e.status)) {
         console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
         return 1;
       }
       found.push(e);
     }
     for (const e of found) {
-      if (e.status !== 'updated') continue;
+      if (R.staged || e.status !== 'updated') continue;
       const rel = join('knowledge', `${e.target}.md`);
       // refuse when the note changed after run start for another reason
       if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
@@ -139,7 +193,9 @@ function applyChosen(R, ctx) {
     }
     for (const e of found) {
       const rel = join('knowledge', `${e.target}.md`);
-      if (e.status === 'new') rmSync(join(BANK, rel));
+      // staged: the bank holds no run output yet, so a veto only discards the staged file
+      if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
+      else if (e.status === 'new') rmSync(join(BANK, rel));
       else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
       vetoed.push({ target: e.target, status: e.status });
     }
@@ -220,11 +276,18 @@ function applyChosen(R, ctx) {
     }
   }
   if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
-  // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
-  // vetoed lands in applied so the commit body reports notes from apply.json.
+  // Non-staged: the writer already wrote every non-skip manifest note into knowledge/.
+  // Staged: promote them from the stage dir. Each entry not vetoed or refused lands in applied
+  // so the commit body reports notes from apply.json.
   const vetoTargets = new Set(vetoed.map(v => v.target));
-  for (const e of Array.isArray(manifest) ? manifest : []) {
-    if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
+  let notes = Array.isArray(manifest) ? manifest : [];
+  if (R.staged) {
+    const { promoted, refused } = promoteNotes(R, ctx, manifest, vetoTargets);
+    notes = promoted;
+    if (refused.length) applyLog.refused = refused;
+  }
+  for (const e of notes) {
+    if (!e?.target || !WRITES.includes(e.status)) continue;
     if (vetoTargets.has(e.target)) continue;
     applyLog.applied.push({ target: e.target, kind: 'note', status: e.status });
   }

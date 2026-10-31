@@ -6,6 +6,7 @@ import { BANK, mds, load2 } from './paths.mjs';
 import { parse, isCuratedText, setFm } from './frontmatter.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
+export const CURATE_AT = 5;
 const CLOSED_TOLERANCE = 5000;
 
 export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });
@@ -76,6 +77,17 @@ export function logState(fullPath, f, p, now = Date.now()) {
     liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
+}
+// Uncurated non-stub logs of a project that are settled (state readable, not fresh): the count `curate --bg` gates on.
+export function settledLogCount(proj, now = Date.now()) {
+  const dir = join(BANK, 'work', proj, 'log');
+  return mds(dir).filter(f => {
+    if (isStub(f)) return false;
+    const t = load2(join(dir, f));
+    if (isCuratedText(t)) return false;
+    const S = logState(join(dir, f), f, parse(t), now);
+    return !!S && !S.fresh;
+  }).length;
 }
 // Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
 export function stubNoise(content) {
