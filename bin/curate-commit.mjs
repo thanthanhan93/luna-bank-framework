@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stampCurated } from './entity/log.mjs';
 import { BANK } from './infra/roots.mjs';
 import { checkData } from './check.mjs';
-import { isStub } from './logs.mjs';
+import { isStub } from './entity/stub.mjs';
 import { syncBank } from './sync.mjs';
 import { readJson } from './infra/util.mjs';
 import { closedTargets } from './backlog.mjs';

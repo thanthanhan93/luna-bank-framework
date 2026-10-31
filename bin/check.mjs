@@ -11,7 +11,7 @@ import { SKILLS_DIR } from './paths.mjs';
 import { parse } from './infra/frontmatter.mjs';
 import { isCuratedText } from './entity/log.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
-import { isStub } from './logs.mjs';
+import { isStub } from './entity/stub.mjs';
 import { lintSkills, skillsWarnings } from './skills-lint.mjs';
 import { isUrlSource } from './infra/util.mjs';
 import { SECRETS } from './infra/secrets.mjs';

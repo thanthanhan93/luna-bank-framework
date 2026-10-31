@@ -6,7 +6,7 @@ import { git, project } from './infra/git.mjs';
 import { dirs, mds, load2, clip, cap } from './infra/fs.mjs';
 import { parse } from './infra/frontmatter.mjs';
 import { isCuratedText, curatedTokens, closedMs, OUTCOME_RE, logSlug } from './entity/log.mjs';
-import { isStub } from './logs.mjs';
+import { isStub } from './entity/stub.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 function recentData(days, deep = true) {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BANK } from './infra/roots.mjs';
 import { project } from './infra/git.mjs';
-import { isStub } from './logs.mjs';
+import { isStub } from './entity/stub.mjs';
 import { claimedBy } from './backlog.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.

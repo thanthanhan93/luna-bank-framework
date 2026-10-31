@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from './testkit.mjs';
-import { extractSignals, stubNoise } from './logs.mjs';
+import { extractSignals, stubNoise } from './entity/stub.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
