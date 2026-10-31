@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { parse } from './frontmatter.mjs';
 
 const INDEX_W = 80, OUT_MAX = 10000; // clip width; output cap in chars (default for cap())
-export { OUT_MAX };
+export { INDEX_W, OUT_MAX };
 export const HOME = homedir(), CFG = join(HOME, '.config', 'luna-bank'); // CFG: `bank setup` links live here
 export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..')); // framework checkout
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
@@ -42,6 +42,7 @@ export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { retu
 export const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 export const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 export const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+export const clipTag = (s, tag) => clip(s, INDEX_W - (tag.length + 1)) + ' ' + tag; // clip to the index width minus the trailing tag, then append it
 export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
   if (s.length < max) return s;
   let n = max - 40;

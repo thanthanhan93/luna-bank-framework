@@ -2,7 +2,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
+import { BANK, mds, load, load2, clipTag, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
@@ -81,13 +81,13 @@ export function indexOutput(proj) {
       const p = load(file); const fm = p && p.fm;
       if (!fm || fm.invalid_at || !fm.summary) continue;
       const name = f.slice(0, -3), bytes = statSync(file).size, tag = costTag(bytes);
-      items.push({ name, bytes, line: clip(`- ${name}: ${fm.summary}`, 80 - (tag.length + 1)) + ' ' + tag });
+      items.push({ name, bytes, line: clipTag(`- ${name}: ${fm.summary}`, tag) });
     }
     if (items.length) groups.push([scope, items]);
   }
   let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i.map(x => x.line)]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => { const tag = costTag(i.reduce((a, x) => a + x.bytes, 0)); return clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`, 80 - (tag.length + 1)) + ' ' + tag; });
+  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => { const tag = costTag(i.reduce((a, x) => a + x.bytes, 0)); return clipTag(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`, tag); });
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
