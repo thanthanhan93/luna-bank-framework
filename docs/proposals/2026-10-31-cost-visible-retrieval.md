@@ -1,6 +1,6 @@
 # Proposal: cost-visible retrieval tiers and a leaner session start
 
-- **Status:** proposed; spec edits pending (awaiting user review)
+- **Status:** accepted; spec edits done
 - **Date:** 2026-10-31
 - **Goal (user's words):** "Every retrieval tier (index row, chunk, full note, transcript) shows its ~token cost so the agent chooses what to read, and session start injects only what pays for itself."
 - **Scope of this proposal:** cost visibility on every tier, plus removal of the resume duplicates (glossary, protocol, index).

@@ -54,7 +54,8 @@ curate/decisions.jsonl                    # /curate decision ledger: user declin
 
 `recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
-Session-start context prints one `recent (2d): ...` slug line.
+Each log entry line ends with the log file's `~Nt` tag; the aggregate stub line `stubs (pointer): N, newest <path> ~Nt` carries the tag of the newest stub's raw transcript, only when that transcript is an existing file (none for opencode `opencode session export` pointers, `?` or a missing file).
+Session-start context prints one `recent (2d): ...` slug line, with no tag.
 
 No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/context.mjs` and `bin/check.mjs`.
 
@@ -123,9 +124,11 @@ Status is derived, not a field:
 
 ## Session start
 
-Context is about 5-6k tokens:
+Context is about 5-6k tokens on `startup`, `clear` and `compact`.
+`resume` re-injects only what `context rules` prints (items 1, 3 and 4 and the `recent` line); glossary, protocol and INDEX are already in the resumed transcript.
+Items:
 1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Budget 100 body lines in total (frontmatter not counted), script-enforced.
-2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
+2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. Row format `- <name>: <summary> ~Nt`: the summary is clipped so the whole row, tag included, is at most 80 chars. At most 120 lines (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic, `- knowledge/<scope>: N notes (<names>) ~Nt`, the tag covering the summed bytes of the scope's notes. The tag is `~` + `ceil(bytes/4)` + `t` for the note file's UTF-8 size: an estimate of its read cost, not a billing number, never stored in frontmatter.
 3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
 4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
@@ -174,7 +177,7 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 ## Retrieval
 
-`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
+`bank search` over `knowledge/` prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`; the tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number). The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate. (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
 `ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first (shipped as `bank search`, [ADR 0036](../../adr/0036-ollama-embeddings.md)); then semantic search on the same trigger.
 
