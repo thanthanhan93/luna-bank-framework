@@ -9,9 +9,12 @@ const t = () => tmp('bank-oc-');
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;
-// Not recorded (both runs hit a provider quota or work-context error before a step finished): session.execution.succeeded, session.step.ended and its `tokens` field, session.deleted, hooks.compaction.
-// Those reuse the recorded envelope with a swapped type and session; the `tokens` placement is a guess until re-recorded (backlog code-architecture-bank-entities-core-layer-folders-hot-path).
-const ev = (type, sessionID, data = {}) => ({ ...fx('event.session.execution.started'), type, data: { sessionID, ...data } });
+// Not recorded: session.deleted, hooks.compaction (the recorded `opencode run` emitted no session.deleted; compaction needs a long session).
+// ev() builds one event from the recorded envelope of its type (session.step.ended and session.execution.succeeded are recorded; `tokens` sits in data) with a swapped session and data; an unrecorded type reuses the execution.started envelope (backlog re-record-opencode-and-pi-compaction-and-step-end-adapter-fi).
+const ev = (type, sessionID, data = {}) => {
+  const rec = existsSync(new URL(`./fixtures/event.${type}.json`, import.meta.url)) ? fx(`event.${type}`) : fx('event.session.execution.started');
+  return { ...rec, type, data: { ...rec.data, sessionID, ...data } };
+};
 const bank = t();
 const kput = mkput(0), put = (rel, s) => kput(bank, rel, s);
 const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
@@ -208,6 +211,15 @@ test('recorded events: the real stream and the recorded session.get reply run th
   await new Promise(f => setTimeout(f, 300));
   assert.equal((await p.stubs(0)).length, 0);
   assert.match(await p.system(REC_SID), /# Memory bank protocol/);
+});
+
+test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', async () => {
+  const p = await stubEnv(), end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
+  assert.ok(step.data.tokens.input < 150000); // the recorded step is a small turn
+  p.emit(step); p.emit(end);
+  const [s] = await p.stubs();
+  assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
+  assert.doesNotMatch(await p.system(end.data.sessionID), /context-guard/);
 });
 
 test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are written as <n>-<kind>.json', async () => {
