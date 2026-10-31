@@ -71,33 +71,37 @@ test('map.md: every hook event is in the Mental model section', () => {
   for (const e of events) assert.ok(m[1].includes(`\`${e}\``), `add \`${e}\` (backticked) to docs/map.md Mental model and main flows`);
 });
 
-// CLAUDE.md ## Design rules, enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
+// CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const LEAVES = ['bin/paths.mjs', 'bin/frontmatter.mjs', 'bin/logs.mjs', 'bin/secrets.mjs', 'bin/time.mjs', 'bin/util.mjs', 'bin/curate-lib.mjs'];
-const designFiles = () => { // non-test .mjs under bin/, recursive, repo-relative
+const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
+const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
+const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
   const out = [];
-  const walk = dir => {
-    for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
-      const rel = `${dir}/${e.name}`;
-      if (e.isDirectory()) walk(rel);
-      else if (e.name.endsWith('.mjs') && !e.name.endsWith('.test.mjs') && e.name !== 'testkit.mjs') out.push(rel);
-    }
-  };
-  walk('bin');
+  for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) out.push(...walkFiles(rel, accept));
+    else if (accept(rel, e.name)) out.push(rel);
+  }
   return out;
 };
+const isDesignSource = path => path.endsWith('.mjs') && !path.endsWith('.test.mjs') && path.split('/').pop() !== 'testkit.mjs';
+const designFiles = () => walkFiles('bin', isDesignSource); // non-test .mjs under bin/, recursive, repo-relative
 const src = f => readFileSync(resolve(root, f), 'utf8');
 const resolveSpec = (from, spec) => { // 'bin/cmd/x.mjs' + '../paths.mjs' -> 'bin/paths.mjs'
   const parts = from.split('/').slice(0, -1);
   for (const s of spec.split('/')) { if (s === '.') continue; if (s === '..') parts.pop(); else parts.push(s); }
   return parts.join('/');
 };
+const importSpecs = line => [...line.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](\.[^'"]*)['"]/g)] // one source line -> [{spec, dynamic, require}] for relative specifiers
+  .map(m => ({ spec: m[1], dynamic: /^import\s*\(/.test(m[0]), require: /^require\b/.test(m[0]) }));
 const graphFrom = files => { // Map<path, text> -> Map<path, [{t, at, dynamic}]>: relative imports (static `from`, bare `import`, dynamic `import()`) to known files
   const g = new Map([...files.keys()].map(f => [f, []]));
   for (const [f, text] of files) for (const [i, line] of text.split('\n').entries())
-    for (const m of line.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)['"](\.[^'"]+)['"]/g)) {
-      const t = resolveSpec(f, m[1]);
-      if (g.has(t) && t !== f) g.get(f).push({ t, at: `${f}:${i + 1}`, dynamic: /^import\s*\(/.test(m[0]) });
+    for (const { spec, dynamic, require } of importSpecs(line)) {
+      if (require) continue;
+      const t = resolveSpec(f, spec);
+      if (g.has(t) && t !== f) g.get(f).push({ t, at: `${f}:${i + 1}`, dynamic });
     }
   return g;
 };
@@ -124,17 +128,17 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
   const cycle = findCycle(g);
   if (cycle) bad.push(`cycle ${cycle.join(' -> ')} - break it by moving the shared piece down a layer`);
   for (const [f, es] of g) for (const { t, at } of es) {
-    if ((t === 'bin/bank.mjs' || t === 'bin/registry.mjs') && !(f === 'bin/bank.mjs' && t === 'bin/registry.mjs'))
+    if (ENTRY.includes(t) && !(f === ENTRY_MAIN && t === ENTRY_REGISTRY))
       bad.push(`${at}: ${f} imports ${t} - entry modules take no importers; move the shared piece down a layer`);
     if (LEAVES.includes(f) && !LEAVES.includes(t))
       bad.push(`${at}: leaf ${f} imports non-leaf ${t} - leaves import only leaf owners; route through a domain module or push the code into a leaf`);
   }
-  assert.ok(!bad.length, `violates CLAUDE.md ## Design rules (one-way imports):\n${bad.join('\n')}`);
+  assert.ok(!bad.length, `violates CODING_STANDARDS.md "Rules for new code" (one-way imports):\n${bad.join('\n')}`);
 });
 
 // One table of invariants (re: matches the invariant's defining source text, so a private copy is caught even renamed).
 // owner = today's single owner file (entries without one have no single owner yet); target = the file that owns it after migration.
-// structure[owners] (below) supersedes the strict OWNERS test as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
+// structure[owners] (below) supersedes the strict test `design rules: one owner per invariant` as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
 const INVARIANTS = [
   { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
   { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
@@ -162,7 +166,7 @@ test('design rules: one owner per invariant', () => {
     if (!(found.length === 1 && found[0].startsWith(`${owner}:`)))
       bad.push(`invariant '${invariant}' must live only in ${owner}, found in: ${found.join(', ') || 'nowhere (owner lost it)'}`);
   }
-  assert.ok(!bad.length, `violates CLAUDE.md ## Design rules (one owner per invariant):\n${bad.join('\n')}`);
+  assert.ok(!bad.length, `violates CODING_STANDARDS.md "Rules for new code" (one owner per invariant):\n${bad.join('\n')}`);
 });
 
 // Structure tests (migration step 1, WARN mode): docs/proposals/2026-10-31-code-architecture.md 5B
@@ -174,8 +178,8 @@ const layerOf = path => {
   const m = path.match(/^bin\/([^/]+)(\/|$)/);
   if (!m) return null;
   if (m[2] === '/') return LAYER_DIRS.includes(m[1]) ? m[1] : null;
-  if (path === 'bin/bank.mjs' || path === 'bin/registry.mjs') return 'entry';
-  return path.endsWith('.mjs') && !path.endsWith('.test.mjs') && path !== 'bin/testkit.mjs' ? 'unplaced' : null;
+  if (ENTRY.includes(path)) return 'entry';
+  return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
 const FAIL_MODE = new Set([]); // rules failing now; later calls add to it
@@ -208,7 +212,7 @@ test('designFiles: recursive non-test sources under bin/', () => {
   assert.ok(files.length > 10, `expected >10 files, got ${files.length}`);
   assert.ok(files.includes('bin/bank.mjs'));
   assert.ok(files.some(p => p.startsWith('bin/cmd/')));
-  assert.ok(!files.some(p => p.endsWith('.test.mjs') || p.endsWith('testkit.mjs') || p.endsWith('serve.html')));
+  assert.ok(files.every(p => p.endsWith('.mjs') && !p.endsWith('.test.mjs') && !p.endsWith('testkit.mjs')), 'walk returned a non-.mjs, test or testkit file');
 });
 
 test('layerOf: folder -> layer', () => {
@@ -339,7 +343,7 @@ test('checkOwners: copies outside the target file on synthetic input', () => {
 });
 
 // Rule 3: hot path (proposal 3B). Hot set is derived from hooks.json and the adapters, never hand-listed.
-// Allowed layers inside a hot closure: entity, infra, source. `source/` is allowed for every hot module pending
+// Allowed layers inside a hot closure: entity, infra, source, and unplaced (listed once as a diagnostic, not a violation). `source/` is allowed for every hot module pending
 // Open question 2 (proposal), and exit-0 of `context` is not tested here.
 const hookTokens = hooksJson => { // parsed hooks.json -> word after `bank.mjs` in every command string
   const out = [];
@@ -370,7 +374,7 @@ const HOT_LAYERS = ['entity', 'infra', 'source', 'unplaced'];
 const walkHot = (g, hot, commands) => { // -> { violations, unplaced }
   const violations = [], unplaced = new Set();
   const nameOf = new Map([...commands].map(([n, p]) => [p, n]));
-  for (const { t, at, dynamic } of g.get('bin/registry.mjs') ?? []) {
+  for (const { t, at, dynamic } of g.get(ENTRY_REGISTRY) ?? []) {
     const n = nameOf.get(t);
     if (!dynamic && n && !hot.includes(n)) violations.push(`${at}: registry statically imports cold cmd ${n} (${t})`);
   }
@@ -500,26 +504,17 @@ const checkBoundary = files => { // Map<path, text> -> 'file:line: imports <spec
   const bad = [];
   for (const [f, text] of files)
     for (const [i, line] of text.split('\n').entries())
-      for (const m of line.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](\.[^'"]*)['"]/g))
-        if (resolveSpec(f, m[1]).startsWith('bin/'))
-          bad.push(`${f}:${i + 1}: imports ${m[1]} - adapters and hooks spawn bin/bank.mjs, they never import bin/`);
+      for (const { spec } of importSpecs(line))
+        if (resolveSpec(f, spec).startsWith('bin/'))
+          bad.push(`${f}:${i + 1}: imports ${spec} - adapters and hooks spawn bin/bank.mjs, they never import bin/`);
   return bad;
 };
 
 // Test files are skipped: adapter tests legitimately import ../../bin/testkit.mjs.
 // hooks/ holds only hooks.json today (no imports), so the scan covers adapters/ in practice.
-const boundaryFiles = () => {
-  const out = new Map();
-  const walk = dir => {
-    for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
-      const rel = `${dir}/${e.name}`;
-      if (e.isDirectory()) walk(rel);
-      else if (/\.(js|mjs|ts)$/.test(e.name) && !/\.test\.(js|mjs|ts)$/.test(e.name)) out.set(rel, src(rel));
-    }
-  };
-  for (const dir of ['adapters', 'hooks']) if (existsSync(resolve(root, dir))) walk(dir);
-  return out;
-};
+const boundaryFiles = () => new Map(['adapters', 'hooks'].filter(dir => existsSync(resolve(root, dir)))
+  .flatMap(dir => walkFiles(dir, (rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)))
+  .map(rel => [rel, src(rel)]));
 
 test('structure[boundary]: adapters and hooks never import bin/', t => {
   report(t, 'boundary', checkBoundary(boundaryFiles()));
