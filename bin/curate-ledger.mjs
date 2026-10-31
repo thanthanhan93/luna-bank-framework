@@ -10,18 +10,20 @@ import { one } from './util.mjs';
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
 export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm(d.summary)].join('\0');
 
+const draftLayer = layer => layer === 'rule' || layer === 'skill';
+
 // Returns problems ([] = ok). Enums come from curate-lib (one owner per invariant); target is required (R9).
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];
-  if (d.layer !== 'rule' && d.layer !== 'note') p.push(`layer '${d.layer}' must be rule|note`);
+  if (!draftLayer(d.layer) && d.layer !== 'note') p.push(`layer '${d.layer}' must be rule|note|skill`);
   if (typeof d.target !== 'string' || !d.target.trim()) p.push('target must be a non-empty string');
   if (!['new', 'edit', 'skip'].includes(d.kind)) p.push(`kind '${d.kind}' must be new|edit|skip`);
-  if ((d.kind === 'new' || d.kind === 'edit') && d.layer !== 'rule') p.push(`kind '${d.kind}' only allowed on the rule layer`);
+  if ((d.kind === 'new' || d.kind === 'edit') && !draftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule and skill layers`);
   if (d.kind === 'skip') {
     if (typeof d.skip !== 'string' || !d.skip.trim()) p.push('kind skip requires skip');
     else {
-      const ok = d.layer === 'rule' ? DRAFT_SKIPS : SKIP_REASONS;
+      const ok = draftLayer(d.layer) ? DRAFT_SKIPS : SKIP_REASONS;
       if (!ok.includes(d.skip)) p.push(`skip '${d.skip}' not in ${ok.join('|')}`);
     }
   } else if (d.skip !== undefined) p.push('skip set but kind is not skip');
@@ -158,7 +160,7 @@ export function sliceFor(decisions, layer, now = new Date()) {
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {
     const line = d.kind === 'skip'
-      ? (layer === 'rule'
+      ? (draftLayer(layer)
         ? `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary || d.reason)}`
         : `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary)} | ${clip80(d.reason)}`)
       : `${d.date} declined-${d.kind} ${d.target} | ${clip80(d.summary)} | reason: ${clip80(d.reason)} | src: ${d.src} | run: ${d.run}`;
