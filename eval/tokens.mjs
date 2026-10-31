@@ -28,3 +28,65 @@ export function pairResults(events) {
   }
   return { pairs, unmatched };
 }
+
+const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
+const SEARCH_RE = /bank\.mjs\\?"?\s+search/;
+const RETRIEVAL_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash']);
+
+// gold path named in s: bank-relative suffix, so a match starts at string start or after '/'.
+const goldIn = (s, gold) => gold.find(g => { for (let i = s.indexOf(g); i >= 0; i = s.indexOf(g, i + 1)) if (i === 0 || s[i - 1] === '/') return true; return false; });
+const lines = t => String(t ?? '').split('\n');
+
+// Retrieval units {tok, useful, named} from the INDEX text and the tool pairs; useful/total tokens of INDEX + knowledge retrieval.
+export function usefulOf({ pairs, index }, gold) {
+  const units = []; // {tok, useful, named}
+  let scope = '';
+  for (const line of lines(index)) {
+    if (!line) continue;
+    const h = /^## (.+)$/.exec(line);
+    if (h) scope = h[1].trim();
+    const row = /^- ([^:\s]+):/.exec(line);
+    const useful = !!row && !line.startsWith('- knowledge/') && gold.includes(`knowledge/${scope}/${row[1]}.md`);
+    units.push({ tok: est(line), useful, named: false });
+  }
+  const seen = new Set();
+  for (const p of pairs ?? []) {
+    if (!RETRIEVAL_TOOLS.has(p.name)) continue;
+    const input = p.input ?? {};
+    const js = JSON.stringify(input);
+    const where = String(input.file_path ?? input.path ?? input.command ?? '');
+    if (where.includes('/protocol/') || where.includes(PROTOCOL_DIR) || js.includes('/protocol/')) continue;
+    const cmd = String(input.command ?? '');
+    const isSearch = p.name === 'Bash' && (SEARCH_RE.test(cmd) || SEARCH_RE.test(js));
+    const goldHit = goldIn(js.replace(/\\\//g, '/'), gold);
+    if (!(js.includes('knowledge') || isSearch || js.includes('/docs/') || goldHit)) continue;
+    const text = p.text ?? '';
+    const whole = file => { // one whole-text unit; useful only on first read of a gold file
+      const g = goldIn(file, gold);
+      units.push({ tok: est(text), useful: !!g && !seen.has(g), named: !!g });
+      if (g) seen.add(g);
+    };
+    if (p.name === 'Read') whole(String(input.file_path ?? ''));
+    else if (p.name === 'Glob') units.push({ tok: est(text), useful: false, named: false });
+    else if (p.name === 'Grep' || (p.name === 'Bash' && !isSearch && /\b(rg|grep)\b/.test(cmd))) {
+      for (const l of lines(text)) { if (!l) continue; const g = goldIn(l, gold); units.push({ tok: est(l), useful: !!g, named: !!g }); }
+    } else if (isSearch) {
+      let block = null;
+      const flush = () => { if (block) { const g = goldIn(block[0], gold); units.push({ tok: est(block.join('\n')), useful: !!g, named: !!g }); } block = null; };
+      for (const l of lines(text)) {
+        if (l.startsWith('# mode:')) { flush(); units.push({ tok: est(l), useful: false, named: false }); }
+        else if (l && !/^\s/.test(l)) { flush(); block = [l]; }
+        else if (block) block.push(l);
+        else if (l) units.push({ tok: est(l), useful: false, named: false });
+      }
+      flush();
+    } else if (p.name === 'Bash' && /\b(cat|head)\b/.test(cmd) && goldIn(cmd, gold)) whole(cmd);
+    else units.push({ tok: est(text), useful: false, named: false });
+  }
+  const ret_tok = units.reduce((a, u) => a + u.tok, 0);
+  const useful_tok = units.reduce((a, u) => a + (u.useful ? u.tok : 0), 0);
+  if (!gold.length) return { ret_tok, useful_tok, useful_pct: null, reached: null };
+  // index-row usefulness is not reaching: only Read/cat/search/rg units that name a gold file
+  const reached = pairs?.length && units.some(u => u.named) ? 1 : 0;
+  return { ret_tok, useful_tok, useful_pct: ret_tok ? useful_tok / ret_tok : 0, reached };
+}

@@ -28,3 +28,35 @@ test('pairResults: array content joined, unmatched counted', () => {
   const r = T.pairResults(ev);
   assert.deepEqual(r.pairs.map(p => [p.id, p.text]), [['a', 'x\ny']]); assert.equal(r.unmatched, 1);
 });
+
+const G = 'knowledge/payments-api/slo.md';
+const A = '/tmp/bankeval-x/bank/' + G;
+const rd = (p, text) => ({ id: p, name: 'Read', input: { file_path: p }, text });
+test('usefulOf: gold Read matches by suffix; repeat read is total only; reached stays 1', () => {
+  const once = T.usefulOf({ pairs: [rd(A, 'x'.repeat(40))], index: '' }, [G]);
+  assert.deepEqual([once.ret_tok, once.useful_tok, once.useful_pct, once.reached], [10, 10, 1, 1]);
+  const twice = T.usefulOf({ pairs: [rd(A, 'x'.repeat(40)), rd(A, 'x'.repeat(40))], index: '' }, [G]);
+  assert.deepEqual([twice.ret_tok, twice.useful_tok, twice.reached], [20, 10, 1]);
+});
+test('usefulOf: non-gold read is total only; protocol reads (incl. protocol knowledge.md) ignored; no gold -> null', () => {
+  const other = rd('/tmp/b/bank/knowledge/payments-api/other.md', 'y'.repeat(40));
+  const proto = rd('/repo/protocol/log.md', 'z'.repeat(400));
+  const protoK = rd('/repo/protocol/knowledge.md', 'w'.repeat(400)); // path contains "knowledge" but is a protocol file
+  const r = T.usefulOf({ pairs: [rd(A, 'x'.repeat(40)), other, proto, protoK], index: '' }, [G]);
+  assert.deepEqual([r.ret_tok, r.useful_tok, r.reached], [20, 10, 1]);
+  const ng = T.usefulOf({ pairs: [other], index: '' }, []);
+  assert.deepEqual([ng.ret_tok, ng.useful_pct, ng.reached], [10, null, null]);
+});
+test('usefulOf: search hit blocks, rg lines, INDEX row', () => {
+  const search = '# mode: fts-only (x)\n' + `${G}\tfts\tbm25=1.00\tslo\n  > p99 is 340ms\n` + 'knowledge/payments-api/other.md\tfts\tbm25=0.5\to\n  > zzz\n';
+  const s = { id: 's', name: 'Bash', input: { command: 'node /f/bin/bank.mjs search slo' }, text: search };
+  const sq = { id: 'q', name: 'Bash', input: { command: 'node "/f/bin/bank.mjs" search slo' }, text: search }; // quoted form agents really run
+  const rg = { id: 'r', name: 'Bash', input: { command: 'rg -n slo /tmp/b/bank/knowledge' }, text: `${A}:3:p99\n/tmp/b/bank/knowledge/payments-api/other.md:1:x` };
+  const index = '# INDEX: header\n## payments-api\n- slo: latency SLO\n- other: other\n';
+  const r = T.usefulOf({ pairs: [s, rg], index }, [G]);
+  assert.ok(r.useful_tok > 0 && r.useful_tok < r.ret_tok); assert.equal(r.reached, 1);
+  const rq = T.usefulOf({ pairs: [sq], index: '' }, [G]); // quoted search command is detected as retrieval, per hit block
+  assert.ok(rq.ret_tok > 0 && rq.useful_tok > 0 && rq.useful_tok < rq.ret_tok); assert.equal(rq.reached, 1);
+  const idxOnly = T.usefulOf({ pairs: [], index }, [G]);
+  assert.ok(idxOnly.useful_tok > 0 && idxOnly.useful_tok < idxOnly.ret_tok); assert.equal(idxOnly.reached, 0);
+});
