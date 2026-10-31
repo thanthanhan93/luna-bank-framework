@@ -132,17 +132,30 @@ test('design rules: one-way imports (acyclic, nothing imports the entry, leaves 
   assert.ok(!bad.length, `violates CLAUDE.md ## Design rules (one-way imports):\n${bad.join('\n')}`);
 });
 
+// One table of invariants (re: matches the invariant's defining source text, so a private copy is caught even renamed).
+// owner = today's single owner file (entries without one have no single owner yet); target = the file that owns it after migration.
+// structure[owners] (below) supersedes the strict OWNERS test as entities land: flip an entry by dropping `owner` and moving the strict check to `target`.
+const INVARIANTS = [
+  { owner: 'bin/logs.mjs', target: 'bin/entity/log.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
+  { owner: 'bin/logs.mjs', target: 'bin/entity/stub.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
+  { owner: 'bin/frontmatter.mjs', target: 'bin/infra/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
+  { owner: 'bin/frontmatter.mjs', target: 'bin/entity/log.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
+  { owner: 'bin/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
+  { owner: 'bin/paths.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
+  { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
+  { target: 'bin/entity/cache.mjs', invariant: '.cache root builder (join(BANK, .cache))', re: String.raw`join\((BANK|bank), *'\.cache'` },
+  { target: 'bin/entity/project.mjs', invariant: 'project-name regex', re: String.raw`\^\\w\[\\w\.-\]\*\$` },
+  { target: 'bin/entity/stub.mjs', invariant: "stub marker literal '-stub-'", re: String.raw`'-stub-'` },
+  { target: 'bin/entity/log.mjs', invariant: 'cwd: field parse', re: String.raw`\^cwd:` },
+  // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
+  { target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
+  { target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
+  { target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
+];
+
 test('design rules: one owner per invariant', () => {
-  const OWNERS = [ // re: matches the invariant's defining source text, so a private copy is caught even renamed
-    { owner: 'bin/logs.mjs', invariant: 'log filename format <yyyy-mm-dd>-<hhmm>-<slug>', re: '\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}' },
-    { owner: 'bin/logs.mjs', invariant: 'stub filename format (-stub-<id>)', re: '\\\\d\\{4\\}-stub-' },
-    { owner: 'bin/frontmatter.mjs', invariant: 'frontmatter parse (FM_RE)', re: '\\^---\\\\r\\?\\\\n' },
-    { owner: 'bin/frontmatter.mjs', invariant: 'curated: stamp parsing', re: 'String\\(fm\\?\\.curated' },
-    { owner: 'bin/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
-    { owner: 'bin/paths.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
-  ];
   const bad = [];
-  for (const { owner, invariant, re } of OWNERS) {
+  for (const { owner, invariant, re } of INVARIANTS.filter(e => e.owner)) {
     const found = [];
     for (const f of designFiles()) for (const [i, line] of src(f).split('\n').entries())
       if (new RegExp(re).test(line)) found.push(`${f}:${i + 1}`);
@@ -288,4 +301,39 @@ test('checkImports: layer edges on synthetic graphs', () => {
   assert.match(f[0], /^cycle bin\/infra\/a\.mjs -> bin\/infra\/b\.mjs -> bin\/infra\/a\.mjs - /);
   // (g) entry -> cmd is allowed
   assert.deepEqual(run({ 'bin/registry.mjs': "import './cmd/a.mjs';\n", 'bin/cmd/a.mjs': '' }), []);
+});
+
+// Rule 2: invariants live in their target owner file (proposal 5B.2). Target files do not exist yet, so every match is a violation = the checklist.
+const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'file:line: <invariant> outside <target>' per matching line in a non-target file
+  const bad = [];
+  for (const { invariant, re, target } of table) {
+    const rx = new RegExp(re);
+    for (const [f, text] of files) if (f !== target)
+      for (const [i, line] of text.split('\n').entries())
+        if (rx.test(line)) bad.push(`${f}:${i + 1}: ${invariant} outside ${target}`);
+  }
+  return bad;
+};
+
+test('structure[owners]: invariants live in their target owner', t => {
+  const files = new Map(designFiles().map(f => [f, src(f)]));
+  for (const { invariant, re } of INVARIANTS)
+    if (![...files.values()].some(text => text.split('\n').some(line => new RegExp(re).test(line))))
+      assert.fail(`stale pattern: '${invariant}' (${re}) matches no real line; the checklist would silently shrink`);
+  report(t, 'owners', checkOwners(INVARIANTS, files));
+});
+
+test('checkOwners: copies outside the target file on synthetic input', () => {
+  const table = [{ invariant: 'run id', re: String.raw`\^\\d\{8\}-`, target: 'bin/entity/run.mjs' }];
+  // (a) copy in bin/x.mjs plus the owner in its target: only the copy is reported
+  const a = checkOwners(table, new Map([
+    ['bin/x.mjs', 'const a = 1;\nconst R = /^\\d{8}-/;\n'],
+    ['bin/entity/run.mjs', 'export const RUN_RE = /^\\d{8}-/;\n'],
+  ]));
+  assert.equal(a.length, 1);
+  assert.match(a[0], /^bin\/x\.mjs:2: /);
+  // (b) the only match sits in the target: no violation
+  assert.deepEqual(checkOwners(table, new Map([['bin/entity/run.mjs', 'export const RUN_RE = /^\\d{8}-/;\n'], ['bin/y.mjs', 'nothing\n']])), []);
+  // (c) exact format: file:line: <invariant> outside <target>
+  assert.deepEqual(checkOwners(table, new Map([['bin/z.mjs', 'a\nb\n/^\\d{8}-/\n']])), ['bin/z.mjs:3: run id outside bin/entity/run.mjs']);
 });
