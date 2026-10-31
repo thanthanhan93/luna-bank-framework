@@ -52,10 +52,11 @@ test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () 
   put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
   put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\nsignals:\n- wrote a note\n');
   put(b, L + '2026-01-01-0300-stub-gggg7777.md', stub('gggg7777', 1, 0));
+  put(b, L + '2026-01-01-0400-stub-hhhh8888.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: hhhh8888\ntranscript: /tmp/x.jsonl\nuser turns: 5\ntool uses: 9\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0100-stub-eeee5555.md', '2026-01-01-0200-stub-ffff6666.md']);
-  assert.deepEqual(u.noise, ['2026-01-01-0300-stub-gggg7777.md']);
+  assert.deepEqual(u.noise, ['2026-01-01-0300-stub-gggg7777.md', '2026-01-01-0400-stub-hhhh8888.md']);
 });
 
 test('prep: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
@@ -169,6 +170,11 @@ test('signals: old-format and new-format stubs both read as signals, not noise',
     assert.notEqual(s, ''); assert.match(s, /tool errors: 1/); assert.match(s, /No such tool available: ExitPlanMode/);
     assert.equal(stubNoise(c), false);
   }
+});
+
+test('stubNoise: files sections without signals are noise', () => {
+  const head = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sess-f7\ntranscript: /tmp/x.jsonl\n';
+  assert.equal(stubNoise(head + 'files modified:\n- /a t1 L3\n'), true);
 });
 
 test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and inline log', async () => {

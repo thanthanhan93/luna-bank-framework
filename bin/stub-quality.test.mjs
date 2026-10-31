@@ -61,7 +61,7 @@ test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', (
   // matched only by heading text in a Write content: stub suppressed, log not closed
   end('aaaa0003-3', [use('Write', { file_path: '/tmp/elsewhere.md', content: '# heading of a log\nDone: x\n' })]);
   assert.ok(!closed('2026-01-01-0000-other.md'));
-  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 0);
+  assert.ok(readdirSync(dir).some(n => /-stub-aaaa0003/.test(n)));
 });
 
 test('log-close: CLI sets marker idempotently without duplicate key', () => {

@@ -117,7 +117,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: repo, input: JSON.stringify(h), encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
 
-  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> no stub (and pre-existing stub removed)
+  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> stub kept, log-paired
   const sidA = 'ses_aaaaaaaa11111111';
   put(bank, 'work/p11/log/2026-01-01-0000-stub-11111111.md', 'stub\n');
   assert.ok(ls().some(f => f.includes('11111111')));
@@ -126,7 +126,8 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't1', name: 'write', state: { status: 'completed', input: { path: join(dir, '2026-01-01-0000-real.md') } } }] }
   ] });
   stub({ session_id: sidA, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('11111111')), false);
+  assert.equal(ls().some(f => f.includes('11111111')), true);
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('11111111'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
   // (b) apply_patch with a RELATIVE *** Add File: path into the log dir resolved from cwd -> wrote
   const sidB = 'ses_aaaaaaaa22222222';
@@ -136,7 +137,8 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't2', name: 'apply_patch', state: { status: 'completed', input: { patchText: `*** Add File: ${relPath}\n+ # heading\n` } } }] }
   ] });
   stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('22222222')), false);
+  assert.equal(ls().some(f => f.includes('22222222')), true);
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('22222222'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
   // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s: no signals (denied: kept); one real tool error: signals at turn end
   const sidC = 'ses_aaaaaaaa33333333';
