@@ -1,4 +1,4 @@
-// Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs, paths.mjs.
+// Background-curate run state: status.json per run dir, the open-run listing, the atomic lock and the start gate. Domain module; imports node: builtins, util.mjs, logs.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts over the run's waves) so a live run is never reclaimed as failed.
 import { existsSync, readdirSync, mkdirSync, rmSync, statSync, accessSync, readFileSync, writeFileSync, constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +6,9 @@ import { join, delimiter } from 'node:path';
 import { readJson, writeJson } from './util.mjs';
 import { CURATE_AT, settledLogCount } from './logs.mjs';
 
-export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5;
+export const READY_EXPIRY_MS = 7 * 864e5, RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
+// One window boundary for every `at`-based window (cooldown, notice expiry): strictly younger than the window.
+const within = (at, windowMs, now) => now - at < windowMs;
 
 export const ERROR_MAX = 300;
 export function writeStatus(runDir, s) {
@@ -41,14 +43,14 @@ export function openRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
-// Newest run (by dir name) of the project that is ready, or failed with `at` within READY_EXPIRY_MS. The returned status carries the effective state (a stale running run reads as failed).
+// Newest run (by dir name) of the project, shown only when it is ready or failed within READY_EXPIRY_MS; anything newer-and-else (reviewed, running, expired) hides older runs, so null. The returned status carries the effective state (a stale running run reads as failed).
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
   for (const run of readdirSync(cacheDir).sort().reverse()) {
     const dir = join(cacheDir, run), s = readStatus(dir);
     if (!s || s.project !== project) continue;
     const state = runState(dir, now);
-    if (state === 'ready' || (state === 'failed' && now - s.at <= READY_EXPIRY_MS)) return { run, status: { ...s, state } };
+    return state === 'ready' || (state === 'failed' && within(s.at, READY_EXPIRY_MS, now)) ? { run, status: { ...s, state } } : null;
   }
   return null;
 }
@@ -59,10 +61,19 @@ function recentFailure(cacheDir, project, now) {
   let best = null;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.project !== project || runState(dir, now) !== 'failed' || now - s.at >= FAILED_COOLDOWN_MS) continue;
+    if (!s || s.project !== project || runState(dir, now) !== 'failed' || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
     if (!best || s.at > best.at) best = { at: s.at, step: s.step };
   }
   return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };
+}
+
+// Delete failed, expired and reviewed runs whose status is older than PRUNE_AFTER_MS. Running and ready runs, runs without status.json and non-run entries (bg.lock, bg.log) stay.
+export function pruneRuns(cacheDir, now = Date.now()) {
+  if (!existsSync(cacheDir)) return;
+  for (const run of readdirSync(cacheDir)) {
+    const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
+    if ((state === 'failed' || state === 'expired' || state === 'reviewed') && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export const LOCK_STALE_MS = RUN_STALE_MS; // one constant: a live driver's lock is never reclaimed
@@ -96,5 +107,7 @@ export function gate({ project, cacheDir, now = Date.now(), which = onPath }) {
   if (open.some(r => r.state === 'ready')) return { ok: false, reason: 'unreviewed' };
   const failed = recentFailure(cacheDir, project, now);
   if (failed) return { ok: false, reason: 'cooldown', ...failed };
-  return takeLock(cacheDir, now) ? { ok: true } : { ok: false, reason: 'locked' };
+  if (!takeLock(cacheDir, now)) return { ok: false, reason: 'locked' };
+  pruneRuns(cacheDir, now);
+  return { ok: true };
 }

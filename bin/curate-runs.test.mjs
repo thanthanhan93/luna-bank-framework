@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { writeFileSync, mkdirSync, utimesSync } from 'node:fs';
+import { writeFileSync, mkdirSync, utimesSync, existsSync } from 'node:fs';
 import { tmp, mkbank, put } from './testkit.mjs';
 import { writeJson } from './util.mjs';
 
 // One fixture bank per file: logs.mjs pins BANK from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, FAILED_COOLDOWN_MS, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
+const { writeStatus, readStatus, runState, openRuns, takeLock, releaseLock, gate, pruneRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, LOCK_STALE_MS, RUN_STALE_MS, noticeRun } = await import('./curate-runs.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -165,4 +165,55 @@ test('noticeRun: recent failed run is returned; the newest of two runs wins', ()
   assert.equal(n.run, 'r3');
   assert.equal(n.status.state, 'failed');
   assert.equal(n.status.step, 'write');
+});
+
+test('noticeRun: a newer reviewed run of the project hides an older failed run', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'failed', step: 'write', at: now - 2 * D } });
+  mkrun(c, 'r2', { status: { state: 'ready', at: now - D }, committed: true });
+  assert.equal(noticeRun(c, 'p', now), null);
+});
+
+test('window boundary: a failure exactly FAILED_COOLDOWN_MS old is out of the cooldown; exactly READY_EXPIRY_MS old is out of the notice', () => {
+  logs('g6', 5);
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r', { project: 'g6', status: { state: 'failed', step: 'extract', at: now - FAILED_COOLDOWN_MS } });
+  assert.deepEqual(gate({ project: 'g6', cacheDir: c, which: yes, now }), { ok: true });
+  c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'write', at: now - 7 * D } });
+  assert.equal(noticeRun(c, 'p', now), null);
+  c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'write', at: now - 7 * D + 1 } });
+  assert.equal(noticeRun(c, 'p', now).run, 'r');
+});
+
+test('pruneRuns: failed, expired and reviewed runs older than 30 days go; running, ready, fresh and legacy runs stay', () => {
+  const c = tmp(), now = Date.now(), old = now - PRUNE_AFTER_MS - D;
+  assert.equal(PRUNE_AFTER_MS, 30 * D);
+  mkrun(c, 'failed-old', { status: { state: 'failed', step: 'x', at: old } });
+  mkrun(c, 'expired-old', { status: { state: 'ready', at: old } });
+  mkrun(c, 'reviewed-old', { status: { state: 'ready', at: old }, committed: true });
+  mkrun(c, 'failed-new', { status: { state: 'failed', step: 'x', at: now - D } });
+  mkrun(c, 'ready-new', { status: { state: 'ready', at: now - 6 * D } });
+  mkrun(c, 'running-new', { status: { state: 'running', at: now - H } });
+  mkrun(c, 'legacy');
+  mkdirSync(join(c, 'bg.lock'));
+  pruneRuns(c, now);
+  for (const gone of ['failed-old', 'expired-old', 'reviewed-old']) assert.ok(!existsSync(join(c, gone)), gone);
+  for (const kept of ['failed-new', 'ready-new', 'running-new', 'legacy', 'bg.lock']) assert.ok(existsSync(join(c, kept)), kept);
+});
+
+test('gate: a successful lock take prunes old runs; a refused gate does not', () => {
+  logs('g7', 5);
+  const now = Date.now(), old = now - PRUNE_AFTER_MS - D;
+  const c = tmp();
+  mkrun(c, 'old', { project: 'other', status: { state: 'failed', step: 'x', at: old } });
+  assert.deepEqual(gate({ project: 'g7', cacheDir: c, which: yes, now }), { ok: true });
+  assert.ok(!existsSync(join(c, 'old')));
+  const c2 = tmp();
+  mkrun(c2, 'old', { project: 'other', status: { state: 'failed', step: 'x', at: old } });
+  mkrun(c2, 'busy', { project: 'other', status: { state: 'running', at: now } });
+  assert.equal(gate({ project: 'g7', cacheDir: c2, which: yes, now }).ok, false);
+  assert.ok(existsSync(join(c2, 'old')));
 });
