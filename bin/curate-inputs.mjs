@@ -5,10 +5,10 @@
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { homedir } from 'node:os';
 import { FM_RE } from './frontmatter.mjs';
 import { indexOutput, rulesOf } from './context.mjs';
+import { FRAMEWORK_SKILLS_DIR } from './paths.mjs';
+import { skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './curate-ledger.mjs';
 
@@ -62,8 +62,8 @@ export function curateInputs(R, ctx, opts = {}) {
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
   const skills = skillLines(opts.skillsDirs || [
-    join(fileURLToPath(new URL('..', import.meta.url)), 'agent-skills'), // repo skills
-    join(homedir(), '.claude', 'skills'), // installed skills (symlinked dirs count)
+    FRAMEWORK_SKILLS_DIR, // repo skills
+    skillsHome(), // installed skills (symlinked dirs count)
   ]);
   writeFileSync(join(R.dir, 'skills.txt'), skills.map(s => `${s}\n`).join(''));
   return 0;

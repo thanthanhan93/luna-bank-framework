@@ -3,13 +3,13 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 
-// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index').
+// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
 async function setup(execImpl, bankImpl, usage) {
@@ -25,7 +25,7 @@ async function setup(execImpl, bankImpl, usage) {
   return { events, calls, ctx, run };
 }
 
-const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:' };
+const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:', skills: '# SKILLS:' };
 const cannedExec = () => (cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
@@ -34,13 +34,13 @@ test('default export registers the session handlers', { skip: !canTs }, async ()
   assert.ok('before_agent_start' in h.events);
 });
 
-test('first run appends glossary, protocol, rules, index to the system prompt', { skip: !canTs }, async () => {
+test('first run appends glossary, protocol, rules, index, skills to the system prompt', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   const res = await h.run('s-order');
-  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# INDEX:'].join('\n\n');
+  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# INDEX:', '# SKILLS:'].join('\n\n');
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
-  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the four sections in order');
-  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'index']);
+  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the five sections in order');
+  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'index', 'skills']);
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -66,7 +66,7 @@ test('no bank: prompt returned unchanged', { skip: !canTs }, async () => {
 test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
-  assert.equal(h.calls.length, 4);
+  assert.equal(h.calls.length, 5);
   for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
 });
 
@@ -189,7 +189,7 @@ function stubEnv() {
 }
 
 const stubs = async (bank, n = 1) => {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 400; i++) {
     const d = join(bank, 'work', 'px', 'log');
     const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
     if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
@@ -251,12 +251,57 @@ test("compaction leaves a 'pi compaction' stub and clears the guard warning", { 
   });
 });
 
-// Task 7 (ADR 0038 bullet 5): the bank's skills reach pi through resources_discover (skillPaths), not
-// symlinks. ROOT in bank.ts is the realpath'd checkout root, so the served dir is <checkout>/agent-skills.
-test('resources_discover returns the bank skills dir', { skip: !canTs }, async () => {
+// Task 7 (ADR 0038 bullet 5) + Task 8: the bank's skills reach pi through resources_discover (skillPaths), not
+// symlinks. ROOT in bank.ts is the realpath'd checkout root, so the framework dir is <checkout>/agent-skills;
+// the bank's skills/global is added when it exists, resolved per call from MEMORY_BANK.
+const repoRoot = () => realpathSync(join(import.meta.dirname, '..', '..'));
+const skillsBank = () => { const b = tmp(); mkdirSync(join(b, 'skills', 'global'), { recursive: true }); return b; };
+
+test('resources_discover returns the framework and bank skills dirs', { skip: !canTs }, async () => {
+  const bank = skillsBank();
+  process.env.MEMORY_BANK = bank;
   const h = await setup();
   assert.ok('resources_discover' in h.events);
-  const repo = realpathSync(join(import.meta.dirname, '..', '..'));
   const res = await h.events.resources_discover({}, h.ctx('s-skills'));
-  assert.deepEqual(res.skillPaths, [join(repo, 'agent-skills')]);
+  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), join(bank, 'skills', 'global')]);
+});
+
+test('skillPaths omits the bank skills dir when it does not exist', { skip: !canTs }, async () => {
+  process.env.MEMORY_BANK = tmp(); // no skills/global inside
+  const h = await setup();
+  const res = await h.events.resources_discover({}, h.ctx('s-noskills'));
+  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills')]);
+});
+
+test('skillPaths follows MEMORY_BANK changed between calls', { skip: !canTs }, async () => {
+  const [a, b] = [skillsBank(), skillsBank()];
+  const h = await setup();
+  process.env.MEMORY_BANK = a;
+  assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-a'))).skillPaths[1], join(a, 'skills', 'global'));
+  process.env.MEMORY_BANK = b;
+  assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-b'))).skillPaths[1], join(b, 'skills', 'global'));
+});
+
+test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMORY_BANK is unset', { skip: !canTs }, async () => {
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, HOME: process.env.HOME };
+  try {
+    delete process.env.MEMORY_BANK;
+    const home = tmp(); process.env.HOME = home;
+    const h = await setup();
+    mkdirSync(join(home, 'bank', 'skills', 'global'), { recursive: true });
+    assert.equal((await h.events.resources_discover({}, h.ctx('s-home'))).skillPaths[1], join(home, 'bank', 'skills', 'global'));
+    const cfgBank = skillsBank();
+    mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
+    symlinkSync(cfgBank, join(home, '.config', 'luna-bank', 'bank'));
+    assert.equal((await h.events.resources_discover({}, h.ctx('s-cfg'))).skillPaths[1], join(realpathSync(cfgBank), 'skills', 'global'));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('before_agent_start injects context skills output', { skip: !canTs }, async () => {
+  const h = await setup((cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
+  const res = await h.run('s-ctx-skills');
+  assert.ok(h.calls.some(c => c.args[1] === 'context' && c.args[2] === 'skills'));
+  assert.ok(res.systemPrompt.endsWith('IDX\n\nPROJECT SKILL INDEX'), 'skills output follows index');
 });

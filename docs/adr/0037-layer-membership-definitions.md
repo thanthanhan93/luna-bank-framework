@@ -1,6 +1,6 @@
 # 0037: Layer membership defined by intrinsic properties, priced by load cost
 
-- **Status:** accepted 2026-10-30 (M+L critic review 2026-10-30, user accepted after two fix passes); amends [0032](0032-memory-bank.md) (RULES and KNOWLEDGE definitions, "a lesson's `source` must be external evidence")
+- **Status:** accepted 2026-10-30 (M+L critic review 2026-10-30, user accepted after two fix passes); amends [0032](0032-memory-bank.md) (RULES and KNOWLEDGE definitions, "a lesson's `source` must be external evidence"); amended by [docs/proposals/2026-10-30-skills-layer.md](../proposals/2026-10-30-skills-layer.md)
 - **Date:** 2026-10-30
 - **Source:** design discussions with the user 2026-10-29/30 ("bạn cố phủ định nó vào definition làm def ko còn tính bao quát"; "mỗi agent/model thì train khác nhau"); Hoare-triple audit of all 36 rules (4 failures, all trigger-side); four critic reviews 2026-10-30 (two opus on the design doc, M+L on this ADR; fixes folded in); full reasoning in [the proposal](../proposals/2026-10-30-rule-skill-knowledge-definitions.md), same PR
 
@@ -25,7 +25,7 @@ All three layers patch agent blind spots: rules patch situations the agent would
 
 Scope is part of the cost, decided after the four conditions: route by the trigger's recurrence domain (one project's context → that project; any project → global); unsure → project, since a narrow error is recoverable and a broad one wastes silently.
 
-**Skill — content plus a trigger description, matched and loaded exactly when needed.** It is the only load-on-demand mechanism. Moment-of-use lessons default to editing an existing skill; a new skill needs a recurring moment, no existing owner, enough content for a meaningful trigger description, and user approval.
+**Skill — content plus a trigger description, matched and loaded exactly when needed.** It is the only load-on-demand mechanism. Moment-of-use lessons default to editing an existing skill; a new skill needs a recurring moment, no existing owner, enough content for a meaningful trigger description, and user approval. A session may also create a new skill on an explicit user order; learned skills live in the bank's `skills/` layer (see the amending proposal).
 
 **Knowledge — a fact becomes a note iff all four hold:**
 
