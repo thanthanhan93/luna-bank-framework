@@ -343,3 +343,39 @@ test('check: legacy rules/declined.jsonl warns', () => {
   const r = run(bank, tmp(), 'check');
   assert.match(r.stdout, /warn: rules\/declined\.jsonl: legacy ledger; run bank curate inputs to migrate to curate\/decisions\.jsonl/);
 });
+
+test('check reports a skill missing source', () => {
+  const bank = tmp();
+  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md: missing frontmatter field 'source'/);
+});
+
+test('check scans skills/ for secrets', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: d\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md:\d+: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
+test('check ok with no skills dir', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /skills\//);
+});
+
+test('check lints project skills of the current project only', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'knowledge/q/a.md', note('ok'));
+  put(bank, 'skills/p/x/SKILL.md', 'no fm\n');
+  put(bank, 'skills/q/y/SKILL.md', 'no fm\n');
+  const r = run(bank, repo, 'check');
+  assert.match(r.stdout, /skills\/p\/x\/SKILL\.md: missing frontmatter/);
+  assert.doesNotMatch(r.stdout, /skills\/q\//);
+});

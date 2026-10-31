@@ -163,3 +163,63 @@ test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
   assert.match(r.stdout, /^conflict .*alpha/);
   assert.equal(lstatSync(join(cfg, 'skills', 'alpha')).isDirectory(), true);
 });
+
+const lintSkill = (md, name = 'a', scope = 'global') => {
+  const bank = tmp(), d = join(bank, 'skills', scope, name);
+  mkdirSync(d, { recursive: true });
+  if (md !== null) writeFileSync(join(d, 'SKILL.md'), md);
+  return S.lintSkills(bank, [scope]);
+};
+const SK = (o = {}) => { const f = { name: 'a', description: 'd', source: 'user 2026-10-31 "q"', created: '2026-10-31', ...o }; return `---\n${Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nbody\n`; };
+
+test('lintSkills: valid skill gives no errors', () => {
+  assert.deepEqual(lintSkill(SK()), []);
+});
+
+test('lintSkills: description of exactly SKILL_DESC_MAX chars is accepted', () => {
+  assert.deepEqual(lintSkill(SK({ description: 'x'.repeat(P.SKILL_DESC_MAX) })), []);
+});
+
+test('lintSkills: description over SKILL_DESC_MAX is an error', () => {
+  assert.deepEqual(lintSkill(SK({ description: 'x'.repeat(P.SKILL_DESC_MAX + 1) })), [`skills/global/a/SKILL.md: description is ${P.SKILL_DESC_MAX + 1} chars (max ${P.SKILL_DESC_MAX})`]);
+});
+
+test('lintSkills: no frontmatter', () => {
+  assert.deepEqual(lintSkill('body only\n'), ['skills/global/a/SKILL.md: missing frontmatter']);
+});
+
+test('lintSkills: missing SKILL.md', () => {
+  assert.deepEqual(lintSkill(null), ['skills/global/a/SKILL.md: missing SKILL.md']);
+});
+
+for (const k of ['name', 'description', 'source', 'created']) test(`lintSkills: missing field '${k}'`, () => {
+  assert.deepEqual(lintSkill(SK({ [k]: null })), [`skills/global/a/SKILL.md: missing frontmatter field '${k}'`]);
+});
+
+test('lintSkills: name differs from folder', () => {
+  assert.deepEqual(lintSkill(SK({ name: 'b' })), ["skills/global/a/SKILL.md: name 'b' does not match folder 'a'"]);
+});
+
+test('lintSkills: no name pattern, only folder equality', () => {
+  assert.deepEqual(lintSkill(SK({ name: 'Weird_Name' }), 'Weird_Name'), []);
+});
+
+test('lintSkills: url source is an error', () => {
+  assert.deepEqual(lintSkill(SK({ source: 'https://example.com/x' })), ['skills/global/a/SKILL.md: source must be external evidence, not a url']);
+});
+
+test('lintSkills: project scope path prefix', () => {
+  assert.deepEqual(lintSkill('x\n', 'a', 'proj'), ['skills/proj/a/SKILL.md: missing frontmatter']);
+});
+
+test('lintSkills: absent skills dir gives no errors', () => {
+  assert.deepEqual(S.lintSkills(tmp(), ['global', 'p']), []);
+});
+
+test('isUrlSource: urls true, evidence false', () => {
+  assert.equal(S.isUrlSource('https://a.b/c'), true);
+  assert.equal(S.isUrlSource(' WWW.a.b'), true);
+  assert.equal(S.isUrlSource('commit abc1234'), false);
+  assert.equal(S.isUrlSource('bin/x.mjs:3'), false);
+  assert.equal(S.isUrlSource(undefined), false);
+});

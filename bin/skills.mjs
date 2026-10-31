@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
-import { BANK, dirs } from './paths.mjs';
+import { BANK, dirs, load, SKILL_DESC_MAX } from './paths.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
@@ -38,4 +38,23 @@ export const syncSkills = (bank = BANK, dest = skillsHome()) => {
     }
   } catch {}
   return out;
+};
+
+// A source naming a url is not external evidence (bank rule/skill sources are user quotes, file:line or commits).
+export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
+
+// Lint skills/<scope>/<name>/SKILL.md for each scope; error strings prefixed `skills/<scope>/<name>/SKILL.md: `. Name is compared with the folder only.
+export const lintSkills = (bank = BANK, scopes = ['global']) => {
+  const bad = [];
+  for (const scope of scopes) for (const n of dirs(join(bank, 'skills', scope))) {
+    const rel = join('skills', scope, n, 'SKILL.md'), p = existsSync(join(bank, rel)) ? load(join(bank, rel)) : null;
+    if (!p) { bad.push(`${rel}: missing SKILL.md`); continue; }
+    const { fm } = p;
+    if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
+    for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
+    if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
+    if (fm.description && String(fm.description).length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${String(fm.description).length} chars (max ${SKILL_DESC_MAX})`);
+    if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
+  }
+  return bad;
 };
