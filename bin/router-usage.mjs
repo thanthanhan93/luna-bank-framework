@@ -46,9 +46,9 @@ export function joinRouter(msg, idx, taken = new Set()) {
   return best;
 }
 
-// Family a fallback rate is pooled over: modelFamily(), plus Gemini names without their last word, so transcript names
+// Family a fallback rate is pooled over: modelFamily(), plus `gemini-<version>-<name>-<variant>` without its variant, so transcript names
 // (`gemini-3.8-flash-n`, `gemini-4-argon-trial`) meet 9router names (`gemini-3.8-flash-medium`, `gemini-4-argon-high`).
-export const priceFamily = m => /^gemini-.+-[a-z]+$/.test(m || '') ? m.replace(/-[a-z]+$/, '') : modelFamily(m);
+export const priceFamily = m => /^gemini-[^-]+-[^-]+-[a-z]+$/.test(m || '') ? m.replace(/-[a-z]+$/, '') : modelFamily(m);
 
 // USD per token of one model family on one day, pooled over the RATE_DAYS days ending that day; null when there was no traffic.
 // days: [{day, model, cost, tokens}] (usd-day rows); family as priceFamily() returns it.

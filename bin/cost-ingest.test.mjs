@@ -101,13 +101,13 @@ test('parseRun: curate counts plus one usage row per background agent; no-result
   const d = join(tmp(), '20261030-100000-proj-a');
   mkdirSync(d);
   writeJson(join(d, 'units.json'), { project: 'proj-a', started: T0, units: [{ log: 'a.md', stub: null }] });
-  appendAgentRow(d, { role: 'extractor', ok: true, ms: 10, model: 'haiku', in: 1, cw: 2, cr: 3, out: 4, reportedUsd: 0.01 });
   appendAgentRow(d, { role: 'extractor', ok: false, ms: 20, model: null, in: null, cw: null, cr: null, out: null, reportedUsd: null, error: 'timeout' });
-  const rows = parseRun(d, () => 0.5);
+  appendAgentRow(d, { role: 'extractor', ok: true, ms: 10, model: 'haiku', in: 1, cw: 2, cr: 3, out: 4, reportedUsd: 0.01 });
+  const rows = parseRun(d, m => m === 'haiku' ? 0.5 : null);
   const c = rows.find(r => r.k === 'curate'), u = rows.find(r => r.k === 'usage');
   assert.equal(c.run, '20261030-100000-proj-a');
   assert.equal(c.units, 1);
-  assert.deepEqual([u.agent, u.model, u.calls, u.failed, u.unknown, u.budgetBound, u.out, u.usdEst, u.bg], ['curate-extractor', 'haiku', 2, 1, 1, 0.5, 4, 5, true]);
+  assert.deepEqual([u.agent, u.model, u.calls, u.failed, u.unknown, u.budgetBound, u.out, u.usdEst, u.bg], ['curate-extractor', 'haiku', 2, 1, 1, 0.5, 4, 5, true], 'a failed first call (model null) still prices the role at the requested model');
 });
 
 test('routerDays sums cost, tokens and requests per local day and model', () => {

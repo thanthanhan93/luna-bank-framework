@@ -24,8 +24,8 @@ export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
 export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
 export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || ''; // sole owner of the session: line parse - no other module keeps a copy
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
-export function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
+export function logs(proj, bank = BANK) {
+  const all = mds(join(bank, 'work', proj, 'log')).filter(f => !isCurated(join(bank, 'work', proj, 'log', f)));
   return { real: all.filter(f => !isStub(f)).map(f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]).sort(), stubs: all.filter(isStub).length };
 }
 

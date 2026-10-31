@@ -53,6 +53,7 @@ test('priceFamily folds Gemini variants and Claude aliases; other names stay', (
   assert.equal(priceFamily('gemini-4-argon-trial'), priceFamily('gemini-4-argon-high'));
   assert.equal(priceFamily('claude-haiku-5-5'), 'haiku');
   assert.equal(priceFamily('claude-opus-5-5-low'), 'claude-opus-5-5-low');
+  assert.equal(priceFamily('gemini-3.8-flash'), 'gemini-3.8-flash', 'a bare Gemini name has no variant word to drop');
 });
 
 test('rateOf pools the 7 days ending on the day, per family; no traffic is null', () => {

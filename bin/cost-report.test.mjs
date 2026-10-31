@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
-import { tmp, runEnv, mkEnv } from './testkit.mjs';
+import { tmp, runEnv, mkEnv, mkput } from './testkit.mjs';
 import { appendGen } from './cost-ledger.mjs';
-import { windowRows, aggregate, tables, renderText, renderHtml, parseArgs, fromDay, projectsOf, cost, ALL } from './cost-report.mjs';
+import { windowRows, aggregate, tables, renderText, renderHtml, parseArgs, fromDay, projectsOf, snapshot, cost, ALL } from './cost-report.mjs';
 
 const U = o => ({ k: 'usage', day: '2026-10-30', project: 'p', session: 's1', agent: 'main', model: 'claude-opus-5-5', run: '', msgs: 1, joined: 0, in: 1, cw: 0, cr: 0, out: 1, usd: 0, usdEst: 0, unpriced: 0, ...o });
 const RUN = '20261030-100000-p';
@@ -29,6 +29,7 @@ test('fromDay and parseArgs', () => {
 test('windowRows drops old rows and tombstones; a run usage row takes the run project', () => {
   const w = windowRows(rows(), '2026-10-01');
   assert.equal(w.some(r => r.day === '2026-09-01' || r.k === 'none'), false);
+  assert.equal(windowRows([U({ day: '?' })], '2026-10-01').length, 0, 'a row with no day is outside every window');
   assert.equal(w.find(r => r.agent === 'curate-extractor').project, 'p');
   assert.deepEqual(projectsOf(w), [ALL, 'p']);
 });
@@ -54,6 +55,17 @@ test('tables render text with every section; no 9router means USD n/a', () => {
   for (const s of ['## Totals', '## Curate runs: outcomes and cost', '## Agent x model', '## Retrieval by surface', '## 9router by model', '## Bank snapshot', 'curate-extractor', '1 (<=$0.500)', '20%']) assert.ok(t.includes(s), s);
   const n = renderText(tables(aggregate(windowRows(rows().filter(r => r.k !== 'usd-day'), '2026-10-01'))));
   assert.ok(n.includes('No 9router db: USD n/a.') && n.includes('n/a'));
+});
+
+test('snapshot counts valid notes, rules, uncurated logs and stubs of the given bank', () => {
+  const bank = tmp(), put = mkput(0);
+  put(bank, 'knowledge/p/a.md', '---\nsummary: a\n---\nx\n');
+  put(bank, 'knowledge/p/b.md', '---\ninvalid_at: 2026-10-01\n---\nx\n');
+  put(bank, 'rules/p/r.md', 'x\n');
+  put(bank, 'work/p/log/2026-10-30-0900-a.md', 'x\n');
+  put(bank, 'work/p/log/2026-10-30-0901-stub-abcd1234.md', 'x\n');
+  put(bank, 'work/p/log/2026-10-30-0902-done.md', '---\ncurated: 20261030-100000-p\n---\nx\n');
+  assert.deepEqual(snapshot(bank), [{ project: 'p', notes: 1, rules: 1, logs: 1, stubs: 1 }]);
 });
 
 test('renderHtml escapes < in the embedded data and draws with textContent only', () => {

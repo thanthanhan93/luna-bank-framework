@@ -9,7 +9,7 @@ import { tokenCost } from './tokens.mjs';
 import { projectsDir, subagentDir, usageByMessage, agentLabel } from './cc-usage.mjs';
 import { routerDb, readRouter, byOutput, joinRouter, rateOf, priceFamily } from './router-usage.mjs';
 import { runCounts, readAgentRows } from './curate-runs.mjs';
-import { ROLES } from './curate-bg-agent.mjs';
+import { ROLES, BG_MODEL } from './curate-bg-agent.mjs';
 import { appendGen, readSeen, writeSeen, withIngestLock, compact } from './cost-ledger.mjs';
 
 // Bump when a parse rule changes: the next ingest re-reads every source, so no row keeps an old rule.
@@ -118,7 +118,7 @@ export function parseRun(dir, rate) {
   const rows = [{ k: 'curate', day, run: id, ...c }];
   const by = new Map();
   for (const a of readAgentRows(dir)) {
-    const agent = ROLES[a.role]?.agent || a.role, model = a.model || '?';
+    const agent = ROLES[a.role]?.agent || a.role, model = a.model || BG_MODEL; // a call with no result json has model null; every call requests BG_MODEL
     let u = by.get(agent);
     if (!u) by.set(agent, u = { k: 'usage', day, project: c.project || '?', session: '', agent, model, run: id, bg: true, msgs: 0, in: 0, cw: 0, cr: 0, out: 0, usd: 0, usdEst: 0, unpriced: 0, calls: 0, failed: 0, unknown: 0, budgetBound: 0, reportedUsd: 0, ms: 0 });
     u.calls++; u.ms += a.ms || 0;

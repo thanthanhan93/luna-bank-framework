@@ -22,7 +22,7 @@ export const fromDay = (days, now = new Date()) => { const d = new Date(now); d.
 // may run from another cwd). usd-day rows have no project: they are all 9router traffic on this machine.
 export function windowRows(rows, from) {
   const runProject = new Map(rows.filter(r => r.k === 'curate' && r.project).map(r => [r.run, r.project]));
-  return rows.filter(r => r.k !== 'none' && (r.day || '') >= from).map(r => r.k === 'usage' && r.run && runProject.has(r.run) ? { ...r, project: runProject.get(r.run) } : r);
+  return rows.filter(r => r.k !== 'none' && /^\d/.test(r.day || '') && r.day >= from).map(r => r.k === 'usage' && r.run && runProject.has(r.run) ? { ...r, project: runProject.get(r.run) } : r);
 }
 
 const money = u => ({ usd: sum(u, r => r.usd), est: sum(u, r => r.usdEst), unpriced: sum(u, r => r.unpriced) });
@@ -64,13 +64,13 @@ export function aggregate(rows, project = ALL) {
   };
 }
 
-// Valid knowledge notes, rules and uncurated logs and stubs per scope, from the bank files (read only; logs() reads BANK).
-export function snapshot() {
-  const projects = [...new Set(['knowledge', 'rules', 'work'].flatMap(l => dirs(join(BANK, l))))].sort();
+// Valid knowledge notes, rules and uncurated logs and stubs per scope, from the bank files (read only).
+export function snapshot(bank = BANK) {
+  const projects = [...new Set(['knowledge', 'rules', 'work'].flatMap(l => dirs(join(bank, l))))].sort();
   return projects.map(p => {
-    const notes = mds(join(BANK, 'knowledge', p)).filter(f => !parse(load2(join(BANK, 'knowledge', p, f))).fm?.invalid_at).length;
-    let lg = { real: [], stubs: 0 }; try { lg = logs(p); } catch { /* unreadable */ }
-    return { project: p, notes, rules: mds(join(BANK, 'rules', p)).length, logs: lg.real.length, stubs: lg.stubs };
+    const notes = mds(join(bank, 'knowledge', p)).filter(f => !parse(load2(join(bank, 'knowledge', p, f))).fm?.invalid_at).length;
+    let lg = { real: [], stubs: 0 }; try { lg = logs(p, bank); } catch { /* unreadable */ }
+    return { project: p, notes, rules: mds(join(bank, 'rules', p)).length, logs: lg.real.length, stubs: lg.stubs };
   }).filter(s => s.notes || s.rules || s.logs || s.stubs);
 }
 
@@ -186,7 +186,7 @@ export async function cost(args, { bank = BANK, env = process.env, now = new Dat
   if (o.ingestOnly) return 0;
   const from = fromDay(o.days, now), rows = windowRows(readLedger(bank), from);
   head.unshift(`bank cost ${from}..${today(now)} (${o.days} days)${o.project ? `, project ${o.project}` : ''}; ledger ${ledgerFile(bank)}`);
-  const snap = snapshot(), scopes = o.project ? [o.project] : projectsOf(rows);
+  const snap = snapshot(bank), scopes = o.project ? [o.project] : projectsOf(rows);
   if (o.json) { out(JSON.stringify({ head, ...aggregate(rows, scopes[0]), snapshot: snap }, null, 1) + '\n'); return 0; }
   if (o.html) {
     const file = o.out || dashboardFile(bank);
