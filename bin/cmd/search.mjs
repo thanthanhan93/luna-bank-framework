@@ -4,7 +4,7 @@ import { BANK, NO_BANK } from '../paths.mjs';
 export default {
   name: 'search',
   help: [
-    'search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty)',
+    'search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary, ~Nt; `# no matches` when empty)',
     'search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2)',
   ],
   needsBank: false,

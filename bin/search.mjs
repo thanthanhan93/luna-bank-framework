@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from './frontmatter.mjs'; // same frontmatter parser as `context index`
 import { mdsDeep } from './paths.mjs';
-import { tokenCost } from './tokens.mjs';
+import { tokenCost, tokenTag } from './tokens.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -288,10 +288,10 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
   });
 }
 
-// Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>strength<TAB>summary` and an indented `  > snippet`.
+// Plain output: optional `# mode: ...` line, then per hit `path<TAB>via<TAB>strength<TAB>summary[<TAB>~Nt]` (~Nt = cost of the full note, present when the hit has `tokens`) and an indented `  > snippet`.
 // strength = `cos=0.612` (best-chunk cosine) when via includes sem, else `bm25=4.31`. `# no matches` when empty. RRF score only in --json.
 const strength = h => h.via.includes('sem') && h.cos !== undefined ? `cos=${h.cos.toFixed(3)}` : `bm25=${Math.abs(h.bm25).toFixed(2)}`;
 export const formatPlain = ({ status, hits }) => [
   ...(status ? [`# mode: ${status}`] : []),
-  ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),
+  ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}${typeof h.tokens === 'number' ? `\t${tokenTag(h.tokens)}` : ''}`, `  > ${h.snippet}`]) : ['# no matches']),
 ].join('\n');
