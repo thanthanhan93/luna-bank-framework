@@ -38,7 +38,9 @@ The agent's choice at every tier is "read this or not"; a chunk is never fetched
 | session log | `bank recent` entry line gets `~Nt` of the log file | `~Nt` = whole log | Read `work/<project>/log/<file>` |
 | transcript (stub) | `bank recent` aggregate stub line gets `~Nt` of the newest stub's raw transcript | `~Nt` = whole raw transcript of the newest stub | Read the `transcript:` path in the stub |
 
-- **Chunks are not a fetchable tier.** The snippet under a hit is a 140-char `oneLine` (`bin/search.mjs:76-85`) the agent has already read when it sees the hit. The decision it faces is hit -> full note, so the tag on a hit is the full note's cost. A snippet tag would be noise; fetch-by-chunk stays rejected.
+- **Chunks are not a fetchable tier.** The snippet under a hit is a 140-char `oneLine` (`bin/search.mjs:76-85`) the agent has already read when it sees the hit.
+The decision it faces is hit -> full note, so the tag on a hit is the full note's cost.
+A snippet tag would be noise; fetch-by-chunk stays rejected.
 - **Transcript tier.** `bank recent` prints one aggregate line per project, `stubs (pointer): N, newest <path>` (`bin/recent.mjs:51`, pinned by `bin/recent.test.mjs:28,45`).
 The line stays one line; no per-stub lines.
 It appends `~Nt` of the newest stub's raw transcript: read that stub's `transcript:` field (written by `bin/stub.mjs:164` from the source pointer), `statSync` the file, show `ceil(size/4)`.
@@ -60,11 +62,14 @@ Logs under `work/<project>/log/` are tagged the same way.
 - Importers: `bin/context.mjs` (index rows), `bin/search.mjs` (`formatPlain`, JSON hit field `tokens`), `bin/recent.mjs` (`bank recent`).
 - Layering: leaf, imports nothing, nothing imports upward; no private copy of the divisor anywhere.
 - Never stored in frontmatter: a stored copy goes stale and would be a second owner.
-- Index byte source: `statSync(file).size` per note, because `load()` (`bin/paths.mjs:42`) returns no size. This is one stat per note on the session-start path (82 notes).
+- Index byte source: `statSync(file).size` per note, because `load()` (`bin/paths.mjs:42`) returns no size.
+This is one stat per note on the session-start path (82 notes).
 - Search byte source: size of the note file resolved against the bank, added to each hit in `searchFull` so `formatPlain` stays pure.
-- **Width: the tag is inside the 80-char budget.** Row = `- name: summary ~Nt`; the summary is clipped so the whole row stays <= 80 chars (`clip` in `bin/paths.mjs:44`, width `INDEX_W` `bin/paths.mjs:9`). The clip runs on the `- name: summary` part to `80 - len(" ~Nt")`, then the tag is appended.
+- **Width: the tag is inside the 80-char budget.** Row = `- name: summary ~Nt`; the summary is clipped so the whole row stays <= 80 chars (`clip` in `bin/paths.mjs:44`, width `INDEX_W` `bin/paths.mjs:9`).
+The clip runs on the `- name: summary` part to `80 - len(" ~Nt")`, then the tag is appended.
 - Why inside: ADR 0032's "at most 80 chars" contract stays valid unchanged for rows, `bin/context.test.mjs:104,:111` (`every l.length <= 80`) stay valid, and no growth of output pressure at opencode (`OC_MAX`, `bin/context.mjs:11,57`).
-- Collapse parser: the tag is at line end, so `x.slice(2).split(':')[0]` (`bin/context.mjs:87`) and the 4-column search parsers keep working. The collapsed line is `- knowledge/<scope>: N notes (<names>) ~Nt`; names are clipped to leave room for the tag.
+- Collapse parser: the tag is at line end, so `x.slice(2).split(':')[0]` (`bin/context.mjs:87`) and the 4-column search parsers keep working.
+The collapsed line is `- knowledge/<scope>: N notes (<names>) ~Nt`; names are clipped to leave room for the tag.
 
 ## Injection policy
 
@@ -80,18 +85,22 @@ Logs under `work/<project>/log/` are tagged the same way.
   1. matcher `startup|clear|compact`: `context glossary`, `context protocol`, `context index`.
   2. matcher `startup|resume|clear|compact`: `context rules` (unchanged matcher).
 - Saving: about 5.1k duplicate tokens per resume; this is the only saving claimed, no prompt-cache claim.
-- opencode and pi inject into the system prompt on each run, not into the conversation, so there is no duplicate to remove and no change (`adapters/opencode/bank.js:29-56`, `adapters/pi/bank.ts:63-83`). Tags flow in from `bin/context.mjs`.
+- opencode and pi inject into the system prompt on each run, not into the conversation, so there is no duplicate to remove and no change (`adapters/opencode/bank.js:29-56`, `adapters/pi/bank.ts:63-83`).
+Tags flow in from `bin/context.mjs`.
 - Index rows: size unchanged (row <= 80 chars); the cost is a shorter summary, about 6-7 chars cut on almost every row (81 of 82 live rows are already 74+ chars).
 
 ## Contract changes
 
-- ADR 0032 l.15 (Decision, INDEX line): "at most 120 lines of at most 80 chars" stays; add "each row ends with a `~Nt` cost tag inside the 80 chars". "Session-start context is about 5-6k tokens" gains "on startup, clear and compact; resume injects only rules". Status gains "amended by 2026-10-31-cost-visible-retrieval".
+- ADR 0032 l.15 (Decision, INDEX line): "at most 120 lines of at most 80 chars" stays; add "each row ends with a `~Nt` cost tag inside the 80 chars".
+"Session-start context is about 5-6k tokens" gains "on startup, clear and compact; resume injects only rules".
+Status gains "amended by 2026-10-31-cost-visible-retrieval".
 - `docs/spec/memory/README.md`: Session start l.124 (resume exception), INDEX item l.128 (row format with tag), Retrieval section (l.175-179) gains the plain-output format: new text, since the spec has no search columns today (only `docs/proposals/2026-10-21-bank-search.md:33` documents them); `bank recent` tags (log and transcript).
 - `docs/spec/memory/adapters.md` Claude Code l.29-33: two `SessionStart` entries with the matchers above; opencode and pi unchanged.
 - `bin/cmd/search.mjs:7` usage string: "plain columns: path, via, cos=|bm25=, summary" gains the tag column; `bin/bank-cli.test.mjs:9` `EXPECTED_USAGE` updated to match.
 - `docs/map.md`: add `bin/tokens.mjs` as a leaf owner.
 - `bin/check.mjs` unchanged (summary length is not enforced there).
-- Curate consumers see tagged rows: `bin/curate-inputs.mjs:61` writes `index.txt`, which `agent-skills/curate/agents/curate-writer.md:16` and `curate-drafter.md:17` read. Intended; the tests at `bin/curate-inputs.test.mjs:57-58` still pass.
+- Curate consumers see tagged rows: `bin/curate-inputs.mjs:61` writes `index.txt`, which `agent-skills/curate/agents/curate-writer.md:16` and `curate-drafter.md:17` read.
+Intended; the tests at `bin/curate-inputs.test.mjs:57-58` still pass.
 - Docs to update: `docs/map.md:28`, `:108`, `:112`; `README.md:38`; `docs/overview/specs/02-session-lifecycle.json:116`.
 
 ## Measurement
@@ -156,3 +165,7 @@ Tests to add:
 - **Resume count inference:** logs hold no resume marker, so the saving weight is an estimate.
 - **Hook order:** the split puts `context index` before `context rules` in file order on Claude Code; the agent reads all of it, so the order carries no meaning.
 Claude Code runs matching hooks in parallel with no order guarantee today either, so nothing changes.
+- **Recent output cap:** `bank recent` output hits the existing 10,000-char `OUT_MAX` cap.
+On a large bank some trailing lines (including the stub aggregate) can be cut.
+Cost tags add about 7 chars per entry.
+Accepted, no cap change.

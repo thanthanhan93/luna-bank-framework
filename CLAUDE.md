@@ -22,7 +22,7 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - `agents/critic.md` reaches Claude Code only through the plugin cache (`luna-bank:critic`, not live on merge) and opencode through a symlink.
 
 ## Design rules
-- Layered, one-way imports: `bin/bank.mjs`/`bin/cmd/` (entry) → domain modules → leaf owners (`paths`, `frontmatter`, `logs`, `secrets`, `time`, `util`, `curate-lib`); no cycles, never import upward.
+- Layered, one-way imports: `bin/bank.mjs`/`bin/cmd/` (entry) → domain modules → leaf owners (`paths`, `frontmatter`, `logs`, `secrets`, `time`, `tokens`, `util`, `curate-lib`); no cycles, never import upward.
 - One owner per invariant: a shared format, constant or naming rule lives in exactly one module; everyone else imports it — no private copies (copies are what cause shotgun surgery).
 - `bin/cmd/` files are thin descriptors (`{name, help, run}`); a new command is one descriptor + one domain module; dynamic import for commands not needed at hook startup.
 - Process boundary: hooks and adapters spawn `bin/bank.mjs` as a CLI; nothing imports across it.

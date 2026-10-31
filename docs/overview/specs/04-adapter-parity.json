@@ -21,7 +21,7 @@
         240,
         68
       ],
-      "tag": "setup.mjs:48, hooks.json:3-25"
+      "tag": "setup.mjs:48, hooks.json:3-30"
     },
     {
       "id": "core_context",
@@ -81,7 +81,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:74-84"
+      "tag": "hooks.json:79-89"
     },
     {
       "id": "core_guards",
@@ -141,7 +141,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:40-73, guards.mjs:27-53"
+      "tag": "hooks.json:45-78, guards.mjs:27-53"
     },
     {
       "id": "core_tokens",
@@ -201,7 +201,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:26-53"
+      "tag": "hooks.json:31-58"
     },
     {
       "id": "core_capture",
@@ -465,7 +465,7 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Bất đối xứng Git Guard giữa các Adapter",
       "items": [
-        "hooks/hooks.json:74-84 & bin/guards.mjs:55-113: Claude Code chặn git push vào PR đã merge và checkout chuyển nhánh ở main checkout; worktree add thiếu backlog claim chỉ được nhắc",
+        "hooks/hooks.json:79-89 & bin/guards.mjs:55-113: Claude Code chặn git push vào PR đã merge và checkout chuyển nhánh ở main checkout; worktree add thiếu backlog claim chỉ được nhắc",
         "adapters/pi/bank.ts:131-142: pi có guard tương đương qua sự kiện tool_call — deny của git-guard thành block; opencode không có tool hook nên không được bảo vệ",
         "Bất đối xứng bảo mật: Claude Code và pi chặn ngay trước khi shell chạy; Opencode hoàn toàn dựa vào prompt tuân thủ của model"
       ]
@@ -484,7 +484,7 @@
       "dot": "cyan",
       "title": "Điểm căng thẳng: Vòng đời Log Stub và Giới hạn CLI Export",
       "items": [
-        "hooks/hooks.json:26-39 & bin/stub.mjs:145-156: Claude Code đóng log (closed:) tại SessionEnd; log-stub chọn session source đầu tiên khớp applies() trong stub-claude/stub-opencode/stub-pi",
+        "hooks/hooks.json:31-44 & bin/stub.mjs:145-156: Claude Code đóng log (closed:) tại SessionEnd; log-stub chọn session source đầu tiên khớp applies() trong stub-claude/stub-opencode/stub-pi",
         "bin/stub-opencode.mjs:11-14 & adapters/opencode/bank.js:47-51: Opencode không có hook SessionEnd; adapter spawn log-stub ở turn end/compaction; export session JSON ra file tạm vì stdout bị cắt ở 300-450KB",
         "adapters/pi/bank.ts:102-122: pi detach log-stub tại session_shutdown (đóng log, có closed semantics) rồi sync --bg; trước/sau compaction cũng ghi stub pi compaction",
         "Chi phí subshell: Opencode và pi phải export session JSON qua CLI; Claude Code scan trực tiếp transcript JSONL có sẵn"

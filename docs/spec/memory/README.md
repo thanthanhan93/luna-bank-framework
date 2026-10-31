@@ -54,7 +54,9 @@ curate/decisions.jsonl                    # /curate decision ledger: user declin
 
 `recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
-Each log entry line ends with the log file's `~Nt` tag; the aggregate stub line `stubs (pointer): N, newest <path> ~Nt` carries the tag of the newest stub's raw transcript, only when that transcript is an existing file (none for opencode `opencode session export` pointers, `?` or a missing file).
+Each log entry line ends with the log file's `~Nt` tag.
+An entry whose file cannot be stat'ed has no tag.
+The aggregate stub line `stubs (pointer): N, newest <path> ~Nt` carries the tag of the newest stub's raw transcript, only when that transcript is an existing file (none for opencode `opencode session export` pointers, `?` or a missing file).
 Session-start context prints one `recent (2d): ...` slug line, with no tag.
 
 No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/context.mjs` and `bin/check.mjs`.
@@ -177,7 +179,11 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 ## Retrieval
 
-`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Search prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`; the tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number). The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
+`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Search prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`.
+The tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number).
+The `~Nt` column is optional: omitted when the note file cannot be stat'ed.
+The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate.
+Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
 `ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first (shipped as `bank search`, [ADR 0036](../../adr/0036-ollama-embeddings.md)); then semantic search on the same trigger.
 
