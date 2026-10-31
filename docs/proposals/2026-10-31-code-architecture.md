@@ -38,7 +38,7 @@ The documented "leaf" list is a closed core set, not import-free.
 Computed layers: `frontmatter` L0, `paths` L1 (imports `frontmatter`), `logs` and `curate-lib` L2.
 `bin/registry.mjs:1-14` statically imports every command.
 `bin/cmd/backlog.mjs:2`, `check.mjs:1`, `recent.mjs:3`, `sync.mjs:3` import their domain modules statically; `bin/cmd/context.mjs:4` imports `curate-lib` (`buildRolePrompt`).
-`bin/map.test.mjs:74-139` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
+`bin/map.test.mjs:74-171` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
 It does not scan `adapters/`, `hooks/` or `tools/`, cmd thinness, lazy imports, or any other duplicated literal.
 Adapter `execFile` timeout is 5 s (`adapters/opencode/bank.js:10`, `adapters/pi/bank.ts:15`).
 Timeouts that drop context already happened (backlog item `opencode-adapter-and-git-child-timeouts`; PR #194 raises pi to 15 s).
