@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, g, run, mkrepo } from './testkit.mjs';
 
@@ -27,6 +27,12 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.match(r.stdout, /^ {2}~\d\d-\d\d \d\d:\d\d mtime-log/m);
   assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-abcd1234/);
   assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
+  for (const slug of ['in-window', 'mtime-log']) {
+    const f = [...r.stdout.matchAll(new RegExp(`${slug} {2}\\[uncurated\\] {2}(\\S+) ~(\\d+)t$`, 'gm'))][0];
+    assert.ok(f, `${slug} line ends with path and ~Nt`);
+    assert.equal(Number(f[2]), Math.ceil(statSync(f[1]).size / 4));
+  }
+  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout.match(/^recent \(.*$/m)?.[0] ?? '', /~\d+t/);
   assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
   assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);

@@ -4,6 +4,7 @@ import { join, basename } from 'node:path';
 import { BANK, git, dirs, mds, load2, project, clip, cap } from './paths.mjs';
 import { parse, isCuratedText, curatedTokens } from './frontmatter.mjs';
 import { isStub, closedMs, OUTCOME_RE } from './logs.mjs';
+import { costTag } from './tokens.mjs';
 const RECENT_MAX = 400, RECENT_GIT = 15, DAY = 864e5;
 const logSlug = f => f.replace(/^\d{4}-\d\d-\d\d-\d{4}-/, '').replace(/\.md$/, '');
 const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
@@ -11,11 +12,12 @@ function recentData(days, deep = true) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
     const file = join(BANK, 'work', p, 'log', f);
-    let t = 0, approx = false;
+    let t = 0, approx = false, st;
     if (!isStub(f)) t = closedMs(load2(file));
-    if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
+    try { st = statSync(file); } catch { continue; }
+    if (!t) { t = st.mtimeMs; approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, bytes: st.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -45,7 +47,7 @@ export function recent(days) {
     L.push(`${proj}:`);
     const st = entries.filter(e => e.stub);
     for (const e of entries.filter(e => !e.stub)) {
-      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
+      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open} ${costTag(e.bytes)}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
     }
     if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}`);
