@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { BANK, HOME, ROOT } from '../infra/roots.mjs';
-import { dirs, load, clip, realOrSelf, underDir } from '../infra/fs.mjs';
+import { dirs, load, load2, clip, realOrSelf, underDir } from '../infra/fs.mjs';
 import { FM_RE } from '../infra/frontmatter.mjs';
 import { isUrlSource } from '../infra/util.mjs';
 
@@ -58,7 +58,8 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
   try {
     if (existsSync(dest)) for (const n of readdirSync(dest)) {
       const f = skillFile(dest, n);
-      if (existsSync(f)) total += String(load(f)?.fm?.description ?? '').length;
+      const text = load2(f);
+      if (!hiddenFromModel(text)) total += fullDesc(text).length;
     }
   } catch {}
   const budget = skillBudgetChars();
@@ -71,17 +72,27 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
 // One line of `context skills`: only the description is clipped; the absolute path stays whole.
 export const skillIndexLine = (name, description, file) => `- ${name}: ${clip(String(description), SKILL_DESC_MAX)} (${file})`;
 
-// First line of a SKILL.md frontmatter `description:` (inline, or the first line of a `>`/`|` block); '' when absent.
-export function firstDescLine(skillMd) {
+// Non-empty lines of a SKILL.md frontmatter `description:` (one line inline, or the lines of a `>`/`|` block); [] when absent.
+function descLines(skillMd) {
   const m = skillMd.match(FM_RE);
-  if (!m) return '';
+  if (!m) return [];
   const ls = m[1].split(/\r?\n/), i = ls.findIndex(l => /^description:/.test(l));
-  if (i < 0) return '';
+  if (i < 0) return [];
   const inline = ls[i].replace(/^description:\s*/, '').trim();
-  if (inline && !/^[>|][+-]?$/.test(inline)) return inline.replace(/^(["'])(.*)\1$/, '$2');
-  for (let j = i + 1; j < ls.length && /^\s/.test(ls[j]); j++) if (ls[j].trim()) return ls[j].trim();
-  return '';
+  if (inline && !/^[>|][+-]?$/.test(inline)) return [inline.replace(/^(["'])(.*)\1$/, '$2')];
+  const out = [];
+  for (let j = i + 1; j < ls.length && (/^\s/.test(ls[j]) || !ls[j].trim()); j++) if (ls[j].trim()) out.push(ls[j].trim());
+  return out;
 }
+
+// First line of a SKILL.md frontmatter `description:`; '' when absent.
+export const firstDescLine = skillMd => descLines(skillMd)[0] ?? '';
+
+// Whole description as the harness lists it (block lines folded with a space); '' when absent.
+export const fullDesc = skillMd => descLines(skillMd).join(' ');
+
+// True when the SKILL.md frontmatter sets `disable-model-invocation: true`: the model never sees the skill, so its description is not listed.
+export const hiddenFromModel = skillMd => /^disable-model-invocation:\s*true\s*$/m.test(skillMd.match(FM_RE)?.[1] ?? '');
 
 // Directories (at any depth under dir) holding a SKILL.md, as [name, dirPath]; symlinked dirs count (statSync follows).
 function skillDirs(dir) {

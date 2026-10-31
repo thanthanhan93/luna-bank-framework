@@ -75,18 +75,6 @@ test('firstDescLine: inline, quoted, folded block, missing', () => {
   assert.equal(firstDescLine('no frontmatter'), '');
 });
 
-const mkTree = () => {
-  const d = tmp();
-  mkdirSync(join(d, 'b-skill'), { recursive: true });
-  writeFileSync(join(d, 'b-skill', 'SKILL.md'), '---\ndescription: bee\n---\n');
-  mkdirSync(join(d, 'a-real'), { recursive: true });
-  writeFileSync(join(d, 'a-real', 'SKILL.md'), '---\ndescription: ay\n---\n');
-  symlinkSync(join(d, 'b-skill'), join(d, 'a-link')); // symlinked dir counts
-  mkdirSync(join(d, 'no-skill'), { recursive: true }); // no SKILL.md: ignored
-  writeFileSync(join(d, 'loose.md'), 'x'); // plain file: ignored
-  return d;
-};
-
 const lintSkill = (md, name = 'a', scope = 'global') => {
   const bank = tmp(), d = join(bank, 'skills', scope, name);
   mkdirSync(d, { recursive: true });
@@ -172,6 +160,18 @@ test('skillsWarnings counts symlinked skills and skips entries without SKILL.md'
   symlinkSync(join(real, 'ln'), join(dest, 'ln'));
   mkdirSync(join(dest, 'empty'));
   assert.match(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 8001 chars/);
+});
+
+test('skillsWarnings counts a block-scalar description in full', () => {
+  const dest = mkDest([4000]), d = join(dest, 'blk');
+  mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: blk\ndescription: >-\n  ${'x'.repeat(2000)}\n\n  ${'y'.repeat(2001)}\n---\nbody\n`);
+  assert.match(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 8002 chars/);
+});
+
+test('skillsWarnings skips skills with disable-model-invocation: true', () => {
+  const dest = mkDest([4000, 4000]), d = join(dest, 'off');
+  mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: off\ndescription: ${'x'.repeat(500)}\ndisable-model-invocation: true\n---\nbody\n`);
+  assert.deepEqual(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() }), []);
 });
 
 test('skillsWarnings flags a learned skill named like a system skill', () => {
