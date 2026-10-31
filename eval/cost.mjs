@@ -12,6 +12,8 @@ import { BANK_MJS, mkRepo } from './repo.mjs';
 const size = s => ({ bytes: Buffer.byteLength(s), est: est(s) });
 const sum = parts => ({ bytes: parts.reduce((a, p) => a + p.bytes, 0), est: parts.reduce((a, p) => a + p.est, 0) });
 
+const meanSize = texts => { const z = texts.map(size); const m = k => z.length ? Math.round(z.reduce((a, r) => a + r[k], 0) / z.length) : 0; return { bytes: m('bytes'), est: m('est') }; };
+
 export async function staticCost({ bank, project, query = 'bank search' }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'bankcost-')));
   try {
@@ -29,9 +31,21 @@ export async function staticCost({ bank, project, query = 'bank search' }) {
     const rows = indexOut.split('\n').filter(l => l.startsWith('- '));
     const rowSz = rows.map(l => size(l + '\n'));
     const avg = k => rows.length ? Math.round(rowSz.reduce((a, r) => a + r[k], 0) / rows.length) : 0;
-    const search = size(bk('search', ...query.split(/\s+/).filter(Boolean), '--fts-only').stdout);
+    const searchOut = bk('search', ...query.split(/\s+/).filter(Boolean), '--fts-only').stdout;
+    const search = size(searchOut);
+    const hits = []; // hit = path line + following indented snippet lines; `#` status lines are not hits
+    for (const l of searchOut.split('\n')) {
+      if (l && !/^\s/.test(l) && !l.startsWith('#')) hits.push([l]);
+      else if (l && /^\s/.test(l) && hits.length) hits.at(-1).push(l);
+    }
+    const searchHitAvg = meanSize(hits.map(h => h.join('\n') + '\n'));
+    const noteTexts = [...new Set([project, 'global'])].flatMap(d => {
+      const dir = join(bank, 'knowledge', d);
+      try { return readdirSync(dir).filter(f => f.endsWith('.md')).sort().map(f => readFileSync(join(dir, f), 'utf8')); } catch { return []; }
+    });
+    const noteAvg = meanSize(noteTexts);
     const sha = sh('git', ['-C', bank, 'rev-parse', '--short', 'HEAD'], root).stdout.trim() || 'none';
-    return { project, branch: 'main', bankSha: sha, claudeCode, opencodePi, indexRows: rows.length, indexRowAvg: { bytes: avg('bytes'), est: avg('est') }, search: { query, ...search } };
+    return { project, branch: 'main', bankSha: sha, claudeCode, opencodePi, indexRows: rows.length, indexRowAvg: { bytes: avg('bytes'), est: avg('est') }, noteAvg, searchHitAvg, search: { query, ...search } };
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
@@ -46,6 +60,8 @@ async function main() {
     for (const [k, v] of Object.entries(c[s])) console.log(`  ${k} ${v.bytes} ${v.est}`);
   }
   console.log(`index rows ${c.indexRows}  avg ${c.indexRowAvg.bytes} bytes ${c.indexRowAvg.est} est`);
+  console.log(`note avg ${c.noteAvg.bytes} bytes ${c.noteAvg.est} est`);
+  console.log(`search hit avg ${c.searchHitAvg.bytes} bytes ${c.searchHitAvg.est} est`);
   console.log(`search "${c.search.query}" ${c.search.bytes} bytes ${c.search.est} est`);
   console.log(`project ${c.project}  branch ${c.branch}  bank sha ${c.bankSha}`);
 }

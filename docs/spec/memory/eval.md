@@ -39,6 +39,7 @@ Recall alone hides what retrieval costs; the eval also reports tokens per retrie
 |---|---|---|
 | `est` | `ceil(chars/4)`; no tokenizer | `eval/tokens.mjs`, everywhere below |
 | surface bytes / `est` | size of each start surface: glossary, protocol, rules, index, `rules/global/*.md` | `eval/cost.mjs` |
+| `noteAvg`, `searchHitAvg`, index row avg | mean bytes / `est` of one full knowledge note (project + global, whole file), one search hit block (path line + snippet lines), one INDEX row | `eval/cost.mjs` |
 | `tok/q` | `est` of `formatPlain({status, hits})` per query | `eval/search.mjs` |
 | `tok_in`, `tok_out`, `usd`, `turns` | from the stream-json `result` event `usage` and `total_cost_usd` | `eval/run.mjs` live |
 | `ret_tok` | `est` of retrieval tool results: INDEX + knowledge reads and searches | `eval/run.mjs` live |

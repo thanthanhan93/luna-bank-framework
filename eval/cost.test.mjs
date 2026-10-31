@@ -26,3 +26,23 @@ test('staticCost: bank with no knowledge returns zeros, not an error', async () 
   const c = await staticCost({ bank, project: 'empty', query: 'x' });
   assert.equal(c.indexRows, 0); assert.equal(c.indexRowAvg.est, 0);
 });
+test('staticCost: noteAvg is the mean whole-file size of project + global knowledge notes', async () => {
+  const bank = tmp('cost-notes-');
+  put(bank, 'knowledge/demo/a.md', note('alpha cache ttl', 'Cache TTL is 90s.')); // 81 bytes
+  put(bank, 'knowledge/demo/b.md', note('beta retry policy', 'Retries 7 times.')); // 82 bytes
+  put(bank, 'knowledge/global/g.md', note('gamma shared', 'x'.repeat(100))); // 4+10+20+22+4+101 = 161 bytes
+  put(bank, 'knowledge/other/o.md', note('omega elsewhere', 'y'.repeat(1000))); // other project: excluded
+  const c = await staticCost({ bank, project: 'demo', query: 'cache' });
+  assert.equal(c.noteAvg?.bytes, 108); // (81 + 82 + 161) / 3
+  assert.equal(c.noteAvg?.est, 28); // mean of per-note est, rounded
+});
+test('staticCost: searchHitAvg is the mean size of one hit block (path line + snippet lines)', async () => {
+  const bank = tmp('cost-hit-');
+  put(bank, 'knowledge/demo/a.md', note('alpha cache ttl', 'Cache TTL is 90s.'));
+  put(bank, 'knowledge/demo/b.md', note('beta retry policy', 'Retries 7 times.'));
+  const hit = await staticCost({ bank, project: 'demo', query: 'cache' });
+  assert.ok(hit.searchHitAvg?.bytes > 0);
+  assert.ok(hit.searchHitAvg.bytes <= hit.search.bytes);
+  const none = await staticCost({ bank, project: 'demo', query: 'zzzqqq' });
+  assert.deepEqual(none.searchHitAvg, { bytes: 0, est: 0 });
+});

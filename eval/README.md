@@ -49,9 +49,12 @@ Sizes are bytes / `est` (chars/4).
 | opencode/pi | 5699 / 1425 | 7508 / 1871 | 7832 / 1954 | 7136 / 1744 | n/a (in rules) | 28175 / 6994 |
 
 - The INDEX has 82 rows, 83 bytes / 21 `est` per row on average.
-- The `bank search` output for a short query is 1416 bytes / 353 `est`.
+- One full knowledge note (project + global, whole file) is 1251 bytes / 312 `est` on average.
+- One search hit (path line + snippet lines) is 283 bytes / 71 `est` on average.
+- The `bank search` output for the query `bank search` is 1416 bytes / 353 `est`.
+- The `rules` size varies between runs (4026 to 4041 bytes seen) because its output includes claim and recent-log lines.
 
-Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl` (58 queries), group `all`:
+Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl` (61 queries), group `all`:
 
 | Mode | recall@k | hit@1 | MRR | tok/q | useful% |
 |---|---|---|---|---|---|
@@ -60,6 +63,7 @@ Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl
 | sem | 73% | 53% | 0.64 | 254 | 17% |
 | hybrid | 75% | 60% | 0.70 | 346 | 17% |
 
+58 of the 61 queries have a non-empty `expected`; the 3 others count every returned token as non-useful.
 Embeddings were available, so sem and hybrid are real numbers.
 
 Dry run: `node eval/run.mjs --dry` exit 0, no `FAIL`, total 35/35.

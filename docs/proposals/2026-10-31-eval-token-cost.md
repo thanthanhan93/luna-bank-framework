@@ -1,6 +1,6 @@
 # Eval token cost: tokens per retrieval and useful/total ratio beside recall
 
-Status: proposed 2026-10-31; ADR not needed: eval contract extended, not changed; spec edits pending: `docs/spec/memory/eval.md` gets a "Token cost" section in implementation.
+Status: Accepted; implemented in this PR; spec section docs/spec/memory/eval.md "Token cost" written.
 Date: 2026-10-31.
 Source: backlog item "eval reports token cost per retrieval and useful/total ratio beside recall"; debate record below.
 Related: ADR 0032 (RULES budget, session-start ~5-6k tokens), ADR 0037:9 (rules priced by load cost).
