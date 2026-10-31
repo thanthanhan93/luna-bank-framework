@@ -177,3 +177,16 @@ test('log-stub and sync are no-ops under BANK_BG=1 and work without it', () => {
   assert.equal(call({ BANK_BG: '0' }, 'sync').status, 0);
   assert.equal(commits(), before + 1, 'commit without BANK_BG');
 });
+
+test('hooks.json SessionEnd runs log-stub, sync --bg, curate --bg --quiet; no other event curates', () => {
+  const hooks = JSON.parse(readFileSync(join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  const cmds = hooks.SessionEnd[0].hooks.map(h => h.command);
+  assert.equal(cmds.length, 3);
+  assert.ok(cmds[0].endsWith('log-stub'));
+  assert.ok(cmds[1].endsWith('sync --bg'));
+  assert.ok(cmds[2].endsWith('curate --bg --quiet || true'));
+  for (const [event, groups] of Object.entries(hooks)) {
+    if (event === 'SessionEnd') continue;
+    assert.ok(!JSON.stringify(groups).includes('curate'), `${event} must not curate`);
+  }
+});
