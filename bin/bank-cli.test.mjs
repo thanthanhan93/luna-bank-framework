@@ -95,10 +95,10 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(syncBg.status, 0);
 });
 
-test('bin/registry.mjs exports COMMANDS with 15 descriptors in exact USAGE order', async () => {
+test('bin/registry.mjs exports COMMANDS with 16 descriptors in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
-  assert.equal(mod.COMMANDS.length, 15);
+  assert.equal(mod.COMMANDS.length, 16);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
     name: 'context',
