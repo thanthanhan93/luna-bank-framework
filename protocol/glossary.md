@@ -26,7 +26,7 @@ The CLI's own full record of a session (Claude Code JSONL, opencode session reco
 
 ## Layers
 
-The bank has three layers, one top-level folder each: Rules, Knowledge, Work. A layer sets how its files load and who may change them.
+The bank has four layers, one top-level folder each: Rules, Knowledge, Work, Skills. A layer sets how its files load and who may change them.
 
 ### Rules: `rules/<scope>/`
 
@@ -40,7 +40,7 @@ A candidate for a rule, a skill instruction or a knowledge note; routed by /cura
 
 #### Decision ledger
 
-`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule draft the drafter skipped, a note the writer skipped. Written by /curate, never read whole: agents get bounded slices. `curate/` is a bank folder outside the three layers.
+`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule draft the drafter skipped, a note the writer skipped. Written by /curate, never read whole: agents get bounded slices. `curate/` is a bank folder outside the four layers.
 
 ### Knowledge: `knowledge/<scope>/`
 
@@ -106,11 +106,17 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 #### Work doc
 
-`work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session.
+`work/<project>/docs/<date>-<slug>-<type>.md`. A doc a session writes in the bank for one project: every plan, plus any proposal, spec, report, design, eval or audit note for a project whose repo forbids committed docs (per the project overview `## Docs` line). `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit` (this entry owns the set); slug: about 5 topic words chosen by the writer, lowercase, joined by `-`. Non-.md files keep their real extension (`.json`, `.mjs.txt`). Repo doc dirs carry the type (`docs/proposals/<date>-<slug>.md`), so only the flat bank dir needs the `-<type>` suffix. Renames are recorded in `work/<project>/RENAMES.md`.
+
+### Skills: `skills/<scope>/`
+
+#### Learned skill
+
+`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`. Global skills are linked into the harness skills dir at session start; project skills are listed in the session-start context. A session creates it on the user's order; /curate proposes it for approval.
 
 ### Skill: outside the bank
 
-Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Skills live outside the bank (repo skills folder, `~/.agents/skills/`); a moment-of-use lesson edits one, and a new skill is proposed by /curate for the user to approve.
+Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder). Bank writes never edit them; a moment-of-use lesson edits a learned skill.
 
 ## Shared fields
 
@@ -128,7 +134,7 @@ Where the fact was verified: file path or commit (preferred: anyone can re-check
 
 ### `source:` on a rule
 
-A witness to the trigger: a recorded miss (user quote with date, `file:line` or commit) — or a user order in its place. Never a URL.
+A witness to the trigger: a recorded miss (user quote with date, `file:line` or commit) - or a user order in its place. Never a URL.
 
 ## Writers
 
