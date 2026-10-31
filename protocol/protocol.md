@@ -8,8 +8,8 @@
 ## Rules
 `rules/<scope>/<slug>.md`:
 Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the situation prompts a lookup; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: the trigger cannot be stated as a skill description line that fires at the right moment, or the needed behaviour is the trigger itself.
-A fact is Knowledge; a moment-of-use lesson edits a skill (a new skill: /curate proposes and the user approves, or a session creates it on the user's order); the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
-Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
+A fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
+Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
 File: frontmatter with required `source:` — a user quote `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` (never a URL; a user order stands in for the miss) — plus `created:`, optional `summary:` (one line).
 
 ## Knowledge
@@ -21,7 +21,7 @@ Pointer: add it to `knowledge/<p>/overview.md`, p = the project it is about, or 
 Entity that is not a project (table, dataset, DAG): its pointer goes in the owner project's overview; owner unknown: a normal note in `knowledge/<current project>/` with exact entity names.
 Explaining fact: its own note `knowledge/<p>/<slug>.md`.
 Fails the knowledge test (state snapshot, unverified inference, found with one search or one targeted blame here): log `Facts:` only.
-Other changes to a note: on explicit user order. /curate merges and invalidates.
+Other changes to a note: on explicit user order.
 
 ## Work
 `work/<project>/`:
@@ -33,7 +33,7 @@ Work doc `docs/`: session writes it.
 ## Skills
 `skills/<scope>/<name>/SKILL.md`.
 Owners: system (`~/.agents/skills`), framework (`agent-skills/`), learned (here); a bank write touches only learned.
-Session: write on user order, reply names target and reason; /curate writes after approval.
+Session: write on user order, reply names target and reason.
 Route an order: known moment → edit the learned skill owning it (match `description`), else create; no moment prompts a lookup, or the behaviour is the trigger → rule; fact → knowledge; mixed → split: fact to knowledge, steps to a skill. State the choice in one line; ask no question.
 Format: `name` (= folder), `description` (<= 250 chars), `source`, `created`.
 Effect: global edit live; new skill next session or `/reload-skills`; project skill at next use.
@@ -68,8 +68,8 @@ Effect: global edit live; new skill next session or `/reload-skills`; project sk
 - Delete a rule, handoff doc or work doc on that order: `rm <path>`; a backlog item: `backlog drop <id>`.
 - Never delete or move a log or stub, even on user order; say /curate handles logs.
 - Delete a knowledge note ("delete note X"): invalidate it; `rm` only when the user says to remove the file itself.
-- User says a note or rule is wrong or outdated, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; leave the file (/curate fixes it). Re-check to find the truth, not to defend the note: user right → fix; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
+- User says a note or rule is wrong or outdated, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; leave the file. Re-check to find the truth, not to defend the note: user right → fix; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
 - Unsure whether the user ordered a change: ask.
 - You find a stale or wrong note or rule: tell the user; add a `CORRECTS` line (format in `log.md`), source = your evidence (file:line or cmd+output). Occasions to go looking: a task edited code or docs a note describes — check that note in the same PR (update it, or CORRECTS + invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause — grep notes for the entity.
 - Close a backlog item when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>` (other commands: `backlog.md`).
-- A session never runs git in the bank; the SessionEnd hook and /curate snapshot it; `bank sync` pushes.
+- A session never runs git in the bank; `bank sync` pushes.

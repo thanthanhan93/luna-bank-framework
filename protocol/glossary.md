@@ -112,7 +112,7 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 #### Learned skill
 
-`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`. Global skills are linked into the harness skills dir at session start; project skills are listed in the session-start context. A session creates it on the user's order; /curate proposes it for approval.
+`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`. Global skills are linked into the harness skills dir at session start; project skills are listed in the session-start context.
 
 ### Skill: outside the bank
 
