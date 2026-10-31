@@ -5,6 +5,7 @@ import { unitHash, isCuratedText, parse } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { project } from './infra/git.mjs';
 import { isProjectName } from './entity/project.mjs';
+import { ensureCache } from './entity/cache.mjs';
 import { dirs, mds, load2 } from './infra/fs.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './infra/util.mjs';
@@ -32,10 +33,7 @@ export function prep(ctx) {
     console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)');
     return 2;
   }
-  mkdirSync(join(BANK, '.cache'), { recursive: true });
-  if (!existsSync(join(BANK, '.cache', '.gitignore'))) {
-    writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
-  }
+  ensureCache(BANK);
   const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
