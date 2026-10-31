@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync } from 'node:fs';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT } from './testkit.mjs';
 import { OC_MAX } from './context.mjs';
 
 
@@ -18,6 +18,15 @@ test('project identity: repo, worktree, non-git', () => {
   for (const cwd of [repo, wt]) assert.match(run(bank, cwd, 'context', 'rules').stdout, /PROJECT RULE/);
   const plain = tmp(), r = run(bank, plain, 'context', 'rules');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /RULE/);
+});
+
+test('project identity: git slower than 2s (loaded machine) still resolves the project, exit 0', () => {
+  const bank = tmp(), repo = mkrepo('slowgit'), shim = tmp();
+  put(bank, 'rules/slowgit/r.md', 'PROJECT RULE\n');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(shim, 'git'), `#!/bin/sh\nsleep 3\nexec ${real} "$@"\n`); chmodSync(join(shim, 'git'), 0o755);
+  const r = spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: bank, PATH: shim + delimiter + process.env.PATH }, cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.match(r.stdout, /PROJECT RULE/);
 });
 
 test('protocol: `context protocol` prints it once, alone; rules and rules --global carry none', () => {

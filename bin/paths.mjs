@@ -16,9 +16,10 @@ export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
 
+const GIT_MS = 10000; // git probe cap: only a hung git hits it (fails open to ''); 2s was too tight under heavy machine load (project() returned '' and project rules were dropped)
 export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};
-  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; }
+  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: GIT_MS }).trim(); } catch { return ''; }
 };
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
 export const project = cwd => {
