@@ -61,6 +61,7 @@ test('parseTranscript: subagent rows carry the run its first records name under 
   const smoke = [user(0, 'bank=/tmp/smoke\nout=/tmp/smoke/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
   assert.equal(usageRows(parseTranscript(jl(...smoke), ctx({ agent: 'general-purpose' })))[0].run, '');
   assert.equal(usageRows(parseTranscript(jl(...recs), ctx({ agent: 'general-purpose' })))[0].run, '', 'only a curate agent links: a measurement agent naming a run dir is no curate cost');
+  assert.equal(usageRows(parseTranscript(jl(...recs), ctx({ agent: 'curate-dedup' })))[0].run, '20261030-100000-proj-a', 'a retired curate agent still links its old runs');
 });
 
 test('parseTranscript: orchestrator window from the prep line to the last record naming the run; outside stays main', () => {

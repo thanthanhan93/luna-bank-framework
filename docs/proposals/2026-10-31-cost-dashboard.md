@@ -51,7 +51,7 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
    - `curate`: the `runCounts()` result plus `project`, `mode` (manual or background), `day`.
    - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`.
      The joined share is computed when the dashboard reads (sum of `usage.usd` over `usd-day.cost`), never stored, because one incremental ingest sees only the changed transcripts.
-5. **Run link:** a curate subagent (`curate-extractor`, `curate-writer`, `curate-drafter`) names `<bank>/.cache/curate/<run>/` in its first records, so its rows carry that run; only a curate agent links, because other agents name run dirs too (one `general-purpose` measurement agent, $0.98), and only a run dir under the bank's own roots links, because smoke-test agents name runs in scratch banks (27 of 248 subagents that name a run dir); the report treats usage naming a run with no run dir in this bank as ordinary session usage.
+5. **Run link:** a curate subagent (`curate-extractor`, `curate-writer`, `curate-drafter`, and the retired `curate-dedup` of older runs) names `<bank>/.cache/curate/<run>/` in its first records, so its rows carry that run; only a curate agent links, because other agents name run dirs too (one `general-purpose` measurement agent, $0.98), and only a run dir under the bank's own roots links, because smoke-test agents name runs in scratch banks (27 of 248 subagents that name a run dir); the report treats usage naming a run with no run dir in this bank as ordinary session usage.
    In the orchestrator's main transcript the window opens at the `curate prep` line `run <id> <project>: N units` and closes at the last record naming `<id>`; those messages get agent `orchestrator` and are shown in their own column, not in per-note ratios, because the user may do other work inside the window.
 6. **Retrieval surfaces, one owner:** `surfaceOf(toolUse, bank)` in the ingest module maps a call to a surface: SessionStart attachments by `bank.mjs" context <sub>`; Bash commands with `bank.mjs search|recent|context <sub>` anywhere (they are often wrapped, e.g. `cd x && ...`) or a `bank` command word at the start of a command (`bank search`, not `rg bank search`), a Bash `context <sub>` (skills, curate agents) being its own surface `context <sub> (bash)`; `Read` of `<bank>/knowledge/` (note read) or `<bank>/work/<p>/log/` (log read), with `<bank>` = `$MEMORY_BANK` realpath.
 7. **Project:** from the record's `cwd` via `projectOf(cwd)` in `bin/paths.mjs`: `project(cwd)` when the checkout still exists (cached per cwd), else the folder before `/.worktrees/`, else the cwd basename.
@@ -242,5 +242,8 @@ Both: CHANGES, no blocker.
 | O6 | an ingest under another `CLAUDE_CONFIG_DIR` (eval) lists no transcript and empties `seen.json` | applied: an empty listing prunes nothing; test |
 
 ### Round 8
-Started on the round 7 fixes, then stopped by user order ("No more critic or review rounds from now") before any result; nothing applied.
-Round 7 findings are all applied, so no known finding is left open.
+Started on the round 7 fixes; the user then ordered "No more critic or review rounds from now" and "fix everything known in one last pass". Sonnet was stopped before a result; opus returned one finding, applied in that last pass.
+
+| # | finding | verdict |
+|---|---|---|
+| O1 | the retired `curate-dedup` agent's usage ($1.95 over 5 runs) is not linked after the round 7 agent filter | applied: `curate-dedup` links; `PARSE_V` 5; test |

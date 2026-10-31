@@ -13,12 +13,13 @@ import { ROLES, BG_MODEL } from './curate-bg-agent.mjs';
 import { appendGen, readSeen, writeSeen, withIngestLock, compact } from './cost-ledger.mjs';
 
 // Bump when a parse rule changes: the next ingest re-reads every source, so no row keeps an old rule.
-export const PARSE_V = 4;
+export const PARSE_V = 5;
 const dayOf = ms => today(new Date(ms));
 const records = text => text.split('\n').flatMap(l => { try { return l.trim() ? [{ r: JSON.parse(l), raw: l }] : []; } catch { return []; } });
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text || '').join('\n') : '';
 export const RUN_RE = /\.cache\/curate\/(\d{8}-\d{6}-[\w.-]+?)\//;
-const CURATE_AGENTS = new Set(Object.values(ROLES).map(r => r.agent));
+// Curate agents whose usage links to a run: today's ROLES plus `curate-dedup`, retired by the funnel rewrite but present in old runs.
+const CURATE_AGENTS = new Set([...Object.values(ROLES).map(r => r.agent), 'curate-dedup']);
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A run dir under one of the bank's roots (a smoke test's scratch bank names runs too, but they are not this bank's runs).
 const bankRunRe = roots => !roots.length ? /$^/ : new RegExp(`(?:${roots.map(reEsc).join('|')})/${RUN_RE.source}`);
