@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,6 +102,22 @@ test('index: skips invalid_at, includes global + project only', () => {
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
+});
+
+test('index: rows end with ~Nt of the note file bytes, still <= 80 chars', () => {
+  const bank = tmp(), repo = mkrepo('p5');
+  put(bank, 'knowledge/p5/big.md', note('x'.repeat(200)).replace('body\n', 'ệ'.repeat(7400) + '\n'));
+  put(bank, 'knowledge/p5/vi.md', note('Ghi chú tiếng Việt có dấu'));
+  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  const rows = o.slice(o.indexOf('## p5') + 1);
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.ok(row.length <= 80, row);
+    assert.match(row, / ~\d+t$/);
+    const name = row.slice(2, row.indexOf(':'));
+    assert.equal(Number(row.match(/ ~(\d+)t$/)[1]), Math.ceil(statSync(join(bank, `knowledge/p5/${name}.md`)).size / 4));
+  }
+  assert.match(rows.find(r => r.startsWith('- big:')), / ~\d{4}t$/);
 });
 
 test('index: collapses over 120 lines', () => {

@@ -1,11 +1,12 @@
 // Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/bank.mjs `context`, bin/check.mjs.
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
+import { costTag } from './tokens.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in paths.mjs; RULES_MAX (check-only) lives in bin/check.mjs.
 export const INDEX_MAX = 120, OUT_WARN = 9000, OC_MAX = 28000;
@@ -76,15 +77,17 @@ export function indexOutput(proj) {
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
     const items = [];
     for (const f of mds(join(BANK, 'knowledge', scope))) {
-      const p = load(join(BANK, 'knowledge', scope, f)); const fm = p && p.fm;
+      const file = join(BANK, 'knowledge', scope, f);
+      const p = load(file); const fm = p && p.fm;
       if (!fm || fm.invalid_at || !fm.summary) continue;
-      items.push(clip(`- ${f.slice(0, -3)}: ${fm.summary}`));
+      const name = f.slice(0, -3), bytes = statSync(file).size, tag = costTag(bytes);
+      items.push({ name, bytes, line: clip(`- ${name}: ${fm.summary}`, 80 - (tag.length + 1)) + ' ' + tag });
     }
     if (items.length) groups.push([scope, items]);
   }
-  let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i]);
+  let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i.map(x => x.line)]);
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
+  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.name).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
