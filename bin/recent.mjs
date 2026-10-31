@@ -14,10 +14,10 @@ function recentData(days, deep = true) {
     const file = join(BANK, 'work', p, 'log', f);
     let t = 0, approx = false, st;
     if (!isStub(f)) t = closedMs(load2(file));
-    try { st = statSync(file); } catch { continue; }
-    if (!t) { t = st.mtimeMs; approx = true; }
+    try { st = statSync(file); } catch { /* stat failed: keep the entry (closed time known), no size tag */ }
+    if (!t) { if (!st) continue; t = st.mtimeMs; approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, bytes: st.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur, tr: isStub(f) ? stubTranscript(ft) : null });
+    if (t >= since) add(p, { t, approx, bytes: st?.size, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -27,8 +27,8 @@ function recentData(days, deep = true) {
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   const res = names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
   if (deep) for (const { entries } of res) { // newest stub's raw transcript size tag; all file I/O stays here, recent() only formats
-    const s = entries.find(e => e.stub);
-    if (s?.tr) try { s.tag = ' ' + costTag(statSync(s.tr).size); } catch { /* missing transcript: no tag */ }
+    const s = entries.find(e => e.stub), tr = s && stubTranscript(load2(s.open));
+    if (tr) try { s.tag = costTag(statSync(tr).size); } catch { /* missing transcript: no tag */ }
   }
   return res;
 }
@@ -52,12 +52,10 @@ export function recent(days) {
     L.push(`${proj}:`);
     const st = entries.filter(e => e.stub);
     for (const e of entries.filter(e => !e.stub)) {
-      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open} ${costTag(e.bytes)}`);
+      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}${e.bytes === undefined ? '' : ` ${costTag(e.bytes)}`}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
     }
-    if (st.length) {
-      L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}${st[0].tag || ''}`);
-    }
+    if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}${st[0].tag ? ` ${st[0].tag}` : ''}`);
   }
   if (L.length === 1) L.push('no sessions logged');
   if (git('rev-parse', '--git-dir')) {

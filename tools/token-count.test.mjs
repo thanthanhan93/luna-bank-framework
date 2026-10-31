@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { mkdtempSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { mkbank, put, note, g } from '../bin/testkit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./token-count.mjs', import.meta.url));
 const FRAMEWORK = path.resolve(path.dirname(SCRIPT), '..');
 
-test('token-count prints a token table for all outputs, startup sum and resume weight', () => {
+test('token-count: table rows in order, startup is the sum of its context outputs, resume equals rules', () => {
   const b = mkbank();
   put(b, 'knowledge/global/a.md', note('retrieval memory bank note'));
   put(b, 'rules/global/r.md', '---\nsummary: a rule\n---\nAlways write tests.\n');
@@ -67,10 +67,41 @@ test('token-count: a framework whose bank.mjs fails exits 2 with stderr', () => 
   assert.doesNotMatch(r.stderr, /TypeError/);
 });
 
-test('token-count: unset MEMORY_BANK does not throw a TypeError', () => {
+test('token-count: unset MEMORY_BANK falls back to $HOME/bank and exits 0', () => {
   const env = { ...process.env }; delete env.MEMORY_BANK;
   const home = mkdtempSync(path.join(tmpdir(), 'tc-home-')); mkdirSync(path.join(home, 'bank')); // default bank = $HOME/bank
   const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...env, HOME: home }, encoding: 'utf8' });
   assert.doesNotMatch(r.stderr, /TypeError/);
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('token-count: an unreadable log file is skipped, not a crash', () => {
+  const b = mkbank();
+  put(b, 'work/p/log/a.md', '---\nsession: s1\n---\nx\n');
+  put(b, 'work/p/log/b.md', '---\nsession: s1\n---\nx\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const bad = path.join(b, 'work/p/log/b.md'); chmodSync(bad, 0);
+  try {
+    const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^resume-events\t0$/m);
+  } finally { chmodSync(bad, 0o644); }
+});
+
+test('token-count: --days and --before-resume must be numbers >= 0, else exit 2', () => {
+  for (const args of [['--days', 'abc'], ['--days', '-1'], ['--before-resume', 'x'], ['--before-resume', '-5']]) {
+    const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK, ...args], { env: { ...process.env, MEMORY_BANK: mkbank() }, encoding: 'utf8' });
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, new RegExp(args[0]));
+  }
+});
+
+test('token-count: a hook command with extra args after the context word still counts', () => {
+  const fw = mkdtempSync(path.join(tmpdir(), 'tc-fw-')); mkdirSync(path.join(fw, 'hooks')); mkdirSync(path.join(fw, 'bin'));
+  writeFileSync(path.join(fw, 'bin/bank.mjs'), "process.stdout.write('x'.repeat(40));\n"); // every output = 10 tokens
+  writeFileSync(path.join(fw, 'hooks/hooks.json'), JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup|resume', hooks: [{ command: 'node "$B" context rules --global' }] }] } }));
+  const r = spawnSync('node', [SCRIPT, '--framework', fw], { env: { ...process.env, MEMORY_BANK: mkbank() }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const t = Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')));
+  assert.equal(t.resume, '10');
 });

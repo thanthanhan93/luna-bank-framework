@@ -18,6 +18,9 @@ for (let i = 0; i < argv.length; i += 2) {
   if (!['--framework', '--query', '--days', '--before-resume'].includes(argv[i]) || argv[i + 1] === undefined) { console.error('bad arg ' + argv[i] + '\n' + USAGE); process.exit(2); }
   opts[argv[i].slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[i + 1];
 }
+for (const k of ['days', 'beforeResume']) {
+  if (opts[k] !== undefined && !(opts[k].trim() !== '' && Number.isFinite(Number(opts[k])) && Number(opts[k]) >= 0)) { console.error(`bad value for --${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${opts[k]} (finite number >= 0)\n${USAGE}`); process.exit(2); }
+}
 const framework = resolve(opts.framework);
 
 const bytesOf = (...args) => {
@@ -29,7 +32,7 @@ const bytesOf = (...args) => {
 // Context commands whose SessionStart entry matcher includes `event`, from the framework's hooks.json.
 const hooks = JSON.parse(readFileSync(join(framework, 'hooks/hooks.json'), 'utf8')).hooks.SessionStart;
 const cmdsFor = event => hooks.filter(e => (e.matcher || '').split('|').includes(event))
-  .flatMap(e => e.hooks.map(h => (h.command.match(/ context (\w+)\s*$/) || [])[1])).filter(Boolean);
+  .flatMap(e => e.hooks.map(h => (h.command.match(/ context (\w+)/) || [])[1])).filter(Boolean);
 
 const tokens = {};
 for (const c of CONTEXT) tokens[c] = tokenCost(bytesOf('context', c));
@@ -49,8 +52,9 @@ for (const proj of listDir(join(BANK, 'work')).filter(e => e.isDirectory())) {
   const dir = join(BANK, 'work', proj.name, 'log');
   for (const f of listDir(dir).filter(e => e.isFile())) {
     const file = join(dir, f.name);
-    if (statSync(file).mtimeMs < cutoff) continue;
-    const id = sessionOf(readFileSync(file, 'utf8')), byId = perId[isStub(f.name) ? 'stub' : 'log'];
+    let id;
+    try { if (statSync(file).mtimeMs < cutoff) continue; id = sessionOf(readFileSync(file, 'utf8')); } catch { continue; } // unreadable file: skip
+    const byId = perId[isStub(f.name) ? 'stub' : 'log'];
     if (id) byId.set(id, (byId.get(id) || 0) + 1);
   }
 }

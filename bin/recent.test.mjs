@@ -28,7 +28,7 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-abcd1234/);
   assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
   for (const slug of ['in-window', 'mtime-log']) {
-    const f = [...r.stdout.matchAll(new RegExp(`${slug} {2}\\[uncurated\\] {2}(\\S+) ~(\\d+)t$`, 'gm'))][0];
+    const f = r.stdout.match(new RegExp(`${slug} {2}\\[uncurated\\] {2}(\\S+) ~(\\d+)t$`, 'm'));
     assert.ok(f, `${slug} line ends with path and ~Nt`);
     assert.equal(Number(f[2]), Math.ceil(statSync(f[1]).size / 4));
   }
