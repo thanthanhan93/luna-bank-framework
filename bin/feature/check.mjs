@@ -13,7 +13,7 @@ import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutp
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
-import { lintSkills, skillsWarnings } from '../entity/skill.mjs';
+import { lintSkills, skillsWarnings, readSkillOverrides } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
@@ -125,7 +125,7 @@ export function checkData() {
     info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
-  warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes }).map(m => `warn: ${m}`));
+  warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, info };
 }

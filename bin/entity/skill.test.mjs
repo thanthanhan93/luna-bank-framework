@@ -7,7 +7,7 @@ import { HOME, ROOT } from '../infra/roots.mjs';
 import {
   SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
   skillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
-  skillIndexLine, firstDescLine,
+  skillIndexLine, firstDescLine, readSkillOverrides,
 } from './skill.mjs';
 
 const mkSkill = (bank, name) => {
@@ -172,6 +172,28 @@ test('skillsWarnings skips skills with disable-model-invocation: true', () => {
   const dest = mkDest([4000, 4000]), d = join(dest, 'off');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: off\ndescription: ${'x'.repeat(500)}\ndisable-model-invocation: true\n---\nbody\n`);
   assert.deepEqual(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() }), []);
+});
+
+test('skillsWarnings: override off drops a skill, name-only drops its description', () => {
+  const dest = mkDest([4000, 4000, 4000]);
+  assert.equal(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() }).length, 1);
+  assert.deepEqual(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp(), overrides: { s0: 'off', s1: 'name-only' } }), []);
+  assert.equal(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp(), overrides: { s0: 'on' } }).length, 1);
+});
+
+test('readSkillOverrides merges user, project and local settings, later wins', () => {
+  const home = tmp(), cwd = tmp();
+  mkdirSync(join(home, '.claude'), { recursive: true }); mkdirSync(join(cwd, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ skillOverrides: { a: 'off', b: 'off' } }));
+  writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ skillOverrides: { b: 'on', c: 'name-only' } }));
+  assert.deepEqual(readSkillOverrides({}, home, cwd), { a: 'off', b: 'on', c: 'name-only' });
+});
+
+test('readSkillOverrides ignores missing or invalid settings', () => {
+  const home = tmp(), cwd = tmp();
+  mkdirSync(join(cwd, '.claude'), { recursive: true });
+  writeFileSync(join(cwd, '.claude', 'settings.json'), '{not json');
+  assert.deepEqual(readSkillOverrides({}, home, cwd), {});
 });
 
 test('skillsWarnings flags a learned skill named like a system skill', () => {
