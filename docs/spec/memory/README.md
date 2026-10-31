@@ -123,7 +123,7 @@ Status is derived, not a field:
 
 ## Session start
 
-Context is about 5-6k tokens:
+Context is about 5-6k tokens (measured 2026-10-31: 10.7k `est` for Claude Code including glossary and global rules, see `eval/README.md` Token baseline):
 1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Budget 100 body lines in total (frontmatter not counted), script-enforced.
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
 3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".

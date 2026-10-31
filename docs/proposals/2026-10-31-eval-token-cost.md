@@ -87,7 +87,9 @@ Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
 - `eval/tokens.mjs` also exports `fmtCost` (console cost line), `parseIndex` (INDEX text to entries), `parseSearchHits` (`bank search` plain output to hits), `usefulOfHits` (one unit per search hit), `size` and `meanSize` (bytes and `est` of one text or the mean of many), and `hitCost` (tok and useful_tok of one search result, used by `eval/search.mjs`).
 - `eval/curate-pilot/run.mjs` and `eval/curate-roles/run.mjs` adopt `flagFrom` (from `eval/repo.mjs`) and `resultUsage` instead of private copies.
 - `resultUsage` in `eval/tokens.mjs`: shared usage parser (replaces the planned `usageOf` over `parseStream`).
-- The eval hook is `sessionStartHooks()` (all of `hooks/hooks.json` SessionStart, glossary included), and the dry run builds its "session sees" text from it.
+- The eval hook is `sessionStartHooks()` (all of `hooks/hooks.json` SessionStart, glossary included), and the dry run builds its "session sees" text from it and asserts the glossary is present.
+- The baseline `bank search` numbers are measured in `--fts-only` mode, not hybrid.
+- Boy Scout fixes: `GIT_MS` in `bin/paths.mjs` shared with `bin/guards.mjs` (a slow git no longer fails the guard open); adapter spawn timeouts (`adapters/opencode/bank.js`, `adapters/pi/bank.ts`) raised from 5 s to 15 s to cover `GIT_MS` plus node startup; timing tests de-flaked.
 
 ## Rejected
 - Real tokenizer: no npm deps; chars/4 is what claude-mem uses; error is calibrated once.
