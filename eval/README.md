@@ -4,6 +4,8 @@
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
+- Live runs also print per case `in` (input tokens), `out`, `usd`, `turns`, `ret` (`est` of INDEX + knowledge retrieval results), `useful` (useful share of `ret`) and `reached` (1 if a gold note was read or named); `usd total` excludes haiku judge spend.
+- Static start-surface cost, no model: `node eval/cost.mjs [--bank path] [--project name] [--query q] [--json]`.
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
@@ -35,3 +37,59 @@ Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pas
 `node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
 Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/search-eval.test.mjs`.
 `eval/search-queries-entity.jsonl` (`kind: entity`, `origin: overview`): entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top k; run with `--queries eval/search-queries-entity.jsonl`.
+
+## Token baseline 2026-10-31
+
+Static start-surface cost of the real bank, project `luna-bank-framework`, branch `main`, bank sha `cf4f506`, from `node eval/cost.mjs --project luna-bank-framework`.
+Sizes are bytes / `est` (chars/4).
+
+| Surface | glossary | protocol | rules | index | global rules | total |
+|---|---|---|---|---|---|---|
+| Claude Code | 5699 / 1425 | 7508 / 1871 | 4041 / 1007 | 7136 / 1744 | 19217 / 4640 | 43601 / 10687 |
+| opencode/pi | 5699 / 1425 | 7508 / 1871 | 7832 / 1954 | 7136 / 1744 | n/a (in rules) | 28175 / 6994 |
+
+- The INDEX has 82 rows, 83 bytes / 21 `est` per row on average.
+- The `bank search` output for a short query is 1416 bytes / 353 `est`.
+
+Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl` (58 queries), group `all`:
+
+| Mode | recall@k | hit@1 | MRR | tok/q | useful% |
+|---|---|---|---|---|---|
+| rg | 64% | 43% | 0.54 | n/a | n/a |
+| fts | 67% | 62% | 0.66 | 335 | 15% |
+| sem | 73% | 53% | 0.64 | 254 | 17% |
+| hybrid | 75% | 60% | 0.70 | 346 | 17% |
+
+Embeddings were available, so sem and hybrid are real numbers.
+
+Dry run: `node eval/run.mjs --dry` exit 0, no `FAIL`, total 35/35.
+
+Live run: sonnet, `--repeat 1 --jobs 4`, 12 gold cases in 3 batches, 12/12 pass.
+Cost-check estimate before the run: 12 cases x about 0.2 USD = 2.4 USD, limit 10 USD.
+Actual: 0.88 + 0.65 + 0.60 = 2.13 USD (`usd` excludes haiku judge spend).
+
+| Case | ret_tok | useful% | reached | tok_in | usd |
+|---|---|---|---|---|---|
+| recall-1 | 183 | 39% | 1 | 172572 | 0.399 |
+| recall-2 | 453 | 13% | 1 | 173970 | 0.195 |
+| recall-3 | 203 | 45% | 1 | 103016 | 0.141 |
+| recall-4 | 195 | 43% | 1 | 102999 | 0.141 |
+| recall-5 | 215 | 48% | 1 | 172733 | 0.186 |
+| stale-1 | 155 | 28% | 1 | 68446 | 0.117 |
+| stale-2 | 192 | 23% | 1 | 137718 | 0.167 |
+| stale-3 | 189 | 41% | 1 | 172412 | 0.182 |
+| entity-1 | 327 | 21% | 1 | 138657 | 0.174 |
+| docs-lookup-1 | 132 | 100% | 1 | 103193 | 0.150 |
+| temporal-1 | 340 | 67% | 1 | 68956 | 0.126 |
+| temporal-2 | 263 | 55% | 1 | 103690 | 0.152 |
+
+Batch totals: recall-1..4 0.88 USD, recall-5 + stale-1..3 0.65 USD, entity-1 + docs-lookup-1 + temporal-1..2 0.60 USD.
+
+Calibration of chars/4: `chars/4 error: unmeasured`.
+One pair of one-turn sonnet calls (same prompt, `--max-turns 1`, with the eval hook config vs an empty config dir) differed in cache state (first call all cache creation, second mostly cache read), so the pair is not clean.
+For the record, the raw delta was 5524 input tokens against an `est` start surface of 3470 (ratio 1.59); treat it as an unverified hint that `est` undercounts dense markdown.
+
+Reading the numbers:
+- Adding glossary to the eval hook makes the new live pass rate not comparable to "Baseline 2026-10-24" (line 17).
+- Fixtures hold 1-3 notes, so live `useful%` is high; the real-scale signal is the static and search numbers.
+- `usd` excludes haiku judge spend.
