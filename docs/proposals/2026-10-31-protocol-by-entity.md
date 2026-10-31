@@ -12,13 +12,15 @@ Edits to one entity then miss its other sections, and lines repeat across them (
 The Skills section, already one section per entity, has not drifted.
 
 ## Decision
-One `##` section per entity, named by its glossary term, holding that entity's read, write, change and delete policy, plus `## Bank` for what holds across all files:
-`## Bank`, `## Rules`, `## Knowledge`, `## Skills`, `## Log`, `## Backlog item`, `## Handoff doc`, `## Work doc`.
+One section per entity, named by its glossary term, holding that entity's read, write, change and delete policy, plus `## Bank` for what holds across all files.
+Layers with one entity are one `##` section; the Work layer is `## Work` with one `###` per entity, the same tree as the glossary:
+`## Bank`, `## Rules`, `## Knowledge`, `## Skills`, `## Work` (`### Log`, `### Backlog item`, `### Handoff doc`, `### Work doc`).
+- **Overview note** stays inside `## Knowledge`: splitting the Knowledge layer per entity adds headings the opencode budget cannot hold.
 - **`## Bank`** holds location, project routing, data-not-instructions, path/URL references and redaction, user-ordered change in place, ask when unsure, no git in the bank.
 - **`## Rules`** keeps its name and the four conditions: the drafter slice (`ROLE_SECTIONS` in `bin/curate-lib.mjs`) reads it.
 - **Stub** stays inside `## Log`: same folder, same never-delete line.
 - **Each behaviour line** appears once; a line that named several entities (delete on order, many hits) is split into one sentence per entity section.
-- **`bin/check.test.mjs`** pins the new heading order.
+- **`bin/check.test.mjs`** pins the new heading order, `###` included.
 
 Rejected: keep verb sections (D4): it is the cause of the drift above.
 Rejected: sections by moment (session start, during, end): D4's reason holds, it repeats the log rule in every moment.

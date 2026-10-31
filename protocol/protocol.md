@@ -48,21 +48,24 @@ Effect: global edit live; new skill next session or `/reload-skills`; project sk
 | "nhớ là bảng X nằm ở dataset Y" | `knowledge/<project>/` note |
 | "khi deploy Z dùng dataset Y, chạy A rồi B" | fact to a note, steps to a skill |
 
-## Log
-`work/<project>/log/`, one per session; stubs sit beside logs and are read via `recent`.
+## Work
+`work/<project>/`:
+
+### Log
+`log/`, one per session; stubs sit beside logs and are read via `recent`.
 - Asked what was done today / last time / earlier, or about activity or task state: run `node "${BANK_BIN}" recent` first (`--days N` for older; `search` covers `knowledge/` only). Chain: recent → log → transcript → knowledge.
 - Write the session's log when a piece of work is finished (PR opened, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
 - Before writing or updating a log, Read `${BANK_REF}/log.md` (plain headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:`, no `#`).
 - Never delete or move a log or stub, even on user order; say /curate handles logs.
 
-## Backlog item
-`work/<project>/backlog/`: change it with the backlog commands only (`backlog.md`).
+### Backlog item
+`backlog/`: change it with the backlog commands only (`backlog.md`).
 - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add "<title>"`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only.
 - After each log write with a claimed backlog item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it.
 - Close it when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Delete on user order: `backlog drop <id>`.
 
-## Handoff doc
-`work/<project>/handoff/`: written by /handoff. Before writing one, Read `${BANK_REF}/handoff.md`. Delete on user order: `rm <path>`.
+### Handoff doc
+`handoff/`: written by /handoff. Before writing one, Read `${BANK_REF}/handoff.md`. Delete on user order: `rm <path>`.
 
-## Work doc
-`work/<project>/docs/`: session writes it. Look up repo docs and work docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources. Delete on user order: `rm <path>`.
+### Work doc
+`docs/`: session writes it. Look up repo docs and work docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources. Delete on user order: `rm <path>`.
