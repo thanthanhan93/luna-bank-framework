@@ -60,3 +60,19 @@ test('usefulOf: search hit blocks, rg lines, INDEX row', () => {
   const idxOnly = T.usefulOf({ pairs: [], index }, [G]);
   assert.ok(idxOnly.useful_tok > 0 && idxOnly.useful_tok < idxOnly.ret_tok); assert.equal(idxOnly.reached, 0);
 });
+
+test('costOf: real stream + gold', () => {
+  const c = T.costOf({ events: fx, index: '', gold: ['/tmp/fx/note.md'] });
+  assert.ok(c.tok_in > 0 && c.tok_out > 0 && c.usd > 0 && c.turns >= 2);
+  assert.ok(c.ret_tok > 0); assert.equal(c.unmatched, 0);
+});
+test('costOf: no gold -> useful_pct and reached null; no result event -> usage null', () => {
+  const c = T.costOf({ events: fx.filter(e => e.type !== 'result'), index: '', gold: [] });
+  assert.equal(c.useful_pct, null); assert.equal(c.reached, null); assert.equal(c.tok_in, null);
+});
+test('fmtCost', () => {
+  assert.equal(T.fmtCost(null), 'cost=n/a');
+  const s = T.fmtCost({ tok_in: 100, tok_out: 5, usd: 0.1234, turns: 3, ret_tok: 40, useful_tok: 10, useful_pct: 0.25, reached: 1, unmatched: 0 });
+  assert.equal(s, 'in=100 out=5 usd=0.123 turns=3 ret=40 useful=25% reached=1');
+  assert.match(T.fmtCost({ tok_in: 1, tok_out: 1, usd: 0, turns: 1, ret_tok: 0, useful_tok: 0, useful_pct: null, reached: null, unmatched: 0 }), /useful=n\/a reached=n\/a$/);
+});

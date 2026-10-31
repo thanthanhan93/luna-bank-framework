@@ -33,8 +33,8 @@ const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const SEARCH_RE = /bank\.mjs\\?"?\s+search/;
 const RETRIEVAL_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash']);
 
-// gold path named in s: bank-relative suffix, so a match starts at string start or after '/'.
-const goldIn = (s, gold) => gold.find(g => { for (let i = s.indexOf(g); i >= 0; i = s.indexOf(g, i + 1)) if (i === 0 || s[i - 1] === '/') return true; return false; });
+// gold path named in s: bank-relative suffix, so a match starts at string start or after a non-name char (/, quote, space).
+const goldIn = (s, gold) => gold.find(g => { for (let i = s.indexOf(g); i >= 0; i = s.indexOf(g, i + 1)) if (i === 0 || !/[\w.-]/.test(s[i - 1])) return true; return false; });
 const lines = t => String(t ?? '').split('\n');
 
 // Retrieval units {tok, useful, named} from the INDEX text and the tool pairs; useful/total tokens of INDEX + knowledge retrieval.
@@ -89,4 +89,18 @@ export function usefulOf({ pairs, index }, gold) {
   // index-row usefulness is not reaching: only Read/cat/search/rg units that name a gold file
   const reached = pairs?.length && units.some(u => u.named) ? 1 : 0;
   return { ret_tok, useful_tok, useful_pct: ret_tok ? useful_tok / ret_tok : 0, reached };
+}
+
+// Cost of one run: usage of the last result event + retrieval tokens (INDEX + knowledge tool results) vs gold.
+export function costOf({ events, index, gold }) {
+  const result = [...events].reverse().find(e => e?.type === 'result');
+  const { pairs, unmatched } = pairResults(events);
+  return { ...usageOf(result), ...usefulOf({ pairs, index }, gold ?? []), unmatched };
+}
+
+export function fmtCost(c) {
+  if (!c) return 'cost=n/a';
+  const useful = c.useful_pct == null ? 'n/a' : `${Math.round(c.useful_pct * 100)}%`;
+  const usd = c.usd == null ? 'n/a' : c.usd.toFixed(3);
+  return `in=${c.tok_in} out=${c.tok_out} usd=${usd} turns=${c.turns} ret=${c.ret_tok} useful=${useful} reached=${c.reached ?? 'n/a'}`;
 }
