@@ -51,15 +51,25 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
 const WINDOW_TOKENS = 200000, CHARS_PER_TOKEN = 4, BUDGET_FRACTION = 0.01;
 export const skillBudgetChars = () => WINDOW_TOKENS * CHARS_PER_TOKEN * BUDGET_FRACTION;
 
+// `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
+export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
+  const cfg = env.CLAUDE_CONFIG_DIR || join(home, '.claude'), out = {};
+  for (const f of [join(cfg, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
+    try { Object.assign(out, JSON.parse(readFileSync(f, 'utf8')).skillOverrides); } catch {}
+  }
+  return out;
+};
+
 // Warning strings (never errors): description budget over the skills dir, and learned skills shadowing a system or framework skill.
-export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(skillsRoot(bank)) } = {}) => {
+// overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
+export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
   const w = [];
   let total = 0;
   try {
     if (existsSync(dest)) for (const n of readdirSync(dest)) {
-      const f = skillFile(dest, n);
-      const text = load2(f);
-      if (!hiddenFromModel(text)) total += fullDesc(text).length;
+      const text = load2(skillFile(dest, n));
+      if (hiddenFromModel(text) || overrides[n] === 'off') continue;
+      total += overrides[n] === 'name-only' ? 0 : fullDesc(text).length;
     }
   } catch {}
   const budget = skillBudgetChars();
