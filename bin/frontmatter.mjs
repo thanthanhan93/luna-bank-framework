@@ -25,8 +25,8 @@ export function parse(t) {
 }
 
 // Skill description as a frontmatter value, always quoted: `parse` strips one outer quote pair without unescaping,
-// so a description with `"` or `\` is single-quoted verbatim. Quotable unless it holds both `"` and `'`.
-export const canQuoteDesc = x => !(x.includes('"') && x.includes("'"));
+// so a description with `"` or `\` is single-quoted verbatim (an inner `'` would need doubling). Quotable unless it needs single quotes (holds `"` or `\`) and also holds `'`.
+export const canQuoteDesc = x => !(/["\\]/.test(x) && x.includes("'"));
 export const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
 
 // Content hash of the body only (frontmatter excluded: machine-written `curated:`, `closed:`, `session:`, `cwd:` change after curation).

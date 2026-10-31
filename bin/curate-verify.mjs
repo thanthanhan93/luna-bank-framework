@@ -207,7 +207,7 @@ export function verify(R, _ctx) {
               if (typeof desc !== 'string' || !desc.trim()) sk('description missing');
               else if (/[\x00-\x1f]/.test(desc)) sk('description must be one line, no control characters');
               else if (desc.length > SKILL_DESC_MAX) sk(`description over ${SKILL_DESC_MAX} chars`);
-              else if (!canQuoteDesc(desc)) sk('description has both " and \' quotes');
+              else if (!canQuoteDesc(desc)) sk('description has an apostrophe together with a double quote or backslash');
               if (d.from !== undefined) sk('from not allowed');
               const staged = join(R.dir, d.target);
               const existing = join(BANK, d.target);
