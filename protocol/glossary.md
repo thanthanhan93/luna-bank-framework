@@ -106,7 +106,7 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 #### Work doc
 
-`work/<project>/docs/<date>-<slug>.md`. A proposal, spec, report or design note the repo does not hold. Written by a session.
+`work/<project>/docs/<date>-<slug>-<type>.md`. A plan, proposal, spec, report, design, eval or audit note the repo does not hold. Written by a session. `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit`; slug is lowercase words joined by `-`, about 5 topic words, named by the writer, never the full backlog title. Non-.md files keep their real extension (`.json`, `.mjs.txt`). Renames are recorded in `work/<project>/RENAMES.md`, which sits outside `docs/` and is exempt from this format.
 
 ### Skill: outside the bank
 

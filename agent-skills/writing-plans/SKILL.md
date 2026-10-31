@@ -13,7 +13,7 @@ Announce: "I'm using the writing-plans skill to create the implementation plan."
 
 ## Plan location
 
-Save to the bank: `$MEMORY_BANK/work/<project>/docs/<YYYY-MM-DD>-<slug>-plan.md` (`$MEMORY_BANK` defaults to `~/bank`; this repo never holds bank data). Slug: the backlog item id when the plan implements one, otherwise a topic slug. Link the plan on the backlog item's Todo.
+Save to the bank: `$MEMORY_BANK/work/<project>/docs/<YYYY-MM-DD>-<slug>-plan.md` (`$MEMORY_BANK` defaults to `~/bank`; this repo never holds bank data). Slug: lowercase words joined by `-`, about 5 topic words, named by you; never the full backlog title. After saving, when the plan implements a backlog item, write `Plan: <path>` on the claimed item.
 
 ## Verify before writing
 
