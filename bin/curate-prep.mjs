@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
-import { BANK, dirs, mds, load2, project } from './paths.mjs';
+import { BANK, dirs, mds, load2, project, ensureCache } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
@@ -29,10 +29,7 @@ export function prep(ctx) {
     console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)');
     return 2;
   }
-  mkdirSync(join(BANK, '.cache'), { recursive: true });
-  if (!existsSync(join(BANK, '.cache', '.gitignore'))) {
-    writeFileSync(join(BANK, '.cache', '.gitignore'), '*\n'); // same self-ignore as bank.db
-  }
+  ensureCache();
   const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-');
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();

@@ -1,5 +1,5 @@
 // Leaf module: bank location and generic git/fs/path/text helpers. Imports nothing from bank.mjs.
-import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, basename, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -51,3 +51,11 @@ export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails
 
 // `git -C BANK` wrapper; throws; output untrimmed (porcelain).
 export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 });
+
+// <bank>/.cache with a self-ignoring .gitignore (written only when missing); returns the dir; throws when unwritable (callers wrap).
+export function ensureCache(bank = BANK) {
+  const dir = join(bank, '.cache');
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(join(dir, '.gitignore'))) writeFileSync(join(dir, '.gitignore'), '*\n');
+  return dir;
+}
