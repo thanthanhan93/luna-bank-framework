@@ -113,7 +113,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart hook: glossary, protocol, rules, index",
+      "label": "SessionStart hook: glossary, protocol, index (not on resume); rules always",
       "variant": "emphasis"
     },
     {
