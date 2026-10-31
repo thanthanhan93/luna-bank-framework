@@ -1,7 +1,7 @@
 // `bank curate --bg` entry: gate, then a detached self-spawn that runs the driver. Domain module; imports node: builtins, paths.mjs, util.mjs, curate-runs.mjs, curate-bg-run.mjs.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { BANK, ROOT, project as cwdProject } from './paths.mjs';
+import { CURATE_CACHE, ROOT, project as cwdProject } from './paths.mjs';
 import { isBg, BG_ENV } from './util.mjs';
 import { gate, releaseLock } from './curate-runs.mjs';
 import { runBg } from './curate-bg-run.mjs';
@@ -21,7 +21,7 @@ export async function curateBg(args) {
   }
   if (args.includes('--bg-run')) return await runBg({ project }); // before the nested guard: the detached child runs with BANK_BG=1
   if (isBg()) return 0;
-  const cacheDir = join(BANK, '.cache', 'curate');
+  const cacheDir = CURATE_CACHE;
   const g = gate({ project, cacheDir });
   if (!g.ok) {
     if (quiet) return 0;

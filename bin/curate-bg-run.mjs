@@ -2,7 +2,7 @@
 // Domain module: calls the bank only as CLI (spawnSync bank.mjs), never imports bin/curate.mjs. Imports node: builtins, paths.mjs, util.mjs, curate-runs.mjs, curate-bg-agent.mjs.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { BANK, ROOT } from './paths.mjs';
+import { BANK, CURATE_CACHE, ROOT } from './paths.mjs';
 import { readJson, BG_ENV } from './util.mjs';
 import { writeStatus, releaseLock } from './curate-runs.mjs';
 import { runAgent } from './curate-bg-agent.mjs';
@@ -36,7 +36,7 @@ async function pool(items, n, fn) {
 }
 
 export async function runBg({ project }) {
-  const cacheDir = join(BANK, '.cache', 'curate');
+  const cacheDir = CURATE_CACHE;
   let runDir = null;
   let cost = 0, called = false; // summed costUsd of every runAgent call, respawns included
   const costField = () => called ? { costUsd: Math.round(cost * 1e4) / 1e4 } : {};

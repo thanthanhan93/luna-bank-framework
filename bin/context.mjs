@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
+import { BANK, CURATE_CACHE, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs, CURATE_AT } from './logs.mjs';
 import { recentLine } from './recent.mjs';
@@ -26,7 +26,7 @@ export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
-const curateDir = () => join(BANK, '.cache', 'curate');
+const curateDir = () => CURATE_CACHE;
 function curateNotice(proj) {
   try {
     const n = noticeRun(curateDir(), proj);
