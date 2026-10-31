@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkbank, mkrepo, run, runT } from './testkit.mjs';
+import { SCRIPT, tmp, mkbank, mkrepo, run, runT, g } from './testkit.mjs';
 
 const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context glossary | context protocol | context agent <role> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] [--stage] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -152,3 +152,28 @@ test('bin/paths.mjs exports NO_BANK matching CLI missing-bank output and cmd fil
 });
 
 
+
+test('log-stub and sync are no-ops under BANK_BG=1 and work without it', () => {
+  const bank = mkbank(), repo = mkrepo('pbg'), logDir = join(bank, 'work/pbg/log');
+  const tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n');
+  const hook = JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const call = (env, ...a) => spawnSync(process.execPath, [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: tmp(), input: hook, encoding: 'utf8' });
+  const stubs = () => existsSync(logDir) ? readdirSync(logDir).length : 0;
+  const commits = () => Number(g(bank, 'rev-list', '--count', 'HEAD').trim());
+
+  const bg = call({ BANK_BG: '1' }, 'log-stub');
+  assert.equal(bg.status, 0);
+  assert.equal(stubs(), 0, 'no stub under BANK_BG');
+  assert.equal(call({ BANK_BG: '0' }, 'log-stub').status, 0);
+  assert.equal(stubs(), 1, 'stub written without BANK_BG');
+
+  const before = commits();
+  writeFileSync(join(bank, 'dirty.md'), 'x\n');
+  assert.equal(call({ BANK_BG: '1' }, 'sync').status, 0);
+  assert.equal(commits(), before, 'no commit under BANK_BG');
+  assert.equal(call({ BANK_BG: '1' }, 'sync', '--bg').status, 0);
+  assert.equal(commits(), before, 'no commit under BANK_BG --bg');
+  assert.equal(call({ BANK_BG: '0' }, 'sync').status, 0);
+  assert.equal(commits(), before + 1, 'commit without BANK_BG');
+});
