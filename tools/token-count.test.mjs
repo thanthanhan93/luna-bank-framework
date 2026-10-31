@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { mkbank, put, note, g } from '../bin/testkit.mjs';
+
+const SCRIPT = fileURLToPath(new URL('./token-count.mjs', import.meta.url));
+const FRAMEWORK = path.resolve(path.dirname(SCRIPT), '..');
+
+test('token-count prints a token table for all outputs, startup sum and resume weight', () => {
+  const b = mkbank();
+  put(b, 'knowledge/global/a.md', note('retrieval memory bank note'));
+  put(b, 'rules/global/r.md', '---\nsummary: a rule\n---\nAlways write tests.\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const t = Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')));
+  assert.deepEqual(Object.keys(t), ['glossary', 'protocol', 'rules', 'index', 'search', 'startup|clear|compact', 'resume']);
+  for (const v of Object.values(t)) assert.match(v, /^\d+$/);
+  assert.equal(+t['startup|clear|compact'], +t.glossary + +t.protocol + +t.rules + +t.index);
+  assert.equal(+t.resume, +t.rules);
+});
