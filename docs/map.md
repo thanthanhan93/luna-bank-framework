@@ -112,7 +112,7 @@ Entry points:
     - `bin/curate-{prep,validate,verify,apply,commit,repo-grep,inputs}.mjs`: per-command modules: `prep(ctx)`, `validate(R, ctx)`, `repoGrep(R)`, `curateInputs(R, ctx)`, `verify(R, ctx)`, `apply(R, ctx)`, `commit(R, ctx)`.
   - `bin/search.mjs`: `searchFull()`, `indexAll()`, `formatPlain()`, `rrf()`, `ftsQuery()`.
   - `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`: `setup`, `uninstall` and `ui`; import leaf modules directly. `setup` creates `bank:skills/global` in the skeleton (it does not link learned skills: `skills-sync` does); framework skills link into `skillsHome()` (follows `CLAUDE_CONFIG_DIR`) while agents and opencode links stay under `~/.claude` / the opencode dirs; `uninstall` removes our links in `~/.claude/skills` and `skillsHome()` (`isOurs()`, dangling included).
-  - `bin/testkit.mjs`: shared test helpers (`tmp()` dirs removed after the test file, `SCRIPT`); not a test file.
+  - `bin/testkit.mjs`: shared test helpers (`tmp()` dirs removed after the test file, `SCRIPT`; sets `BANK_ADAPTER_TIMEOUT_MS` to 60000 so the opencode adapter does not time out under load); not a test file.
 - Commands (registry `bin/registry.mjs`, one file each in `bin/cmd/`):
   - `check`: `check()` validates budgets (`RULES_MAX` on rules only, over-budget warns (D16) and `context rules` sheds to `not loaded` lines (D18), `INDEX_MAX`, output sizes `OUT_MAX`/`OUT_WARN` per CC hook command, `OC_MAX` for opencode `rules --global` + `index` + `skills` total; no opencode warn); `glossary` and `protocol` outputs are each bound once, scope-independent (`OUT_MAX`/`OUT_WARN`); opencode total = glossary + protocol + `rules --global` + `index` + `skills`; prints one `size glossary: N chars` and one `size protocol: N chars` info line, then one `size <scope>:` info line per scope (global + each project: context rules chars, index chars and lines, skills chars, opencode total) before bad/warn lines; `checkData()` returns it as `info`, never in bad/warn, never fails; frontmatter, sources, secrets checked; a rule with `paths:` frontmatter is an error (`paths:` is dropped, see `docs/proposals/2026-10-25-drop-paths-rules.md`); logs with missing/out-of-order headings warn; `staleRefs()` warns on knowledge refs with a line number, a missing path or an unknown commit.
   - `context`: `glossaryOutput()`, `protocolOutput()`, `rulesOutput()`, `indexOutput()`, `skillsOutput()`; `skills` prints the project-skill index (needs a project, else empty); `glossary` prints `protocol/glossary.md` and `protocol` prints `protocol/protocol.md` (each SessionStart's own command; glossary first).
@@ -142,7 +142,7 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
 
 ## Boundaries and conventions
 
-- `adapters/opencode/bank.js` and `adapters/pi/bank.ts` talk to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout applies to the `execFile` calls only; `log-stub` is spawned detached without a timeout.
+- `adapters/opencode/bank.js` and `adapters/pi/bank.ts` talk to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout (opencode: env `BANK_ADAPTER_TIMEOUT_MS`) applies to the `execFile` calls only; `log-stub` is spawned detached without a timeout.
 - Hook commands (`log-stub`, `context-guard`, `git-guard`) read JSON from stdin; `git-guard` answers by JSON on stdout.
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
