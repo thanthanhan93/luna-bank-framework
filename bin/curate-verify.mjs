@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from './frontmatter.mjs';
 import { BANK, SKILL_DESC_MAX } from './paths.mjs';
 import { readJson } from './util.mjs';
-import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
@@ -205,7 +204,7 @@ export function verify(R, _ctx) {
               const sk = m => bad.push(`skill draft ${d.target}: ${m}`);
               const desc = d.description;
               if (typeof desc !== 'string' || !desc.trim()) sk('description missing');
-              else if (/[\x00-\x1f]/.test(desc)) sk('description must be one line, no control characters');
+              else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) sk('description must be one line, no control characters or line separators');
               else if (desc.length > SKILL_DESC_MAX) sk(`description over ${SKILL_DESC_MAX} chars`);
               else if (!canQuoteDesc(desc)) sk('description has an apostrophe together with a double quote or backslash');
               if (d.from !== undefined) sk('from not allowed');
