@@ -6,12 +6,7 @@ export default {
   needsBank: false,
   stdin: false,
   run() {
-    try {
-      for (const l of syncSkills()) {
-        console.log(l);
-        if (l.startsWith('conflict ')) console.error(l);
-      }
-    } catch (e) { console.error(`bank: skills-sync: ${e.message}`); }
+    for (const l of syncSkills()) console.log(l);
     return 0;
   },
 };

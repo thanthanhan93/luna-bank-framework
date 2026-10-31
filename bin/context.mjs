@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, mds, dirs, load, load2, clip, OUT_MAX } from './paths.mjs';
+import { BANK, mds, dirs, load, load2, clip, OUT_MAX, SKILL_DESC_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
@@ -98,7 +98,7 @@ export function skillsOutput(proj) {
   for (const name of dirs(root).sort()) {
     const file = join(root, name, 'SKILL.md'), p = existsSync(file) ? load(file) : null;
     if (!p || !p.fm || !p.fm.description) continue;
-    items.push(`- ${name}: ${clip(String(p.fm.description), 120)} (${file})`);
+    items.push(`- ${name}: ${clip(String(p.fm.description), SKILL_DESC_MAX)} (${file})`);
   }
   if (!items.length) return '';
   const head = `# SKILLS: project skills under ${BANK}/skills/${proj} (read the SKILL.md when a trigger matches)`;

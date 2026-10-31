@@ -285,6 +285,13 @@ test('context skills lists project skills with name, description, absolute path'
   assert.deepEqual(o.slice(1), [`- a-skill: first one (${bank}/skills/sk1/a-skill/SKILL.md)`, `- b-skill: second one (${bank}/skills/sk1/b-skill/SKILL.md)`]);
 });
 
+test('context skills keeps a 200-char description unclipped', () => {
+  const bank = tmp(), repo = mkrepo('sk2'), d = 'd'.repeat(200);
+  put(bank, 'skills/sk2/long/SKILL.md', skill('long', d));
+  const r = run(bank, repo, 'context', 'skills');
+  assert.ok(r.stdout.includes(`- long: ${d} (`), r.stdout);
+});
+
 test('context skills ignores global skills', () => {
   const bank = tmp(), repo = mkrepo('sk2');
   put(bank, 'skills/global/g-skill/SKILL.md', skill('g-skill'));
@@ -319,10 +326,10 @@ test('context skills caps at SKILLS_MAX lines', () => {
 
 test('context skills keeps the whole absolute path for a long description', () => {
   const bank = tmp(), repo = mkrepo('sk6'), name = 'a-rather-long-skill-folder-name';
-  put(bank, `skills/sk6/${name}/SKILL.md`, skill(name, 'd'.repeat(250)));
+  put(bank, `skills/sk6/${name}/SKILL.md`, skill(name, 'd'.repeat(300)));
   const l = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n')[1], path = `${bank}/skills/sk6/${name}/SKILL.md`;
   assert.ok(path.length > 60); assert.ok(l.endsWith(` (${path})`), l);
-  assert.equal(l, `- ${name}: ${'d'.repeat(119)}… (${path})`);
+  assert.equal(l, `- ${name}: ${'d'.repeat(249)}… (${path})`);
 });
 
 test('rules --global leaves room for the skills section', () => {

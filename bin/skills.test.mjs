@@ -162,6 +162,7 @@ test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^conflict .*alpha/);
   assert.equal(lstatSync(join(cfg, 'skills', 'alpha')).isDirectory(), true);
+  assert.equal((r.stdout + r.stderr).split('\n').filter(l => l.startsWith('conflict ')).length, 1);
 });
 
 const lintSkill = (md, name = 'a', scope = 'global') => {

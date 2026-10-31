@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, HOME, CFG, ROOT, dirs } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT, FRAMEWORK_SKILLS_DIR, dirs } from './paths.mjs';
+import { skillsHome } from './skills.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -41,8 +42,8 @@ link(join(HOME, '.local', 'bin', 'bank'), join(ROOT, 'bin', 'bank.mjs'));
 const lb = join(HOME, '.local', 'bin');
 if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 // 4 skills, curate agents; 5 rules
-for (const s of dirs(join(ROOT, 'agent-skills'))) link(join(HOME, '.claude', 'skills', s), join(ROOT, 'agent-skills', s), true);
-const agentDirs = ['curate'].map(d => join(ROOT, 'agent-skills', d, 'agents')).filter(d => existsSync(d));
+for (const s of dirs(FRAMEWORK_SKILLS_DIR)) link(join(skillsHome(), s), join(FRAMEWORK_SKILLS_DIR, s), true);
+const agentDirs = ['curate'].map(d => join(FRAMEWORK_SKILLS_DIR, d, 'agents')).filter(d => existsSync(d));
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
 link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
@@ -64,9 +65,9 @@ if (existsSync(oc)) {
   link(join(oc, 'agents', 'critic.md'), join(ROOT, 'agents', 'critic.md'));
   link(join(oc, 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
-  link(join(oc, 'commands', 'handoff.md'), join(ROOT, 'agent-skills', 'handoff', 'SKILL.md'));
-  link(join(oc, 'commands', 'log.md'), join(ROOT, 'agent-skills', 'log', 'SKILL.md'));
-  link(join(oc, 'commands', 'overview.md'), join(ROOT, 'agent-skills', 'overview', 'SKILL.md'));
+  link(join(oc, 'commands', 'handoff.md'), join(FRAMEWORK_SKILLS_DIR, 'handoff', 'SKILL.md'));
+  link(join(oc, 'commands', 'log.md'), join(FRAMEWORK_SKILLS_DIR, 'log', 'SKILL.md'));
+  link(join(oc, 'commands', 'overview.md'), join(FRAMEWORK_SKILLS_DIR, 'overview', 'SKILL.md'));
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));

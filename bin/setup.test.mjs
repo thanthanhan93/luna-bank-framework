@@ -24,6 +24,13 @@ test('fresh run creates all, rerun all ok', () => {
   assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
 });
 
+test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
+  const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(join(cfg, 'skills/curate')).isSymbolicLink());
+  assert.ok(!existsSync(join(home, '.claude/skills/curate')));
+});
+
 test('curate agents linked into claude and opencode, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/curate/agents');

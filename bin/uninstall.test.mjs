@@ -143,11 +143,11 @@ test('uninstall without CLAUDE_CONFIG_DIR cleans HOME/.claude/skills, one line p
 });
 
 test('uninstall still removes framework skill links under HOME/.claude/skills', () => {
-  const cfg = tmp(), { home, env } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
-  const s = run(env, 'setup');
+  const cfg = tmp(), { home, env: setupEnv } = skillEnv();
+  const s = run(setupEnv, 'setup'); // setup links into HOME/.claude/skills when CLAUDE_CONFIG_DIR is unset
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
-  const r = run(env, 'uninstall');
+  const r = run({ ...setupEnv, CLAUDE_CONFIG_DIR: cfg }, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
 });
