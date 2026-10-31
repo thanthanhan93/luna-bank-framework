@@ -493,3 +493,54 @@ test('checkLayerArrays: layer-name arrays on synthetic input', () => {
   // (f) double quotes
   assert.equal(run('const L = ["skills", "knowledge"];\n').length, 1);
 });
+
+// Rule 5: process boundary (CODING_STANDARDS.md): adapters and hooks spawn bin/bank.mjs as a CLI, they never import bin/.
+// Only import statements count; strings that name bin/bank.mjs (spawn path, new URL(...), join(ROOT, 'bin', ...)) are not imports.
+const checkBoundary = files => { // Map<path, text> -> 'file:line: imports <spec> - ...' per import whose relative specifier resolves under bin/
+  const bad = [];
+  for (const [f, text] of files)
+    for (const [i, line] of text.split('\n').entries())
+      for (const m of line.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](\.[^'"]*)['"]/g))
+        if (resolveSpec(f, m[1]).startsWith('bin/'))
+          bad.push(`${f}:${i + 1}: imports ${m[1]} - adapters and hooks spawn bin/bank.mjs, they never import bin/`);
+  return bad;
+};
+
+// Test files are skipped: adapter tests legitimately import ../../bin/testkit.mjs.
+// hooks/ holds only hooks.json today (no imports), so the scan covers adapters/ in practice.
+const boundaryFiles = () => {
+  const out = new Map();
+  const walk = dir => {
+    for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel);
+      else if (/\.(js|mjs|ts)$/.test(e.name) && !/\.test\.(js|mjs|ts)$/.test(e.name)) out.set(rel, src(rel));
+    }
+  };
+  for (const dir of ['adapters', 'hooks']) if (existsSync(resolve(root, dir))) walk(dir);
+  return out;
+};
+
+test('structure[boundary]: adapters and hooks never import bin/', t => {
+  report(t, 'boundary', checkBoundary(boundaryFiles()));
+});
+
+test('checkBoundary: bin/ imports on synthetic input', () => {
+  const run = (text, path = 'adapters/a/b.js') => checkBoundary(new Map([[path, text]]));
+  const tail = '- adapters and hooks spawn bin/bank.mjs, they never import bin/';
+  // (a) static import with file:line
+  assert.deepEqual(run("import fs from 'node:fs';\nimport { x } from '../../bin/paths.mjs';\n"), [`adapters/a/b.js:2: imports ../../bin/paths.mjs ${tail}`]);
+  // (b) import type in a .ts file
+  assert.deepEqual(run("import type { T } from '../../bin/x.mjs';\n", 'adapters/p/c.ts'), [`adapters/p/c.ts:1: imports ../../bin/x.mjs ${tail}`]);
+  // (c) dynamic import
+  assert.deepEqual(run("const m = await import('../../bin/y.mjs');\n"), [`adapters/a/b.js:1: imports ../../bin/y.mjs ${tail}`]);
+  // (d) names of bin/bank.mjs that are not imports
+  assert.deepEqual(run("const SCRIPT = new URL('../../bin/bank.mjs', import.meta.url);\nconst P = join(ROOT, 'bin', 'bank.mjs');\n"), []);
+  // (e) node: and package specifiers, relative import staying in adapters
+  assert.deepEqual(run("import { execFile } from 'node:child_process';\nimport type { Plugin } from '@opencode-ai/plugin';\nimport './sibling.js';\n"), []);
+  // bare import and require are checked too
+  assert.equal(run("import '../../bin/z.mjs';\nconst r = require('../../bin/w.cjs');\n").length, 2);
+  // (f) strict mode throws on a violation: permanent proof the rule can fail
+  const fakeT = { diagnostic() {} };
+  assert.throws(() => report(fakeT, 'boundary', run("import { x } from '../../bin/paths.mjs';\n"), true), /structure\[boundary\]: 1 violation\(s\)/);
+});
