@@ -1,4 +1,4 @@
-// Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs.
+// Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

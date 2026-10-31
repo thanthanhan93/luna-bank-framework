@@ -1,4 +1,4 @@
-// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bank.mjs (check), setup.mjs, curate-commit.mjs (checkData)
+// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bin/cmd/check.mjs, bin/feature/setup.mjs, bin/feature/curate/commit.mjs (checkData)
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
