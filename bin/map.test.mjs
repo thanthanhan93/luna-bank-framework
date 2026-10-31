@@ -75,7 +75,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 
 // CODING_STANDARDS.md "Rules for new code", enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
-const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs'];
+const LEAVES = ['bin/paths.mjs', 'bin/infra/roots.mjs', 'bin/infra/git.mjs', 'bin/infra/fs.mjs', 'bin/infra/frontmatter.mjs', 'bin/infra/secrets.mjs', 'bin/infra/time.mjs', 'bin/infra/util.mjs', 'bin/curate-lib.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs']; // curate-lib re-exports the ledger enums and imports the item-id format, so both owners count as leaves
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
@@ -159,6 +159,12 @@ const INVARIANTS = [
   // layer dir joins: base BANK/bank/b (or rp(bank)); skills go through the SKILLS_DIR constant, there is no quoted 'skills' join on a bank base today
   { target: 'bin/entity/rule.mjs', invariant: 'rules layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'rules'` },
   { target: 'bin/entity/note.mjs', invariant: 'knowledge layer dir path join', re: String.raw`join\((BANK|bank|b), *[^)]*'knowledge'` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog dir path join (work/<p>/backlog)', re: String.raw`join\(BANK, 'work', proj, 'backlog'\)` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog claim file path (<id>.claim)', re: String.raw`id \+ '\.claim'` },
+  { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'item id regex ([a-z0-9][a-z0-9-]*)', re: String.raw`\[a-z0-9\]\[a-z0-9-\]\*` },
+  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path regex (work/<p>/handoff/<name>.md)', re: String.raw`work\\/\(\[\^/\]\+\)\\/handoff` },
+  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path join (work/<p>/handoff/<name>)', re: String.raw`join\(BANK, 'work', proj, 'handoff'` },
+  { owner: 'bin/entity/ledger.mjs', target: 'bin/entity/ledger.mjs', invariant: 'decision ledger path (curate/decisions.jsonl)', re: String.raw`'curate/decisions\.jsonl'` },
   { target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
 ];
 
@@ -346,7 +352,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs', 'bin/entity/log.mjs', 'bin/entity/stub.mjs', 'bin/entity/handoff.mjs', 'bin/entity/backlog.mjs', 'bin/entity/ledger.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

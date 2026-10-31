@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { readJson } from './infra/util.mjs';
-import { closedTargets } from './backlog.mjs';
+import { closedTargets } from './entity/backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,

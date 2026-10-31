@@ -1,10 +1,10 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './curate-ledger.mjs';
+import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, put } from './testkit.mjs';
+import { mkbank, put } from '../testkit.mjs';
 
 // Fixtures: one valid example per producer shape.
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };

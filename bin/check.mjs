@@ -16,7 +16,7 @@ import { lintSkills, skillsWarnings } from './skills-lint.mjs';
 import { isUrlSource } from './infra/util.mjs';
 import { SECRETS } from './infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
-import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
+import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './entity/ledger.mjs';
 const RULES_MAX = 100; // check-only rules-line budget (D16)
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('..', import.meta.url));

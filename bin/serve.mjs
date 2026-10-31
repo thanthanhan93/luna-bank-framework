@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { BANK as BANK0 } from './infra/roots.mjs';
 import { gitBank } from './infra/git.mjs';
 import { mdsDeep } from './infra/fs.mjs';
-import { items, backlogOf, itemRel } from './backlog.mjs';
+import { items, backlogOf, itemRel } from './entity/backlog.mjs';
 import { parse } from './infra/frontmatter.mjs';
 import { isCuratedText } from './entity/log.mjs';
 import { snapshotBank } from './sync.mjs';

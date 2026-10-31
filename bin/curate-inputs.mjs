@@ -10,7 +10,7 @@ import { indexOutput, rulesOf } from './context.mjs';
 import { FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 import { writeJson } from './curate-lib.mjs';
-import { readLedger, sliceFor } from './curate-ledger.mjs';
+import { readLedger, sliceFor } from './entity/ledger.mjs';
 
 // First line of a SKILL.md frontmatter `description:` (inline, or the first line of a `>`/`|` block); '' when absent.
 export function firstDescLine(skillMd) {

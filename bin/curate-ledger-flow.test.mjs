@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, flow, rep, verify, commitC, inHead, g, put, LOG, runDir } from './testkit.mjs';
-import { validateDecision } from './curate-ledger.mjs';
+import { validateDecision } from './entity/ledger.mjs';
 import { today } from './infra/time.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));

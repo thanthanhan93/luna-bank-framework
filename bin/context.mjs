@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK, OUT_MAX } from './infra/roots.mjs';
 import { mds, dirs, load, load2, clip } from './infra/fs.mjs';
 import { SKILL_DESC_MAX, SKILLS_DIR } from './paths.mjs';
-import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
+import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './entity/backlog.mjs';
 import { logs } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 

@@ -457,7 +457,7 @@ test('decision ledger: glossary and protocol name curate/decisions.jsonl; no sta
   assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
   const root = fileURLToPath(new URL('..', import.meta.url));
   const paths = ['protocol', 'agent-skills', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
-    ':(exclude)bin/curate-ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
+    ':(exclude)bin/entity/ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
   const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
   assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);
 });
