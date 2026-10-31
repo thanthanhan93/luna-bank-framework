@@ -13,11 +13,14 @@ import { ROLES, BG_MODEL } from './curate-bg-agent.mjs';
 import { appendGen, readSeen, writeSeen, withIngestLock, compact } from './cost-ledger.mjs';
 
 // Bump when a parse rule changes: the next ingest re-reads every source, so no row keeps an old rule.
-export const PARSE_V = 2;
+export const PARSE_V = 3;
 const dayOf = ms => today(new Date(ms));
 const records = text => text.split('\n').flatMap(l => { try { return l.trim() ? [{ r: JSON.parse(l), raw: l }] : []; } catch { return []; } });
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text || '').join('\n') : '';
 export const RUN_RE = /\.cache\/curate\/(\d{8}-\d{6}-[\w.-]+?)\//;
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A run dir under one of the bank's roots (a smoke test's scratch bank names runs too, but they are not this bank's runs).
+const bankRunRe = roots => !roots.length ? /$^/ : new RegExp(`(?:${roots.map(reEsc).join('|')})/${RUN_RE.source}`);
 // Matched on the raw JSON line, where a preceding newline is the two characters `\n` (so no `\b` before `run`).
 const PREP_RE = /(?:^|\\n|[^\w])run (\d{8}-\d{6}-[\w.-]+) [\w.-]+: \d+ units/;
 // Conversation records; others (`api-request-blob`, `queue-operation`) repeat message content without a timestamp.
@@ -29,7 +32,7 @@ const CONV = new Set(['user', 'assistant', 'attachment']);
 export function surfaceOf(block, bankRoots) {
   if (block?.type !== 'tool_use') return null;
   if (block.name === 'Bash') {
-    const m = /(?:bank\.mjs"?|(?:^|[;&|(]\s*)bank)\s+(search|recent|context\s+\w+)\b/.exec(block.input?.command || '');
+    const m = /(?:bank\.mjs"?|(?:^|[;&|(]\s*)bank)\s+(search|recent|context\s+[a-z][\w-]*)\b/.exec(block.input?.command || '');
     return !m ? null : m[1].startsWith('context') ? m[1].replace(/\s+/, ' ') + ' (bash)' : m[1];
   }
   if (block.name !== 'Read') return null;
@@ -40,7 +43,7 @@ export function surfaceOf(block, bankRoots) {
   }
   return null;
 }
-const shownOf = (surface, text) => surface === 'context index' ? [...text.matchAll(/^- ([\w.-]+):/gm)].map(m => m[1])
+const shownOf = (surface, text) => surface.startsWith('context index') ? [...text.matchAll(/^- ([\w.-]+):/gm)].map(m => m[1])
   : surface === 'search' ? [...text.matchAll(/^knowledge\/[^\t\n]*?([\w.-]+)\.md\t/gm)].map(m => m[1]) : [];
 
 // One transcript (main or subagent) into usage and retrieval rows.
@@ -49,7 +52,8 @@ export function parseTranscript(text, ctx) {
   const R = records(text), recs = R.map(x => x.r);
   const cwd = recs.find(r => r?.cwd)?.cwd || '', project = projectOf(cwd);
   // run link: a subagent names its run dir in its first records; a main transcript has orchestrator windows from the prep line to the last record naming the run.
-  const subRun = ctx.agent !== 'main' ? (R.slice(0, 3).map(x => RUN_RE.exec(x.raw)?.[1]).find(Boolean) || '') : '';
+  const runRe = bankRunRe(ctx.bankRoots || []);
+  const subRun = ctx.agent !== 'main' ? (R.slice(0, 3).map(x => runRe.exec(x.raw)?.[1]).find(Boolean) || '') : '';
   const windows = [];
   if (ctx.agent === 'main') {
     R.forEach((x, i) => {
@@ -180,7 +184,9 @@ export async function ingest({ bank = BANK, env = process.env, progress = () => 
     const bankRoots = [...new Set([bank, (() => { try { return realpathSync(bank); } catch { return bank; } })()])];
     const done = { transcripts: 0, runs: 0, routerDays: 0 };
 
-    const files = transcriptFiles(projectsDir(env)).filter(t => sig(t.file) && seen.files[t.file] !== sig(t.file));
+    const all = transcriptFiles(projectsDir(env)), live = new Set(all.map(t => t.file));
+    for (const f of Object.keys(seen.files)) if (!live.has(f)) delete seen.files[f]; // a cleaned transcript keeps its ledger rows, not its seen entry
+    const files = all.filter(t => sig(t.file) && seen.files[t.file] !== sig(t.file));
     let batch = {};
     const flush = () => { if (Object.keys(batch).length) { appendGen(bank, batch, gen); batch = {}; writeSeen(bank, seen); } };
     files.forEach((t, n) => {

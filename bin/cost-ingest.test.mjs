@@ -26,6 +26,7 @@ test('surfaceOf: wrapped bank search/recent/context, note and log reads under th
   assert.equal(surfaceOf(bash('cd /r && bank search x'), ['/bank']), 'search');
   assert.equal(surfaceOf(bash('node "/f/bin/bank.mjs" context agent writer'), ['/bank']), 'context agent (bash)');
   assert.equal(surfaceOf(bash('rg bank search'), ['/bank']), null);
+  assert.equal(surfaceOf(bash('node bin/bank.mjs context 2>/dev/null'), ['/bank']), null, 'a redirect is not a sub-command');
   assert.equal(surfaceOf(read('/bank/knowledge/p/n.md'), ['/bank']), 'note read');
   assert.equal(surfaceOf(read('/bank/work/p/log/2026-01-01-0000-x.md'), ['/bank']), 'log read');
   assert.equal(surfaceOf(read('/repo/knowledge/p/n.md'), ['/bank']), null);
@@ -51,11 +52,13 @@ test('parseTranscript: usage once per message id, priced by the 9router join, el
   assert.equal(opus.day, '2026-10-30');
 });
 
-test('parseTranscript: subagent rows carry the run named in its first records', () => {
-  const recs = [user(0, 'bank=/b\nout=/b/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
+test('parseTranscript: subagent rows carry the run its first records name under the bank; another bank\'s run is no link', () => {
+  const recs = [user(0, 'bank=/bank\nout=/bank/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
   const [u] = usageRows(parseTranscript(jl(...recs), ctx({ agent: 'curate-extractor' })));
   assert.equal(u.run, '20261030-100000-proj-a');
   assert.equal(u.agent, 'curate-extractor');
+  const smoke = [user(0, 'bank=/tmp/smoke\nout=/tmp/smoke/.cache/curate/20261030-100000-proj-a/batch-1.json'), asst('m1', 1, U(1, 2))];
+  assert.equal(usageRows(parseTranscript(jl(...smoke), ctx({ agent: 'general-purpose' })))[0].run, '');
 });
 
 test('parseTranscript: orchestrator window from the prep line to the last record naming the run; outside stays main', () => {
@@ -95,6 +98,11 @@ test('parseTranscript: retrieval rows per surface with tokens, carried until the
   assert.equal(nr.tok, 10);
   assert.equal(nr.n, 1, 'an api-request-blob repeat is not counted');
   assert.equal(rows.some(r => r.day === '?'), false);
+  const bash = [
+    asst('b1', 0, U(1, 1), [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'node /f/bin/bank.mjs context index' } }]),
+    user(1, [{ type: 'tool_result', tool_use_id: 'c1', content: idxText }]),
+  ];
+  assert.equal(parseTranscript(jl(...bash), ctx()).find(r => r.k === 'retrieval').shown, 2, 'a Bash context index lists its shown notes too');
 });
 
 test('parseRun: curate counts plus one usage row per background agent; no-result calls are unknown with a budget bound', () => {
@@ -150,6 +158,9 @@ test('ingest: incremental, re-parses a grown transcript as a new generation, rea
   await ingest({ bank, env, now: 3 });
   rows = readLedger(bank);
   assert.equal(rows.filter(r => r.k === 'usage' && r.agent === 'main').reduce((a, r) => a + r.msgs, 0), 2, 'new generation replaces the old one');
+  writeSeen(bank, { ...readSeen(bank), files: { ...readSeen(bank).files, '/gone.jsonl': '1:1' } });
+  await ingest({ bank, env, now: 3.5 });
+  assert.equal('/gone.jsonl' in readSeen(bank).files, false, 'a deleted transcript leaves seen.json');
   writeSeen(bank, { ...readSeen(bank), v: PARSE_V - 1 });
   assert.equal((await ingest({ bank, env, now: 5 })).transcripts, 2, 'a parse-rule change re-reads every source');
   assert.ok(await ingest({ bank: tmp(), env: { HOME: home, CLAUDE_CONFIG_DIR: home, COST_ROUTER_DB: join(tmp(), 'none') }, now: 4 }));

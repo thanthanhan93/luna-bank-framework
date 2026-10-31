@@ -19,10 +19,13 @@ const group = (a, key) => { const m = new Map(); for (const x of a) { const k = 
 export const fromDay = (days, now = new Date()) => { const d = new Date(now); d.setDate(d.getDate() - (days - 1)); return today(d); };
 
 // Ledger rows of the window, with the project of a curate run's usage rows taken from its run dir (a manual run's subagents
-// may run from another cwd). usd-day rows have no project: they are all 9router traffic on this machine.
+// may run from another cwd); usage naming a run with no run dir in this bank (a smoke test's scratch bank) is no run.
+// usd-day rows have no project: they are all 9router traffic on this machine.
 export function windowRows(rows, from) {
-  const runProject = new Map(rows.filter(r => r.k === 'curate' && r.project).map(r => [r.run, r.project]));
-  return rows.filter(r => r.k !== 'none' && /^\d/.test(r.day || '') && r.day >= from).map(r => r.k === 'usage' && r.run && runProject.has(r.run) ? { ...r, project: runProject.get(r.run) } : r);
+  const runProject = new Map(rows.filter(r => r.k === 'curate').map(r => [r.run, r.project || '?']));
+  const link = r => r.k !== 'usage' || !r.run ? r : runProject.has(r.run) ? { ...r, project: runProject.get(r.run) === '?' ? r.project : runProject.get(r.run) }
+    : { ...r, run: '', agent: r.agent === 'orchestrator' ? 'main' : r.agent };
+  return rows.filter(r => r.k !== 'none' && /^\d/.test(r.day || '') && r.day >= from).map(link);
 }
 
 const money = u => ({ usd: sum(u, r => r.usd), est: sum(u, r => r.usdEst), unpriced: sum(u, r => r.unpriced) });

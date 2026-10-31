@@ -30,6 +30,7 @@ test('windowRows drops old rows and tombstones; a run usage row takes the run pr
   const w = windowRows(rows(), '2026-10-01');
   assert.equal(w.some(r => r.day === '2026-09-01' || r.k === 'none'), false);
   assert.equal(windowRows([U({ day: '?' })], '2026-10-01').length, 0, 'a row with no day is outside every window');
+  assert.equal(windowRows([U({ run: 'gone' })], '2026-10-01')[0].run, '', 'a run with no run dir in this bank is no run');
   assert.equal(w.find(r => r.agent === 'curate-extractor').project, 'p');
   assert.deepEqual(projectsOf(w), [ALL, 'p']);
 });

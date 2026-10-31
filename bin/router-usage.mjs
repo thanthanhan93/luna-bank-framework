@@ -10,14 +10,14 @@ import { modelFamily } from './cc-usage.mjs';
 export const routerDb = (env = process.env) => join(env.HOME || homedir(), '.9router', 'db', 'data.sqlite');
 export const JOIN_MS = 120000, NEAR_MS = 30000, JOIN_PROMPT = 2500, RATE_DAYS = 7;
 
-// Requests since `sinceIso`: {ms, model, p, c, cost}. p = promptTokens (includes cache reads and writes), c = completionTokens.
-export async function readRouter(file, sinceIso = '') {
+// All requests: {ms, model, p, c, cost}. p = promptTokens (includes cache reads and writes), c = completionTokens.
+export async function readRouter(file) {
   if (!file || !existsSync(file)) return null;
   try {
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-      return db.prepare('SELECT timestamp t, model, promptTokens p, completionTokens c, cost FROM usageHistory WHERE timestamp >= ? ORDER BY timestamp').all(sinceIso)
+      return db.prepare('SELECT timestamp t, model, promptTokens p, completionTokens c, cost FROM usageHistory ORDER BY timestamp').all()
         .map(r => ({ ms: Date.parse(r.t), model: r.model, p: r.p || 0, c: r.c || 0, cost: r.cost || 0 }));
     } finally { db.close(); }
   } catch { return null; }

@@ -51,13 +51,13 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
    - `curate`: the `runCounts()` result plus `project`, `mode` (manual or background), `day`.
    - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`.
      The joined share is computed when the dashboard reads (sum of `usage.usd` over `usd-day.cost`), never stored, because one incremental ingest sees only the changed transcripts.
-5. **Run link:** a curate subagent's first record names `.cache/curate/<run>/` (verified 221 of 221), so its rows carry that run.
+5. **Run link:** a curate subagent's first record names `<bank>/.cache/curate/<run>/` (verified 221 of 221), so its rows carry that run; only a run dir under the bank's own roots links, because smoke-test agents name runs in scratch banks (27 of 248 subagents that name a run dir), and the report treats usage naming a run with no run dir in this bank as ordinary session usage.
    In the orchestrator's main transcript the window opens at the `curate prep` line `run <id> <project>: N units` and closes at the last record naming `<id>`; those messages get agent `orchestrator` and are shown in their own column, not in per-note ratios, because the user may do other work inside the window.
 6. **Retrieval surfaces, one owner:** `surfaceOf(toolUse, bank)` in the ingest module maps a call to a surface: SessionStart attachments by `bank.mjs" context <sub>`; Bash commands with `bank.mjs search|recent|context <sub>` anywhere (they are often wrapped, e.g. `cd x && ...`) or a `bank` command word at the start of a command (`bank search`, not `rg bank search`), a Bash `context <sub>` (skills, curate agents) being its own surface `context <sub> (bash)`; `Read` of `<bank>/knowledge/` (note read) or `<bank>/work/<p>/log/` (log read), with `<bank>` = `$MEMORY_BANK` realpath.
 7. **Project:** from the record's `cwd` via `projectOf(cwd)` in `bin/paths.mjs`: `project(cwd)` when the checkout still exists (cached per cwd), else the folder before `/.worktrees/`, else the cwd basename.
 8. **Ingest:** `bank cost` ingests first (incremental: transcripts by path+size+mtime, run dirs by newest file mtime, 9router from the last ingested day, re-reading that day), printing progress to stderr on a long first ingest.
    Only conversation records (`user`, `assistant`, `attachment`) count as retrieval; `api-request-blob` and `queue-operation` records repeat message content without a timestamp.
-   `seen.json` carries the parse-rule version `PARSE_V`; a change re-reads every source, so no row keeps an old rule.
+   `seen.json` carries the parse-rule version `PARSE_V`; a change re-reads every source still present (rows of transcripts Claude Code already cleaned keep the old rule); entries of deleted transcripts leave `seen.json`.
    When another ingest holds the lock, `bank cost` renders from the ledger and prints `ingest running elsewhere; data as of <time>`.
    `SessionEnd` runs `bank cost --ingest --bg` (detached, quiet; no-op under `BANK_BG`), so history is kept before Claude Code cleans transcripts.
 9. **Cache ignore, one owner:** `ensureCacheIgnored(bank)` in `bin/paths.mjs` writes `bank:.cache/.gitignore` (`*`); `curate-prep`, `search` and `cost` call it, so `bank sync` never commits the ledger.
@@ -92,6 +92,7 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 ### Limits stated in the dashboard
 - USD per message is real when joined to a 9router request; unmatched messages and background calls are estimates (labelled), and unpriced tokens are counted.
 - Read-through is a lower bound of usefulness: an index row or snippet can answer without a Read.
+- Bash calls through a shell variable (`B=.../bank.mjs; node $B search`) are not counted as retrieval (since 10-24: 43 missed against 202 counted `search` calls).
 - pi and opencode sessions are not ingested (no Claude Code transcript).
 - History before the first ingest is limited to transcripts Claude Code still keeps.
 - Forked transcripts repeat some message ids across files (measured 0.3% of output tokens); they are not deduplicated across files, and two such copies can join one 9router request twice.
@@ -203,3 +204,22 @@ Both: CHANGES, no blocker.
 | O6 | `docs/map.md` and the SessionEnd hook tests lag the new hook | applied: map, specs and hook tests updated |
 | O7 | the `BANK_BG` no-op is untested | applied: CLI test |
 | live smoke | `?` day retrieval rows; orchestrator window never found; stale rows after a parser fix | applied: conversation-record filter, prep-line regex on raw JSON, `PARSE_V` re-parse |
+
+### Round 6 (proposal and implemented diff; sonnet reviewer, opus red-team)
+Both: CHANGES, no blocker.
+
+| # | finding | verdict |
+|---|---|---|
+| O1 | any subagent naming a run dir counts as curate cost, including smoke agents on scratch banks (run `20261030-185206`: $0.96 of $1.68) | applied: run link only under the bank's roots; report unlinks runs with no run dir in this bank; `PARSE_V` 3 |
+| S1 | a failed first background call sets the role's model to `?`, so its tokens go unpriced | applied: a null model is the requested `BG_MODEL`; test with a failed first call |
+| S2 | rows with day `?` pass every window filter | applied: a row needs a date day |
+| S3, O8 | `snapshot()` ignores the injected bank | applied: `snapshot(bank)`, `logs(p, bank)`; test |
+| O2 | `context 2>/dev/null` becomes surface `context 2 (bash)` | applied: sub-command must start with a letter; test |
+| O3 | calls through a shell variable are missed | applied: stated in Limits (43 of 245) |
+| O4 | `context index (bash)` never lists shown notes | applied: shown parsed for both; test |
+| O5 | `PARSE_V` cannot re-read cleaned transcripts | applied: wording "every source still present" |
+| O7 | `readRouter(sinceIso)` parameter unused | applied: parameter removed |
+| O9 | `seen.json` keeps deleted transcripts forever | applied: pruned each ingest; test |
+| S4 | `priceFamily` strips a bare Gemini name | applied: only `gemini-<v>-<name>-<variant>`; test |
+| S5, O6 | Status round, stray `,;` | applied |
+| S6, O10 | flaky `recent` and `curate-pure` tests under load | not in this diff: both depend on `project()`'s 2 s git timeout, which the parallel `eval-token-cost-1031` branch is raising; rerun passes |

@@ -14,14 +14,13 @@ const mkRouterDb = (rows, file = join(tmp(), 'data.sqlite')) => {
   return file;
 };
 
-test('routerDb sits under HOME; readRouter reads rows since a time; missing db is null', async () => {
+test('routerDb sits under HOME; readRouter reads every row; missing db is null', async () => {
   assert.equal(routerDb({ HOME: '/h' }), join('/h', '.9router', 'db', 'data.sqlite'));
   assert.equal(await readRouter(join(tmp(), 'nope.sqlite')), null);
   const f = mkRouterDb([{ t: '2026-10-30T10:00:00.000Z', model: 'claude-opus-5-5', p: 100, c: 5, cost: 0.1 }, { t: '2026-10-31T10:00:00.000Z', model: 'claude-opus-5-5', p: 200, c: 6, cost: 0.2 }]);
   const all = await readRouter(f);
   assert.equal(all.length, 2);
   assert.deepEqual(all[0], { ms: Date.parse('2026-10-30T10:00:00.000Z'), model: 'claude-opus-5-5', p: 100, c: 5, cost: 0.1 });
-  assert.equal((await readRouter(f, '2026-10-31')).length, 1);
 });
 
 test('joinRouter: exact prompt wins over a nearer-in-time near match; gemini +2000 offset joins; window and gap bound it', () => {
