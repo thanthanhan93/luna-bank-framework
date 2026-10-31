@@ -13,7 +13,8 @@ export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url))
 // Bank: $MEMORY_BANK > ~/.config/luna-bank/bank (symlink made by `bank setup`) > ~/bank
 const cfgBank = () => { try { return realpathSync(join(CFG, 'bank')); } catch { return ''; } };
 export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
-export const CURATE_CACHE = join(BANK, '.cache', 'curate'); // background/staged curate run dirs
+export const curateCache = (bank = BANK) => join(bank, '.cache', 'curate'); // background/staged curate run dirs
+export const CURATE_CACHE = curateCache();
 // One owner of the bank cache's self-ignore: `bank sync` (git add -A) never commits bank.db, curate run dirs or the cost ledger.
 export const ensureCacheIgnored = (bank = BANK) => {
   const d = join(bank, '.cache');
@@ -33,6 +34,14 @@ export const project = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   if (g.includes('/.git/modules/')) return basename(g); // submodule
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
+};
+// Project of a transcript record's cwd, one owner: project() while the checkout exists (cached per cwd), else the folder before
+// `/.worktrees/`, else the cwd basename. The Claude Code projects-dir slug is lossy (`-` for `/` and `.`), so never parse it.
+const projCache = new Map();
+export const projectOf = cwd => {
+  if (!cwd) return '?';
+  if (!projCache.has(cwd)) projCache.set(cwd, (existsSync(cwd) && project(cwd)) || basename(cwd.includes('/.worktrees/') ? cwd.split('/.worktrees/')[0] : cwd));
+  return projCache.get(cwd);
 };
 export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 // .md files under d (relative paths); symlinked dirs are not followed (readdirSync recursive follows them and loops).

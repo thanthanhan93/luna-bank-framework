@@ -1,6 +1,6 @@
 # Proposal: cost dashboard for curate and retrieval
 
-- **Status:** design (critic round 4)
+- **Status:** design (critic round 5)
 - **Date:** 2026-10-31
 - **Goal (user's words, Vietnamese):** "Bắt cost visible cho cost mỗi curate, retrieval: có dashboard; bắt nhiều signal (bao nhiêu fact, nhiêu lesson, nhiêu log,...); by agent, critic, model,...; kêu critic nhiều vòng để tìm ra phương án tốt nhất cho dashboard; và chạy implement luôn; không hỏi lại."
   English: make the cost of every curate run and of retrieval visible in a dashboard; capture many signals (how many facts, lessons, logs, ...); break down by agent, critic, model, ...
@@ -19,6 +19,8 @@ No place shows what a curate run or a retrieval costs, or what it produced.
 - USD sources, neither linked to a curate run:
   - 9router `~/.9router/db/data.sqlite` table `usageHistory` (`timestamp`, `model`, `promptTokens`, `completionTokens`, `cost`, `tokens` JSON with `cached_tokens` and `cache_creation_input_tokens`): real model names, one row per request, no session id (`meta` is `{}`); read today by `tools/session-audit.mjs:251-257`.
     A request still joins to its transcript message: on 2026-10-30, 1,585 of 1,593 Claude messages match a 9router row exactly on (`completionTokens` = `output_tokens`, `promptTokens` = `input + cache write + cache read`, timestamp within 2 minutes); Gemini messages match on output tokens and time (175 of 175), their prompt count differing by a constant 2,000.
+    That day is the best one measured: on 2026-10-20, 3,107 of 3,410 Claude messages match (91%); one session alone has 68 sonnet messages with no 9router row, so some traffic did not go through 9router.
+    `usageHistory` starts on 2026-10-16; older messages have no 9router row and no rate.
   - Claude Code `cost-state` records in main transcripts (`totalCostUSD`, `modelUsage`, `hasUnknownModelCost`): several per file (the last one per session is current), model keys are often aliases (`tier-1`, `tier-3`), and `hasUnknownModelCost` can be true.
 - Background curate agents run with `--no-session-persistence`, so they leave no transcript; `runAgent` keeps only `total_cost_usd` (`bin/curate-bg-agent.mjs`), and a failed or timed-out call records nothing.
   The `claude -p --output-format json` result carries `usage` and `modelUsage` (verified on the captured fixture `eval/fixtures/stream-tiny.jsonl` of PR #194).
@@ -43,10 +45,11 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
    Ingest holds a `mkdir` lock (`bank:.cache/cost/ingest.lock`, the `takeLock` pattern, stale after 10 minutes) and skips when it is held, so parallel SessionEnd ingests never interleave; when the file passes 20 MB the ingest rewrites it with the latest generations only.
    Rows hold numbers, ids, agent types, model names, run ids, surface names and project names, never prompt or tool text, so there is nothing to redact.
    Row kinds:
-   - `usage`: `day` (local), `project`, `session`, `agent` (`main`, `orchestrator` or the subagent label), `model`, `run` (or empty), `msgs`, `in`, `cw`, `cr`, `out`, `usd` (joined), `usdEst`, `unpriced`; background rows add `ok`, `ms`, `reportedUsd`.
+   - `usage`: `day` (local), `project`, `session`, `agent` (`main`, `orchestrator` or the subagent label), `model`, `run` (or empty), `msgs`, `joined` (messages matched to a 9router request), `in`, `cw`, `cr`, `out`, `usd` (joined), `usdEst`, `unpriced`; background rows add `calls`, `failed`, `unknown`, `budgetBound`, `ms`, `reportedUsd`.
    - `retrieval`: `surface`, `n`, `tok` (`tokenCost(bytes)` from `bin/tokens.mjs`), `carried` (tok x assistant messages after the output until the next compact boundary; mostly cache-read tokens), `shown`, `readThrough`.
    - `curate`: the `runCounts()` result plus `project`, `mode` (manual or background), `day`.
-   - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`, `joined` (cost matched to a transcript message).
+   - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`.
+     The joined share is computed when the dashboard reads (sum of `usage.usd` over `usd-day.cost`), never stored, because one incremental ingest sees only the changed transcripts.
 5. **Run link:** a curate subagent's first record names `.cache/curate/<run>/` (verified 221 of 221), so its rows carry that run.
    In the orchestrator's main transcript the window opens at the `curate prep` line `run <id> <project>: N units` and closes at the last record naming `<id>`; those messages get agent `orchestrator` and are shown in their own column, not in per-note ratios, because the user may do other work inside the window.
 6. **Retrieval surfaces, one owner:** `surfaceOf(toolUse, bank)` in the ingest module maps a call to a surface: SessionStart attachments by `bank.mjs" context <sub>`; Bash commands containing `bank.mjs" search|recent` anywhere (they are often wrapped, e.g. `cd x && ...`); `Read` of `<bank>/knowledge/` (note read) or `<bank>/work/<p>/log/` (log read), with `<bank>` = `$MEMORY_BANK` realpath.
@@ -57,9 +60,12 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 9. **Cache ignore, one owner:** `ensureCacheIgnored(bank)` in `bin/paths.mjs` writes `bank:.cache/.gitignore` (`*`); `curate-prep`, `search` and `cost` call it, so `bank sync` never commits the ledger.
 
 ### USD
-- **Joined USD (real):** the ingest joins each deduplicated transcript message to one 9router request (`joinRouter()` in the ingest module, one owner of the rule): same `completionTokens` as `output_tokens`, timestamp within 2 minutes, not already taken; an exact `promptTokens` = `input + cw + cr` match wins, else the nearest in time whose prompt is within 10%.
+- **Joined USD (real):** the ingest joins each deduplicated transcript message to one 9router request (`joinRouter()` in `bin/router-usage.mjs`, one owner of the rule): same `completionTokens` as `output_tokens`, not already taken, and either an exact `promptTokens` = `input + cw + cr` within 2 minutes or a prompt within 2,500 tokens within 30 seconds (Gemini prompts differ by a constant 2,000, so a relative tolerance drops short Gemini prompts); the exact prompt wins, then the smallest gap, then the nearest time.
   The request's `cost` is added to the usage row's `usd`.
-- **Estimated USD (fallback):** a message with no match (and every background row, which has no per-message record) gets tokens x the rate of its model family pooled over the 7 days before its day (`sum(cost) / sum(prompt + completion)` from 9router); it goes to `usdEst`, labelled "est." everywhere.
+  The taken set is per transcript: across transcripts the join is stateless, so an incremental re-parse of one file joins as it did before; two transcripts can claim one request only when both have a message with the same output tokens and a near prompt within the window, and the dashboard shows the joined share per day so an overlap (share above 100%) is visible.
+- **Estimated USD (fallback):** a message with no match (and every background row, which has no per-message record) gets tokens x the rate of its price family pooled over the 7 days ending on its day (`sum(cost) / sum(prompt + completion)` from 9router); it goes to `usdEst`, labelled "est." everywhere.
+  The price family is `priceFamily()` in `bin/router-usage.mjs`: `modelFamily()`, plus Gemini names without their last word, because transcript Gemini names (`gemini-3.8-flash-n`, `gemini-4-argon-trial`) never appear in 9router (`gemini-3.8-flash-medium`, `gemini-4-argon-high`).
+- **Row total:** USD shown per row is `usd + usdEst`, with the estimated share beside it.
   The estimate is biased by cache mix: a fresh-context call (cache read below 50%) costs 2-5x the pooled rate, so estimated extractor cost is a lower bound.
 - **Unpriced tokens:** tokens with neither a match nor a rate are counted in `unpriced` and shown next to every USD total, never dropped silently.
 - **Background calls with no result:** spend is unknown; the dashboard shows the count and its upper bound (the role's `--max-budget-usd`).
@@ -71,12 +77,12 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 - `bank cost [--days N] [--project p] [--html [--out <file>]] [--json] [--ingest] [--bg]`; default window 30 days.
 - Terminal: totals, curate runs, agent x model, retrieval surfaces, USD by model (short tables).
 - `--html`: writes `bank:.cache/cost/dashboard.html` (or `--out`), prints its path; data embedded as JSON with `<` escaped, rendered with `textContent` only; client-side project filter and column sort; no network, no npm.
-- Sections: totals; curate runs (mode, units, logs, stubs, facts, lessons, drops, notes new/updated/skipped, drafts, applied/declined/vetoed, committed, tokens and est. USD by role, orchestrator separate, calls with unknown spend, est. USD per note written and per rule applied); agent x model (msgs, in, cache write, cache read, out, est. USD); by day; retrieval by surface (outputs, tokens, carried, read-through as a lower bound, est. USD); 9router USD by model and day (all 9router traffic on this machine, not only the bank); bank snapshot (per project: knowledge notes, rules, uncurated logs and stubs via `logs()`).
+- Sections: totals (USD real + est., est. share, unpriced tokens, joined share and match rate per model); curate runs (mode, units, logs, stubs, facts, lessons, drops, notes new/updated/skipped, drafts, applied/declined/vetoed, committed, tokens and est. USD by role, orchestrator separate, calls with unknown spend, est. USD per note written and per rule applied); agent x model (msgs, in, cache write, cache read, out, est. USD); by day; retrieval by surface (outputs, tokens, carried, read-through as a lower bound; tokens only, no USD: an output is paid inside the next message's prompt with that message's cache mix, so any per-surface USD would be a guess); 9router USD by model and day (all 9router traffic on this machine, not only the bank); bank snapshot (per project: knowledge notes, rules, uncurated logs and stubs via `logs()`).
 
 ### Test and smoke plan
 - Unit tests per module with inline fixtures: `cc-usage` (dedup, result, family), `cost-ledger` (latest generation per src, lock, compaction), ingest (subagent run link, orchestrator window, retrieval surfaces, compact boundary, 9router day rate), `runCounts` (new and old schema), `runAgent` rows on success and timeout, report and HTML escaping, CLI usage.
-- Unit tests for `joinRouter()`: exact match, near match, time window, one request taken once, no DB.
-- Live smoke: `bank cost --ingest` then `bank cost` and `bank cost --html` on `~/bank`; the tables must show real runs, agents, models and joined USD.
+- Unit tests for `joinRouter()`: exact match, near match, Gemini offset under a 20k prompt, time windows (exact and near), one request taken once, no DB; `priceFamily()` on Gemini and Claude names.
+- Live smoke: `bank cost --ingest` then `bank cost` and `bank cost --html` on `~/bank`; the tables must show real runs, agents, models and joined USD, and the match rate per model on several days.
 
 ### Limits stated in the dashboard
 - USD per message is real when joined to a 9router request; unmatched messages and background calls are estimates (labelled), and unpriced tokens are counted.
@@ -84,6 +90,9 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 - pi and opencode sessions are not ingested (no Claude Code transcript).
 - History before the first ingest is limited to transcripts Claude Code still keeps.
 - Forked transcripts repeat some message ids across files (measured 0.3% of output tokens); they are not deduplicated across files.
+- 9router history starts on 2026-10-16; messages before it are unpriced. The dashboard shows the earliest priced day.
+- Not all traffic goes through 9router (2026-10-20: 91% of Claude messages matched); unmatched messages are estimated, and the match rate per model is shown.
+- Background `--model haiku` resolves through the `tier-3` alias, which 9router may route to a Gemini fallback; an estimated haiku row may have run on another model.
 
 ## Rejected
 - 1A terminal table only: cannot drill down across run, agent, model and surface at once; kept as the default text output.
@@ -155,3 +164,20 @@ Both: CHANGES. Opus raised one blocker.
 | S6 | failed calls have an upper bound | applied: count plus `--max-budget-usd` bound |
 | O4 (second half) | a token-reconciliation view would need the all-traffic label | dropped: no such view is planned |
 | S7 | unverified premises listed | no change: 221/221 was verified by opus in round 2 |
+
+### Round 4 (proposal; sonnet reviewer, opus red-team)
+Both: CHANGES. Opus raised two blockers, verified by replaying the written join rule on real transcripts and the 9router db.
+
+| # | finding | verdict |
+|---|---|---|
+| O2 (blocker), S1 | a 10% prompt tolerance drops Gemini messages under a 20k prompt (2026-10-20: 223 of 2,369) | applied: absolute tolerance 2,500 tokens; test with a 17k Gemini prompt |
+| O3 (blocker), S2 | `modelFamily()` keeps Gemini names, which never appear in 9router, so the fallback never prices Gemini | applied: `priceFamily()` drops the last word of a Gemini name |
+| O5, S3 | `usd-day.joined` is partial under incremental ingest; the taken set is per ingest | applied: joined share computed at read; taken set per transcript, stateless across files, overlap visible as a share above 100%; persisting taken ids dropped: it would tie every re-parse to every other file's state |
+| O4 | 99.5% match comes from one good day (2026-10-20: 91%) | applied: stated in Problem and Limits; match rate per model in the dashboard and the smoke |
+| O6 | a 2-minute window lets small near matches mis-join | applied: near matches within 30 s; exact within 2 min |
+| O7 | `--model haiku` may run on a Gemini fallback through `tier-3` | applied: stated in Limits |
+| O8, S4 | 9router starts on 2026-10-16 | applied: Limits, earliest priced day shown |
+| S5 | retrieval USD has no formula | applied: retrieval in tokens only, reason stated |
+| S6 | row total unstated | applied: `usd + usdEst` with the estimated share |
+| O1 | exact-match counts confirmed | no change |
+

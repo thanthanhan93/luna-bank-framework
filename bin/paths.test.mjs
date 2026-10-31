@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { inRoot, mdsDeep, ensureCacheIgnored } from './paths.mjs';
-import { tmp, put } from './testkit.mjs';
+import { inRoot, mdsDeep, ensureCacheIgnored, projectOf } from './paths.mjs';
+import { tmp, put, mkrepo } from './testkit.mjs';
 
 test('mdsDeep: missing dir is [] (default and soft)', () => {
   const d = join(tmp(), 'nope');
@@ -46,4 +46,12 @@ test('ensureCacheIgnored creates <bank>/.cache with a * .gitignore and keeps an 
   writeFileSync(join(b, '.cache', '.gitignore'), '*\nkeep\n');
   ensureCacheIgnored(b);
   assert.equal(readFileSync(join(b, '.cache', '.gitignore'), 'utf8'), '*\nkeep\n');
+});
+
+test('projectOf: live checkout via git, gone worktree via /.worktrees/, else basename', () => {
+  const r = mkrepo('proj-x');
+  assert.equal(projectOf(r), 'proj-x');
+  assert.equal(projectOf('/gone/where/my.repo/.worktrees/feat-1/sub'), 'my.repo');
+  assert.equal(projectOf('/gone/where/other'), 'other');
+  assert.equal(projectOf(''), '?');
 });
