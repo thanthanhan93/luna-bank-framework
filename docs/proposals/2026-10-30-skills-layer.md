@@ -51,7 +51,7 @@ The agent picks, says the choice and why in one line, and the user corrects it i
 
 **Loading: global skills by link, project skills by an injected index.**
 Global: at session start a sync links each `skills/global/<name>` into the Claude Code skills dir (`$CLAUDE_CONFIG_DIR/skills` when set, else `~/.claude/skills`); opencode reads the same dir.
-pi gets `skills/global` through the adapter's `skillPaths` (ADR 0038, `adapters/pi/bank.ts:124-126`), no links.
+pi gets `skills/global` through the adapter's `skillPaths` (ADR 0038, the `resources_discover` handler in `adapters/pi/bank.ts:140-143`), no links.
 Project: the session-start context gains a section listing each `skills/<project>/<name>` of the current project, one line per skill: name, `description`, absolute path to `SKILL.md`; the agent reads the file when a trigger matches.
 Project skills are not linked, because the harness skills dir is shared by sessions of every project and a repo's `.claude/skills/` is not bank-owned; they have no `/name` and no Skill tool call.
 Not linked into `~/.agents/skills/`: that is the system skills' home, and opencode reads both it and `~/.claude/skills/`, so linking both would duplicate.
@@ -60,6 +60,7 @@ Not linked into `~/.agents/skills/`: that is the system skills' home, and openco
 A new `bank skills-sync` command (one descriptor + one domain module), run by its own SessionStart hook entry and by the opencode adapter at session start; always exits 0.
 "Ours" means a symlink whose realpath lies under `$MEMORY_BANK/skills/`.
 It creates missing links, leaves an existing entry that is not ours untouched and prints one `conflict` line, removes ours whose target is gone, and treats EEXIST pointing at the same target as ok (parallel sessions).
+Our own link pointing at a different bank skill dir (bank or skill moved) is replaced and reported `relinked`; `conflict` stays for foreign entries.
 `bank uninstall` also removes ours.
 Tests set a temporary `HOME` and `CLAUDE_CONFIG_DIR`, so no run leaves links in the real skills dir.
 
