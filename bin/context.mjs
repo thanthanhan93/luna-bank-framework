@@ -102,5 +102,6 @@ export function skillsOutput(proj) {
   }
   if (!items.length) return '';
   const head = `# SKILLS: project skills under ${BANK}/skills/${proj} (read the SKILL.md when a trigger matches)`;
-  return [head, ...items.slice(0, SKILLS_MAX - 1)].join('\n') + '\n';
+  const shown = items.length > SKILLS_MAX - 1 ? items.slice(0, SKILLS_MAX - 2) : items; // head + shown (+ overflow line) stay within SKILLS_MAX
+  return [head, ...shown, ...(shown.length < items.length ? [`- (+${items.length - shown.length} more not listed)`] : [])].join('\n') + '\n';
 }

@@ -217,14 +217,6 @@ test('lintSkills: absent skills dir gives no errors', () => {
   assert.deepEqual(S.lintSkills(tmp(), ['global', 'p']), []);
 });
 
-test('isUrlSource: urls true, evidence false', () => {
-  assert.equal(S.isUrlSource('https://a.b/c'), true);
-  assert.equal(S.isUrlSource(' WWW.a.b'), true);
-  assert.equal(S.isUrlSource('commit abc1234'), false);
-  assert.equal(S.isUrlSource('bin/x.mjs:3'), false);
-  assert.equal(S.isUrlSource(undefined), false);
-});
-
 const mkDest = (descs) => {
   const dest = tmp();
   descs.forEach((n, i) => { const d = join(dest, `s${i}`); mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: s${i}\ndescription: ${'x'.repeat(n)}\n---\nbody\n`); });
@@ -258,6 +250,13 @@ test('skillsWarnings flags a learned skill named like a system skill', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(system, 'dup'));
   assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system, framework: tmp() }), ['skills/global/dup: same name as a system or framework skill']);
+});
+
+test('skillsWarnings collision check covers only the scopes passed', () => {
+  const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
+  mkdirSync(join(bank, 'skills', 'other', 'dup'), { recursive: true });
+  mkdirSync(join(system, 'dup'));
+  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system, framework: tmp(), scopes: ['global'] }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings flags a learned skill named like a framework skill', () => {

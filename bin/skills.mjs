@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { isUrlSource } from './util.mjs';
 import { BANK, dirs, load, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
@@ -40,9 +41,6 @@ export const syncSkills = (bank = BANK, dest = skillsHome()) => {
   return out;
 };
 
-// A source naming a url is not external evidence (bank rule/skill sources are user quotes, file:line or commits).
-export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
-
 // Lint skills/<scope>/<name>/SKILL.md for each scope; error strings prefixed `skills/<scope>/<name>/SKILL.md: `. Name is compared with the folder only.
 export const lintSkills = (bank = BANK, scopes = ['global']) => {
   const bad = [];
@@ -53,7 +51,8 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
     for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
     if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
-    if (fm.description && String(fm.description).length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${String(fm.description).length} chars (max ${SKILL_DESC_MAX})`);
+    const desc = String(fm.description ?? '');
+    if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
   }
   return bad;
@@ -63,7 +62,7 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
 export const skillBudgetChars = (window = 200000, charsPerToken = 4, fraction = 0.01) => window * charsPerToken * fraction;
 
 // Warning strings (never errors): description budget over the skills dir, and learned skills shadowing a system or framework skill.
-export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR } = {}) => {
+export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(join(bank, 'skills')) } = {}) => {
   const w = [];
   let total = 0;
   try {
@@ -75,6 +74,6 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
   const budget = skillBudgetChars();
   if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies); raise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
   const taken = new Set([...dirs(system), ...dirs(framework)]);
-  for (const scope of dirs(join(bank, 'skills'))) for (const n of dirs(join(bank, 'skills', scope))) if (taken.has(n)) w.push(`skills/${scope}/${n}: same name as a system or framework skill`);
+  for (const scope of scopes) for (const n of dirs(join(bank, 'skills', scope))) if (taken.has(n)) w.push(`skills/${scope}/${n}: same name as a system or framework skill`);
   return w;
 };
