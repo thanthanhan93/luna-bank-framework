@@ -52,12 +52,15 @@
   --pill-knowledge-text: #4f46e5;
   --pill-work-bg: #ecfdf5;
   --pill-work-text: #059669;
+  --pill-skills-bg: #fffbeb;
+  --pill-skills-text: #b45309;
 
   --code-bg: #f8fafc;
   --code-border: #e2e8f0;
 
   --state-taken: #4f46e5;
   --state-blocked: #dc2626;
+  --state-parked: #b45309;
   --state-done: #059669;
   --state-open: #4f46e5;
 
@@ -113,12 +116,15 @@
     --pill-knowledge-text: #a5b4fc;
     --pill-work-bg: #0e291e;
     --pill-work-text: #6ee7b7;
+    --pill-skills-bg: #271e0b;
+    --pill-skills-text: #fbbf24;
 
     --code-bg: #111827;
     --code-border: #1f2937;
 
     --state-taken: #818cf8;
     --state-blocked: #f87171;
+    --state-parked: #fbbf24;
     --state-done: #34d399;
     --state-open: #818cf8;
 
@@ -518,10 +524,12 @@ summary:focus-visible {
 .g-rules { border-left: 2px solid var(--pill-rules-text); }
 .g-knowledge { border-left: 2px solid var(--pill-knowledge-text); }
 .g-work { border-left: 2px solid var(--pill-work-text); }
+.g-skills { border-left: 2px solid var(--pill-skills-text); }
 
 .g-rules .g-kind { color: var(--pill-rules-text); }
 .g-knowledge .g-kind { color: var(--pill-knowledge-text); }
 .g-work .g-kind { color: var(--pill-work-text); }
+.g-skills .g-kind { color: var(--pill-skills-text); }
 .hide-g-kind .g-kind { display: none; }
 .g-rest { font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--text); }
 
@@ -742,6 +750,7 @@ details > .f {
 .pill-rules { background: var(--pill-rules-bg); color: var(--pill-rules-text); }
 .pill-knowledge { background: var(--pill-knowledge-bg); color: var(--pill-knowledge-text); }
 .pill-work { background: var(--pill-work-bg); color: var(--pill-work-text); }
+.pill-skills { background: var(--pill-skills-bg); color: var(--pill-skills-text); }
 
 .chip {
   font-size: 10px;
@@ -762,6 +771,8 @@ details > .f {
 .chip-global { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border-subtle); }
 .chip-taken { background: var(--state-taken); border-color: transparent; color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
+.chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
+.chip-stub { background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
 .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
@@ -1357,6 +1368,7 @@ table.fm td:first-child {
         <button class="tab-btn" role="tab" aria-selected="false" data-val="rules">Rules</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="knowledge">Knowledge</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="work">Work</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
       </div>
       <div id=bar-filters>
         <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
@@ -1374,8 +1386,7 @@ table.fm td:first-child {
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
-const KINDS = ['rules', 'knowledge', 'work'];
-let S = { files: [], trash: [] }, cur = null, raw = false, semHits = null, fromTree = false, commitMsg = null;
+let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, commitMsg = null;
 const opened = new Set(['#open']);
 
 function selectKindTab(val) {
@@ -1505,6 +1516,7 @@ function row(f, flat, pinned = false) {
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
+  if (/^work\/[^/]+\/log\/[^/]*-stub-[^/]*\.md$/.test(f.p)) sub.append(chip('stub', 'chip-stub'));
   if (f.state) sub.append(chip(f.state, 'chip-' + f.state));
   else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
@@ -1584,7 +1596,7 @@ function draw() {
     const rows = baseSort([...open]).map(f => row(f, false, true));
     const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
   }
-  const ord = d => { const [kind, scope] = d.split('/'); return [KINDS.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
+  const ord = d => { const [kind, scope] = d.split('/'); return [S.kinds.indexOf(kind), scope === 'global' ? '' : scope || '', d]; };
   for (const dir of Object.keys(g).sort((a, b) => { const x = ord(a), y = ord(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); })) {
     const [kind, scope = '', ...rest] = dir.split('/');
     let filesInDir = baseSort([...g[dir]]);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
@@ -22,7 +22,7 @@ async function load(opt = { getFails: false }) {
   const hooks = {};
   const hook = (n, f) => { hooks[n] = f; }, toolHooks = [];
   const prevHome = process.env.HOME; process.env.HOME = t(); // setup's log-sweep child must not scan real transcripts
-  try { await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => toolHooks.push(n) }, event: { subscribe: async function* () {} } }); } finally { process.env.HOME = prevHome; }
+  try { await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: n => toolHooks.push(n) }, event: { subscribe: async function* () {} } }); } finally { process.env.HOME = prevHome; }
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   return { hooks, toolHooks, system, opt };
 }
@@ -65,6 +65,14 @@ test('system prompt: glossary once, right before the protocol; cached between; a
   assert.equal(count(await p.system('sg1'), G), 1);
   await p.hooks.compaction({ sessionID: 'sg1' });
   assert.equal(count(await p.system('sg1'), G), 1);
+});
+
+test('BANK_ADAPTER_TIMEOUT_MS is honoured: a 1 ms budget yields an empty system prompt, the default budget works', async () => {
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '1';
+  try { assert.equal(await (await load()).system('to1'), ''); }
+  finally { process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
+  assert.match(await (await load()).system('to2'), /STATE P4/);
 });
 
 test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
@@ -112,7 +120,7 @@ async function stubEnv(seed = () => {}) {
   const start = async () => { const prev = process.env.HOME; process.env.HOME = home; try { await plugin.setup(ctx); } finally { process.env.HOME = prev; } };
   await start();
   const emit = e => { q.push(e); wake?.(); };
-  const stubs = async (n = 1) => { for (let i = 0; i < 100; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
+  const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   return { hooks, emit, stubs, r, children, system, start };
 }
@@ -159,9 +167,10 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   p.emit({ type: 'session.step.ended', data: { sessionID: 'ses_main1', tokens: { input: 100000, cache: { read: 60000 } } } });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
   p.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_main1' } });
-  for (let i = 0; i < 20; i++) {
+  // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
+  for (const end = Date.now() + 15000; Date.now() < end;) {
     if ((await p.system('ses_main1')).includes('context-guard')) break;
-    await new Promise(f => setTimeout(f, 50));
+    await new Promise(f => setTimeout(f, 25));
   }
   assert.match(await p.system('ses_main1'), /context-guard/);
   // after compaction: gone
@@ -185,4 +194,24 @@ test('plugin setup spawns log-sweep --bg once, never awaits it', async () => {
   assert.match(s, /bbbb2222/);
   await p.start(); await new Promise(f => setTimeout(f, 500)); // second plugin instance may sweep again: still one stub
   assert.equal((await p.stubs()).length, 1);
+});
+
+const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
+
+test('context hook links global skills once and injects the project index', async () => {
+  const keep = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, MEMORY_BANK: process.env.MEMORY_BANK };
+  const home = t(), cfg = t(), b = t();
+  process.env.HOME = home; process.env.CLAUDE_CONFIG_DIR = cfg; process.env.MEMORY_BANK = b;
+  try {
+    mkput(0)(b, 'skills/global/gsk/SKILL.md', skillMd('GLOBAL SKILL DESC'));
+    mkput(0)(b, 'skills/p4/psk/SKILL.md', skillMd('PROJECT SKILL DESC'));
+    const p = await load(), link = join(cfg, 'skills', 'gsk');
+    const out = await p.system('sk1');
+    assert.ok(lstatSync(link).isSymbolicLink()); assert.equal(realpathSync(link), join(realpathSync(b), 'skills/global/gsk'));
+    assert.match(out, /# SKILLS:/); assert.match(out, /psk: PROJECT SKILL DESC/);
+    assert.doesNotMatch(out, /created gsk|created:? .*gsk/); // skills-sync output is not injected
+    rmSync(link);
+    await p.system('sk1');
+    assert.equal(existsSync(link), false); // sync ran once per session
+  } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 });

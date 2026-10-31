@@ -8,7 +8,7 @@
 ## Rules
 `rules/<scope>/<slug>.md`:
 Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the situation prompts a lookup; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: the trigger cannot be stated as a skill description line that fires at the right moment, or the needed behaviour is the trigger itself.
-A fact is Knowledge; a moment-of-use lesson edits a skill (a new skill: /curate proposes, the user approves); the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
+A fact is Knowledge; a moment-of-use lesson edits a skill (a new skill: /curate proposes and the user approves, or a session creates it on the user's order); the rest stay in the log's `Lessons:`. Scope is part of the cost: route by the trigger's recurrence domain; unsure → project.
 Session: read; write on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. /curate writes the rest. After writing, run `node "${BANK_BIN}" check`; it warns `rules not loaded (budget)`: tell the user.
 File: frontmatter with required `source:` — a user quote `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` (never a URL; a user order stands in for the miss) — plus `created:`, optional `summary:` (one line).
 To reopen a declined lesson, delete its line in `curate/decisions.jsonl` or order the rule in a session.
@@ -30,6 +30,23 @@ Log `log/`: one per session. Stub `log/`: read via `recent`.
 Backlog item `backlog/`: session changes it with the backlog commands only.
 Handoff doc `handoff/`: written by /handoff. Before writing one, Read `${BANK_REF}/handoff.md`.
 Work doc `docs/`: session writes it.
+
+## Skills
+`skills/<scope>/<name>/SKILL.md`.
+Owners: system (`~/.agents/skills`), framework (`agent-skills/`), learned (here); a bank write touches only learned.
+Session: write on user order, reply names target and reason; /curate writes after approval.
+Route an order: known moment → edit the learned skill owning it (match `description`), else create; no moment prompts a lookup, or the behaviour is the trigger → rule; fact → knowledge; mixed → split: fact to knowledge, steps to a skill. State the choice in one line; ask no question.
+Format: `name` (= folder), `description` (<= 250 chars), `source`, `created`.
+Effect: global edit live; new skill next session or `/reload-skills`; project skill at next use.
+
+| User says | Action |
+|-|-|
+| "lần sau viết brief cho implementer thì kèm lệnh test" | edit learned `implementer-brief` |
+| "khi deploy service Z thì làm các bước A, B, C" | new skill if none owns deploying Z |
+| "khi sửa skill nhớ check X" | edit learned `editing-agent-files`, not system `writing-for-agents` |
+| "từ giờ đừng dùng em dash" | rule `rules/global/` |
+| "nhớ là bảng X nằm ở dataset Y" | `knowledge/<project>/` note |
+| "khi deploy Z dùng dataset Y, chạy A rồi B" | fact to a note, steps to a skill |
 
 ## Read
 - Asked what was done today / last time / earlier: run `node "${BANK_BIN}" recent` first (`--days N` for older). Chain: recent → log → transcript → knowledge.

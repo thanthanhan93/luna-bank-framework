@@ -14,9 +14,11 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`protocol/protocol.md`); first of three SessionStart commands (protocol, rules, index), own 10k cap | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`protocol/protocol.md`); second of five SessionStart `context` commands (glossary, protocol, rules, index, skills), own 10k cap | SessionStart hook | `context` hook |
 | `context rules` | global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
+| `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
+| `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
@@ -32,7 +34,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
-| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync` | CLI | CLI |
+| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
@@ -40,9 +42,11 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/orchestrate`, `/pr`, `/redesign`, `/changelog` | coordinator loop, PR body template, redesign, changelog update | skill | same skill dir |
+| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, changelog update | skill | same skill dir |
+| `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
+| pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-guard, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
-| eval | 29 questions, bank vs `--no-bank`, `--repeat N` | - | - |
+| eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
@@ -59,11 +63,11 @@ Setup is idempotent and never overwrites.
 It prints `ok|created|conflict <path> -> <target>` per item and exits 1 on a conflict or a failed `check`.
 It does these steps:
 
-1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `work`, `git init`) if none exists.
+1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `work`, `git init`) if none exists.
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
-4. Links every dir of `agent-skills/` into `~/.claude/skills/` (opencode reads them too) and the curate agents `agent-skills/curate/agents/*.md` into `~/.claude/agents/`.
+4. Links every dir of `agent-skills/` into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`) (opencode reads them too) and the curate agents `agent-skills/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships only the critic agent as `luna-bank:critic`; the curate agents come from step 4.
 7. Only when `~/.config/opencode` exists: links the plugin, critic agent, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.

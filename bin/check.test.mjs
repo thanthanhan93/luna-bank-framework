@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
 import { ROLE_SECTIONS } from './curate-lib.mjs';
 import { OUT_MAX } from './paths.mjs';
-import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';
+import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from './testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -45,7 +45,7 @@ test('check: size info line per scope, exit 0, no opencode warn', () => {
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode glossary \+ protocol \+ rules --global \+ index \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), opencode glossary \+ protocol \+ rules --global \+ index \d+ chars$/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
   assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
@@ -214,9 +214,9 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
 });
 
-test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, Read, Write, Change & delete)', () => {
+test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, Skills, Read, Write, Change & delete)', () => {
   const lines = readFileSync(fileURLToPath(new URL('../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
-  const want = ['## Bank', '## Rules', '## Knowledge', '## Work', '## Read', '## Write', '## Change & delete'];
+  const want = ['## Bank', '## Rules', '## Knowledge', '## Work', '## Skills', '## Read', '## Write', '## Change & delete'];
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
@@ -242,6 +242,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Decision ledger'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
     { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
     { heading: '## Writers', level: '###', terms: ['Session', '/curate', '/handoff', '/overview'] },
   ];
@@ -342,4 +343,71 @@ test('check: legacy rules/declined.jsonl warns', () => {
   put(bank, 'rules/declined.jsonl', ledLine() + '\n');
   const r = run(bank, tmp(), 'check');
   assert.match(r.stdout, /warn: rules\/declined\.jsonl: legacy ledger; run bank curate inputs to migrate to curate\/decisions\.jsonl/);
+});
+
+test('check reports a skill missing source', () => {
+  const bank = tmp();
+  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md: missing frontmatter field 'source'/);
+});
+
+test('check scans skills/ for secrets', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: d\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /skills\/global\/x\/SKILL\.md:\d+: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
+test('check ok with no skills dir', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /skills\//);
+});
+
+test('check lints project skills of the current project only', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'knowledge/q/a.md', note('ok'));
+  put(bank, 'skills/p/x/SKILL.md', 'no fm\n');
+  put(bank, 'skills/q/y/SKILL.md', 'no fm\n');
+  const r = run(bank, repo, 'check');
+  assert.match(r.stdout, /skills\/p\/x\/SKILL\.md: missing frontmatter/);
+  assert.doesNotMatch(r.stdout, /skills\/q\//);
+});
+
+test('check prints the skills budget warning and still exits 0', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(4001)}\n---\nbody\n`);
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /skills: descriptions total 8002 chars > budget 8000/);
+});
+
+const skillsBank = (withSkills) => {
+  const bank = tmp();
+  for (let i = 0; i < 100; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
+  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  return bank;
+};
+const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
+
+test('check counts project skills in the opencode total', () => {
+  const repo = mkrepo('p');
+  const without = checkIn(skillsBank(false), repo);
+  assert.equal(without.status, 0);
+  assert.doesNotMatch(without.stdout, /opencode context/);
+  const r = checkIn(skillsBank(true), repo);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+});
+
+test('check size line mentions skills', () => {
+  const r = checkIn(skillsBank(true), mkrepo('p'));
+  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
 });

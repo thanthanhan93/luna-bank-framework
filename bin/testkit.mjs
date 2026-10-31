@@ -7,6 +7,10 @@ import assert from 'node:assert/strict';
 import { after } from 'node:test';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
+// Raise paths.mjs git() timeout (default 2000ms) so tests do not flake under load.
+process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
+// Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
+process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
@@ -21,7 +25,7 @@ export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
 export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
-export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; return { ...env, ...extra }; };
+export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
 export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;

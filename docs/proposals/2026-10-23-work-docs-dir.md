@@ -1,6 +1,6 @@
 # Proposal: work/<project>/docs/ for repos that forbid docs
 
-- **Status:** accepted 2026-10-23
+- **Status:** accepted 2026-10-23; amended by PR #200 (naming `<date>-<slug>-<type>`, plans always in the bank)
 - **Date:** 2026-10-23
 - **Source:** design discussion with the user, 2026-10-23
 
@@ -36,7 +36,7 @@ Adds friction for CLI-driven agent workflows.
 
 ## Decision
 1. **Repo allows docs:** documentation stays in the project repository (`docs/`).
-2. **Repo forbids docs:** proposals, design notes, and analyses go to `work/<project>/docs/<YYYY-MM-DD>-<slug>.md`.
+2. **Repo forbids docs:** proposals, design notes, and analyses go to `work/<project>/docs/<YYYY-MM-DD>-<slug>.md` (amended: `<date>-<slug>-<type>.md`, see glossary Work doc).
    Files are free-form markdown, not listed in INDEX, and not searched as knowledge.
 3. **Settled facts:** only a settled decision or durable fact becomes a short note in `knowledge/<project>/`.
    Its frontmatter `source:` points to the work doc path (or commit).

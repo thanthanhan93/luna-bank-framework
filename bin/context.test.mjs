@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note, stub } from './testkit.mjs';
-import { OC_MAX } from './context.mjs';
+import * as ctx from './context.mjs';
+const { OC_MAX } = ctx, SKILLS_MAX = ctx.SKILLS_MAX;
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -134,7 +135,9 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
 test('overview quality protocol and knowledge.md template', () => {
   const bank = tmp(), repo = mkrepo('p-ov');
   const o = run(bank, repo, 'context', 'protocol').stdout;
-  assert.ok(o.length < 9000, `protocol length ${o.length} >= 9000`);
+  const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+  const norm = o.split(root).join('<framework>').split(bank).join('<bank>');
+  assert.ok(norm.length < 9000, `protocol normalised length ${norm.length} >= 9000 (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /or replace one there verified wrong/);
@@ -278,6 +281,103 @@ test('budget: --global rules above 10k not truncated; CC and opencode rules shed
   const w = run(bank, repo, 'context', 'rules').stdout; assert.ok(w.length < 9000); assert.ok(w.includes(`not loaded (budget): ${join(bank, 'rules/p6/w.md')}`)); // D18: sheds instead of passing OUT_WARN
 });
 
+const skill = (d, desc = 'does a thing') => `---\nname: ${d}\ndescription: ${desc}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`;
+
+test('context skills lists project skills with name, description, absolute path', () => {
+  const bank = tmp(), repo = mkrepo('sk1');
+  put(bank, 'skills/sk1/b-skill/SKILL.md', skill('b-skill', 'second one'));
+  put(bank, 'skills/sk1/a-skill/SKILL.md', skill('a-skill', 'first one'));
+  put(bank, 'skills/sk1/no-desc/SKILL.md', '---\nname: no-desc\n---\nbody\n');
+  mkdirSync(join(bank, 'skills/sk1/empty-dir'), { recursive: true });
+  const r = run(bank, repo, 'context', 'skills'), o = r.stdout.trimEnd().split('\n');
+  assert.equal(r.status, 0); assert.equal(r.stderr, '');
+  assert.equal(o[0], `# SKILLS: project skills under ${bank}/skills/sk1 (read the SKILL.md when a trigger matches)`);
+  assert.deepEqual(o.slice(1), [`- a-skill: first one (${bank}/skills/sk1/a-skill/SKILL.md)`, `- b-skill: second one (${bank}/skills/sk1/b-skill/SKILL.md)`]);
+});
+
+test('context skills keeps a 200-char description unclipped', () => {
+  const bank = tmp(), repo = mkrepo('sk2'), d = 'd'.repeat(200);
+  put(bank, 'skills/sk2/long/SKILL.md', skill('long', d));
+  const r = run(bank, repo, 'context', 'skills');
+  assert.ok(r.stdout.includes(`- long: ${d} (`), r.stdout);
+});
+
+test('context skills ignores global skills', () => {
+  const bank = tmp(), repo = mkrepo('sk2');
+  put(bank, 'skills/global/g-skill/SKILL.md', skill('g-skill'));
+  put(bank, 'skills/other/o-skill/SKILL.md', skill('o-skill'));
+  const r = run(bank, repo, 'context', 'skills');
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+});
+
+test('context skills prints nothing and exits 0 without skills', () => {
+  const bank = tmp(), repo = mkrepo('sk3');
+  for (const [b, cwd] of [[bank, repo], [bank, tmp()], [join(tmp(), 'nobank'), repo]]) {
+    const r = run(b, cwd, 'context', 'skills');
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, '');
+  }
+});
+
+test('context skills exits 0 on an unreadable skill file', () => {
+  const bank = tmp(), repo = mkrepo('sk4');
+  put(bank, 'skills/sk4/good/SKILL.md', skill('good', 'fine'));
+  mkdirSync(join(bank, 'skills/sk4/bad/SKILL.md'), { recursive: true }); // a directory where the file should be
+  const r = run(bank, repo, 'context', 'skills');
+  assert.equal(r.status, 0); assert.match(r.stdout, /^- good: fine \(/m); assert.doesNotMatch(r.stdout, /- bad:/);
+});
+
+test('context skills caps at SKILLS_MAX lines', () => {
+  assert.equal(SKILLS_MAX, 40);
+  const bank = tmp(), repo = mkrepo('sk5');
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk5/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
+  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
+  assert.equal(o.length, SKILLS_MAX); assert.match(o[0], /^# SKILLS:/); assert.match(o[1], /^- s00:/); assert.match(o.at(-2), /^- s37:/);
+});
+
+test('context skills over the cap ends with a not-listed count line', () => {
+  const bank = tmp(), repo = mkrepo('sk5b');
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk5b/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
+  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
+  assert.equal(o.length, SKILLS_MAX); assert.match(o.at(-2), /^- s37:/); assert.equal(o.at(-1), '- (+22 more not listed)');
+});
+
+test('context skills with 250-char descriptions stays under OUT_WARN and ends with a not-listed line', () => {
+  const bank = tmp(), repo = mkrepo('sk5d');
+  for (let i = 0; i < 40; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
+  const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
+  assert.ok(out.length < ctx.OUT_WARN, `length ${out.length}`);
+  assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
+  assert.ok(o.slice(1, -1).every(l => /^- s\d+: d{250} \(.*SKILL\.md\)$/.test(l)), 'a skill line was cut');
+});
+
+test('context skills at 39 items lists all and prints no not-listed line', () => {
+  const bank = tmp(), repo = mkrepo('sk5c');
+  for (let i = 0; i < 39; i++) put(bank, `skills/sk5c/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
+  const out = run(bank, repo, 'context', 'skills').stdout;
+  assert.doesNotMatch(out, /more not listed/);
+  assert.equal(out.split('\n').filter(l => l.startsWith('- s')).length, 39);
+});
+
+test('context skills keeps the whole absolute path for a long description', () => {
+  const bank = tmp(), repo = mkrepo('sk6'), name = 'a-rather-long-skill-folder-name';
+  put(bank, `skills/sk6/${name}/SKILL.md`, skill(name, 'd'.repeat(300)));
+  const l = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n')[1], path = `${bank}/skills/sk6/${name}/SKILL.md`;
+  assert.ok(path.length > 60); assert.ok(l.endsWith(` (${path})`), l);
+  assert.equal(l, `- ${name}: ${'d'.repeat(249)}… (${path})`);
+});
+
+test('rules --global leaves room for the skills section', () => {
+  const bank = tmp(), repo = mkrepo('sk7');
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk7/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'x'.repeat(200)));
+  put(bank, 'knowledge/sk7/a.md', note('ok'));
+  const sk = run(bank, repo, 'context', 'skills').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
+  assert.ok(sk.length > 3000, `skills output ${sk.length}`);
+  put(bank, 'rules/global/big.md', 'x'.repeat(OC_MAX) + '\n');
+  const gs = run(bank, repo, 'context', 'rules', '--global').stdout;
+  assert.match(gs, /not loaded \(budget\)/);
+  assert.ok(gs.length + ix.length + pr.length + sk.length <= OC_MAX, `total ${gs.length + ix.length + pr.length + sk.length}`);
+});
+
 test('D18: context rules sheds recent, backlog list, then rules; full OUT_WARN budget (no protocol); under budget nothing shed', () => {
   const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), base0 = run(bank, repo, 'context', 'rules').stdout.trim(); // no rules yet
   assert.equal(base0, ''); // protocol is not in rules
@@ -351,7 +451,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| glossary \| protocol \| agent <role>>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \| protocol \| agent <role>>/);
   }
 });
 
