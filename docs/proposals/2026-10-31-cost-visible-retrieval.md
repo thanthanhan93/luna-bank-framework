@@ -58,8 +58,8 @@ Logs under `work/<project>/log/` are tagged the same way.
 
 - Exact string: `~` + integer + `t`, for example `~487t`.
 - Computation: `ceil(bytes / 4)` where bytes is the UTF-8 byte length of the file (note, log, transcript).
-- Owner: one new leaf module `bin/tokens.mjs` exporting `tokenCost(bytes)` and `costTag(bytes)`.
-- Importers: `bin/context.mjs` (index rows), `bin/search.mjs` (`formatPlain`, JSON hit field `tokens`), `bin/recent.mjs` (`bank recent`).
+- Owner: one new leaf module `bin/tokens.mjs` exporting `tokenCost(bytes)`, `tokenTag(tokens)` and `costTag(bytes)`.
+- Importers: `bin/context.mjs` (index rows), `bin/search.mjs` (`formatPlain`, JSON hit field `tokens`; uses `tokenCost` and `tokenTag`), `bin/recent.mjs` (`bank recent`), `tools/token-count.mjs` (`tokenCost`).
 - Layering: leaf, imports nothing, nothing imports upward; no private copy of the divisor anywhere.
 - Never stored in frontmatter: a stored copy goes stale and would be a second owner.
 - Index byte source: `statSync(file).size` per note, because `load()` (`bin/paths.mjs:42`) returns no size.
@@ -109,16 +109,16 @@ The baseline task (eval-measures-token-cost-per-retrieval) has no commits, so th
 
 - **Snapshot bank.** `cp -R ~/bank "$(mktemp -d)/bank"`, then `MEMORY_BANK=<copy>` for both runs, so main and branch read identical data and the live bank is never touched.
 - Script `tools/token-count.mjs` (committed in the repo under `tools/`) takes `--framework <checkout>` (default: its own checkout) naming the `bin/bank.mjs` it spawns, once for main and once for the branch.
-It runs `context glossary|protocol|rules|index` and `bank search "<fixed query>"` against `$MEMORY_BANK`, measures bytes from command stdout only, and prints `tokenCost(bytes)` per output and the sum.
+It runs `context glossary|protocol|rules|index` and `bank search "<fixed query>"` against `$MEMORY_BANK`, measures bytes from command stdout only, and prints `tokenCost(bytes)` per output (`glossary`, `protocol`, `rules`, `index`, `search`), the per-event sums (`startup|clear|compact`, `resume`), `resume-events`, `resume-rule` and, with `--before-resume`, `resume-saving`.
 It imports the divisor from `bin/tokens.mjs` on the branch (single owner); main needs no copy of it.
 - Search runs in FTS mode so the result does not depend on ollama.
 - Before: run on `main`.
-  After: run on the branch.
-  Both tables go in the PR.
+- After: run on the branch.
+- Both tables go in the PR.
 - Per event: startup/clear/compact total = sum of four; resume after = rules only; resume before = all four (~6440).
 - Resume weight: the script counts inferred resume events from the bank logs (session logs and stubs) over `--days`.
-  Saving = `events * (before-resume - resume)`, where `--before-resume <tokens>` is the pre-change resume cost (~6440) and `resume` is the measured rules-only cost.
-  Logs do not store a resume marker today, so the script prints the rule it uses to infer a resume (`resume-rule`) and the count is a lower bound.
+- Saving = `events * (before-resume - resume)`, where `--before-resume <tokens>` is the pre-change resume cost (~6440) and `resume` is the measured rules-only cost.
+- Logs do not store a resume marker today, so the script prints the rule it uses to infer a resume (`resume-rule`) and the count is a lower bound.
 - Expected, to be confirmed by the script: index tokens ~unchanged at 82 rows (rows still <= 80 chars); resume 6440 to ~1353; search output grows by ~2 tokens per hit.
 - Tests (see Rollout): every tag equals `ceil(bytes/4)`, matcher, collapsed-row regex.
 - Goal check (cost visible): every index row, including collapsed per-scope lines, matches `/ ~\d+t$/`; every search hit has the tab column; `bank recent` log entries and the aggregate stub line carry a tag (except opencode stubs, no file).

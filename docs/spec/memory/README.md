@@ -179,7 +179,7 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 ## Retrieval
 
-`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Search prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`.
+`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Search prints per hit a line `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt` and an indented `  > snippet` line.
 The tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number).
 The `~Nt` column is optional: omitted when the note file cannot be stat'ed.
 The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate.
