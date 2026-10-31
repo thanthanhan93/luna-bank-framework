@@ -9,7 +9,7 @@ Related: ADR 0032 (RULES budget, session-start ~5-6k tokens), ADR 0037:9 (rules 
 The eval measures recall only; it records no token cost.
 - `eval/run.mjs:115` spawns `claude -p --output-format stream-json` and keeps only text and tool calls; usage and cost are discarded.
 - `eval/search.mjs` scores recall@k with no output size.
-- No code in the repo estimates tokens; today's session-start size (~25.4k bytes, ~6.3k tokens at chars/4) is not recorded anywhere.
+- No code in the repo estimates tokens; today's session-start size (~25.4k bytes, ~6.3k tokens at chars/4; superseded by the measured baseline in eval/README.md) is not recorded anywhere.
 - Topic 3 (cost-visible tiered retrieval) needs a baseline to show its gain: session-start tokens, per-question retrieval tokens, useful/total ratio, and the cost of one INDEX row, one search hit, one full note.
 
 Out of scope: changing retrieval itself.
@@ -70,13 +70,19 @@ Record the baseline in `eval/README.md`.
 ## Baseline recording plan
 `eval/README.md` gets a section "Token baseline 2026-10-31":
 1. Static CLI numbers on the real bank, with project, branch and bank sha, for Claude Code and opencode/pi surfaces; INDEX row average; `bank search` size.
-2. Search eval `tok/q` and `useful%` on the real bank; dry means.
+2. Search eval `tok/q` and `useful%` on the real bank. The dry run has no token numbers, so no dry mean is recorded; README states this.
 3. One live run after dry and cost check: `--only <gold case ids> --repeat 1` (`--only` matches ids, not groups; `eval/select.mjs:2-3`); est 2-3 USD, hard stop at 10 USD.
 4. One `--no-bank` calibration pair for the chars/4 error: fixed prompt, `--max-turns 1` (or first assistant event usage), bank vs `--no-bank`; aggregated result `usage` is not used for calibration. If it cannot be made clean, the README states the chars/4 error as unmeasured.
 5. States that adding glossary to the eval hook makes the new live pass rate not comparable to "Baseline 2026-10-24" (`eval/README.md:17`).
 6. States the fixture-optimism caveat (see Risks).
 
 Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
+
+## Added during implementation
+- `eval/repo.mjs`: owner of the temp repo, `BANK_MJS`, `PROTOCOL_DIR`, `sessionStartHooks`, `sh`, `flagOf`.
+- `eval/run.mjs --out DIR`: results directory.
+- `eval/cost.mjs --query` and `--json` flags.
+- `usd total` line in the live run output.
 
 ## Rejected
 - Real tokenizer: no npm deps; chars/4 is what claude-mem uses; error is calibrated once.

@@ -55,6 +55,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:work/<p>/log/`: session logs and stubs; never deleted, `curated: <run-id> <hash12>` marks the processed logs, stubs carry `curated: <run-id>` (hash and re-curation: Invariants).
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/backlog.mjs` reads this layout; exceptions: `bin/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
+- Layout-reader exception, eval cost: `eval/cost.mjs` reads `rules/global/*.md` (loaded by symlink, no `context` command prints it) and whole notes under `knowledge/<project|global>` (no command prints whole notes).
 - `bank:work/<p>/handoff/`: handoff notes.
 - `bank:work/<p>/docs/`: project work docs (proposals, design notes) when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
@@ -71,7 +72,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `tools/`: dev tools outside the bank loop (`tools/session-audit.mjs`: token-waste audit of Claude Code transcripts); not loaded by hooks.
 - `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, command descriptors `bin/cmd/`, and flat modules (per-module list: Entry points), `bin/util.mjs` (leaf, like `bin/paths.mjs`), `bin/setup.mjs`, `bin/uninstall.mjs`, `bin/serve.mjs`, `bin/curate.mjs` (dispatcher), `bin/curate-lib.mjs`, `bin/curate-ledger.mjs`, `bin/curate-{prep,validate,verify,apply,commit,repo-grep,inputs}.mjs`, tests in `bin/curate-*.test.mjs`, shared test helpers in `bin/testkit.mjs`; touch for any behavior change.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
-- `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`; `eval/select.mjs`: pure question selection and `refsRead`; `eval/search.mjs`: search eval, rg baseline vs fts/sem/hybrid on `eval/search-queries*.jsonl`; `eval/tokens.mjs`: token estimation and usefulness; `eval/cost.mjs`: static cost CLI for session-start surfaces; `eval/curate-pilot/`: curate extractor pilot harness; `eval/curate-roles/`: curate writer/dedup/extractor role eval, haiku vs sonnet); touch when changing what the bank must inject.
+- `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`; `eval/select.mjs`: pure question selection and `refsRead`; `eval/search.mjs`: search eval, rg baseline vs fts/sem/hybrid on `eval/search-queries*.jsonl`; `eval/tokens.mjs`: token estimation and usefulness; `eval/cost.mjs`: static cost CLI for session-start surfaces; `eval/repo.mjs`: owner of the temp git repo, `BANK_MJS`, `PROTOCOL_DIR`, `sessionStartHooks`, `sh`, `flagOf`; `eval/curate-pilot/`: curate extractor pilot harness; `eval/curate-roles/`: curate writer/dedup/extractor role eval, haiku vs sonnet); touch when changing what the bank must inject.
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
 - `protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
 

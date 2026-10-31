@@ -4,9 +4,9 @@
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N] [--out DIR]` (`--out` sets the results dir, default `eval/results/`; `--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
-- Live runs also print per case `in` (input tokens), `out`, `usd`, `turns`, `ret` (`est` of INDEX + knowledge retrieval results), `useful` (useful share of `ret`) and `reached` (1 if a gold note was read or named); `usd total` excludes haiku judge spend.
+- Live runs also print per case `in` (`tok_in`: input + cache-creation + cache-read tokens summed over turns, so far above `est`; do not compare it with `est`), `out`, `usd`, `turns`, `ret` (`est` of INDEX + knowledge retrieval results), `useful` (useful share of `ret`) and `reached` (1 if a gold note was read or named); `usd total` excludes haiku judge spend.
 - Static start-surface cost, no model: `node eval/cost.mjs [--bank path] [--project name] [--query q] [--json]`.
-- Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
+- Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with the SessionStart hooks read from `hooks/hooks.json` (`sessionStartHooks` in `eval/repo.mjs`: glossary, protocol, rules, index via `bank.mjs context`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/results/` by default (gitignored), or in `--out DIR`.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
@@ -40,19 +40,21 @@ Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `ex
 
 ## Token baseline 2026-10-31
 
-Static start-surface cost of the real bank, project `luna-bank-framework`, branch `main`, bank sha `cf4f506`, from `node eval/cost.mjs --project luna-bank-framework`.
+Static start-surface cost of the real bank, project `luna-bank-framework`, branch `main`, bank sha `0406665`, from `node eval/cost.mjs --project luna-bank-framework`.
 Sizes are bytes / `est` (chars/4).
 
 | Surface | glossary | protocol | rules | index | global rules | total |
 |---|---|---|---|---|---|---|
-| Claude Code | 5699 / 1425 | 7508 / 1871 | 4041 / 1007 | 7136 / 1744 | 19217 / 4640 | 43601 / 10687 |
-| opencode/pi | 5699 / 1425 | 7508 / 1871 | 7832 / 1954 | 7136 / 1744 | n/a (in rules) | 28175 / 6994 |
+| Claude Code | 5699 / 1425 | 7508 / 1871 | 4282 / 1067 | 7136 / 1744 | 19217 / 4640 | 43842 / 10747 |
+| opencode/pi | 5699 / 1425 | 7508 / 1871 | 7833 / 1954 | 7136 / 1744 | n/a (in rules) | 28176 / 6994 |
 
 - The INDEX has 82 rows, 83 bytes / 21 `est` per row on average.
 - One full knowledge note (project + global, whole file) is 1251 bytes / 312 `est` on average.
-- One search hit (path line + snippet lines) is 283 bytes / 71 `est` on average.
+- One search hit (path line + snippet lines) is 283 bytes / 71 `est`, for the one query `bank search` in the baseline (5 hits).
 - The `bank search` output for the query `bank search` is 1416 bytes / 353 `est`.
-- The `rules` size varies between runs (4026 to 4041 bytes seen) because its output includes claim and recent-log lines.
+- The `bank search` numbers use fts-only mode (`--fts-only`), not hybrid.
+- The `rules` size varies between runs (4026 to 4282 bytes seen) because its output includes claim and recent-log lines.
+- opencode/pi `rules --global` sheds some of the 21 global rules (`not loaded (budget)`, observed), so the two totals are not like-for-like.
 
 Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl` (61 queries), group `all`:
 
@@ -67,6 +69,9 @@ Search eval, `--k 5` on `search-queries.jsonl` plus `search-queries-entity.jsonl
 Embeddings were available, so sem and hybrid are real numbers.
 
 Dry run: `node eval/run.mjs --dry` exit 0, no `FAIL`, total 35/35.
+The dry run makes no model calls and prints no token numbers, so there is no dry mean to record.
+The search eval (`node eval/search.mjs --k 5 --queries eval/search-queries.jsonl --queries eval/search-queries-entity.jsonl`) was rerun on the same bank sha; it printed the table above (group `all`: fts 335 tok/q 15% useful, hybrid 346 tok/q 17% useful).
+Live `tok_in` and `ret_tok` count the tool results only for the `claude -p` harness; opencode/pi live runners are deferred.
 
 Live run: sonnet, `--repeat 1 --jobs 4`, 12 gold cases in 3 batches, 12/12 pass.
 Cost-check estimate before the run: 12 cases x about 0.2 USD = 2.4 USD, limit 10 USD.

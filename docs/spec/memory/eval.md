@@ -39,9 +39,9 @@ Recall alone hides what retrieval costs; the eval also reports tokens per retrie
 |---|---|---|
 | `est` | `ceil(chars/4)`; no tokenizer | `eval/tokens.mjs`, everywhere below |
 | surface bytes / `est` | size of each start surface: glossary, protocol, rules, index, `rules/global/*.md` | `eval/cost.mjs` |
-| `noteAvg`, `searchHitAvg`, index row avg | mean bytes / `est` of one full knowledge note (project + global, whole file), one search hit block (path line + snippet lines), one INDEX row | `eval/cost.mjs` |
+| `noteAvg`, `searchHitAvg`, index row avg | mean bytes / `est` of one full knowledge note (project + global, whole file), one search hit block (path line + snippet lines), one INDEX row; `bank search` size is measured in fts-only mode (`--fts-only`) | `eval/cost.mjs` |
 | `tok/q` | `est` of `formatPlain({status, hits})` per query | `eval/search.mjs` |
-| `tok_in`, `tok_out`, `usd`, `turns` | from the stream-json `result` event `usage` and `total_cost_usd` | `eval/run.mjs` live |
+| `tok_in`, `tok_out`, `usd`, `turns` | from the stream-json `result` event `usage` and `total_cost_usd`; `tok_in` = input + cache-creation + cache-read tokens summed over turns, so it is far above `est` and not comparable with it | `eval/run.mjs` live |
 | `ret_tok` | `est` of retrieval tool results: INDEX + knowledge reads and searches | `eval/run.mjs` live |
 | `useful%` | useful retrieval tokens / `ret_tok` | live and search eval |
 | `reached` | 1 if any gold file was Read/cat or named in a search hit/rg line, else 0 | live, `usefulOf` |
