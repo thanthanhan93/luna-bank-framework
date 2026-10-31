@@ -32,13 +32,13 @@ Replaces the checkpoints the table marks Critic round.
 | Step 2 resume mismatch, dirty tree | Another session may own it: write the final report and stop |
 | Step 2 fresh split approval | Critic round on the plan, which holds the split |
 | Step 3 conflicting interface lines | Critic round on the interface lines, written to a file |
-| Step 5 review triage and "max 2 rounds, then ask" | Not a Critic round: fix every finding, nits included (overrides the apply filter), each via a fix call (step 3, then step 4); re-run step 5's reviewer (`code-review` for code, M and L critics for docs, skills, specs) until zero findings left to fix (findings moved to the PR body excluded), cap 8; UNVERIFIED and beyond-the-ask findings go to the PR body |
+| Step 5 review triage and "max 2 rounds, then ask" | Not a Critic round: review once (`code-review` for code, M and L critics for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; no re-review |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
 | Step 7 ask the user to run `/handoff` or `backlog done` | Name that follow-up in the final report |
 
 ## Done
 
-- Tests and checks pass; PR open; after it opened, the PR-diff review is run again as step 5's reviewer, each fix round: `git fetch`, merge `origin/main`, re-run step 4, `git push` to the PR branch (update the PR body when the diff changed or a finding goes there), until zero findings left to fix (own cap 8, noted).
+- Tests and checks pass; PR open; after it opened, review the PR diff once as step 5 does, fix real defects, `git fetch`, merge `origin/main`, re-run step 4, `git push` to the PR branch (update the PR body when the diff changed or a finding goes there); no second review.
 - A task needing more than 3 fix calls for its own tests and checks (review-round fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
 
