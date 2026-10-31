@@ -35,9 +35,10 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
   for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
 });
 
-test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
+test('map.md: every backticked name() exists in bin/*.mjs, bin/infra/*.mjs, bin/entity/*.mjs, bin/cmd/*.mjs or adapters/opencode/*.js', () => {
   const files = [...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin', f)),
     ...readdirSync(resolve(root, 'bin/infra')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/infra', f)),
+    ...readdirSync(resolve(root, 'bin/entity')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/entity', f)),
     ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => resolve(root, 'bin/cmd', f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
@@ -343,7 +344,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set([]);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

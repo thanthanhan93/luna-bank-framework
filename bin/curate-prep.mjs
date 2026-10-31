@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { project } from './infra/git.mjs';
+import { isProjectName } from './entity/project.mjs';
 import { dirs, mds, load2 } from './infra/fs.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './infra/util.mjs';
@@ -17,7 +18,7 @@ export function prep(ctx) {
     return 2;
   }
   const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
-  if (!all && !/^\w[\w.-]*$/.test(projs[0] || '')) {
+  if (!all && !isProjectName(projs[0] || '')) {
     console.error('bank: curate prep needs a project (git repo or --project <name>) or --all');
     return 2;
   }
