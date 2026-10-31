@@ -12,7 +12,7 @@ Run `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`; the Skill tool 
 
 ## Critic round
 
-Replaces every user checkpoint in the table.
+Replaces the checkpoints the table marks Critic round.
 - Spawn `critic` on different models (M and L), stance reviewer, given the artifact path and the user's goal in their words, never your recommendation; between options, critics also rank them on the goal.
 - Apply a finding when it fixes a factual error, fixes a contradiction, or serves the goal.
 - Repeat until a round has zero findings left to apply; cap 8 rounds per artifact, then continue with the last version and note it in the report.
@@ -21,20 +21,21 @@ Replaces every user checkpoint in the table.
 
 | `orchestrate` stops for | Auto mode |
 |---|---|
-| Scope gate, blocking ambiguity, plain clarification | Take the smallest reasonable decision; note it in the report |
+| Blocking ambiguity, plain clarification | Take the smallest reasonable decision; note it in the report |
+| Scope gate | Run it; its step 1 decision goes to the next row |
 | Step 1 option decision | Critic round on the options; take the top-ranked option, tie: the smaller change |
 | Step 2 several items given | Take the item the goal names, else the first |
 | Step 2 plan check design choice, step 3 conflicting interface lines | Critic round on the plan |
-| Step 2 resume mismatch (sha missing, dirty tree) | Leave that tree untouched (another session may own it); keep the plan, restart at task 1 in a fresh worktree from `origin/main` with a suffixed name |
-| Step 2 fresh split approval | Critic round on the split and the plan |
-| Step 5 review triage and "max 2 rounds, then ask" | Fix every finding, nits included; re-review as a Critic round |
+| Step 2 resume mismatch (sha missing, dirty tree) | Stay in the item worktree and claim; treat a task whose sha is missing, and every later task, as not done and redo it; leave uncommitted changes already there untouched and note them in the report |
+| Step 2 fresh split approval | Critic round on the plan, which holds the split |
+| Step 5 review triage and "max 2 rounds, then ask" | Fix every finding, nits included (overrides the apply filter); re-run step 5's reviewer (`code-review` for code, M and L critics otherwise) until zero findings, cap 8 |
 | Step 6 ask before push or PR | Push and open the PR |
-| PR open | Step 5 again on the PR diff, push fixes to the PR branch, as a Critic round |
+| PR open | Step 5 again on the PR diff, push fixes to the PR branch, same stop rule |
 | Step 7 ask the user to run `/handoff` or `backlog done` | Name that follow-up in the final report |
 
 ## Done
 
-- Tests and checks pass.
+- Tests and checks pass; PR open; the PR-diff review at zero findings (or cap 8 noted).
 - Ask the user nothing except under Still asks; message them at done or a step failed past repair (final report); orchestrate's one-line progress replies stay.
 
 ## Still asks
