@@ -16,9 +16,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session start: load memory** | | | |
 | `context protocol` | the protocol (`protocol/protocol.md`); one of four SessionStart commands over two hook entries (glossary, protocol, index on `startup|clear|compact`; rules on `startup|resume|clear|compact`), own 10k cap | SessionStart hook | `context` hook |
 | `context rules` | global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
-| `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
+| `context index` | INDEX of knowledge notes (≤120 lines) from `summary:`, `~Nt` cost tags | SessionStart hook | `context` hook |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |
-| `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
+| `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log) with `~Nt` cost tags; `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
 | `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | **Session end: capture** | | | |

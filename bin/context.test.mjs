@@ -159,7 +159,6 @@ test('index: collapsed scope line sums only notes whose stat succeeded', () => {
 test('index: a dangling symlink note is skipped (load returns null before stat), context exits 0', () => {
   const bank = tmp(), repo = mkrepo('p6');
   put(bank, 'knowledge/p6/ok.md', note('fine'));
-  mkdirSync(join(bank, 'knowledge/p6'), { recursive: true });
   symlinkSync(join(bank, 'gone.md'), join(bank, 'knowledge/p6/dangling.md'));
   const r = run(bank, repo, 'context', 'index');
   assert.equal(r.status, 0, r.stderr);
