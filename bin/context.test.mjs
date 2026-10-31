@@ -189,6 +189,8 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /writer\/manifest\.json/, 'manifest output path');
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
+  assert.match(wr, /`stage=`/, 'optional stage= input: staging dir for bg runs');
+  assert.match(wr, /<stage>\/knowledge\//, 'with stage= notes are written under <stage>/knowledge/');
 });
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
