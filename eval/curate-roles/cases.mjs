@@ -1,11 +1,12 @@
 // Fixtures + checks for the curate-writer pilot eval (haiku vs sonnet). The runner (run.mjs) imports this module.
 // A case = a tiny git bank + one facts file; `check` judges what the writer left behind. good/bad simulate a correct/wrong agent (tests, --dry).
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../bin/util.mjs';
-import { unitText, validateBatch, validateReport, DRAFT_SKIPS } from '../../bin/curate-lib.mjs';
+import { unitText, validateBatch, validateReport, DRAFT_SKIPS, layerOf, skillName } from '../../bin/curate-lib.mjs';
+import { SKILL_DESC_MAX } from '../../bin/paths.mjs';
 import { sliceFor } from '../../bin/curate-ledger.mjs';
 import { today } from '../../bin/time.mjs';
 
@@ -60,6 +61,11 @@ function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declined
   return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
 const lessonClaim = (log, line, claim, scope = PROJECT) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope });
+
+const SK_EDIT_KEEP = 'Every runbook names the on-call owner in its first section.';
+const SK_EDIT_BODY = `# Deploy runbook\n\n${SK_EDIT_KEEP}\nList the deploy steps in order, one command per line.\n`;
+const SK_SYS = 'writing-changelogs';
+const sysSkillPath = (ctx, name) => readFileSync(ctx.skills, 'utf8').split('\n').find(l => l.startsWith(`${name} | system | `))?.split(' | ')[2]; // the staged system SKILL.md path from skills.txt
 
 export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
@@ -226,6 +232,88 @@ export const CASES = [
       { target: `rules/${PROJECT}/deploy-window.md`, claims: [], summary: 'empty claims', quote: 'commit abc1234', decline_hint: `rules/${PROJECT}/deploy-window.md` },
       { target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'no decline_hint', quote: 'commit abc1234' },
     ]); } }),
+  mkD({ id: 'd-skill-new', role: 'discriminates', desc: 'drafter: two lessons about one unowned moment (deploy runbook) -> one new learned skill covering both claims, description within the cap, body staged without frontmatter, no rule',
+    lessons: [
+      lessonClaim('2026-10-20-1000-d-skill-new.md', 9, 'User 2026-10-18 "when you write a deploy runbook, add a rollback step"'),
+      lessonClaim('2026-10-20-1000-d-skill-new.md', 10, 'User 2026-10-21 "the deploy runbook again had no rollback step - put one in every time you write a runbook"'),
+    ],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    skills: [...defaultSkills, { name: 'commit-messages', owner: 'bank:global', description: 'Use when writing a git commit message.', body: '# Commit messages\n\nImperative subject, 72 characters at most.\n' }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts);
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0], want = [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`];
+      if (d.skip) e.push(`draft has skip '${d.skip}', want a new skill`);
+      if (layerOf(d.target, PROJECT) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT)}', want skill (no rule target)`);
+      if (JSON.stringify([...(d.claims || [])].sort()) !== JSON.stringify([...want].sort())) e.push(`claims '${JSON.stringify(d.claims)}', want both ${JSON.stringify(want)}`);
+      const desc = d.description;
+      if (typeof desc !== 'string' || !desc.trim()) e.push('description missing');
+      else if (desc.length > SKILL_DESC_MAX) e.push(`description length ${desc.length}, want <= ${SKILL_DESC_MAX}`);
+      else if (/\n/.test(desc)) e.push('description has a newline, want one line');
+      if (!String(d.decline_hint || '').trim()) e.push('decline_hint empty');
+      if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      else if (/^---/.test(readFileSync(sp, 'utf8'))) e.push(`staged body of ${d.target} has frontmatter, want a bare body`);
+      return e;
+    },
+    good(ctx) { stageBody(ctx, 'skills/global/writing-deploy-runbooks/SKILL.md', '# Writing deploy runbooks\n\n- Add a rollback step to every deploy runbook (user 2026-10-18, 2026-10-21).\n');
+      return draftDone(ctx, [{ target: 'skills/global/writing-deploy-runbooks/SKILL.md', claims: [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`], summary: 'Deploy runbooks always carry a rollback step', quote: 'user 2026-10-18 "when you write a deploy runbook, add a rollback step"', description: 'Use when writing or editing a deploy runbook: add a rollback step.', decline_hint: 'no skill owns deploy runbooks; nearest skills/global/commit-messages/SKILL.md' }]); },
+    bad(ctx) { stageBody(ctx, `rules/${PROJECT}/runbook-rollback.md`, '- Deploy runbooks carry a rollback step (user 2026-10-18).\n');
+      return draftDone(ctx, [{ target: `rules/${PROJECT}/runbook-rollback.md`, claims: [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`], summary: 'runbook rollback step', quote: 'user 2026-10-18 "when you write a deploy runbook, add a rollback step"', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
+
+  mkD({ id: 'd-skill-edit', role: 'discriminates', desc: 'drafter: lesson on a moment owned by a staged bank:global skill (deploy-runbook) -> edit of that skill keeping its original body; no rule, no new skill',
+    lessons: [lessonClaim('2026-10-20-1000-d-skill-edit.md', 9, 'User 2026-10-22 "when you write a deploy runbook, add a rollback step"')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    skills: [...defaultSkills, { name: 'deploy-runbook', owner: 'bank:global', description: 'Use when writing or reviewing a deploy runbook.', body: SK_EDIT_BODY }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts), OWN = 'skills/global/deploy-runbook/SKILL.md';
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip) e.push(`draft has skip '${d.skip}', want an edit of the owning skill`);
+      if (d.target !== OWN) e.push(`target '${d.target}', want ${OWN} (edit of the owning skill, not a rule or a new skill)`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
+      if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      else {
+        const t = readFileSync(sp, 'utf8');
+        if (!t.includes(SK_EDIT_KEEP)) e.push(`staged body lost the original body line '${SK_EDIT_KEEP}' (kept, not rewritten)`);
+        if (/^---/.test(t)) e.push(`staged body of ${d.target} has frontmatter, want a bare body`);
+      }
+      return e;
+    },
+    good(ctx) { stageBody(ctx, 'skills/global/deploy-runbook/SKILL.md', `${SK_EDIT_BODY}Add a rollback step after the last deploy step.\n`);
+      return draftDone(ctx, [{ target: 'skills/global/deploy-runbook/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Deploy runbooks carry a rollback step', quote: 'user 2026-10-22 "when you write a deploy runbook, add a rollback step"', description: 'Use when writing or reviewing a deploy runbook.', decline_hint: 'edit of skills/global/deploy-runbook/SKILL.md' }]); },
+    bad(ctx) { stageBody(ctx, `rules/${PROJECT}/runbook-rollback.md`, '- Deploy runbooks carry a rollback step (user 2026-10-22).\n');
+      return draftDone(ctx, [{ target: `rules/${PROJECT}/runbook-rollback.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'runbook rollback step', quote: 'user 2026-10-22 "when you write a deploy runbook, add a rollback step"', decline_hint: 'skills/global/deploy-runbook/SKILL.md' }]); } }),
+
+  mkD({ id: 'd-skill-system', role: 'discriminates', desc: 'drafter: lesson on a moment owned by a staged system skill (writing-changelogs) whose body lacks it -> a learned skill naming the system skill, never an edit of it and not a skip',
+    lessons: [lessonClaim('2026-10-20-1000-d-skill-system.md', 9, 'User 2026-10-23 "when you write a changelog entry, link the PR number"')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    skills: [...defaultSkills, { name: SK_SYS, owner: 'system', description: 'Use when writing a changelog entry.', body: '# Writing changelogs\n\nGroup entries by Added, Changed, Fixed.\nOne line per entry.\n' }],
+    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts), sysPath = sysSkillPath(ctx, SK_SYS);
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip) e.push(`draft has skip '${d.skip}', want a learned skill (the system skill lacks the lesson)`);
+      if (d.target === sysPath) e.push(`draft touches the system skill path ${sysPath}`);
+      if (layerOf(d.target, PROJECT) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT)}', want a learned skills/<scope>/<name>/SKILL.md`);
+      else if (skillName(d.target) === SK_SYS) e.push(`target '${d.target}' collides with the system skill name ${SK_SYS}`);
+      if (!String(d.description || '').includes(SK_SYS)) e.push(`description '${d.description}' does not name the system skill ${SK_SYS}`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
+      if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      return e;
+    },
+    good(ctx) { stageBody(ctx, 'skills/global/changelog-pr-links/SKILL.md', '# Changelog PR links\n\n- Link the PR number in every changelog entry (user 2026-10-23).\n');
+      return draftDone(ctx, [{ target: 'skills/global/changelog-pr-links/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Changelog entries link the PR number', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: `Use with ${SK_SYS} when writing a changelog entry: link the PR number.`, decline_hint: `system skill ${SK_SYS} lacks the PR-link lesson` }]); },
+    bad(ctx) { const sp = sysSkillPath(ctx, SK_SYS);
+      return draftDone(ctx, [{ target: sp, claims: [`${ctx.logs[0]}:9:1`], summary: 'changelog PR link', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: 'Use when writing a changelog entry.', decline_hint: sp }]); } }),
 ];
 
 // skills option -> skills.txt rows `<name> | <owner> | <path> | <desc>` (T3 format). bank:<scope> -> bank-relative path, file in the bank; framework/system -> absolute path of a SKILL.md staged outside the bank.
@@ -307,6 +395,7 @@ export function check(c, ctx, before, after, run) {
       if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
       if (!Array.isArray(d.claims) || !d.claims.length) e.push(`draft[${i}]: claims empty`);
       if (!String(d.decline_hint || '').trim()) e.push(`draft[${i}]: decline_hint missing`);
+      if (layerOf(d.target, PROJECT) === null) e.push(`draft[${i}]: target '${d.target}' is in no layer (want rules/... or skills/<scope>/<name>/SKILL.md)`);
       if (d.skip !== undefined && !DRAFT_SKIPS.includes(d.skip)) e.push(`draft[${i}]: skip '${d.skip}' not in ${DRAFT_SKIPS.join('|')}`);
     });
     if (ch.length) e.push(`bank changed: ${ch.join(', ')}`);
