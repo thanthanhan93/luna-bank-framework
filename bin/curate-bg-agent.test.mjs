@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { tmp } from './testkit.mjs';
-import { agentArgs, runAgent } from './curate-bg-agent.mjs';
+import { agentArgs, runAgent, batchTranscripts } from './curate-bg-agent.mjs';
 
 // stub `claude`: node script first on PATH; logs argv/cwd/BANK_BG/pid to STUB_LOG, prints cost JSON.
 const stub = () => {
@@ -40,8 +40,8 @@ test('agentArgs: agent, model, budget and path-scoped tools without Bash', () =>
   assert.ok(a.includes('--max-budget-usd'));
   assert.equal(a[a.indexOf('-p') + 1], 'p');
   const tools = a.filter(x => /^(Read|Edit|Write)\(/.test(x));
-  assert.ok(tools.some(x => x.startsWith('Read(') && x.endsWith('/.pi/agent/sessions/**)')), 'pi sessions Read');
-  assert.ok(tools.some(x => x.startsWith('Read(') && x.endsWith('/.claude/projects/**)')), 'claude projects Read');
+  assert.ok(!tools.some(x => /\.pi\/agent\/sessions|\.claude\/projects/.test(x)), 'no blanket transcript Read');
+  assert.equal(tools.filter(x => x.startsWith('Read(')).length, 1, 'bank only without reads');
   assert.ok(tools.some(x => x.startsWith('Read(//b/**)')), 'bank Read');
   const w = tools.filter(x => !x.startsWith('Read('));
   assert.equal(w.length, 2);
@@ -110,4 +110,17 @@ test('runAgent: timeout kills grandchildren too', async () => {
   const gc = readFileSync(s.log, 'utf8').trim().split('\n').map(l => JSON.parse(l)).find(x => x.grandchild).grandchild;
   for (let i = 0; i < 40 && alive(gc); i++) await new Promise(res => setTimeout(res, 50));
   assert.equal(alive(gc), false);
+});
+
+test('agentArgs: reads adds one exact-file Read per transcript; batchTranscripts takes them from the batch stubs only', () => {
+  const a = agentArgs({ role: 'extractor', runDir: '/b/.cache/curate/r', bank: '/b', prompt: 'p', reads: ['/t/one.jsonl'] });
+  assert.ok(a.includes('Read(//t/one.jsonl)'), a.join(' '));
+  const d = tmp(), runDir = join(d, 'run'), bank = join(d, 'bank');
+  mkdirSync(runDir); mkdirSync(join(bank, 'work/p/log'), { recursive: true });
+  const stubs = ['s1.md', 's2.md', 's3.md', 's4.md'];
+  stubs.forEach((f, i) => writeFileSync(join(bank, 'work/p/log', f), `session: x\ntranscript: ${['/t/1.jsonl', '?', 'opencode session export z', '/t/4.jsonl'][i]}\n`));
+  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: 2, units: stubs.map((f, i) => ({ log: `l${i}.md`, stub: f })) }));
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/t/1.jsonl']);
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/t/4.jsonl']);
+  assert.deepEqual(batchTranscripts({ runDir: join(d, 'none'), bank, project: 'p', k: 1 }), []);
 });

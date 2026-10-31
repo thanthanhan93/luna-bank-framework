@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { BANK, CURATE_CACHE, ROOT } from './paths.mjs';
 import { readJson, bgEnv } from './util.mjs';
 import { writeStatus, releaseLock, STATES } from './curate-runs.mjs';
-import { runAgent } from './curate-bg-agent.mjs';
+import { runAgent, batchTranscripts } from './curate-bg-agent.mjs';
 import { runStamp } from './curate-lib.mjs';
 
 export const BG_LATEST = 30, BG_BATCH = 3, BG_PARALLEL = 4; // units per run, units per extractor, extractors at once
@@ -67,7 +67,7 @@ async function extractStep(S) {
   if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
   const exPrompt = k => lines({ ...S.common, out: join(S.runDir, `batch-${k}.json`), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
-  const bad1 = firstBad(await pool(batches, BG_PARALLEL, k => S.ask('extractor', exPrompt(k))));
+  const bad1 = firstBad(await pool(batches, BG_PARALLEL, k => S.ask('extractor', exPrompt(k), S.reads(k))));
   if (bad1) return S.fail('extract', why(bad1));
   return validateStep(S, exPrompt);
 }
@@ -81,7 +81,7 @@ async function validateStep(S, exPrompt) {
   if (!bad) return S.fail('validate', why(v));
   const ks = bad.split(',').map(Number);
   const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
-  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => S.ask('extractor', exPrompt(k) + '\n' + errOf(k))));
+  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => S.ask('extractor', exPrompt(k) + '\n' + errOf(k), S.reads(k))));
   if (bad2) return S.fail('extract', why(bad2));
   S.step('validate');
   const v2 = S.curate('validate', '--run', S.id);
@@ -136,11 +136,12 @@ export async function runBg({ project, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs }) 
     project, cacheDir: CURATE_CACHE, runDir: null,
     fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costField() }); return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s }); },
+    reads: k => batchTranscripts({ runDir: S.runDir, bank: BANK, project, k }),
     curate: (sub, ...a) => cli(['curate', sub, ...a], cliTimeoutMs, bankJs),
     // an agent role prompt; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role], cliTimeoutMs, bankJs); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
-    ask: async (role, prompt) => {
-      const r = await runAgent({ role, runDir: S.runDir, bank: BANK, prompt });
+    ask: async (role, prompt, reads) => {
+      const r = await runAgent({ role, runDir: S.runDir, bank: BANK, prompt, reads });
       called = true;
       if (typeof r.costUsd === 'number') cost += r.costUsd;
       return r;

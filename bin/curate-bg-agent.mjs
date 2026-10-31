@@ -1,9 +1,9 @@
 // Background-curate agent runner: spawns `claude -p --agent <role>` with path-scoped tools. Domain module; imports node: builtins, paths.mjs, util.mjs.
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { realpathSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOME } from './paths.mjs';
-import { bgEnv } from './util.mjs';
+import { bgEnv, readJson } from './util.mjs';
 
 export const BG_MODEL = 'haiku';
 
@@ -18,25 +18,41 @@ const real = p => { try { return realpathSync(p); } catch { return p; } };
 // Task 1 Ruling: `//abs` form from realpath; plain `$R/**` is denied when a parent is a symlink (macOS /var).
 const scope = (tool, p) => `${tool}(/${real(p)}/**)`;
 
-export function agentArgs({ role, runDir, bank, prompt }) {
+// Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. Unreadable stubs and non-file values (`?`, `opencode ...`) give none.
+export function batchTranscripts({ runDir, bank, project, k }) {
+  const out = [];
+  try {
+    const R = readJson(join(runDir, 'units.json'));
+    for (const u of R.units.slice((k - 1) * R.batch, k * R.batch)) {
+      if (!u.stub) continue;
+      const tr = readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8').match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
+      const f = tr.startsWith('~') ? join(HOME, tr.slice(1)) : tr;
+      if (f.startsWith('/')) out.push(f);
+    }
+  } catch {}
+  return out;
+}
+
+// `reads`: extra files the role may Read besides the bank (extractor transcripts); writer and drafter get none.
+export function agentArgs({ role, runDir, bank, prompt, reads = [] }) {
   const r = ROLES[role];
   return ['-p', prompt, '--agent', r.agent, '--model', BG_MODEL, '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash', '--output-format', 'json', '--no-session-persistence',
     '--allowedTools',
-    scope('Read', bank), scope('Read', join(HOME, '.claude', 'projects')), scope('Read', join(HOME, '.pi', 'agent', 'sessions')),
+    scope('Read', bank), ...reads.map(f => `Read(/${real(f)})`),
     scope('Edit', runDir), scope('Write', runDir)];
 }
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runAgent({ role, runDir, bank, prompt, timeoutMs = ROLES[role].timeoutMs }) {
+export function runAgent({ role, runDir, bank, prompt, reads, timeoutMs = ROLES[role].timeoutMs }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawn('claude', agentArgs({ role, runDir, bank, prompt }), { cwd: runDir, env: bgEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      c = spawn('claude', agentArgs({ role, runDir, bank, prompt, reads }), { cwd: runDir, env: bgEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
     timer = setTimeout(() => {
       timedOut = true;
