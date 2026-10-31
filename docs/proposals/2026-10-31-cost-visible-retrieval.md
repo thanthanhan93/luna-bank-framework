@@ -99,7 +99,7 @@ Logs under `work/<project>/log/` are tagged the same way.
 The baseline task (eval-measures-token-cost-per-retrieval) has no commits, so this proposal measures with a branch script.
 
 - **Snapshot bank.** `cp -R ~/bank "$(mktemp -d)/bank"`, then `MEMORY_BANK=<copy>` for both runs, so main and branch read identical data and the live bank is never touched.
-- Script `tools/token-count.mjs` (branch only) takes `--framework <checkout>` (default: its own checkout) naming the `bin/bank.mjs` it spawns, once for main and once for the branch.
+- Script `tools/token-count.mjs` (committed in the repo under `tools/`) takes `--framework <checkout>` (default: its own checkout) naming the `bin/bank.mjs` it spawns, once for main and once for the branch.
 It runs `context glossary|protocol|rules|index` and `bank search "<fixed query>"` against `$MEMORY_BANK`, measures bytes from command stdout only, and prints `tokenCost(bytes)` per output and the sum.
 It imports the divisor from `bin/tokens.mjs` on the branch (single owner); main needs no copy of it.
 - Search runs in FTS mode so the result does not depend on ollama.

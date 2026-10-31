@@ -14,7 +14,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`protocol/protocol.md`); first of three SessionStart commands (protocol, rules, index), own 10k cap | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`protocol/protocol.md`); one of four SessionStart commands over two hook entries (glossary, protocol, index on `startup|clear|compact`; rules on `startup|resume|clear|compact`), own 10k cap | SessionStart hook | `context` hook |
 | `context rules` | global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |

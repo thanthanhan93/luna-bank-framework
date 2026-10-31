@@ -177,7 +177,7 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 ## Retrieval
 
-`bank search` over `knowledge/` prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`; the tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number). The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate. (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
+`bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Search prints one hit per line, `path<TAB>via<TAB>strength<TAB>summary<TAB>~Nt`; the tag is the cost of the full note the hit points to, so the agent picks the hit worth reading (JSON hits carry `tokens`, a number). The cost tags (index rows, search hits, `bank recent`) use one definition: `ceil(bytes/4)`, an estimate. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
 `ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first (shipped as `bank search`, [ADR 0036](../../adr/0036-ollama-embeddings.md)); then semantic search on the same trigger.
 
