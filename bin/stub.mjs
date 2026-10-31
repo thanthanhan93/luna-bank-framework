@@ -59,10 +59,12 @@ function scanSession(read, proj, dir) {
   const inputs = [];
   const tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
+  let firstT = null, lastT = null;
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
+    if (t > 0) { if (firstT === null || t < firstT) firstT = t; if (lastT === null || t > lastT) lastT = t; } // epoch 0 (opencode missing time) and NaN ignored
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (!o._sub && o.type === 'user' && x.type === 'text') {
         user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
@@ -129,7 +131,7 @@ function scanSession(read, proj, dir) {
   // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
   const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
 // Writes/updates/removes the stub for one session.
@@ -155,7 +157,7 @@ function stubRun(h, proj) {
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
   if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
-  const d = new Date(), name = stub || stubName(d, id);
+  const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
   const sec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
@@ -163,6 +165,6 @@ function stubRun(h, proj) {
   const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   const stubContent = `# Log stub (${one(h.hook_event_name || 'hook')}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${tr}\ncwd: ${cwd}\nbranch: ${one(branch() || '?')}\n${body}${sig}\n${cur}\n`;
   const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
-  const out = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent;
+  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent, out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: existing tests pin closed: as the first key
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }

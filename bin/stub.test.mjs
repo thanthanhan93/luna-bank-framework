@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { stubName } from './logs.mjs';
 import { SCRIPT, tmp, mkput, g, run, mkrepo, stub } from './testkit.mjs';
 
 
@@ -295,4 +296,23 @@ test('stub name is anchored: a real log with "-stub-" in its slug is a log, not 
   put(bank, 'work/p3/log/2026-10-18-0615-opencode-log-stub-export.md', 'x');
   put(bank, 'work/p3/log/2026-10-18-0616-stub-abcdef12.md', 'x');
   assert.match(run(bank, repo, 'context', 'rules').stdout, /1 session logs not curated \(oldest 2026-10-18\), 1 stubs →/);
+});
+
+test('log-stub: started: and filename come from the first record timestamp', () => {
+  const bank = tmp(), repo = mkrepo('p8'), dir = join(bank, 'work/p8/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
+  const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
+  const go = (sid, hook = 'PreCompact') => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const ls = () => readdirSync(dir);
+  writeFileSync(tr, line('2026-01-02T03:04:05Z', 'first') + line('2026-01-02T04:00:00Z', 'second'));
+  go('abcdef12-3456');
+  const want = stubName(new Date('2026-01-02T03:04:05Z'), 'abcdef12');
+  assert.deepEqual(ls(), [want]);
+  assert.match(readFileSync(join(dir, want), 'utf8'), /^---\nstarted: 2026-01-02T03:04:05.000Z\n---/);
+  go('abcdef12-3456'); assert.deepEqual(ls(), [want]);
+  // epoch-0 / missing timestamps are ignored: name falls back to now
+  writeFileSync(tr, line('1970-01-01T00:00:00.000Z', 'zero'));
+  go('77777777-bbbb');
+  const z = ls().find(f => f.endsWith('-stub-77777777.md'));
+  assert.match(z, new RegExp(`^${new Date().getFullYear()}-`));
+  assert.doesNotMatch(readFileSync(join(dir, z), 'utf8'), /started: 1970/);
 });
