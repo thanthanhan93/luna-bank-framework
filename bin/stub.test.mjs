@@ -18,16 +18,17 @@ test('log-stub: Bash log dir spelled ~, $HOME, $VAR; only this project, writes o
     const r = existsSync(dir) && readdirSync(dir).length > 0; rmSync(dir, { recursive: true, force: true }); return r;
   };
   for (const c of [`cat > ${dir}/2026-10-18-1200-x.md`, 'cat > ~/bank/work/p10/log/2026-10-18-1200-x.md', 'cat > $HOME/bank/work/p10/log/x.md', 'cat > ${MEMORY_BANK}/work/p10/log/x.md',
-    'B=~/bank/work/p10; cat > $B/log/$(date +%F)-$(date +%H%M)-x.md', 'B="$HOME/bank/work/p10" && cat > "$B/log/$(date +%F-%H%M)-x.md"', 'tee -a ~/bank/work/p10/log/x.md']) assert.equal(stubbed(c), false, c);
+    'B=~/bank/work/p10; cat > $B/log/$(date +%F)-$(date +%H%M)-x.md', 'B="$HOME/bank/work/p10" && cat > "$B/log/$(date +%F-%H%M)-x.md"', 'tee -a ~/bank/work/p10/log/x.md']) assert.equal(stubbed(c), true, c);
   for (const c of ['ls ~/bank/work/p10/log/', 'cat ~/bank/work/p10/log/a.md', 'cat > /tmp/log/a.md', 'cat > ~/repo/docs/log/notes.md', 'cat > ~/bank/work/other/log/a.md', 'echo x > $TMPDIR/log/a.md', 'cat > "$B/log/x.md"', 'B=/tmp/x; cat > $B/log/x.md', 'cat > /tmp/work/p10/log/x.md', 'cat > ~/bank/work/p10/log/2026-10-18-1200-stub-abcdef12.md']) assert.equal(stubbed(c), true, c);
 });
 
-test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub removed, signals, never fails', () => {
+test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept when a log appears, signals, never fails', () => {
   const bank = tmp(), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), elsewhere = tmp();
   const tr = join(tmp(), 't.jsonl'), say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   writeFileSync(tr, say);
   const stub = (h, input = JSON.stringify(h), env = {}) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input, encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [], isStubF = f => /-stub-/.test(f);
+  const stubText = id => readFileSync(join(dir, ls().find(f => f.endsWith(`-stub-${id}.md`))), 'utf8');
   const h = { session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
   assert.equal(stub(h).status, 0); assert.equal(stub(h).status, 0);
   assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-abcdef12\.md$/);
@@ -38,14 +39,15 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   // a Read of a log is not a write
   writeFileSync(tr, say + use('Read', { file_path: `${dir}/2026-01-01-0000-old.md` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb' }); assert.equal(ls().length, 2);
-  // the session later writes its log: SessionEnd removes the PreCompact stub
+  // the session later writes its log: SessionEnd keeps the PreCompact stub beside the other one
   writeFileSync(tr, say + use('Write', { file_path: `${dir}/2026-01-01-0000-real.md` }) + '\n');
-  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1); assert.match(ls()[0], /-stub-77777777\.md$/);
+  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 2); assert.ok(ls().some(f => /-stub-abcdef12\.md$/.test(f))); assert.match(stubText('abcdef12'), /session wrote a log; transcript for signals only/);
   // a Bash read with a redirect elsewhere is not a write; a log written via Bash counts as a log
   writeFileSync(tr, say + use('Bash', { command: `cat ${dir}/2026-01-01-0000-old.md 2>/dev/null > /tmp/x.md` }) + '\n');
-  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
+  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 2); assert.match(stubText('abcdef12'), /session wrote a log; transcript for signals only/);
   writeFileSync(tr, say + use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
-  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 0);
+  stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 2); assert.match(stubText('77777777'), /session wrote a log; transcript for signals only/);
+  for (const f of ls()) rmSync(join(dir, f));
   // no user text at all or missing transcript: no stub (a /clear-only session DOES get one, see its own test)
   writeFileSync(tr, use('Read', { file_path: '/x' }) + '\n');
   stub({ ...h, session_id: '99999999-dddd' }); stub({ ...h, session_id: '99999999-eeee', transcript_path: join(dir, 'gone.jsonl') });
@@ -55,17 +57,17 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   writeFileSync(tr, say + use('Bash', { command: `cat ${dir}/2026-01-01-0000-v.md` }) + '\n');
   stub({ ...h, session_id: '99999999-ffff' }); assert.equal(ls().filter(isStubF).length, 1);
   writeFileSync(tr, say + use('Bash', { command: `B=~/bank/work/p10; cat > $B/log/2026-01-01-$(date +%H%M)-v.md <<'EOF'\n# vlog heading\n- done\nEOF` }) + '\n');
-  stub({ ...h, session_id: '99999999-ffff', hook_event_name: 'SessionEnd' }); assert.equal(ls().filter(isStubF).length, 0);
+  stub({ ...h, session_id: '99999999-ffff', hook_event_name: 'SessionEnd' }); assert.equal(ls().filter(isStubF).length, 1); assert.match(stubText('99999999'), /session wrote a log; transcript for signals only/);
   rmSync(join(dir, '2026-01-01-0000-v.md'));
   // one tool error at SessionEnd only: stub kept next to the log, header says signals only
   writeFileSync(tr, say + [use('Bash', { command: `cat > ${dir}/2026-01-01-0000-c.md` }), use('Read', { file_path: '/nope' }, 'r1'), res('r1', 1, 'File does not exist.')].join('\n') + '\n');
-  stub(h); assert.equal(ls().length, 0);
-  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
-  const sigs = readFileSync(join(dir, ls()[0]), 'utf8');
+  stub(h); assert.equal(ls().length, 2); assert.match(stubText('abcdef12'), /session wrote a log; transcript for signals only/);
+  stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 2);
+  const sigs = stubText('abcdef12');
   assert.match(sigs, /transcript for signals only/); assert.match(sigs, /signals:\n- tool errors: 1\n  - File does not exist\.\n/);
   // bad input: never fails, writes nothing
   assert.equal(stub(h, 'not json').status, 0);
-  assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 1);
+  assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 2);
   assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
   assert.equal(existsSync(join(bank, 'missing')), false);
 });
@@ -154,7 +156,7 @@ test('log-stub: frontmatter log and subagent-written log never make a false no-l
     use('Write', { file_path: `${dir}/2026-01-01-0000-sub.md`, content: '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n' }) + '\n');
   put(bank, 'work/p10f/log/2026-01-01-0000-sub.md', '---\ncreated: 2026-01-01\n---\n# subagent-written log\nDone:\n- x\n'); // the subagent's Write really created it
   stub({ session_id: '11112222-3333-4444-5555666677778888', transcript_path: s1.tr, cwd: repo, hook_event_name: 'SessionEnd' });
-  assert.equal(stubs().length, 0);
+  assert.equal(stubs().length, 1); assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session wrote a log; transcript for signals only/);
   assert.match(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /session: 11112222-3333-4444-5555666677778888/);
   assert.doesNotMatch(readFileSync(join(dir, '2026-01-01-0000-sub.md'), 'utf8'), /stub/);
 
@@ -163,15 +165,15 @@ test('log-stub: frontmatter log and subagent-written log never make a false no-l
   put(bank, 'work/p10f/log/2026-01-01-0000-fm.md', '---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n');
   writeFileSync(s2.tr, say + use('Agent', { description: 'log writer', prompt: `Create ${dir}/2026-01-01-$(date +%H%M)-fm.md with this content:\n---\ncreated: 2026-01-01\n---\n# quoted frontmatter log\n- done\n` }) + '\n');
   stub({ session_id: '22223333-4444-5555-6666777788889999', transcript_path: s2.tr, cwd: repo, hook_event_name: 'SessionEnd' });
-  assert.equal(stubs().length, 0);
+  assert.equal(stubs().length, 2); assert.ok(stubs().some(f => /-stub-22223333\.md$/.test(f))); assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session wrote a log; transcript for signals only/);
 
   // (3) a frontmatter log this session never touched still gets its stub (frontmatter skip must not over-match)
   const s3 = mkSess('33334444-5555-6666-7777888899990000aa');
   put(bank, 'work/p10f/log/2026-01-01-0000-other.md', '---\ncreated: 2026-01-01\n---\n# untouched frontmatter log\n- done\n');
   writeFileSync(s3.tr, say + use('Read', { file_path: '/x' }) + '\n');
   stub({ session_id: '33334444-5555-6666-7777888899990000aa', transcript_path: s3.tr, cwd: repo, hook_event_name: 'SessionEnd' });
-  assert.equal(stubs().length, 1);
-  assert.match(readFileSync(join(dir, stubs()[0]), 'utf8'), /session left no log/);
+  assert.equal(stubs().length, 3);
+  assert.match(readFileSync(join(dir, stubs().find(f => /-stub-33334444\.md$/.test(f))), 'utf8'), /session left no log/);
 
   // (4) tool errors only in a subagent transcript are not counted: no signals
   const s4 = mkSess('44445555-6666-7777-8888999900001111');
@@ -205,7 +207,8 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.match(s1, /signals:\n- tool errors: 1\n  - Exit code 128 \| fatal: Needed a single revision\n/);
   // opencode-style turn end is not tested here; PreCompact (neither SessionEnd nor oc) writes no signals
   rmSync(join(dir, ls()[0]));
-  stub({ ...H('11111111-3333'), hook_event_name: 'PreCompact' }); assert.equal(ls().length, 0);
+  stub({ ...H('11111111-3333'), hook_event_name: 'PreCompact' }); assert.equal(ls().length, 1); assert.match(read(), /session wrote a log; transcript for signals only/);
+  rmSync(join(dir, ls()[0]));
 
   // (b) repeated commands, 3 interrupts, 180s wait, outages, denials, zero tool errors -> no signals, stub removed; denied: and post-interrupt user: stay
   const outageMsg = 'tier-3 is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
@@ -221,7 +224,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   put(bank, 'work/p10e/log/2026-01-01-0000-stub-22222222.md', 'old\n');
   writeFileSync(tr, say + [wlog, ...noisy].join('\n') + '\n');
   stub(H('22222222-3333'));
-  assert.equal(ls().length, 0, 'log written, no tool errors: stub removed');
+  assert.equal(ls().length, 1, 'log written, no tool errors: stub kept'); assert.match(read(), /session wrote a log; transcript for signals only/);
   writeFileSync(tr, say + noisy.join('\n') + '\n'); // no log: stub stays, without signals
   stub(H('22222222-3333'));
   const s2 = read();
@@ -268,7 +271,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   writeFileSync(join(subDir, 'tsub', 'subagents', 'agent-x.jsonl'), [use('Bash', { command: 'x' }, 's1'), res('s1', 1, 'sub boom')].join('\n') + '\n');
   writeFileSync(trE, say + wlog + '\n');
   stub({ ...H(sidE), transcript_path: trE });
-  assert.equal(ls().length, 0, 'subagent error ignored');
+  assert.equal(ls().length, 1, 'subagent error ignored'); assert.match(read(), /session wrote a log; transcript for signals only/);
   writeFileSync(trE, say + [wlog, use('Read', { file_path: '/a' }, 'e1'), res('e1', 1, ''), use('Read', { file_path: '/b' }, 'e2'), res('e2', 2, 'không tìm thấy tệp'),
     use('Read', { file_path: '/c' }, 'e3'), res('e3', 3, 'token=ghp_' + 'a'.repeat(36))].join('\n') + '\n');
   stub({ ...H(sidE), transcript_path: trE });
