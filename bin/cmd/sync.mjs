@@ -3,8 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { syncBank } from '../feature/sync.mjs';
 
 export default {
-  name: 'sync',
-  help: ['sync [--msg <file>] [--bg]'],
   needsBank: false,
   stdin: false,
   async run([sub, ...rest]) {

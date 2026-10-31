@@ -1,8 +1,6 @@
 import { closeLogFile } from '../feature/log-close.mjs';
 
 export default {
-  name: 'log-close',
-  help: ['log-close <file>'],
   needsBank: false,
   stdin: false,
   run([file]) {

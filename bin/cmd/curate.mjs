@@ -1,9 +1,4 @@
 export default {
-  name: 'curate',
-  help: [
-    'curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>]',
-    'curate validate|verify|grep|inputs|apply|commit --run <id>',
-  ],
   needsBank: 2,
   stdin: false,
   async run([sub, ...rest]) {

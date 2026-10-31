@@ -2,8 +2,9 @@
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, OUT_MAX } from '../infra/roots.mjs';
-import { dirs, load, load2, clip } from '../infra/fs.mjs';
+import { BANK, NO_BANK, ROOT, OUT_MAX } from '../infra/roots.mjs';
+import { project } from '../infra/git.mjs';
+import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { indexItems } from '../entity/note.mjs';
@@ -101,4 +102,37 @@ export function skillsOutput(proj) {
   let shown = items.length > SKILLS_MAX - 1 ? items.slice(0, SKILLS_MAX - 2) : items;
   while (shown.length && size([head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])]) >= OUT_WARN) shown = shown.slice(0, -1);
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
+}
+
+// `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Always returns 0: every failure prints and returns 0.
+export async function contextMain([sub, ...rest]) {
+  if (sub === 'agent') {
+    const role = rest[0];
+    if (!['extractor', 'writer', 'drafter'].includes(role)) {
+      console.error('usage: bank context agent <extractor|writer|drafter>');
+      return 0;
+    }
+    if (!existsSync(BANK)) return 0;
+    try {
+      const { buildRolePrompt } = await import('./curate/lib.mjs'); // cold flow helper: only the `agent` branch loads it, the hot `context` path imports no cold module
+      process.stdout.write(cap(buildRolePrompt(role, ROOT)));
+    } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
+    return 0;
+  }
+  if (!['rules', 'index', 'skills', 'glossary', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role>>');
+    return 0;
+  }
+  if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
+  if ((sub === 'protocol' || sub === 'glossary') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol and glossary are useless without a bank
+  try {
+    const p = project();
+    if (sub === 'rules') {
+      process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
+    } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
+    else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
+    else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
+    else process.stdout.write(cap(indexOutput(p)));
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  return 0;
 }

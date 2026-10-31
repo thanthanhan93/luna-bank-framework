@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,31 +95,28 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(syncBg.status, 0);
 });
 
-test('bin/registry.mjs exports COMMANDS with 15 descriptors in exact USAGE order', async () => {
+test('bin/registry.mjs exports COMMANDS with 15 entries in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
   assert.equal(mod.COMMANDS.length, 15);
+  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-close', 'context-guard', 'git-guard', 'check', 'backlog', 'recent', 'curate', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
-  assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
-    name: 'context',
-    help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>'],
-    needsBank: false,
-    stdin: false,
-  });
-  assert.equal(typeof ctx.run, 'function');
+  assert.deepEqual(ctx.help, ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>']);
+  assert.equal(typeof ctx.load, 'function');
 });
 
-test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS entry', async () => {
+test('bin/cmd/<name>.mjs default-exports a descriptor {needsBank, stdin, run}; name and help live only in the registry', async () => {
   const reg = await import('./registry.mjs');
   for (const entry of reg.COMMANDS) {
     const { name } = entry;
-    const mod = await import(`./cmd/${name}.mjs`).catch(() => null);
+    const mod = await entry.load();
     assert.ok(mod && mod.default, `bin/cmd/${name}.mjs must default-export descriptor`);
-    assert.equal(mod.default, entry, `bin/cmd/${name}.mjs default export equals COMMANDS entry`);
-    assert.deepEqual({ name: mod.default.name, help: mod.default.help, needsBank: mod.default.needsBank, stdin: mod.default.stdin },
-      { name: entry.name, help: entry.help, needsBank: entry.needsBank, stdin: entry.stdin }, `bin/cmd/${name}.mjs descriptor`);
+    assert.deepEqual(Object.keys(mod.default).sort(), ['needsBank', 'run', 'stdin'], `bin/cmd/${name}.mjs descriptor keys (name and help are owned by bin/registry.mjs)`);
+    assert.ok([false, 1, 2].includes(mod.default.needsBank), `bin/cmd/${name}.mjs needsBank`);
+    assert.equal(typeof mod.default.stdin, 'boolean', `bin/cmd/${name}.mjs stdin`);
     assert.equal(typeof mod.default.run, 'function', `bin/cmd/${name}.mjs run`);
   }
+  assert.equal(readdirSync(new URL('./cmd/', import.meta.url)).length, reg.COMMANDS.length, 'every bin/cmd file has a registry entry');
   for (const [cmd, target] of [['curate', 'curate\\.mjs'], ['search', 'search\\.mjs'], ['ui', '\\.\\./serve\\.mjs'], ['setup', '\\.\\./setup\\.mjs'], ['uninstall', '\\.\\./uninstall\\.mjs']]) {
     const src = readFileSync(new URL(`./cmd/${cmd}.mjs`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, new RegExp(`^import .*${target}`, 'm'));

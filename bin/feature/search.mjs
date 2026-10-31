@@ -1,5 +1,5 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,6 +7,7 @@ import { parse, FM_RE, bodyOf } from '../infra/frontmatter.mjs'; // same frontma
 import { knowledgeFiles, isInvalid } from '../entity/note.mjs';
 export { knowledgeFiles }; // moved to the note entity; search tests import it from here
 import { cacheRoot, dbPath, ensureCache } from '../entity/cache.mjs';
+import { BANK, NO_BANK } from '../infra/roots.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
@@ -282,3 +283,21 @@ export const formatPlain = ({ status, hits }) => [
   ...(status ? [`# mode: ${status}`] : []),
   ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),
 ].join('\n');
+
+// `bank search ...`: argument parse, bank check, output and error mapping (moved from bin/cmd/search.mjs). Returns the exit code; a usage error exits 0, an unexpected error 2.
+export async function searchMain([sub, ...rest]) {
+  const a = [sub, ...rest].filter(x => x !== undefined), ki = a.indexOf('--k');
+  let k = 5;
+  if (ki >= 0) { const v = a[ki + 1]; if (/^\d+$/.test(v ?? '') && +v >= 1) k = +v; else console.error(`bank: search: --k needs an integer >= 1 (got ${v ?? 'nothing'}); using 5`); }
+  const q = a.filter((x, i) => !x.startsWith('--') && !(ki >= 0 && i === ki + 1)).join(' ');
+  const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
+  if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }
+  try {
+    if (a.includes('--index')) { const r = await indexAll(BANK); console.log(`indexed ${r.notes} notes, ${r.chunks} chunks embedded`); return 0; }
+    if (!hasTerms(q)) { console.error('usage: bank.mjs search <terms...> [--k N] [--fts-only|--sem-only] [--json] | search --index (exit 0 on usage error, 2 on unexpected error)'); return 0; } // like log-close: usage error exits 0
+    const r = await searchFull(BANK, q, { k, mode });
+    if (a.includes('--json')) console.log(JSON.stringify({ mode: r.mode, status: r.status, results: r.hits }));
+    else console.log(formatPlain(r));
+  } catch (e) { console.error(`bank: search: ${e.message}`); return 2; }
+  return 0;
+}
