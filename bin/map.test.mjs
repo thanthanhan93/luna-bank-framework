@@ -150,6 +150,7 @@ const INVARIANTS = [
   { owner: 'bin/infra/secrets.mjs', target: 'bin/infra/secrets.mjs', invariant: 'secret scan regexes (SECRETS)', re: 'AKIA\\[0-9A-Z\\]\\{16\\}' },
   { owner: 'bin/infra/roots.mjs', target: 'bin/infra/roots.mjs', invariant: 'output budget constant (OUT_MAX)', re: 'OUT_MAX\\s*=' },
   { target: 'bin/entity/run.mjs', invariant: 'run id regex (RUN_RE)', re: String.raw`\^\\d\{8\}-\\d\{6\}-` },
+  { target: 'bin/entity/run.mjs', invariant: 'units.json path in a run dir', re: String.raw`'units\.json'` },
   { target: 'bin/entity/cache.mjs', invariant: '.cache root builder (join(BANK, .cache))', re: String.raw`join\((BANK|bank), *'\.cache'` },
   { target: 'bin/entity/project.mjs', invariant: 'project-name regex', re: String.raw`\^\\w\[\\w\.-\]\*\$` },
   { target: 'bin/entity/stub.mjs', invariant: "stub marker literal '-stub-'", re: String.raw`'-stub-'` },
@@ -344,7 +345,7 @@ const checkOwners = (table, files) => { // (INVARIANTS, Map<path, text>) -> 'fil
 };
 
 // OWNER_FAIL: entity files whose owner violations fail by default (the rest of `owners` stays warn); later entity PRs add their file.
-const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs']);
+const OWNER_FAIL = new Set(['bin/entity/project.mjs', 'bin/entity/cache.mjs', 'bin/entity/run.mjs']);
 const splitOwners = (violations, failTargets = OWNER_FAIL) => ({
   fail: violations.filter(v => [...failTargets].some(t => v.endsWith(` outside ${t}`))),
   warn: violations.filter(v => ![...failTargets].some(t => v.endsWith(` outside ${t}`))),

@@ -12,7 +12,6 @@ export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
-export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const SLUG = '[a-z0-9][a-z0-9-]*';
 export const TAG = /\s*\(backlog ([a-z0-9][a-z0-9-]*)\)\s*$/;
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
