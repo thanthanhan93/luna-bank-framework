@@ -74,25 +74,34 @@ test('map.md: every hook event is in the Mental model section', () => {
 // CLAUDE.md ## Design rules, enforced below: layered one-way imports (entry -> domain -> leaf owners, no cycles)
 // and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const LEAVES = ['bin/paths.mjs', 'bin/frontmatter.mjs', 'bin/logs.mjs', 'bin/secrets.mjs', 'bin/time.mjs', 'bin/util.mjs', 'bin/curate-lib.mjs'];
-const designFiles = () => [
-  ...readdirSync(resolve(root, 'bin')).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'testkit.mjs').map(f => `bin/${f}`),
-  ...readdirSync(resolve(root, 'bin/cmd')).filter(f => f.endsWith('.mjs')).map(f => `bin/cmd/${f}`),
-];
+const designFiles = () => { // non-test .mjs under bin/, recursive, repo-relative
+  const out = [];
+  const walk = dir => {
+    for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel);
+      else if (e.name.endsWith('.mjs') && !e.name.endsWith('.test.mjs') && e.name !== 'testkit.mjs') out.push(rel);
+    }
+  };
+  walk('bin');
+  return out;
+};
 const src = f => readFileSync(resolve(root, f), 'utf8');
 const resolveSpec = (from, spec) => { // 'bin/cmd/x.mjs' + '../paths.mjs' -> 'bin/paths.mjs'
   const parts = from.split('/').slice(0, -1);
   for (const s of spec.split('/')) { if (s === '.') continue; if (s === '..') parts.pop(); else parts.push(s); }
   return parts.join('/');
 };
-const graphOf = () => { // edges from relative imports (static `from` and dynamic `import()`), file:line per edge
-  const g = new Map(designFiles().map(f => [f, []]));
-  for (const f of g.keys()) for (const [i, line] of src(f).split('\n').entries())
+const graphFrom = files => { // Map<path, text> -> Map<path, [{t, at, dynamic}]>: relative imports (static `from`, bare `import`, dynamic `import()`) to known files
+  const g = new Map([...files.keys()].map(f => [f, []]));
+  for (const [f, text] of files) for (const [i, line] of text.split('\n').entries())
     for (const m of line.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)['"](\.[^'"]+)['"]/g)) {
       const t = resolveSpec(f, m[1]);
-      if (g.has(t) && t !== f) g.get(f).push({ t, at: `${f}:${i + 1}` });
+      if (g.has(t) && t !== f) g.get(f).push({ t, at: `${f}:${i + 1}`, dynamic: /^import\s*\(/.test(m[0]) });
     }
   return g;
 };
+const graphOf = () => graphFrom(new Map(designFiles().map(f => [f, src(f)])));
 
 test('design rules: one-way imports (acyclic, nothing imports the entry, leaves import leaves only)', () => {
   const g = graphOf(), bad = [];
@@ -136,4 +145,71 @@ test('design rules: one owner per invariant', () => {
       bad.push(`invariant '${invariant}' must live only in ${owner}, found in: ${found.join(', ') || 'nowhere (owner lost it)'}`);
   }
   assert.ok(!bad.length, `violates CLAUDE.md ## Design rules (one owner per invariant):\n${bad.join('\n')}`);
+});
+
+// Structure tests (migration step 1, WARN mode): docs/proposals/2026-10-31-code-architecture.md 5B
+// Read the migration checklist: `node --test --test-reporter=spec bin/map.test.mjs` (the dot reporter hides `t.diagnostic`).
+// `BANK_STRUCTURE_STRICT=1` (or a comma list of rule names) makes every structure rule fail with its violations
+// in the assert message, visible under dot. `FAIL_MODE` lists the rules that fail by default.
+const LAYER_DIRS = ['cmd', 'feature', 'entity', 'infra', 'source'];
+const layerOf = path => {
+  const m = path.match(/^bin\/([^/]+)(\/|$)/);
+  if (!m) return null;
+  if (m[2] === '/') return LAYER_DIRS.includes(m[1]) ? m[1] : null;
+  if (path === 'bin/bank.mjs' || path === 'bin/registry.mjs') return 'entry';
+  return path.endsWith('.mjs') && !path.endsWith('.test.mjs') && path !== 'bin/testkit.mjs' ? 'unplaced' : null;
+};
+const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
+const FAIL_MODE = new Set([]); // rules failing now; later calls add to it
+const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
+const report = (t, rule, violations, strict = isStrict(rule)) => {
+  if (!violations.length) return;
+  const msg = `structure[${rule}]: ${violations.length} violation(s) - migration checklist\n${violations.join('\n')}`;
+  if (strict) assert.fail(msg);
+  t.diagnostic(msg);
+};
+
+test('graphFrom: static, dynamic and external specifiers', () => {
+  const files = new Map([
+    ['bin/a.mjs', "import { x } from './b.mjs';\nconst m = await import('./sub/c.mjs');\nimport fs from 'node:fs';\nimport '../outside.mjs';\n"],
+    ['bin/b.mjs', 'export const x = 1;\n'],
+    ['bin/sub/c.mjs', "import { x } from '../b.mjs';\n"],
+  ]);
+  const g = graphFrom(files);
+  assert.deepEqual([...g.keys()], ['bin/a.mjs', 'bin/b.mjs', 'bin/sub/c.mjs']);
+  assert.deepEqual(g.get('bin/a.mjs'), [
+    { t: 'bin/b.mjs', at: 'bin/a.mjs:1', dynamic: false },
+    { t: 'bin/sub/c.mjs', at: 'bin/a.mjs:2', dynamic: true },
+  ]);
+  assert.deepEqual(g.get('bin/b.mjs'), []);
+  assert.deepEqual(g.get('bin/sub/c.mjs'), [{ t: 'bin/b.mjs', at: 'bin/sub/c.mjs:1', dynamic: false }]);
+});
+
+test('designFiles: recursive non-test sources under bin/', () => {
+  const files = designFiles();
+  assert.ok(files.length > 10, `expected >10 files, got ${files.length}`);
+  assert.ok(files.includes('bin/bank.mjs'));
+  assert.ok(files.some(p => p.startsWith('bin/cmd/')));
+  assert.ok(!files.some(p => p.endsWith('.test.mjs') || p.endsWith('testkit.mjs') || p.endsWith('serve.html')));
+});
+
+test('layerOf: folder -> layer', () => {
+  const table = [
+    ['bin/cmd/x.mjs', 'cmd'], ['bin/feature/x.mjs', 'feature'], ['bin/entity/x.mjs', 'entity'],
+    ['bin/infra/x.mjs', 'infra'], ['bin/source/x.mjs', 'source'],
+    ['bin/bank.mjs', 'entry'], ['bin/registry.mjs', 'entry'],
+    ['bin/paths.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
+    ['adapters/pi/bank.ts', null], ['docs/map.md', null],
+  ];
+  for (const [p, layer] of table) assert.equal(layerOf(p), layer, p);
+});
+
+test('report: non-strict warns, strict throws, empty is silent', () => {
+  const msgs = [], t = { diagnostic: m => msgs.push(m) };
+  report(t, 'demo', [], true);
+  assert.equal(msgs.length, 0);
+  assert.doesNotThrow(() => report(t, 'demo', ['bin/a.mjs:1: bad'], false));
+  assert.equal(msgs.length, 1);
+  assert.match(msgs[0], /^structure\[demo\]: 1 violation\(s\) - migration checklist\nbin\/a\.mjs:1: bad$/);
+  assert.throws(() => report(t, 'demo', ['bin/a.mjs:1: bad'], true), /structure\[demo\]: 1 violation\(s\)/);
 });
