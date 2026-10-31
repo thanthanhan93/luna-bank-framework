@@ -10,6 +10,9 @@ import { ITEM_ID } from './backlog.mjs';
 // Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
+// Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
+export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
+export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
 // Text key: drop a trailing `(backlog <id>)` tag, lowercase, strip punctuation, collapse spaces.
 export const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
@@ -21,14 +24,14 @@ export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];
-  if (d.layer !== 'rule' && d.layer !== 'note') p.push(`layer '${d.layer}' must be rule|note`);
+  if (!isDraftLayer(d.layer) && d.layer !== LAYER.note) p.push(`layer '${d.layer}' must be rule|note|skill`);
   if (typeof d.target !== 'string' || !d.target.trim()) p.push('target must be a non-empty string');
   if (!['new', 'edit', 'skip'].includes(d.kind)) p.push(`kind '${d.kind}' must be new|edit|skip`);
-  if ((d.kind === 'new' || d.kind === 'edit') && d.layer !== 'rule') p.push(`kind '${d.kind}' only allowed on the rule layer`);
+  if ((d.kind === 'new' || d.kind === 'edit') && !isDraftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule and skill layers`);
   if (d.kind === 'skip') {
     if (typeof d.skip !== 'string' || !d.skip.trim()) p.push('kind skip requires skip');
     else {
-      const ok = d.layer === 'rule' ? DRAFT_SKIPS : SKIP_REASONS;
+      const ok = isDraftLayer(d.layer) ? DRAFT_SKIPS : SKIP_REASONS;
       if (!ok.includes(d.skip)) p.push(`skip '${d.skip}' not in ${ok.join('|')}`);
     }
   } else if (d.skip !== undefined) p.push('skip set but kind is not skip');
@@ -115,7 +118,7 @@ export function migrateDeclined(bank = BANK) {
     } catch {
       throw new Error(`${OLD_DECLINED_REL}:${i + 1}: invalid JSON`);
     }
-    const d = { layer: 'rule', target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
+    const d = { layer: LAYER.rule, target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
     const p = validateDecision(d);
     if (p.length) throw new Error(`${OLD_DECLINED_REL}:${i + 1}: ${p[0]}`);
     olds.push(d);
@@ -165,7 +168,7 @@ export function sliceFor(decisions, layer, now = new Date()) {
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {
     const line = d.kind === 'skip'
-      ? (layer === 'rule'
+      ? (isDraftLayer(layer)
         ? `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary || d.reason)}`
         : `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary)} | ${clip80(d.reason)}`)
       : `${d.date} declined-${d.kind} ${d.target} | ${clip80(d.summary)} | reason: ${clip80(d.reason)} | src: ${d.src} | run: ${d.run}`;
