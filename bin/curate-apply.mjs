@@ -158,8 +158,8 @@ function applyChosen(R, ctx) {
       return 2;
     }
   }
-  // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
-  // that: new -> rm, updated -> restore from R.startCommit.
+  // Task 18: note veto. Non-staged: the writer already wrote the notes into knowledge/; a veto undoes
+  // that: new -> rm, updated -> restore from R.startCommit. Staged: delete the staged file only.
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
   const vetoed = [];
@@ -181,7 +181,7 @@ function applyChosen(R, ctx) {
       found.push(e);
     }
     for (const e of found) {
-      if (e.status !== 'updated') continue;
+      if (R.staged || e.status !== 'updated') continue;
       const rel = join('knowledge', `${e.target}.md`);
       // refuse when the note changed after run start for another reason
       if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
@@ -191,7 +191,9 @@ function applyChosen(R, ctx) {
     }
     for (const e of found) {
       const rel = join('knowledge', `${e.target}.md`);
-      if (e.status === 'new') rmSync(join(BANK, rel));
+      // staged: the bank holds no run output yet, so a veto only discards the staged file
+      if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
+      else if (e.status === 'new') rmSync(join(BANK, rel));
       else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
       vetoed.push({ target: e.target, status: e.status });
     }

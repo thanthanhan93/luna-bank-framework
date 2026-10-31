@@ -655,3 +655,38 @@ test('apply --yes: non-staged run leaves the bank note alone and has no refused 
   assert.deepEqual(aj.applied, [{ target: 'p/note-one', kind: 'note', status: 'new' }]);
   assert.ok(!('refused' in aj));
 });
+
+// Task 12: veto of a staged note discards the staged file only; the bank is never touched.
+test('apply --veto-notes: staged new note discards the staged file, bank stays untouched', () => {
+  const { b, id, d } = stagedNotes();
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--veto-notes', 'demo/fresh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/fresh.md')));
+  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
+  const aj = applyJson(d);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
+  assert.ok(!aj.applied.some(a => a.target === 'demo/fresh'));
+  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+});
+
+test('apply --veto-notes: staged updated note vetoed after the bank copy moved is not refused and the bank is untouched', () => {
+  const { b, id, d } = stagedNotes();
+  writeFileSync(join(b, 'knowledge/demo/old.md'), 'newer\n');
+  g(b, 'add', 'knowledge/demo/old.md'); g(b, 'commit', '-q', '-m', 'newer old');
+  const before = g(b, 'status', '--short');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--veto-notes', 'demo/old,demo/fresh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'newer\n');
+  assert.equal(g(b, 'status', '--short'), before);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/old.md')));
+  const aj = applyJson(d);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/old', status: 'updated' }, { target: 'demo/fresh', status: 'new' }]);
+  assert.ok(!('refused' in aj));
+});
+
+test('apply --veto-notes: staged run, target not in the manifest exits 1', () => {
+  const { b, id } = stagedNotes();
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--veto-notes', 'demo/nope');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /no vetoable note "demo\/nope" in writer manifest/);
+});
