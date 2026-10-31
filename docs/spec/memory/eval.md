@@ -52,6 +52,8 @@ Useful rule:
 - A repeat read of the same file counts as total only.
 - Gold matches by bank-relative suffix: tool-call paths are absolute under the temp bank, gold keys are `knowledge/<proj>/<file>` or `work/<proj>/docs/<file>`.
 
+Results dir: `eval/run.mjs --out DIR` writes the live-run JSON to DIR (default `eval/results/`).
+
 Gold:
 - Each retrieval case lists its gold note paths in `eval/questions.mjs`; cases without gold report cost only (`n/a`).
 - Temporal gold is both notes (old and new), because the new note also holds the old value.

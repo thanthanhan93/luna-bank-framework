@@ -3,11 +3,11 @@
 33 questions (32 live + 1 dry-only), 34 live runs and 35 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
-- Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
+- Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N] [--out DIR]` (`--out` sets the results dir, default `eval/results/`; `--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
 - Live runs also print per case `in` (input tokens), `out`, `usd`, `turns`, `ret` (`est` of INDEX + knowledge retrieval results), `useful` (useful share of `ret`) and `reached` (1 if a gold note was read or named); `usd total` excludes haiku judge spend.
 - Static start-surface cost, no model: `node eval/cost.mjs [--bank path] [--project name] [--query q] [--json]`.
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
-- Output: table, per-group totals, JSON in `eval/results/` (gitignored).
+- Output: table, per-group totals, JSON in `eval/results/` by default (gitignored), or in `--out DIR`.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
 - Curate extractor, writer and drafter roles on fixture cases (8 cases): `eval/curate-roles/` (README there).
@@ -90,6 +90,6 @@ One pair of one-turn sonnet calls (same prompt, `--max-turns 1`, with the eval h
 For the record, the raw delta was 5524 input tokens against an `est` start surface of 3470 (ratio 1.59); treat it as an unverified hint that `est` undercounts dense markdown.
 
 Reading the numbers:
-- Adding glossary to the eval hook makes the new live pass rate not comparable to "Baseline 2026-10-24" (line 17).
+- Adding glossary to the eval hook makes the new live pass rate not comparable to the "Baseline 2026-10-24" result above.
 - Fixtures hold 1-3 notes, so live `useful%` is high; the real-scale signal is the static and search numbers.
 - `usd` excludes haiku judge spend.

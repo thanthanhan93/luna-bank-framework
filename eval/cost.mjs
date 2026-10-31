@@ -1,24 +1,22 @@
 #!/usr/bin/env node
 // Static session-start cost per surface (Claude Code vs opencode/pi). Spawns bin/bank.mjs as a CLI in a temp git repo; no flag on `context`.
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { est } from './tokens.mjs';
 import { BANK, project as projectOf } from '../bin/paths.mjs';
+import { BANK_MJS, mkRepo } from './repo.mjs';
 
-const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const size = s => ({ bytes: Buffer.byteLength(s), est: est(s) });
 const sum = parts => ({ bytes: parts.reduce((a, p) => a + p.bytes, 0), est: parts.reduce((a, p) => a + p.est, 0) });
 
 export async function staticCost({ bank, project, query = 'bank search' }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'bankcost-')));
   try {
-    const repo = join(root, project); mkdirSync(repo);
+    const repo = mkRepo(join(root, project));
     const sh = (cmd, args, cwd, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
-    sh('git', ['init', '-q', '-b', 'main'], repo);
-    sh('git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init'], repo);
     const bk = (...a) => sh('node', [BANK_MJS, ...a], repo, { MEMORY_BANK: bank });
     const ctx = (...a) => bk('context', ...a).stdout;
     const glossary = size(ctx('glossary')), protocol = size(ctx('protocol')), rules = size(ctx('rules'));

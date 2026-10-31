@@ -2,13 +2,13 @@
 // Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 import { costOf, fmtCost, PROTOCOL_DIR } from './tokens.mjs';
+import { BANK_MJS, mkRepo, put } from './repo.mjs';
 
-const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 const argv = process.argv.slice(2);
@@ -33,7 +33,6 @@ const PAD = [
 ];
 
 const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
-const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
 function padRules(bank, proj, n) { // project plain rules total n lines (frontmatter lessons, ~7 lines each); project, not global: CC loads global via symlink, only project rules go through the hook that sheds; zz- sorts pads after fixture rules (rules load in filename order), so positive controls test that the first rules survive shedding
@@ -46,14 +45,11 @@ function padRules(bank, proj, n) { // project plain rules total n lines (frontma
 
 function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/symlink
   const bank = join(root, 'bank'), repo = join(root, q.project), cfg = join(root, 'cfg');
-  mkdirSync(join(bank, 'rules/global'), { recursive: true }); mkdirSync(repo, { recursive: true });
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
   mkdirSync(join(cfg, 'rules'), { recursive: true });
-  sh(repo, 'git', ['init', '-q', '-b', 'main']);
+  mkRepo(repo, q.repoFiles);
   const head = () => sh(repo, 'git', ['rev-parse', '--short', 'HEAD']).stdout.trim();
   const branch = () => sh(repo, 'git', ['symbolic-ref', '--short', 'HEAD']).stdout.trim() || 'main';
-  for (const [f, s] of Object.entries(q.repoFiles || {})) put(repo, f, s);
-  sh(repo, 'git', ['add', '-A']);
-  sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
   for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s); // left uncommitted
   const v = { BANK: bank, REPO: repo, HEAD: head(), BRANCH: branch(), PROJECT: q.project };
   if (opt.noBank) return { bank, repo, cfg, v };
