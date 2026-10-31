@@ -6,6 +6,7 @@ import { join, resolve, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tokenCost } from '../bin/tokens.mjs';
+import { sessionOf, isStub } from '../bin/logs.mjs';
 
 const USAGE = 'node tools/token-count.mjs [--framework <checkout>] [--query "<terms>"] [--days N] [--before-resume <tokens>]';
 const CONTEXT = ['glossary', 'protocol', 'rules', 'index'];
@@ -37,22 +38,22 @@ for (const [k, v] of Object.entries(tokens)) console.log(`${k}\t${v}`);
 console.log(`startup|clear|compact\t${sum(CONTEXT)}`);
 console.log(`resume\t${sum(cmdsFor('resume'))}`);
 
-// Inferred resume events (lower bound): session ids shared by 2+ recent log files, minus one per id.
-const RULE = 'sum over session ids of max(0, log files with that id - 1), files under work/*/log modified within --days';
+// Inferred resume events (lower bound): session ids shared by 2+ recent files of the same kind (a log and its own stub share an id, so kinds count apart), minus one per id.
+const RULE = 'sum over session ids of max(0, files with that id - 1), counted separately for logs and for stubs, files under work/*/log modified within --days';
 const bank = process.env.MEMORY_BANK;
 const cutoff = Date.now() - Number(o.days) * 86400000;
-const perId = new Map();
+const perId = { log: new Map(), stub: new Map() };
 const ls = d => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } };
 for (const p of ls(join(bank, 'work')).filter(e => e.isDirectory())) {
   const dir = join(bank, 'work', p.name, 'log');
   for (const f of ls(dir).filter(e => e.isFile())) {
     const file = join(dir, f.name);
     if (statSync(file).mtimeMs < cutoff) continue;
-    const id = (readFileSync(file, 'utf8').match(/^session:\s*(\S+)/m) || [])[1];
-    if (id) perId.set(id, (perId.get(id) || 0) + 1);
+    const id = sessionOf(readFileSync(file, 'utf8')), m = perId[isStub(f.name) ? 'stub' : 'log'];
+    if (id) m.set(id, (m.get(id) || 0) + 1);
   }
 }
-const events = [...perId.values()].reduce((s, n) => s + Math.max(0, n - 1), 0);
+const events = [...perId.log.values(), ...perId.stub.values()].reduce((s, n) => s + Math.max(0, n - 1), 0);
 console.log(`resume-events\t${events}`);
 console.log(`resume-rule\t${RULE}`);
 if (o.beforeResume !== undefined) console.log(`resume-saving\t${events * (Number(o.beforeResume) - sum(cmdsFor('resume')))}`);

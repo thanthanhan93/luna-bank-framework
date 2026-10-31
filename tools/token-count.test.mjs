@@ -36,3 +36,22 @@ test('token-count infers resume events from session ids repeated across recent l
   assert.ok(t['resume-rule'], 'resume-rule line present');
   assert.equal(+t['resume-saving'], 2 * (6440 - +t.resume));
 });
+
+const resumeEvents = files => {
+  const b = mkbank();
+  put(b, 'knowledge/global/a.md', note('retrieval memory bank note'));
+  put(b, 'rules/global/r.md', '---\nsummary: a rule\n---\nAlways write tests.\n');
+  for (const [name, id] of Object.entries(files)) put(b, `work/p/log/${name}`, `---\nsession: ${id}\n---\nentry\n`);
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = spawnSync('node', [SCRIPT, '--framework', FRAMEWORK], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')))['resume-events'];
+};
+
+test('token-count: a log and its own stub sharing a session id are not a resume', () => {
+  assert.equal(resumeEvents({ '2026-10-24-0747-memory-layers-eval-pr.md': 'abc', '2026-10-24-1006-stub-04946e61.md': 'abc' }), '0');
+});
+
+test('token-count: two logs sharing a session id are one resume', () => {
+  assert.equal(resumeEvents({ '2026-10-24-0747-one.md': 'abc', '2026-10-24-0900-two.md': 'abc' }), '1');
+});
