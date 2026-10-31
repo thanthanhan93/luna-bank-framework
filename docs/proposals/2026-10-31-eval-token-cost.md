@@ -47,14 +47,14 @@ Record the baseline in `eval/README.md`.
 ### Files and interfaces
 - `eval/tokens.mjs` (+ `eval/tokens.test.mjs`) exports:
   - `est(text)`.
-  - `usageOf(resultEvent)`: reuses and exports `parseStream` from `eval/curate-roles/run.mjs:24-26`; no third copy of the parser. `curate-roles` imports it from there unchanged.
+  - `resultUsage(resultEvent)`: the one owner of the result-event usage fields (tokens in with cache, tokens out, cost, turns, duration, error flag); `curate-roles` and `curate-pilot` import it, no third copy. `costOf` maps it to the public keys `tok_in`, `tok_out`, `usd`, `turns`.
   - `pairResults(events)`: pairs `tool_use` to `tool_result` by id; counts `unmatched`. Test fixture is a real captured `claude -p` stream-json.
   - `usefulOf(unit, gold)`: implements the rule above and `reached`.
 - Static CLI (`eval/tokens.mjs` main, or `eval/cost.mjs` if it grows), `--bank <path>` (default real bank), `--project <name>` (default current git project):
   - spawns `bin/bank.mjs context <sub>` with cwd = a temp git repo named `<project>` (as `eval/run.mjs:51-58`) and `MEMORY_BANK=<bank>`; no new flag on `context`.
   - Claude Code start = glossary + protocol + rules + index + `rules/global/*.md` (symlink load, `adapters.md:28`).
   - opencode/pi start = glossary, protocol, `rules --global`, index (only `rules` takes `--global`: `adapters/opencode/bank.js:33`, `adapters/pi/bank.ts:76-77`).
-  - Also prints INDEX row average, `bank search` output size, bank commit sha, project, temp repo branch (`main`).
+  - Also prints INDEX row average, `bank search` output size, bank commit sha, project.
   - Claim and recent-log lines in `rules` output stay in the number.
 - `eval/run.mjs`:
   - captures `usage` and `total_cost_usd` per case, pairs tool results, computes `tok_in`, `tok_out`, `usd`, `turns`, `ret_tok`, `useful%`, `reached`; adds a `cost` object to the result JSON and columns to the console table.
@@ -69,7 +69,7 @@ Record the baseline in `eval/README.md`.
 
 ## Baseline recording plan
 `eval/README.md` gets a section "Token baseline 2026-10-31":
-1. Static CLI numbers on the real bank, with project, branch and bank sha, for Claude Code and opencode/pi surfaces; INDEX row average; `bank search` size.
+1. Static CLI numbers on the real bank, with project and bank sha, for Claude Code and opencode/pi surfaces; INDEX row average; `bank search` size.
 2. Search eval `tok/q` and `useful%` on the real bank. The dry run has no token numbers, so no dry mean is recorded; README states this.
 3. One live run after dry and cost check: `--only <gold case ids> --repeat 1` (`--only` matches ids, not groups; `eval/select.mjs:2-3`); est 2-3 USD, hard stop at 10 USD.
 4. One `--no-bank` calibration pair for the chars/4 error: fixed prompt, `--max-turns 1` (or first assistant event usage), bank vs `--no-bank`; aggregated result `usage` is not used for calibration. If it cannot be made clean, the README states the chars/4 error as unmeasured.
@@ -83,6 +83,7 @@ Baseline numbers live in `eval/README.md` "Token baseline 2026-10-31".
 - `eval/run.mjs --out DIR`: results directory.
 - `eval/cost.mjs --query` and `--json` flags.
 - `usd total` line in the live run output.
+- `resultUsage` in `eval/tokens.mjs`: shared usage parser (replaces the planned `usageOf` over `parseStream`).
 
 ## Rejected
 - Real tokenizer: no npm deps; chars/4 is what claude-mem uses; error is calibrated once.

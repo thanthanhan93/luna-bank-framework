@@ -40,7 +40,7 @@ Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `ex
 
 ## Token baseline 2026-10-31
 
-Static start-surface cost of the real bank, project `luna-bank-framework`, branch `main`, bank sha `0406665`, from `node eval/cost.mjs --project luna-bank-framework`.
+Static start-surface cost of the real bank, project `luna-bank-framework`, bank sha `0406665`, from `node eval/cost.mjs --project luna-bank-framework`.
 Sizes are bytes / `est` (chars/4).
 
 | Surface | glossary | protocol | rules | index | global rules | total |
@@ -71,7 +71,8 @@ Embeddings were available, so sem and hybrid are real numbers.
 Dry run: `node eval/run.mjs --dry` exit 0, no `FAIL`, total 35/35.
 The dry run makes no model calls and prints no token numbers, so there is no dry mean to record.
 The search eval (`node eval/search.mjs --k 5 --queries eval/search-queries.jsonl --queries eval/search-queries-entity.jsonl`) was rerun on the same bank sha; it printed the table above (group `all`: fts 335 tok/q 15% useful, hybrid 346 tok/q 17% useful).
-Live `tok_in` and `ret_tok` count the tool results only for the `claude -p` harness; opencode/pi live runners are deferred.
+Live `tok_in` comes from the `result` event `usage` (input + cache-creation + cache-read tokens summed over turns); `ret_tok` is `est` of the INDEX and the knowledge tool results only.
+Both are measured for the `claude -p` harness only; opencode/pi live runners are deferred.
 
 Live run: sonnet, `--repeat 1 --jobs 4`, 12 gold cases in 3 batches, 12/12 pass.
 Cost-check estimate before the run: 12 cases x about 0.2 USD = 2.4 USD, limit 10 USD.

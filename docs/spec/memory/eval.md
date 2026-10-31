@@ -33,7 +33,8 @@ Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 line
 ## Token cost
 
 Recall alone hides what retrieval costs; the eval also reports tokens per retrieval and the useful share of them.
-`eval/tokens.mjs` owns estimation and usefulness (`est`, `usageOf`, `pairResults`, `usefulOf`, `costOf`, `fmtCost`).
+`eval/tokens.mjs` owns estimation and usefulness (`est`, `resultUsage`, `pairResults`, `usefulOf`, `costOf`, `fmtCost`).
+The eval hook runs `context glossary`, `protocol`, `rules`, `index` and is read from `hooks/hooks.json` (`sessionStartHooks` in `eval/repo.mjs`), so the live start matches the real one.
 
 | Metric | Definition | Measured where |
 |---|---|---|
@@ -47,13 +48,11 @@ Recall alone hides what retrieval costs; the eval also reports tokens per retrie
 | `reached` | 1 if any gold file was Read/cat or named in a search hit/rg line, else 0 | live, `usefulOf` |
 
 Useful rule:
-- A unit is useful if it is a Read or whole `cat`/`head` of a gold file.
+- A unit is useful if it is a `Read` of a gold file, or a Bash command that has `cat` or `head` (any arguments) and names a gold path and is not a `bank search` or `rg`/`grep` command; the whole tool result is the unit.
 - A search hit block or rg/grep line naming a gold path is useful.
 - The gold note's INDEX row is useful.
 - A repeat read of the same file counts as total only.
 - Gold matches by bank-relative suffix: tool-call paths are absolute under the temp bank, gold keys are `knowledge/<proj>/<file>` or `work/<proj>/docs/<file>`.
-
-Results dir: `eval/run.mjs --out DIR` writes the live-run JSON to DIR (default `eval/results/`).
 
 Gold:
 - Each retrieval case lists its gold note paths in `eval/questions.mjs`; cases without gold report cost only (`n/a`).
@@ -64,7 +63,9 @@ Notes:
 - `usd` excludes haiku judge spend.
 - Fixed start overhead (protocol, glossary, rules, global rules) is outside the `useful%` ratio, which counts INDEX + knowledge retrieval tokens only.
   Reason: ADR 0037:9 prices rules by load cost separately; folding them in would hide any gain from cheaper retrieval.
-- Notes filtered from the INDEX (`invalid_at`) have INDEX usefulness 0.
+- Notes filtered from the INDEX (`invalid_at`) and notes shown only in a collapsed INDEX row (`- knowledge/<scope>: N notes (...)`) have INDEX usefulness 0.
+- `fmtCost` output: `in= out= usd= turns= ret= useful= reached=`, plus `unmatched=N` only when N > 0 tool calls had no result in the stream; `n/a` for missing usage.
+- `eval/run.mjs --out DIR` writes the live-run JSON to DIR (default `eval/results/`).
 - `est` is chars/4 and may differ from real tokens; the README records the calibration or states it unmeasured.
 
 Static start-surface cost, no model:
