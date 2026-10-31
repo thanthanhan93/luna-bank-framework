@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
@@ -162,4 +162,24 @@ test('context-guard: checked at turn end from the last step tokens; >= 150k warn
   // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
   assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
+});
+
+const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
+
+test('context hook links global skills once and injects the project index', async () => {
+  const keep = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, MEMORY_BANK: process.env.MEMORY_BANK };
+  const home = t(), cfg = t(), b = t();
+  process.env.HOME = home; process.env.CLAUDE_CONFIG_DIR = cfg; process.env.MEMORY_BANK = b;
+  try {
+    mkput(0)(b, 'skills/global/gsk/SKILL.md', skillMd('GLOBAL SKILL DESC'));
+    mkput(0)(b, 'skills/p4/psk/SKILL.md', skillMd('PROJECT SKILL DESC'));
+    const p = await load(), link = join(cfg, 'skills', 'gsk');
+    const out = await p.system('sk1');
+    assert.ok(lstatSync(link).isSymbolicLink()); assert.equal(realpathSync(link), join(realpathSync(b), 'skills/global/gsk'));
+    assert.match(out, /# SKILLS:/); assert.match(out, /psk: PROJECT SKILL DESC/);
+    assert.doesNotMatch(out, /created gsk|created:? .*gsk/); // skills-sync output is not injected
+    rmSync(link);
+    await p.system('sk1');
+    assert.equal(existsSync(link), false); // sync ran once per session
+  } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 });
