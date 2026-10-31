@@ -30,7 +30,7 @@ No place shows what a curate run or a retrieval costs, or what it produced.
 Option 1B: an append-only ledger in the bank cache, filled by an incremental ingest, rendered as a terminal summary by `bank cost` and as one self-contained HTML page by `bank cost --html`.
 
 ### Capture
-1. **Usage parser, one owner:** leaf `bin/cc-usage.mjs` owns the Claude Code usage rules: `projectsDir()`, `subagentDir()` (the `<stem>/subagents/` layout), `usageByMessage(records, keep?)` (dedup by `message.id`, max per counter), `resultUsage(json)` (the `claude -p --output-format json` result), `agentLabel(agentType)` (`luna-bank:critic` and `critic` both show as `critic`) and `modelFamily(name)` (`claude-haiku-5-5`, `haiku` and `tier-3`-free names map to `haiku`; non-Claude names stay as written).
+1. **Usage parser, one owner:** leaf `bin/cc-usage.mjs` owns the Claude Code usage rules: `projectsDir()`, `subagentDir()` (the `<stem>/subagents/` layout), `usageByMessage(records, keep?)` (dedup by `message.id`, max per counter), `resultUsage(json)` (the `claude -p --output-format json` result), `agentLabel(agentType)` (`luna-bank:critic` and `critic` both show as `critic`) and `modelFamily(name)` (`claude-haiku-5-5` and `haiku` both map to `haiku`; other names stay as written).
    `tools/session-audit.mjs` and `bin/stub-claude.mjs` import it instead of private copies.
 2. **Background runs:** `runAgent` returns `resultUsage()` fields plus `ms` and the requested model (`haiku`, from `agentArgs`); the requested model is the row's model, because `modelUsage` keys are aliases (`tier-3`).
    A timeout (child `SIGKILL`ed) or spawn error has no result JSON: the row has `ok: false` and null tokens, and the dashboard counts it as a call with unknown spend, never as 0.
