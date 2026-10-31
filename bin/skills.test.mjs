@@ -6,6 +6,7 @@ import { tmp, mkEnv, runEnv } from './testkit.mjs';
 import * as P from './paths.mjs';
 const { HOME, ROOT } = P;
 import * as S from './skills.mjs';
+import * as L from './skills-lint.mjs';
 
 const mkSkill = (bank, name, withMd = true) => {
   const d = join(bank, 'skills', 'global', name);
@@ -178,7 +179,7 @@ const lintSkill = (md, name = 'a', scope = 'global') => {
   const bank = tmp(), d = join(bank, 'skills', scope, name);
   mkdirSync(d, { recursive: true });
   if (md !== null) writeFileSync(join(d, 'SKILL.md'), md);
-  return S.lintSkills(bank, [scope]);
+  return L.lintSkills(bank, [scope]);
 };
 const SK = (o = {}) => { const f = { name: 'a', description: 'd', source: 'user 2026-10-31 "q"', created: '2026-10-31', ...o }; return `---\n${Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nbody\n`; };
 
@@ -205,7 +206,7 @@ test('lintSkills: missing SKILL.md', () => {
 test('lintSkills: SKILL.md that exists but cannot be read is unreadable, not missing', () => {
   const bank = tmp(), d = join(bank, 'skills', 'global', 'a');
   mkdirSync(join(d, 'SKILL.md'), { recursive: true }); // a directory: readFileSync throws, load() returns null
-  assert.deepEqual(S.lintSkills(bank, ['global']), ['skills/global/a/SKILL.md: unreadable SKILL.md']);
+  assert.deepEqual(L.lintSkills(bank, ['global']), ['skills/global/a/SKILL.md: unreadable SKILL.md']);
 });
 
 for (const k of ['name', 'description', 'source', 'created']) test(`lintSkills: missing field '${k}'`, () => {
@@ -229,7 +230,7 @@ test('lintSkills: project scope path prefix', () => {
 });
 
 test('lintSkills: absent skills dir gives no errors', () => {
-  assert.deepEqual(S.lintSkills(tmp(), ['global', 'p']), []);
+  assert.deepEqual(L.lintSkills(tmp(), ['global', 'p']), []);
 });
 
 const mkDest = (descs) => {
@@ -239,18 +240,18 @@ const mkDest = (descs) => {
 };
 
 test('skillBudgetChars defaults to 8000', () => {
-  assert.equal(S.skillBudgetChars(), 8000);
+  assert.equal(L.skillBudgetChars(), 8000);
 });
 
 test('skillsWarnings warns when descriptions pass the budget', () => {
-  const w = S.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4001]), system: tmp(), framework: tmp() });
+  const w = L.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4001]), system: tmp(), framework: tmp() });
   assert.equal(w.length, 1);
   assert.match(w[0], /descriptions total 8001 chars > budget 8000/);
   for (const s of ['skillListingBudgetFraction', 'skillOverrides', '4 chars/token', 'descriptions only']) assert.ok(w[0].includes(s), s);
 });
 
 test('skillsWarnings is silent at exactly the budget', () => {
-  assert.deepEqual(S.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4000]), system: tmp(), framework: tmp() }), []);
+  assert.deepEqual(L.skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4000]), system: tmp(), framework: tmp() }), []);
 });
 
 test('skillsWarnings counts symlinked skills and skips entries without SKILL.md', () => {
@@ -258,28 +259,28 @@ test('skillsWarnings counts symlinked skills and skips entries without SKILL.md'
   mkdirSync(join(real, 'ln')); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(4001)}\n---\n`);
   symlinkSync(join(real, 'ln'), join(dest, 'ln'));
   mkdirSync(join(dest, 'empty'));
-  assert.match(S.skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 8001 chars/);
+  assert.match(L.skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 8001 chars/);
 });
 
 test('skillsWarnings flags a learned skill named like a system skill', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(system, 'dup'));
-  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system, framework: tmp() }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(L.skillsWarnings({ bank, dest: tmp(), system, framework: tmp() }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings collision check covers only the scopes passed', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(bank, 'skills', 'other', 'dup'), { recursive: true });
   mkdirSync(join(system, 'dup'));
-  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system, framework: tmp(), scopes: ['global'] }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(L.skillsWarnings({ bank, dest: tmp(), system, framework: tmp(), scopes: ['global'] }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings flags a learned skill named like a framework skill', () => {
   const bank = tmp(), framework = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(framework, 'dup'));
-  assert.deepEqual(S.skillsWarnings({ bank, dest: tmp(), system: tmp(), framework }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(L.skillsWarnings({ bank, dest: tmp(), system: tmp(), framework }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings silent with no skills dir', () => {
-  assert.deepEqual(S.skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: join(tmp(), 'm2') }), []);
+  assert.deepEqual(L.skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: join(tmp(), 'm2') }), []);
 });

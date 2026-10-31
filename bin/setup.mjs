@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, HOME, CFG, ROOT, FRAMEWORK_SKILLS_DIR, dirs } from './paths.mjs';
+import { BANK, HOME, CFG, ROOT, FRAMEWORK_SKILLS_DIR, SKILLS_DIR, dirs } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 import { check } from './check.mjs';
 
@@ -30,7 +30,7 @@ function link(path, target, isDir = false) {
 if (existsSync(BANK)) say('ok', BANK);
 else if (DRY) say('would create', BANK);
 else {
-  for (const d of ['rules/global', 'knowledge/global', 'skills/global', 'work']) mkdirSync(join(BANK, d), { recursive: true });
+  for (const d of ['rules/global', 'knowledge/global', `${SKILLS_DIR}/global`, 'work']) mkdirSync(join(BANK, d), { recursive: true });
   spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
   say('created', BANK);
 }
