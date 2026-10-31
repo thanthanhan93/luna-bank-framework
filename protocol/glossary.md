@@ -116,7 +116,7 @@ Derived from files. Taken: an item claim exists. Blocked: the first Todo line sa
 
 ### Skill: outside the bank
 
-Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder). Bank writes never edit them; a moment-of-use lesson edits a learned skill.
+Content plus a trigger description, matched and loaded exactly when needed. The only load-on-demand mechanism; a procedure is a skill, not a knowledge note. Outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder). Bank writes never edit them; a moment-of-use lesson edits or creates a learned skill.
 
 ## Shared fields
 
