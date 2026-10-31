@@ -1,13 +1,22 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
 import { spawn, execFile } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+
+// BANK_DUMP_EVENTS=<dir>: write every hook input, stream event and session.get reply this adapter sees to <dir>/<n>-<kind>.json,
+// so adapters/opencode/bank.test.mjs can replay recorded events instead of hand-built payloads. Off when unset; a write error never reaches opencode.
+const dumpTo = process.env.BANK_DUMP_EVENTS;
+const dump = (kind, data) => {
+  if (!dumpTo) return;
+  try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
+};
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
@@ -21,12 +30,14 @@ async function setup(ctx) {
     if (s) return s;
     try {
       const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
+      dump('session.get', res);
       if (d) { s = { dir: d, child: !!res.parentID }; sessions.set(sid, s); return s; }
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
   const dir = async sid => (await session(sid)).dir;
   await ctx.session.hook('context', async e => {
+    dump('hook.context', { sessionID: e.sessionID });
     let t = sys.get(e.sessionID);
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
@@ -53,6 +64,7 @@ async function setup(ctx) {
     } catch (e) { console.error('bank: log-stub:', e.message); }
   };
   await ctx.session.hook('compaction', async e => {
+    dump('hook.compaction', { sessionID: e.sessionID });
     guards.delete(e.sessionID); lastTokens.delete(e.sessionID); sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
     await stub(e.sessionID, 'opencode compaction');
   });
@@ -60,6 +72,7 @@ async function setup(ctx) {
   (async () => { for await (const e of ctx.event.subscribe()) {
     const sid = e.properties?.sessionID || e.data?.sessionID;
     if (!sid) continue;
+    dump('event.' + e.type, e);
     // Context guard: keep the last step's context size; check once per turn (like Claude's UserPromptSubmit), not per step.
     // CTX_WARN in bin/guards.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
     const tok = e.data?.tokens || e.properties?.tokens;
