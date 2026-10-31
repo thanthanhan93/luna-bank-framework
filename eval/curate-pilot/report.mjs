@@ -3,7 +3,7 @@
 // --only: restrict every table to logs whose name contains one of the substrings (same semantics as run.mjs). A second table always covers the logs judged in ALL selected arms (common logs), so arms compare on identical logs.
 import { readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson } from '../../bin/util.mjs';
+import { readJson } from '../../bin/infra/util.mjs';
 import { BANK } from '../../bin/paths.mjs';
 const RUNS = '/tmp/curate-pilot/runs';
 const gi = process.argv.indexOf('--gt');

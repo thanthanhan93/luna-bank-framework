@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { readJson } from './util.mjs';
+import { readJson } from './infra/util.mjs';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

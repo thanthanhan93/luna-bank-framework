@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node
 import { join } from 'node:path';
 import { DRAFT_SKIPS, SKIP_REASONS, norm } from './curate-lib.mjs';
 import { BANK } from './paths.mjs';
-import { DATE_RE, today } from './time.mjs';
-import { one } from './util.mjs';
+import { DATE_RE, today } from './infra/time.mjs';
+import { one } from './infra/util.mjs';
 
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
 export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm(d.summary)].join('\0');

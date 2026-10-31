@@ -6,7 +6,7 @@ import { BANK } from './paths.mjs';
 import { checkData } from './check.mjs';
 import { isStub } from './logs.mjs';
 import { syncBank } from './sync.mjs';
-import { readJson } from './util.mjs';
+import { readJson } from './infra/util.mjs';
 import { closedTargets } from './backlog.mjs';
 import {
   WRITES,
@@ -21,7 +21,7 @@ import {
   one,
 } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 // Rule-decision body lines from apply.json
 // (pinned shape {applied: [{target, kind: 'rule'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});

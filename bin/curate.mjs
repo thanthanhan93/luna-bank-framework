@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from './frontmatter.mjs';
 import { BANK, gitBank } from './paths.mjs';
-import { one, readJson } from './util.mjs';
+import { one, readJson } from './infra/util.mjs';
 import { prep } from './curate-prep.mjs';
 import { validate } from './curate-validate.mjs';
 import { verify } from './curate-verify.mjs';

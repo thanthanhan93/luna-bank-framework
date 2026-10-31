@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, git, branch, isDir, load2, load, clip } from './paths.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
 

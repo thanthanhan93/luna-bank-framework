@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { BANK, branch, project, mds, isDir, load2, clip } from './paths.mjs';
 import { parse, setFm } from './frontmatter.mjs';
-import { SECRETS } from './secrets.mjs';
+import { SECRETS } from './infra/secrets.mjs';
 import { isStub, extractSignals, closeLogFile, setClosedFrontmatter, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName } from './logs.mjs';
 import * as piSource from './stub-pi.mjs';
 import * as claudeSource from './stub-claude.mjs';

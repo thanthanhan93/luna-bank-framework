@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, flow, rep, verify, commitC, inHead, g, put, LOG, runDir } from './testkit.mjs';
 import { validateDecision } from './curate-ledger.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => { const f = join(d, target); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, content); };

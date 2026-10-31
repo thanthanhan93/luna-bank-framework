@@ -1,7 +1,7 @@
 // Domain module: learned-skill lint and warnings (used by check.mjs). Link sync lives in skills.mjs; skill constants in paths.mjs.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isUrlSource } from './util.mjs';
+import { isUrlSource } from './infra/util.mjs';
 import { BANK, dirs, load, SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR } from './paths.mjs';
 import { skillsHome } from './skills.mjs';
 

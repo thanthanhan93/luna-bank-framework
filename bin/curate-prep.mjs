@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
 import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
-import { writeJson } from './util.mjs';
+import { writeJson } from './infra/util.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 export function prep(ctx) {

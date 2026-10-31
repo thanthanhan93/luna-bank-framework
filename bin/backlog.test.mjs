@@ -4,7 +4,7 @@ import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from './testkit.mjs';
-import { today as localToday } from './time.mjs';
+import { today as localToday } from './infra/time.mjs';
 import { itemRel, bdirRel, backlogOf } from './backlog.mjs';
 
 

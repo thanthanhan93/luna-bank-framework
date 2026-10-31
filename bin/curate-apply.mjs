@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
-import { readJson, writeJson, one } from './util.mjs';
+import { readJson, writeJson, one } from './infra/util.mjs';
 import { lessonGroups, groupSrc } from './curate-lib.mjs';
 import { recordDecisions } from './curate-ledger.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 function showDrafts(R, ctx) {
   const { has } = ctx;

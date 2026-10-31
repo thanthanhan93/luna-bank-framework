@@ -9,8 +9,8 @@ import { parse, isCuratedText } from './frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
 import { lintSkills, skillsWarnings } from './skills-lint.mjs';
-import { isUrlSource } from './util.mjs';
-import { SECRETS } from './secrets.mjs';
+import { isUrlSource } from './infra/util.mjs';
+import { SECRETS } from './infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
 const RULES_MAX = 100; // check-only rules-line budget (D16)

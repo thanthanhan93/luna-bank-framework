@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank, runT, put, KN } from './testkit.mjs';
-import { today } from './time.mjs';
+import { today } from './infra/time.mjs';
 
 const RUN_ID = '20260101-120000-p';
 // One fixture bank per file: curate-inputs.mjs pins BANK from MEMORY_BANK at first import.

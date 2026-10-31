@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, load2 } from './paths.mjs';
-import { readJson, writeJson } from './util.mjs';
+import { readJson, writeJson } from './infra/util.mjs';
 import { validateBatch } from './curate-lib.mjs';
 
 export function validate(R, ctx) {
