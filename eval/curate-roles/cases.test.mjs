@@ -98,7 +98,7 @@ test('mkCaseBank: drafter case paths and stand-in inputs', () => {
   assert.deepEqual(JSON.parse(readFileSync(ctx.lessons, 'utf8')).map(l => l.id), ['2026-10-20-1000-d-good.md:9:1', '2026-10-20-1000-d-good.md:10:1']);
   assert.match(readFileSync(ctx.index, 'utf8'), /Demo HTTP API/);
   assert.deepEqual(JSON.parse(readFileSync(ctx.rules, 'utf8')), [{ path: 'rules/demo/deploy-window.md', summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }]);
-  assert.match(readFileSync(ctx.skills, 'utf8'), /^bank\n/);
+  assert.match(readFileSync(ctx.skills, 'utf8'), /^bank \| framework \| /);
   assert.match(readFileSync(ctx.decisions, 'utf8'), /declined-new rules\/demo\/cache-ttl\.md/);
   assert.ok(!existsSync(join(ctx.bank, 'rules/declined.jsonl')), 'case bank holds no rules/declined.jsonl; the drafter gets the decisions slice');
   assert.match(readFileSync(join(ctx.bank, 'rules/demo/deploy-window.md'), 'utf8'), /summary: Production deploy window/);
