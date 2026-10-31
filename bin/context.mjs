@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, CURATE_CACHE, mds, load, load2, clip, OUT_MAX } from './paths.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from './backlog.mjs';
-import { logs, CURATE_AT } from './logs.mjs';
+import { logs, CURATE_AT, settledLogCount } from './logs.mjs';
 import { recentLine } from './recent.mjs';
 import { noticeRun, openRuns } from './curate-runs.mjs';
 
@@ -26,17 +26,16 @@ export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
-const curateDir = () => CURATE_CACHE;
 function curateNotice(proj) {
   try {
-    const n = noticeRun(curateDir(), proj);
+    const n = noticeRun(CURATE_CACHE, proj);
     if (!n) return '';
     const { run, status: s } = n, c = s.counts || {};
     return s.state === 'ready' ? `curate run ${run} ready: ${c.drafts ?? 0} rule drafts, ${c.updates ?? 0} note updates, ${c.newNotes ?? 0} new notes; run /curate review` : `curate run ${run} failed at ${s.step ?? 'unknown'}`;
   } catch { return ''; }
 }
 function bgCovers(proj) { // a running or ready bg run holds the project's logs
-  try { return openRuns(curateDir()).some(r => r.project === proj); } catch { return false; }
+  try { return openRuns(CURATE_CACHE).some(r => r.project === proj); } catch { return false; }
 }
 export function rulesOutput(proj, global = false) {
   const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
@@ -60,7 +59,7 @@ export function rulesOutput(proj, global = false) {
     if (notice) add(notice);
     const { real, stubs } = logs(proj);
     if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
-      (real.length >= CURATE_AT && !bgCovers(proj) ? ' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+      (settledLogCount(proj) >= CURATE_AT && !bgCovers(proj) ? ' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
   if (global) for (const [rel, p] of rulesOf('global')) add(p.body.trim(), 'rule', rel);
   if (proj) for (const [rel, p] of rulesOf(proj)) add(p.body.trim(), 'rule', rel);

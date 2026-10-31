@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -317,7 +317,7 @@ test('D18: 140 plain project rules load first bodies in order, rest placeholder/
 test('D18: 360 one-line rules collapse to one line; claimed item and nudge survive; check warns', () => {
   const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), proto = run(bank, repo, 'context', 'protocol').stdout.trim();
   put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
-  for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
+  for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n', 7200); // settled (2 h old): the nudge counts settled logs only
   for (let i = 0; i < 361; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0); assert.ok(o.length < 9000); assert.doesNotMatch(o, /\[truncated/);
@@ -452,7 +452,7 @@ const curRun = (bank, id, proj, status, extra = {}) => {
   put(bank, `.cache/curate/${id}/status.json`, JSON.stringify({ project: proj, at: Date.now(), ...status }));
   if (extra.committed) put(bank, `.cache/curate/${id}/committed.txt`, 'x');
 };
-const setLogs = (bank, proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-02-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
+const setLogs = (bank, proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-02-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`, 7200); }; // settled: 2 h old
 
 test('rulesOutput: ready run prints a review notice; failed run prints the failed step; none prints neither', () => {
   const bank = tmp(), repo = mkrepo('pn1');
@@ -492,4 +492,18 @@ test('curate review mode: SKILL.md documents /curate review for staged runs; vet
   assert.match(sk, /agent stages, human promotes/, 'Rules: agent stages, human promotes');
   assert.match(sk, /always run `bank curate apply --run <id> --yes/, 'review mode always runs apply --yes, even with zero drafts');
   assert.match(rf, /discards the staged file/, 'report-format veto bullet: a staged veto discards the staged file');
+});
+
+test('rulesOutput: the "Run curate now?" nudge counts settled logs like the --bg gate (a fresh log does not count)', () => {
+  const ask = /Run curate now\?/;
+  const bank = tmp(), repo = mkrepo('pst');
+  setLogs(bank, 'pst', 5);
+  put(bank, 'work/pst/log/2026-02-09-1000-fresh.md', '---\nsession: sf\n---\nDone:\nfresh\n', 0); // mtime now: still open, not settled
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /6 session logs not curated/);
+  assert.match(o, ask); // 5 settled + 1 fresh: gate count 5, nudge shows
+  rmSync(join(bank, 'work/pst/log/2026-02-01-1000-l0.md'));
+  const o2 = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o2, /5 session logs not curated/);
+  assert.doesNotMatch(o2, ask); // 4 settled + 1 fresh: gate count 4, no nudge (old code counted 5 and nudged)
 });

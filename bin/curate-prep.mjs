@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash, isCuratedText, parse } from './frontmatter.mjs';
 import { BANK, dirs, mds, load2, project } from './paths.mjs';
-import { isStub, logState, stubNoise, sessionOf, stubId } from './logs.mjs';
+import { isStub, logState, isSettled, stubNoise, sessionOf, stubId } from './logs.mjs';
 import { writeJson } from './util.mjs';
 import { writeStatus, openRuns } from './curate-runs.mjs';
 import { pairUnits, unitText, sliceSections, EXTRACT_SECTIONS, runStamp } from './curate-lib.mjs';
@@ -56,11 +56,11 @@ export function prep(ctx) {
     const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
     for (const u of units) {
       const l = byF[u.log], s = u.stub && byF[u.stub];
-      if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u);
+      if (isSettled(l.S) && !(s?.S?.liveTr)) keep.push(u);
     }
     for (const f of orphans) {
       const e = byF[f];
-      if (!e.S || e.S.fresh || e.S.liveTr) continue;
+      if (!isSettled(e.S) || e.S.liveTr) continue;
       if (stubNoise(e.text)) noise.push(f);
       else keep.push({ log: f, stub: null, orphan: true });
     }

@@ -105,7 +105,7 @@ test('runAgent: non-zero exit carries the last 500 chars of stderr in error', as
 
 test('runAgent: timeout kills grandchildren too', async () => {
   const s = stub();
-  const r = await go(s, { STUB_SLEEP: '30000', STUB_GRANDCHILD: '1' }, { timeoutMs: 1500 });
+  const r = await go(s, { STUB_SLEEP: '30000', STUB_GRANDCHILD: '1' }, { timeoutMs: 4000 }); // generous: the stub must have spawned its grandchild before the kill, even on a loaded machine
   assert.equal(r.error, 'timeout');
   const gc = readFileSync(s.log, 'utf8').trim().split('\n').map(l => JSON.parse(l)).find(x => x.grandchild).grandchild;
   for (let i = 0; i < 40 && alive(gc); i++) await new Promise(res => setTimeout(res, 50));

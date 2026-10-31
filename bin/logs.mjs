@@ -71,7 +71,9 @@ export function logState(fullPath, f, p, now = Date.now()) {
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
 }
-// Uncurated non-stub logs of a project that are settled (state readable, not fresh): the count `curate --bg` gates on.
+// The one settled predicate on a logState: readable and not fresh (curate prep, the --bg gate and the context nudge all use it).
+export const isSettled = S => !!S && !S.fresh;
+// Uncurated non-stub logs of a project that are settled: the count `curate --bg` gates on and the context nudge shows.
 export function settledLogCount(proj, now = Date.now()) {
   const dir = join(BANK, 'work', proj, 'log');
   return mds(dir).filter(f => {
@@ -79,7 +81,7 @@ export function settledLogCount(proj, now = Date.now()) {
     const t = load2(join(dir, f));
     if (isCuratedText(t)) return false;
     const S = logState(join(dir, f), f, parse(t), now);
-    return !!S && !S.fresh;
+    return isSettled(S);
   }).length;
 }
 // Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
