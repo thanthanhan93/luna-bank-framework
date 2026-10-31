@@ -240,3 +240,7 @@ Both: CHANGES, no blocker.
 | O4 | proposal Gemini wording | applied with S3 |
 | O5 | a run with no usage shows `-` for USD but `0` for unknown | applied: `-`; test |
 | O6 | an ingest under another `CLAUDE_CONFIG_DIR` (eval) lists no transcript and empties `seen.json` | applied: an empty listing prunes nothing; test |
+
+### Round 8
+Started on the round 7 fixes, then stopped by user order ("No more critic or review rounds from now") before any result; nothing applied.
+Round 7 findings are all applied, so no known finding is left open.
