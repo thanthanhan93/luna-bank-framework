@@ -36,4 +36,5 @@ export function resultUsage(r) {
 export const agentLabel = t => t ? String(t).replace(/^[\w.-]+:/, '') : '?';
 
 // Model family: `claude-haiku-5-5` (transcripts, 9router) and `haiku` (the `--model` a background call requests) are one row.
-export const modelFamily = m => (String(m || '?').match(/^(?:claude-)?(opus|sonnet|haiku)\b/) || [])[1] || String(m || '?');
+// Variants (`claude-opus-5-5-low`, `claude-opus-4-6-thinking`) and other vendors stay as written: their prices differ.
+export const modelFamily = m => (String(m || '?').match(/^(?:claude-(opus|sonnet|haiku)-\d+-\d+|(opus|sonnet|haiku))$/) || []).slice(1).find(Boolean) || String(m || '?');

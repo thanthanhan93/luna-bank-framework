@@ -1,6 +1,6 @@
 # Proposal: cost dashboard for curate and retrieval
 
-- **Status:** design (critic round 3)
+- **Status:** design (critic round 4)
 - **Date:** 2026-10-31
 - **Goal (user's words, Vietnamese):** "Bắt cost visible cho cost mỗi curate, retrieval: có dashboard; bắt nhiều signal (bao nhiêu fact, nhiêu lesson, nhiêu log,...); by agent, critic, model,...; kêu critic nhiều vòng để tìm ra phương án tốt nhất cho dashboard; và chạy implement luôn; không hỏi lại."
   English: make the cost of every curate run and of retrieval visible in a dashboard; capture many signals (how many facts, lessons, logs, ...); break down by agent, critic, model, ...
@@ -14,10 +14,11 @@ No place shows what a curate run or a retrieval costs, or what it produced.
 - Token usage exists only inside Claude Code transcripts (`$CLAUDE_CONFIG_DIR` or `~/.claude`, then `projects/<cwd-slug>/<session>.jsonl`), as `message.usage` (`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`) and `message.model` on assistant records.
   One API message is split into several records (one per content block) that repeat the same `usage`: the corpus has about 94k assistant records but about 31k unique `message.id`s, so usage must be counted once per `message.id` (max per counter, as `tools/session-audit.mjs:66-67` already does).
   Subagents write `<session>/subagents/agent-<id>.jsonl` with a sibling `agent-<id>.meta.json` holding `agentType` (types seen: `general-purpose`, `implementer`, `luna-bank:critic`, `critic`, `Explore`, `curate-writer`, `curate-extractor`, `curate-dedup`, `curate-drafter`, ...).
-  Measured: 2,8xx transcript files, 1.9 GB; a full scan takes about 6 s.
+  Measured: about 2,870 transcript files, 1.9 GB; a full parse takes about 6 s CPU but about 45 s wall time (disk), so only the first ingest is slow.
 - `tools/session-audit.mjs` already parses usage per message id and per subagent type, but prints a one-off report: no history, no curate-run join, no retrieval surfaces.
 - USD sources, neither linked to a curate run:
-  - 9router `~/.9router/db/data.sqlite` table `usageHistory` (`timestamp`, `model`, `promptTokens`, `completionTokens`, `cost`): real model names, per request, no session link (`meta` is `{}`); read today by `tools/session-audit.mjs:251-257`.
+  - 9router `~/.9router/db/data.sqlite` table `usageHistory` (`timestamp`, `model`, `promptTokens`, `completionTokens`, `cost`, `tokens` JSON with `cached_tokens` and `cache_creation_input_tokens`): real model names, one row per request, no session id (`meta` is `{}`); read today by `tools/session-audit.mjs:251-257`.
+    A request still joins to its transcript message: on 2026-10-30, 1,585 of 1,593 Claude messages match a 9router row exactly on (`completionTokens` = `output_tokens`, `promptTokens` = `input + cache write + cache read`, timestamp within 2 minutes); Gemini messages match on output tokens and time (175 of 175), their prompt count differing by a constant 2,000.
   - Claude Code `cost-state` records in main transcripts (`totalCostUSD`, `modelUsage`, `hasUnknownModelCost`): several per file (the last one per session is current), model keys are often aliases (`tier-1`, `tier-3`), and `hasUnknownModelCost` can be true.
 - Background curate agents run with `--no-session-persistence`, so they leave no transcript; `runAgent` keeps only `total_cost_usd` (`bin/curate-bg-agent.mjs`), and a failed or timed-out call records nothing.
   The `claude -p --output-format json` result carries `usage` and `modelUsage` (verified on the captured fixture `eval/fixtures/stream-tiny.jsonl` of PR #194).
@@ -30,7 +31,7 @@ No place shows what a curate run or a retrieval costs, or what it produced.
 Option 1B: an append-only ledger in the bank cache, filled by an incremental ingest, rendered as a terminal summary by `bank cost` and as one self-contained HTML page by `bank cost --html`.
 
 ### Capture
-1. **Usage parser, one owner:** leaf `bin/cc-usage.mjs` owns the Claude Code usage rules: `projectsDir()`, `subagentDir()` (the `<stem>/subagents/` layout), `usageByMessage(records, keep?)` (dedup by `message.id`, max per counter), `resultUsage(json)` (the `claude -p --output-format json` result), `agentLabel(agentType)` (`luna-bank:critic` and `critic` both show as `critic`) and `modelFamily(name)` (`claude-haiku-5-5` and `haiku` both map to `haiku`; other names stay as written).
+1. **Usage parser, one owner:** leaf `bin/cc-usage.mjs` owns the Claude Code usage rules: `projectsDir()`, `subagentDir()` (the `<stem>/subagents/` layout), `usageByMessage(records, keep?)` (dedup by `message.id`, max per counter), `resultUsage(json)` (the `claude -p --output-format json` result), `agentLabel(agentType)` (`luna-bank:critic` and `critic` both show as `critic`) and `modelFamily(name)` (`claude-haiku-5-5` and `haiku` both map to `haiku`; variants such as `claude-opus-5-5-low` and other vendors stay as written).
    `tools/session-audit.mjs` and `bin/stub-claude.mjs` import it instead of private copies.
 2. **Background runs:** `runAgent` returns `resultUsage()` fields plus `ms` and the requested model (`haiku`, from `agentArgs`); the requested model is the row's model, because `modelUsage` keys are aliases (`tier-3`).
    A timeout (child `SIGKILL`ed) or spawn error has no result JSON: the row has `ok: false` and null tokens, and the dashboard counts it as a call with unknown spend, never as 0.
@@ -42,21 +43,27 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
    Ingest holds a `mkdir` lock (`bank:.cache/cost/ingest.lock`, the `takeLock` pattern, stale after 10 minutes) and skips when it is held, so parallel SessionEnd ingests never interleave; when the file passes 20 MB the ingest rewrites it with the latest generations only.
    Rows hold numbers, ids, agent types, model names, run ids, surface names and project names, never prompt or tool text, so there is nothing to redact.
    Row kinds:
-   - `usage`: `day` (local), `project`, `session`, `agent` (`main`, `orchestrator` or the subagent label), `model`, `run` (or empty), `msgs`, `in`, `cw`, `cr`, `out`; background rows add `ok`, `ms`, `reportedUsd`.
+   - `usage`: `day` (local), `project`, `session`, `agent` (`main`, `orchestrator` or the subagent label), `model`, `run` (or empty), `msgs`, `in`, `cw`, `cr`, `out`, `usd` (joined), `usdEst`, `unpriced`; background rows add `ok`, `ms`, `reportedUsd`.
    - `retrieval`: `surface`, `n`, `tok` (`tokenCost(bytes)` from `bin/tokens.mjs`), `carried` (tok x assistant messages after the output until the next compact boundary; mostly cache-read tokens), `shown`, `readThrough`.
    - `curate`: the `runCounts()` result plus `project`, `mode` (manual or background), `day`.
-   - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`.
+   - `usd-day`: 9router per local day and model: `cost`, `tokens` (`promptTokens + completionTokens`; prompt includes cache reads and writes), `requests`, `joined` (cost matched to a transcript message).
 5. **Run link:** a curate subagent's first record names `.cache/curate/<run>/` (verified 221 of 221), so its rows carry that run.
    In the orchestrator's main transcript the window opens at the `curate prep` line `run <id> <project>: N units` and closes at the last record naming `<id>`; those messages get agent `orchestrator` and are shown in their own column, not in per-note ratios, because the user may do other work inside the window.
 6. **Retrieval surfaces, one owner:** `surfaceOf(toolUse, bank)` in the ingest module maps a call to a surface: SessionStart attachments by `bank.mjs" context <sub>`; Bash commands containing `bank.mjs" search|recent` anywhere (they are often wrapped, e.g. `cd x && ...`); `Read` of `<bank>/knowledge/` (note read) or `<bank>/work/<p>/log/` (log read), with `<bank>` = `$MEMORY_BANK` realpath.
 7. **Project:** from the record's `cwd` via `projectOf(cwd)` in `bin/paths.mjs`: `project(cwd)` when the checkout still exists (cached per cwd), else the folder before `/.worktrees/`, else the cwd basename.
-8. **Ingest:** `bank cost` ingests first (incremental: transcripts by path+size+mtime, run dirs by newest file mtime, 9router from the last ingested day, re-reading that day).
+8. **Ingest:** `bank cost` ingests first (incremental: transcripts by path+size+mtime, run dirs by newest file mtime, 9router from the last ingested day, re-reading that day), printing progress to stderr on a long first ingest.
+   When another ingest holds the lock, `bank cost` renders from the ledger and prints `ingest running elsewhere; data as of <time>`.
    `SessionEnd` runs `bank cost --ingest --bg` (detached, quiet; no-op under `BANK_BG`), so history is kept before Claude Code cleans transcripts.
 9. **Cache ignore, one owner:** `ensureCacheIgnored(bank)` in `bin/paths.mjs` writes `bank:.cache/.gitignore` (`*`); `curate-prep`, `search` and `cost` call it, so `bank sync` never commits the ledger.
 
-### Estimated USD
-- 9router gives an observed rate per model family per local day: `sum(cost) / sum(tokens)` (since 2026-10-29: about $0.48/Mtok sonnet, $0.89 opus, $0.38 haiku).
-- Estimated USD of a usage row = (`in + cw + cr + out`) x the rate of its family on its day (nearest earlier day with traffic, else none); labelled "est. USD" everywhere, because the cache mix of one run differs from the day's average.
+### USD
+- **Joined USD (real):** the ingest joins each deduplicated transcript message to one 9router request (`joinRouter()` in the ingest module, one owner of the rule): same `completionTokens` as `output_tokens`, timestamp within 2 minutes, not already taken; an exact `promptTokens` = `input + cw + cr` match wins, else the nearest in time whose prompt is within 10%.
+  The request's `cost` is added to the usage row's `usd`.
+- **Estimated USD (fallback):** a message with no match (and every background row, which has no per-message record) gets tokens x the rate of its model family pooled over the 7 days before its day (`sum(cost) / sum(prompt + completion)` from 9router); it goes to `usdEst`, labelled "est." everywhere.
+  The estimate is biased by cache mix: a fresh-context call (cache read below 50%) costs 2-5x the pooled rate, so estimated extractor cost is a lower bound.
+- **Unpriced tokens:** tokens with neither a match nor a rate are counted in `unpriced` and shown next to every USD total, never dropped silently.
+- **Background calls with no result:** spend is unknown; the dashboard shows the count and its upper bound (the role's `--max-budget-usd`).
+- **No 9router DB:** the ingest skips the join and the rates; USD shows `n/a`, tokens stay. The bank reads the file only if present (as `tools/session-audit.mjs` does); it adds no dependency.
 - Claude Code `cost-state` is not used: on the last record per session `hasUnknownModelCost` is true for 401 of 469 sessions, and its model keys are aliases.
   The `claude -p` `total_cost_usd` is kept as `reportedUsd` but not summed, for the same reason (`costBasis: "unknown"` in the captured result).
 
@@ -68,10 +75,11 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 
 ### Test and smoke plan
 - Unit tests per module with inline fixtures: `cc-usage` (dedup, result, family), `cost-ledger` (latest generation per src, lock, compaction), ingest (subagent run link, orchestrator window, retrieval surfaces, compact boundary, 9router day rate), `runCounts` (new and old schema), `runAgent` rows on success and timeout, report and HTML escaping, CLI usage.
-- Live smoke: `bank cost --ingest` then `bank cost` and `bank cost --html` on `~/bank`; the tables must show real runs, agents and models.
+- Unit tests for `joinRouter()`: exact match, near match, time window, one request taken once, no DB.
+- Live smoke: `bank cost --ingest` then `bank cost` and `bank cost --html` on `~/bank`; the tables must show real runs, agents, models and joined USD.
 
 ### Limits stated in the dashboard
-- USD per run and per agent is an estimate from the 9router day rate; real USD exists only per model and day.
+- USD per message is real when joined to a 9router request; unmatched messages and background calls are estimates (labelled), and unpriced tokens are counted.
 - Read-through is a lower bound of usefulness: an index row or snippet can answer without a Read.
 - pi and opencode sessions are not ingested (no Claude Code transcript).
 - History before the first ingest is limited to transcripts Claude Code still keeps.
@@ -80,7 +88,8 @@ Option 1B: an append-only ledger in the bank cache, filled by an incremental ing
 ## Rejected
 - 1A terminal table only: cannot drill down across run, agent, model and surface at once; kept as the default text output.
 - 1C `bank ui` tab: needs the server running for read-only numbers and couples the cost code to `bin/serve.mjs`.
-- A fixed price table: prices change; the 9router observed rate already prices the same tokens.
+- A fixed price table: prices change; 9router already prices each request.
+- A day-average rate as the main USD source (round 2): 2-3x off for a run whose cache mix differs from the day's; kept only as the labelled fallback.
 - Scan-only, no ledger: loses history after the 30-day cleanup.
 - Claude Code `cost-state` USD per session: 85% of sessions flag unknown cost.
 
@@ -130,3 +139,19 @@ Both: CHANGES, no blocker; both keep 1B.
 | S12 | no test and smoke plan | applied: section added |
 | O11 | 9router days are UTC, transcript days local | applied: local day for both |
 | O10 | fork copies repeat message ids across files | dropped: 0.3% of output tokens; a cross-file id set would have to persist across incremental ingests; stated in Limits |
+
+### Round 3 (proposal; sonnet reviewer, opus red-team)
+Both: CHANGES. Opus raised one blocker.
+
+| # | finding | verdict |
+|---|---|---|
+| O1 (blocker) | 9router requests join to transcript messages; the day-rate estimate is not needed | applied: `joinRouter()`, real USD per message; verified 1,585/1,593 Claude, 175/175 Gemini on 2026-10-30 |
+| O2, S3 | the day rate is 2-3x off by cache mix and volatile on low-traffic days | applied: fallback only, pooled over 7 days, bias stated |
+| O3, S2 | Gemini names differ from 9router; unpriced tokens vanish from totals | applied: Gemini joined on output tokens + time; `unpriced` column |
+| O4 | `modelFamily` folds `claude-opus-5-5-low` and other variants into `opus` | applied: only exact `claude-<family>-<n>-<n>` and bare aliases fold |
+| S1 | "full scan about 6 s" is CPU; wall time is about 45 s | applied: corrected; progress on first ingest |
+| S4 | no-DB behaviour unstated; external tool needs an ADR | applied: no DB means USD `n/a`; ADR part dropped: reading an optional local file adds no dependency, as `tools/session-audit.mjs` already does |
+| S5 | a skipped ingest renders stale data silently | applied: "ingest running elsewhere; data as of" line |
+| S6 | failed calls have an upper bound | applied: count plus `--max-budget-usd` bound |
+| O4 (second half) | a token-reconciliation view would need the all-traffic label | dropped: no such view is planned |
+| S7 | unverified premises listed | no change: 221/221 was verified by opus in round 2 |
