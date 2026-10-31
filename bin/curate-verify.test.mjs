@@ -631,3 +631,98 @@ test('lessonGroups: returns target -> ids from drafts.json and merges repeated t
 });
 
 
+
+// --- skill drafts in verify ---
+const skillSetup = () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const stage = (target, body = 'skill body\n') => { mkdirSync(join(d, target, '..'), { recursive: true }); writeFileSync(join(d, target), body); };
+  const draft = (target, over = {}) => ({ target, summary: 's', quote: 'user 2026-01-01 "do x"', description: 'Use when doing x.', decline_hint: 'skills/global/x/SKILL.md', claims: [lid], ...over });
+  return { b, id, d, lid, stage, draft };
+};
+
+test('verify: valid new skill draft passes', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t); wDrafts(d, [draft(t)]);
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /warn:/);
+});
+
+test('verify: bad skill drafts fail with skill draft / target message', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  const nodesc = draft(t); delete nodesc.description;
+  const cases = [
+    [nodesc, new RegExp(`skill draft ${t}: description`)],
+    [draft(t, { description: 'a'.repeat(251) }), new RegExp(`skill draft ${t}: description .*250`)],
+    [draft(t, { description: 'two\nlines' }), new RegExp(`skill draft ${t}: description .*one line`)],
+    [draft(t, { description: 'tab\there' }), new RegExp(`skill draft ${t}: description .*one line`)],
+    [draft(t, { description: 'a b' }), new RegExp(`skill draft ${t}: description .*one line`)],
+    [draft(t, { description: 'a b' }), new RegExp(`skill draft ${t}: description .*one line`)],
+    [draft(t, { description: `it's "both"` }), new RegExp(`skill draft ${t}: description .*apostrophe`)],
+    [draft(t, { description: `it's C:\\x` }), new RegExp(`skill draft ${t}: description .*apostrophe`)],
+    [draft(t, { from: 'skills/global/y/SKILL.md' }), new RegExp(`skill draft ${t}: from not allowed`)],
+  ];
+  stage(t);
+  for (const [dr, re] of cases) {
+    wDrafts(d, [dr]);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, re);
+  }
+  assert.equal(draft(t, { description: 'a'.repeat(250) }).description.length, 250);
+  wDrafts(d, [draft(t, { description: 'a'.repeat(250) })]);
+  assert.equal(verify(b, id).status, 0);
+  // staged file missing
+  const t2 = 'skills/global/y/SKILL.md';
+  wDrafts(d, [draft(t2)]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t2}: staged file missing`));
+  // targets outside the layer
+  for (const bad of ['skills/global/../x/SKILL.md', 'agent-skills/x/SKILL.md']) {
+    stage(bad.replace('/../', '/_/'));
+    wDrafts(d, [draft(bad)]);
+    r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, new RegExp(`target ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} not under rules/ or skills/<scope>/<name>/SKILL\\.md`));
+  }
+});
+
+test('verify: staged skill body with frontmatter fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t, '---\nname: x\n---\nbody\n'); wDrafts(d, [draft(t)]);
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: staged body has frontmatter`));
+});
+
+test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer target fails even for skip', () => {
+  const { b, id, d, lid } = skillSetup();
+  const skillSkipDraft = (target, skip, reason = 'r') => ({ target, skip, reason, decline_hint: 'h', claims: [lid] });
+  wDrafts(d, [skillSkipDraft('skills/global/x/SKILL.md', 'not-rule')]);
+  assert.equal(verify(b, id).status, 0);
+  wDrafts(d, [skillSkipDraft('skills/global/x/SKILL.md', 'in-repo')]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /bad skip reason 'in-repo'/);
+  wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  assert.equal(verify(b, id).status, 0);
+  wDrafts(d, [skillSkipDraft('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /target agent-skills\/implementer-brief\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
+});
+
+test('verify: skill edit removing over half the lines warns, exit unchanged', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  const lines = n => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+  put(b, t, `---\nname: x\ndescription: d\n---\n${lines(10)}`);
+  wDrafts(d, [draft(t)]);
+  stage(t, lines(4));
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^warn: skill edit skills\/global\/x\/SKILL\.md removes 6 of 10 lines$/m);
+  assert.ok(r.stdout.indexOf('warn:') < r.stdout.indexOf('verified'), r.stdout);
+  stage(t, lines(8));
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /warn:/);
+});

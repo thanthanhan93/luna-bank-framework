@@ -5,17 +5,31 @@ import { unitHash } from './infra/frontmatter.mjs';
 import { BANK } from './infra/roots.mjs';
 import { one, readJson, writeJson } from './infra/util.mjs';
 import { DATE_RE } from './infra/time.mjs';
-import { SKIP_REASONS, DRAFT_SKIPS, norm } from './entity/ledger.mjs';
+import { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm } from './entity/ledger.mjs';
 import { ITEM_ID } from './entity/backlog.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
+const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // lowercase slug; stricter than lintSkills (which only compares frontmatter name to folder name)
+const skillRe = scope => new RegExp(`^skills/(${scope})/(${SKILL_SLUG})/SKILL\\.md$`);
+function skillTargetRe(project) {
+  return skillRe(['global', ...(project ? [project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')] : [])].join('|'));
+}
+// Layer a staged target belongs to: learned rule, learned skill (global or this project), or neither.
+export function layerOf(target, project) {
+  if (typeof target !== 'string') return null;
+  if (target.startsWith('rules/') && !target.split('/').includes('..')) return LAYER.rule;
+  return skillTargetRe(project).test(target) ? LAYER.skill : null;
+}
+// Folder name of a skill target in any scope (callers guard the scope with layerOf).
+const ANY_SKILL_RE = skillRe('[^/]+');
+export const skillName = target => (typeof target === 'string' && ANY_SKILL_RE.exec(target)?.[2]) || null;
 export const sameText = (a, b) => norm(a) === norm(b);
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 export { one, readJson, writeJson }; // owned by infra/util.mjs (one owner per invariant); re-exported for the curate layer
-export { SKIP_REASONS, DRAFT_SKIPS, norm }; // owned by entity/ledger.mjs; re-exported for the curate layer
+export { SKIP_REASONS, DRAFT_SKIPS, LAYER, isDraftLayer, norm }; // owned by entity/ledger.mjs; re-exported for the curate layer
 
 // ---- pure helpers (exported for tests) ----
 
@@ -241,15 +255,16 @@ export function appendTodo(content, line) {
 }
 
 // Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
-// Reports attribute by claim log; rule decisions by their src log.
-export function outcomeLines(R, reports, rules = []) {
+// Reports attribute by claim log; rule and skill decisions by their src log.
+export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];
   for (const u of units) {
     const o = [
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
-      ...by(rules, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => `rules:${r.path.split('/').pop()}(${r.outcome})`),
+      ...by(drafts, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => skillName(r.path)
+        ? `skills:${skillName(r.path)}(${r.outcome})` : `rules:${r.path.split('/').pop()}(${r.outcome})`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }

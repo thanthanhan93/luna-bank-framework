@@ -1,13 +1,14 @@
 // curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
 // index.txt = INDEX rows (global + project, via indexOutput); rules.json = [{path, summary}]
-// (global + project, via rulesOf); skills.txt = `name: <first description line>` per skill.
-// decisions-rule.txt / decisions-note.txt = bounded slices of the curate decision ledger
+// (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
+// decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { indexOutput } from './context.mjs';
 import { rulesOf } from './entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, skillsHome, skillLines } from './entity/skill.mjs';
+import { BANK } from './infra/roots.mjs';
+import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from './entity/skill.mjs';
 import { writeJson } from './curate-lib.mjs';
 import { readLedger, sliceFor } from './entity/ledger.mjs';
 
@@ -23,10 +24,12 @@ export function curateInputs(R, ctx, opts = {}) {
   writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
-  const skills = skillLines(opts.skillsDirs || [
-    FRAMEWORK_SKILLS_DIR, // repo skills
-    skillsHome(), // installed skills (symlinked dirs count)
-  ]);
+  writeFileSync(join(R.dir, 'decisions-skill.txt'), sliceFor(led, 'skill'));
+  const skills = skillLines({
+    skillsHome: opts.skillsHome ?? skillsHome(),
+    systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
+    frameworkDir: opts.frameworkDir ?? FRAMEWORK_SKILLS_DIR,
+  }, BANK, R.project);
   writeFileSync(join(R.dir, 'skills.txt'), skills.map(s => `${s}\n`).join(''));
   return 0;
 }

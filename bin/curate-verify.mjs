@@ -1,13 +1,15 @@
-// curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
+// curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse } from './infra/frontmatter.mjs';
+import { parse, bodyOf, FM_RE, canQuoteDesc } from './infra/frontmatter.mjs';
+import { SKILL_DESC_MAX } from './entity/skill.mjs';
 import { BANK } from './infra/roots.mjs';
 import { readJson } from './infra/util.mjs';
-import { closedTargets } from './entity/backlog.mjs';
 import {
   WRITES,
   DRAFT_SKIPS,
+  LAYER,
+  layerOf,
   readReports,
   unitProblems,
   validateReport,
@@ -15,6 +17,30 @@ import {
   reportPath,
   summaryLines,
 } from './curate-lib.mjs';
+
+const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
+
+// Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
+function skillDraftProblems(R, d) {
+  const problems = [];
+  const warnings = [];
+  const problem = m => problems.push(`skill draft ${d.target}: ${m}`);
+  const desc = d.description;
+  if (typeof desc !== 'string' || !desc.trim()) problem('description missing');
+  else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
+  else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
+  else if (!canQuoteDesc(desc)) problem('description has an apostrophe together with a double quote or backslash');
+  if (d.from !== undefined) problem('from not allowed');
+  const staged = join(R.dir, d.target);
+  const existing = join(BANK, d.target);
+  if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) problem('staged body has frontmatter');
+  if (existsSync(staged) && existsSync(existing)) {
+    const m = nonEmptyLineCount(bodyOf(readFileSync(existing, 'utf8')));
+    const n = nonEmptyLineCount(readFileSync(staged, 'utf8'));
+    if (n < m / 2) warnings.push(`warn: skill edit ${d.target} removes ${m - n} of ${m} lines`);
+  }
+  return { problems, warnings };
+}
 
 export function verify(R, _ctx) {
   const p = R.project;
@@ -24,6 +50,7 @@ export function verify(R, _ctx) {
   }
   const reports = readReports(R);
   const bad = [];
+  const warns = [];
 
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
   const greppedFile = join(R.dir, 'claims-fact-grepped.json');
@@ -150,6 +177,11 @@ export function verify(R, _ctx) {
           if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
             bad.push(`draft ${d.target}: decline_hint missing`);
           }
+          const layer = layerOf(d.target, p);
+          if (layer === null) {
+            bad.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+            continue;
+          }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
               bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
@@ -158,7 +190,7 @@ export function verify(R, _ctx) {
             }
           } else {
             if (!existsSync(join(R.dir, d.target))) {
-              bad.push(`draft ${d.target}: staged file missing`);
+              bad.push(`${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
               bad.push(`draft ${d.target}: quote missing`);
@@ -193,6 +225,11 @@ export function verify(R, _ctx) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
+            if (layer === LAYER.skill) {
+              const check = skillDraftProblems(R, d);
+              bad.push(...check.problems);
+              warns.push(...check.warnings);
+            }
             if (d.declined_before !== undefined) {
               const db = d.declined_before;
               const ok = db && typeof db === 'object' && !Array.isArray(db) &&
@@ -212,6 +249,7 @@ export function verify(R, _ctx) {
     }
   }
 
+  for (const w of warns) console.log(w);
   if (bad.length) {
     for (const m of bad) console.log(m);
     console.log('verify failed');

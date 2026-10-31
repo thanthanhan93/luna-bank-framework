@@ -7,7 +7,7 @@ import { HOME, ROOT } from '../infra/roots.mjs';
 import {
   SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
   skillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
-  skillIndexLine, firstDescLine, skillFiles, skillNames, skillLines,
+  skillIndexLine, firstDescLine,
 } from './skill.mjs';
 
 const mkSkill = (bank, name) => {
@@ -86,26 +86,6 @@ const mkTree = () => {
   writeFileSync(join(d, 'loose.md'), 'x'); // plain file: ignored
   return d;
 };
-
-test('skillFiles: Map name -> SKILL.md, nested dirs found, symlinked dirs count', () => {
-  const d = mkTree();
-  mkdirSync(join(d, 'grp', 'deep'), { recursive: true });
-  writeFileSync(join(d, 'grp', 'deep', 'SKILL.md'), 'x');
-  const m = skillFiles([d]);
-  assert.deepEqual([...m.keys()].sort(), ['a-link', 'a-real', 'b-skill', 'deep']);
-  assert.equal(m.get('deep'), join(d, 'grp', 'deep', 'SKILL.md'));
-  assert.deepEqual([...skillFiles([join(d, 'missing')]).keys()], []);
-});
-
-test('skillNames: dedupes, sorts, counts symlinked skill dirs', () => {
-  const d = mkTree();
-  assert.deepEqual(skillNames([d, d]), ['a-link', 'a-real', 'b-skill']);
-});
-
-test('skillLines: `name: first description line`, sorted by name', () => {
-  const d = mkTree();
-  assert.deepEqual(skillLines([d]), ['a-link: bee', 'a-real: ay', 'b-skill: bee']);
-});
 
 const lintSkill = (md, name = 'a', scope = 'global') => {
   const bank = tmp(), d = join(bank, 'skills', scope, name);
