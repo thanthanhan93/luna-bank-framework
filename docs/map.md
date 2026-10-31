@@ -132,7 +132,7 @@ External CLIs shelled out to:
 - `opencode`: `bin/stub-opencode.mjs` runs `opencode session export` for stubs.
 - `claude`: `bin/setup.mjs` plugin install; `eval/run.mjs` runs `claude -p` as the model under test.
 
-Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test).
+Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `hooks/hooks.json`), `BANK_TRASH` (`bank ui` trash dir), `BANK_GIT_TIMEOUT_MS` (git call timeout in `bin/paths.mjs`, default 2000; tests raise it), `CLAUDE_CONFIG_DIR` (set by `eval/run.mjs` to an isolated dir for the model under test).
 
 ## Boundaries and conventions
 

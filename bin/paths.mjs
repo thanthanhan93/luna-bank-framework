@@ -16,9 +16,10 @@ export const BANK = process.env.MEMORY_BANK || cfgBank() || join(HOME, 'bank');
 export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${resolve(dirname(fileURLToPath(import.meta.url)), '..')}/bin/bank.mjs setup`;
 
 
+const GIT_TIMEOUT_MS = Number(process.env.BANK_GIT_TIMEOUT_MS) || 2000; // tests raise it: a timed-out git reads as '' (no branch)
 export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};
-  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; }
+  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: GIT_TIMEOUT_MS }).trim(); } catch { return ''; }
 };
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
 export const project = cwd => {

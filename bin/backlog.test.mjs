@@ -8,6 +8,7 @@ import { today as localToday } from './time.mjs';
 import { itemRel, bdirRel, backlogOf } from './backlog.mjs';
 
 
+process.env.BANK_GIT_TIMEOUT_MS = '30000'; // every spawned CLI inherits it: git timeout under load would change claim owner key
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
 test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () => {
