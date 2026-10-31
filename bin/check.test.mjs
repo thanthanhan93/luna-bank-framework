@@ -214,9 +214,9 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
 });
 
-test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Work, Skills, Read, Write, Change & delete)', () => {
+test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Skills, Log, Backlog item, Handoff doc, Work doc)', () => {
   const lines = readFileSync(fileURLToPath(new URL('../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
-  const want = ['## Bank', '## Rules', '## Knowledge', '## Work', '## Skills', '## Read', '## Write', '## Change & delete'];
+  const want = ['## Bank', '## Rules', '## Knowledge', '## Skills', '## Log', '## Backlog item', '## Handoff doc', '## Work doc'];
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
