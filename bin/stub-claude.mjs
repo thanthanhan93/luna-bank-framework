@@ -51,5 +51,12 @@ function claudeRecords(h) {
 export function applies(h, sid) { return !!h.transcript_path; }
 
 export function read(h, sid) {
-  return { records: claudeRecords(h), id8: sid.slice(0, 8), pointer: h.transcript_path, signalEveryRun: false };
+  const records = claudeRecords(h);
+  // gitBranch: last non-empty value other than 'HEAD' on main (non-subagent) lines, scanning from the end
+  let gitBranch = '';
+  for (let i = records.length - 1; i >= 0; i--) {
+    const o = records[i], b = o._sub ? '' : o.gitBranch;
+    if (typeof b === 'string' && b && b !== 'HEAD') { gitBranch = b; break; }
+  }
+  return { records, id8: sid.slice(0, 8), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
 }

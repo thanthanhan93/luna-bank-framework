@@ -61,8 +61,33 @@ test('claude source: missing transcript file -> records [] no throw; command mar
   assert.equal(applies({}, 'ses_x'), false);
   writeFileSync(tr, jl(uRec('hi')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
-  assert.deepEqual(r, { records: r.records, id8: 'abcdef12', pointer: tr, signalEveryRun: false });
+  assert.deepEqual(r, { records: r.records, id8: 'abcdef12', pointer: tr, signalEveryRun: false, gitBranch: '' });
   assert.equal(r.records.length, 1);
+});
+
+test('claude source: message.id survives parseCommand; gitBranch = last non-HEAD value', () => {
+  const d = tmp(), tr = join(d, 't.jsonl');
+  const tool = { type: 'tool_use', id: 'tu1', name: 'Write', input: { file_path: '/x/a.md' } };
+  writeFileSync(tr, jl(
+    aRec('plan', { gitBranch: 'feat-a', message: { id: 'msg_1', content: [{ type: 'text', text: 'plan' }] } }),
+    uRec('<command-name>/curate</command-name><command-args>now</command-args>', { gitBranch: 'feat-a' }),
+    aRec('x', { gitBranch: 'feat-a', message: { id: 'msg_1', content: [tool] } }),
+    uRec('last', { gitBranch: 'HEAD' }),
+  ));
+  let r = read({ transcript_path: tr }, 'abcdef12-3456');
+  assert.ok(r.records.filter(o => o.type === 'assistant').every(o => o.message.id === 'msg_1'));
+  assert.equal(r.gitBranch, 'feat-a');
+  // only HEAD, or no key -> ''
+  writeFileSync(tr, jl(uRec('a', { gitBranch: 'HEAD' }), aRec('b')));
+  assert.equal(read({ transcript_path: tr }, 'abcdef12-3456').gitBranch, '');
+  writeFileSync(tr, jl(uRec('a'), aRec('b')));
+  assert.equal(read({ transcript_path: tr }, 'abcdef12-3456').gitBranch, '');
+  // subagent lines do not count
+  const subDir = join(d, 't', 'subagents');
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(join(subDir, 'agent-1.jsonl'), jl(uRec('s', { gitBranch: 'sub-branch' })));
+  r = read({ transcript_path: tr }, 'abcdef12-3456');
+  assert.equal(r.gitBranch, '');
 });
 
 test('claude source: read() is exact, non-user records keep markup untouched', () => {
