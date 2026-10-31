@@ -331,3 +331,38 @@ test('log-stub: closed is the last record ts; a newer transcript reopens the stu
   go('SessionEnd');
   assert.match(text(), /^closed: 2026-01-01T00:20:00.000Z$/m);
 });
+
+// task 10: dead-cwd walk-up, branch fallback, explicit dir
+const deadRun = (bank, spawnCwd, h, lines) => {
+  const tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, lines.map(o => JSON.stringify(o)).join('\n') + '\n');
+  return spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: spawnCwd, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, hook_event_name: 'SessionEnd', ...h }), encoding: 'utf8' });
+};
+const turn = (extra = {}) => [{ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi there' }, ...extra }];
+
+test('log-stub: removed worktree gets a stub with project from the parent repo', () => {
+  const bank = tmp(), repo = mkrepo('pdead'), gone = join(repo, '.worktrees/gone'), dir = join(bank, 'work/pdead/log');
+  deadRun(bank, tmp(), { cwd: gone }, turn({ gitBranch: 'feat-x' }));
+  const fs = existsSync(dir) ? readdirSync(dir) : [];
+  assert.equal(fs.length, 1);
+  const t = readFileSync(join(dir, fs[0]), 'utf8');
+  assert.match(t, /^cwd: .*\/\.worktrees\/gone$/m); assert.match(t, /^branch: feat-x$/m);
+});
+
+test('log-stub: dead cwd with no git ancestor writes nothing', () => {
+  const bank = tmp(), repo = mkrepo('pnone');
+  deadRun(bank, repo, { cwd: join(tmp(), 'nope/deeper') }, turn());
+  assert.equal(existsSync(join(bank, 'work')), false);
+});
+
+test('log-stub: live cwd branch comes from git, not process.cwd()', () => {
+  const bank = tmp(), repo = mkrepo('plive', 'topic-z'), other = mkrepo('pother', 'main'), dir = join(bank, 'work/plive/log');
+  deadRun(bank, other, { cwd: repo }, turn());
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^branch: topic-z$/m);
+});
+
+test('log-stub: dead cwd with gitBranch HEAD gives branch ?', () => {
+  const bank = tmp(), repo = mkrepo('phead'), dir = join(bank, 'work/phead/log');
+  deadRun(bank, tmp(), { cwd: join(repo, '.worktrees/gone') }, turn({ gitBranch: 'HEAD' }));
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^branch: \?$/m);
+});

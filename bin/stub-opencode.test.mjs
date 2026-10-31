@@ -197,3 +197,19 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.ok(s6);
   assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
 });
+
+test('opencode: relative write path resolves against h.cwd, not the spawn cwd', () => {
+  const bank = tmp(), repo = mkrepo('pocrel'), dir = join(bank, 'work/pocrel/log'), bin = tmp();
+  const rel = relative(repo, join(dir, '2026-01-01-0000-rel.md'));
+  const json = { messages: [
+    { type: 'user', time: { created: 1000 }, text: 'write it' },
+    { type: 'assistant', time: { created: 1100 }, content: [
+      { type: 'tool', id: 'w1', name: 'write', state: { status: 'completed', input: { path: rel } } },
+      { type: 'tool', id: 'e1', name: 'shell', time: { created: 1200, completed: 1300 }, state: { status: 'error', input: { command: 'make z' }, error: 'boom happened' } }] },
+  ] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012relrel12', cwd: repo, hook_event_name: 'opencode' }), encoding: 'utf8' });
+  const f = readdirSync(dir).find(n => /-stub-relrel12\.md$/.test(n));
+  assert.ok(f);
+  assert.match(readFileSync(join(dir, f), 'utf8'), /session wrote a log/);
+});
