@@ -8,7 +8,7 @@ import { BANK, git, project, mds, mdsDeep, inRoot, dirs, load2, load, lines, OUT
 import { parse, isCuratedText } from './frontmatter.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOf, rulesOutput, indexOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
 import { isStub } from './logs.mjs';
-import { isUrlSource, lintSkills } from './skills.mjs';
+import { isUrlSource, lintSkills, skillsWarnings } from './skills.mjs';
 import { SECRETS } from './secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate-lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from './curate-ledger.mjs';
@@ -124,6 +124,7 @@ export function checkData() {
     info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), opencode glossary + protocol + rules --global + index ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
   }
+  warn.push(...skillsWarnings({ bank: BANK }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, info };
 }

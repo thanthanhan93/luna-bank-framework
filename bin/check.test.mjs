@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
 import { ROLE_SECTIONS } from './curate-lib.mjs';
 import { OUT_MAX } from './paths.mjs';
-import { tmp, mkput, run, mkrepo, note, g } from './testkit.mjs';
+import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv } from './testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -379,4 +379,12 @@ test('check lints project skills of the current project only', () => {
   const r = run(bank, repo, 'check');
   assert.match(r.stdout, /skills\/p\/x\/SKILL\.md: missing frontmatter/);
   assert.doesNotMatch(r.stdout, /skills\/q\//);
+});
+
+test('check prints the skills budget warning and still exits 0', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp();
+  for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(4001)}\n---\nbody\n`);
+  const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /skills: descriptions total 8002 chars > budget 8000/);
 });
