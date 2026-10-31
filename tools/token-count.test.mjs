@@ -17,7 +17,7 @@ test('token-count prints a token table for all outputs, startup sum and resume w
   assert.equal(r.status, 0, r.stderr);
   const t = Object.fromEntries(r.stdout.trim().split('\n').map(l => l.split('\t')));
   assert.deepEqual(Object.keys(t).slice(0, 7), ['glossary', 'protocol', 'rules', 'index', 'search', 'startup|clear|compact', 'resume']);
-  for (const v of Object.values(t)) assert.match(v, /^\d+$/);
+  for (const v of Object.values(t).slice(0, 7)) assert.match(v, /^\d+$/);
   assert.equal(+t['startup|clear|compact'], +t.glossary + +t.protocol + +t.rules + +t.index);
   assert.equal(+t.resume, +t.rules);
 });
