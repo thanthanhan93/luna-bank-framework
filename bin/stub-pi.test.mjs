@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, mkdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkrepo } from './testkit.mjs';
-import { applies, read } from './stub-pi.mjs';
+import * as pi from './stub-pi.mjs';
+const { applies, read } = pi;
 
 // Fixture lines built to pi-docs/session-format.md + message-types.md: line 1 a SessionHeader
 // {"type":"session","version":3,"id",...,"cwd"}, then message entries {type:'message',id,parentId,timestamp(ISO),message:{role,content,...}};
@@ -104,4 +105,25 @@ test('pi source: read maps to Read with absolute file_path', () => {
   assert.deepEqual(c[1], { type: 'tool_use', id: 'r2', name: 'Read', input: { file_path: '/abs/b.ts' } });
   assert.deepEqual(c[2].input, { pattern: 'x', path: 'src' });
   rmSync(dir, { recursive: true });
+});
+
+test('pi source: list() reads header id and cwd, skips non-session files', () => {
+  const root = tmp();
+  mkdirSync(join(root, '--enc--'), { recursive: true });
+  const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
+  const good = join(root, '--enc--', '2026-10-30T10-00-00-000Z_01a1.jsonl');
+  const bad = join(root, '--enc--', 'garbage.jsonl');
+  const old = join(root, '--enc--', 'old.jsonl');
+  const lastTs = '2026-10-30T10:05:00.000Z';
+  writeFileSync(good, jl({ type: 'session', id: '01a18efa-45b5', cwd: '/proj' }, msg('m1', null, lastTs, { role: 'user', content: 'hi', timestamp: 1 })));
+  writeFileSync(bad, 'not json\n' + jl({ type: 'session', id: 'x', cwd: '/x' }));
+  writeFileSync(old, jl({ type: 'session', id: 'old', cwd: '/old' }));
+  const since = 1_700_000_000_000, m = since + 1000;
+  utimesSync(good, m / 1000, m / 1000);
+  utimesSync(bad, m / 1000, m / 1000);
+  utimesSync(old, (since - 1000) / 1000, (since - 1000) / 1000);
+  assert.deepEqual(pi.list(since, root), [{ session_id: '01a18efa-45b5', transcript_path: good, cwd: '/proj', mtimeMs: m, lastRecordTs: Date.parse(lastTs) }]);
+  assert.deepEqual(pi.list(0, '/nonexistent'), []);
+  assert.equal(pi.idOf('01a18efa-45b5-749c-9b96-608ca5952bc2'), 'a5952bc2');
+  assert.equal(pi.SWEEP_EVENT, 'pi sweep');
 });

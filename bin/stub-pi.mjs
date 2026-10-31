@@ -7,8 +7,9 @@
 // kept, toolCall -> {type:'tool_use',id,name,input:arguments} with bash->Bash, write/edit->Write/Edit (path resolved against the header cwd),
 // read->Read, others unchanged; toolResult -> assistant record with {type:'tool_result',tool_use_id,is_error,content:text-joined}; other roles
 // (system, bashExecution, custom, ...) and non-message entries skipped. Garbage lines skipped; unreadable file -> null (pointer-only stub).
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { resolve, join } from 'node:path';
 
 const NAMES = { bash: 'Bash', write: 'Write', edit: 'Edit', read: 'Read' };
 
@@ -44,5 +45,49 @@ function piRecords(file) {
 export function applies(h, sid) { return typeof h.hook_event_name === 'string' && h.hook_event_name.startsWith('pi'); }
 
 export function read(h, sid) {
-  return { records: piRecords(h.transcript_path), id8: String(sid).slice(-8), pointer: h.transcript_path, signalEveryRun: false };
+  return { records: piRecords(h.transcript_path), id8: idOf(sid), pointer: h.transcript_path, signalEveryRun: false };
+}
+
+export const SWEEP_EVENT = 'pi sweep';
+export const idOf = sid => String(sid).slice(-8);
+
+const HEAD = 8 * 1024, TAIL = 64 * 1024;
+// Bytes [from, from+len) of f as utf8 (len clamped to the file size). Never throws; unreadable -> ''.
+function chunk(f, from, len, size) {
+  let fd;
+  try {
+    fd = openSync(f, 'r');
+    const start = Math.max(0, from), buf = Buffer.alloc(Math.min(len, size - start));
+    const n = readSync(fd, buf, 0, buf.length, start);
+    return buf.toString('utf8', 0, n);
+  } catch { return ''; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
+}
+
+// Recent pi sessions under root (<root>/<dir>/*.jsonl), newest first. Reads only the first 8 KB (header) and last 64 KB of each file. Never throws.
+export function list(sinceMs, root = join(homedir(), '.pi', 'agent', 'sessions')) {
+  const out = [];
+  try {
+    for (const dir of readdirSync(root)) {
+      let files;
+      try { files = readdirSync(join(root, dir)).filter(f => f.endsWith('.jsonl')); } catch { continue; }
+      for (const f of files) {
+        try {
+          const p = join(root, dir, f), st = statSync(p);
+          if (!st.isFile() || st.mtimeMs < sinceMs) continue;
+          let h; try { h = JSON.parse(chunk(p, 0, HEAD, st.size).split('\n')[0]); } catch { continue; }
+          if (h?.type !== 'session' || typeof h.id !== 'string') continue;
+          let lastRecordTs = 0;
+          const lines = chunk(p, st.size - TAIL, TAIL, st.size).split('\n');
+          for (let i = lines.length - 1; i >= 0 && !lastRecordTs; i--) {
+            let e; try { e = JSON.parse(lines[i]); } catch { continue; }
+            if (!e || typeof e !== 'object' || e.type === 'session') continue;
+            const t = typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : typeof e.message?.timestamp === 'number' ? e.message.timestamp : 0;
+            if (t) lastRecordTs = t;
+          }
+          out.push({ session_id: h.id, transcript_path: p, cwd: typeof h.cwd === 'string' ? h.cwd : '', mtimeMs: st.mtimeMs, lastRecordTs });
+        } catch { /* skip unreadable file */ }
+      }
+    }
+  } catch { return []; }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
