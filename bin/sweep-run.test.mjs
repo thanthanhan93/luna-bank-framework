@@ -102,3 +102,26 @@ test('dead cwd: removed worktree under a repo resolves to the repo project', () 
   assert.equal(e.sweep().wrote, 1);
   assert.equal(e.stubs().length, 1);
 });
+
+const BANK_CLI = join(dirname(fileURLToPath(import.meta.url)), 'bank.mjs');
+
+test('log-sweep CLI: exit 0, empty stdout, writes stubs; --bg returns at once', async () => {
+  const run = (e, args, bank = e.bank) => spawnSync(process.execPath, [BANK_CLI, 'log-sweep', ...args], { env: { ...process.env, HOME: e.home, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const e = env(); e.transcript(SID);
+  const r = run(e, []);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '');
+  assert.equal(e.stubs().length, 1);
+
+  const b = env(); b.transcript(SID);
+  const rb = run(b, ['--bg']);
+  assert.equal(rb.status, 0, rb.stderr);
+  assert.equal(rb.stdout, '');
+  for (let i = 0; i < 60 && !b.stubs().length; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(b.stubs().length, 1);
+
+  const n = env();
+  const rn = run(n, [], join(n.root, 'no-such-bank'));
+  assert.equal(rn.status, 0, rn.stderr);
+  assert.equal(rn.stdout, '');
+});

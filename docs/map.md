@@ -117,7 +117,9 @@ Entry points:
   - `setup`: loaded from `bin/cmd/setup.mjs` by dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `uninstall`: loaded from `bin/cmd/uninstall.mjs` by dynamic import of `bin/uninstall.mjs`; `--dry` previews.
   - `ui`: loaded from `bin/cmd/ui.mjs` by dynamic import of `bin/serve.mjs`.
-  - `log-stub`: `logStub()`; `log-sweep [--bg]`: `sweep()` (stubs for sessions whose end hook never ran; contract: `docs/spec/memory/adapters.md`); `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
+  - `log-stub`: `logStub()`.
+  - `log-sweep`: `sweep()` (`log-sweep [--bg]`; stubs for sessions whose end hook never ran; contract: `docs/spec/memory/adapters.md`).
+  - `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `context-guard`: `contextGuard()`; `git-guard`: `gitGuard()`.
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.

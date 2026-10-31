@@ -1,6 +1,7 @@
 import contextCmd from './cmd/context.mjs';
 import checkCmd from './cmd/check.mjs';
 import logStubCmd from './cmd/log-stub.mjs';
+import logSweepCmd from './cmd/log-sweep.mjs';
 import logCloseCmd from './cmd/log-close.mjs';
 import contextGuardCmd from './cmd/context-guard.mjs';
 import gitGuardCmd from './cmd/git-guard.mjs';
@@ -16,6 +17,7 @@ import uninstallCmd from './cmd/uninstall.mjs';
 export const COMMANDS = [
   contextCmd,
   logStubCmd,
+  logSweepCmd,
   logCloseCmd,
   contextGuardCmd,
   gitGuardCmd,
