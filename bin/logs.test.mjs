@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmp, put } from './testkit.mjs';
-import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf } from './logs.mjs';
+import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf, stubNoise, extractSignals } from './logs.mjs';
 
 test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
@@ -30,4 +30,12 @@ test('logs(): stubs counts only non-noise stubs', () => {
   const mod = fileURLToPath(new URL('./logs.mjs', import.meta.url));
   const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).stubs, 2);
+});
+
+test('stubNoise: always-kept stub with files sections and no signals is noise at 0 tool uses, not at 2; never signals', () => {
+  const mk = tools => `---\nstarted: 2026-01-01T00:00:00Z\nclosed: 2026-01-01T00:05:00Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession: files1234\ntranscript: /tmp/x.jsonl\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: ${tools}\nuser:\n- L1: hello\nfiles modified:\n- /repo/src/a.ts t1 L3 | intent: Fix the parser\nfiles read:\n- /repo/src/b.ts\nCurator: triage\n`;
+  assert.equal(stubNoise(mk(0)), true);
+  assert.equal(stubNoise(mk(2)), false);
+  assert.equal(extractSignals(mk(0)), '');
+  assert.equal(extractSignals(mk(2)), '');
 });

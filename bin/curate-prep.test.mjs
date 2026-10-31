@@ -4,6 +4,7 @@ import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from './testkit.mjs';
 import { extractSignals, stubNoise } from './logs.mjs';
+import { sliceSections, EXTRACT_SECTIONS } from './curate-lib.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
@@ -258,4 +259,16 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     '4: - lesson 1\n'
   );
   assert.doesNotMatch(textInline, /Done: x/);
+});
+
+test('prep: always-kept signal-less stub with files sections is noise and slices to nothing', () => {
+  const b = mkbank(), S = '2026-01-01-0100-stub-files567.md';
+  const text = `---\nstarted: 2026-01-01T00:00:00Z\nclosed: 2026-01-01T00:05:00Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession: files567\ntranscript: /tmp/missing-files567.jsonl\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hello\nfiles modified:\n- /repo/src/a.ts t1 L3 | intent: Fix the parser\nfiles read:\n- /repo/src/b.ts\nCurator: triage\n`;
+  put(b, 'work/p/log/' + S, text);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.noise, [S]);
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(sliceSections(text, EXTRACT_SECTIONS.stub), []);
 });
