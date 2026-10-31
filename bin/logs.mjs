@@ -6,6 +6,7 @@ import { BANK, mds, load2 } from './paths.mjs';
 import { parse, isCuratedText, setFm } from './frontmatter.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
+export const CURATE_AT = 5;
 const CLOSED_TOLERANCE = 5000;
 
 export const setClosedFrontmatter = (content, iso = new Date().toISOString(), extra = {}) => setFm(content, { closed: iso, ...extra });

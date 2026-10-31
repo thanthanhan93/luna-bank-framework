@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from './testkit.mjs';
 import { OC_MAX } from './context.mjs';
+import * as logsMod from './logs.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -417,4 +418,9 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.equal(nobank.status, 0);
   assert.equal(nobank.stdout, '');
   assert.equal(nobank.stderr, '');
+});
+
+test('CURATE_AT: single owner logs.mjs, context imports it', () => {
+  assert.equal(logsMod.CURATE_AT, 5);
+  assert.ok(!/CURATE_AT\s*=/.test(readFileSync(new URL('./context.mjs', import.meta.url), 'utf8')), 'context.mjs must import CURATE_AT, not define it');
 });
