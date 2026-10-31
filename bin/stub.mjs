@@ -71,6 +71,8 @@ export function scanSession(read, proj, dir) {
   let firstT = null, lastT = null;
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   const modified = [], readFiles = new Set(); // ModEntry[] (bin/stub-files.mjs shape + msgId) and unique Read paths, first-seen order
+  const textById = new Map(), fallbacks = new Map(); let lastTurnText = ''; // intent sources: first text line per message.id; nearest preceding assistant text line in the current user turn
+  const firstLine = t => String(t).split('\n').map(s => s.trim()).find(Boolean) ?? '';
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
@@ -82,7 +84,7 @@ export function scanSession(read, proj, dir) {
         else if (!o.isMeta) {
           const txt = !tx.trimStart().startsWith('<') && tx.trim() ? tx : '';
           if (txt) {
-            turns++;
+            turns++; lastTurnText = '';
             if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
             else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
             else userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`); // mid-session turn: a decision there dies with the stub otherwise
@@ -91,11 +93,16 @@ export function scanSession(read, proj, dir) {
         }
       }
       if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
+      if (o.type === 'assistant' && !o.isSidechain && !o._sub && x.type === 'text' && firstLine(x.text)) {
+        lastTurnText = firstLine(x.text);
+        if (o.message?.id && !textById.has(o.message.id)) textById.set(o.message.id, lastTurnText);
+      }
       if (x.type === 'tool_use') {
         const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
         if (x.name === 'Read' && typeof i.file_path === 'string') readFiles.add(i.file_path);
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
-          modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true, msgId: undefined } : { path: i.file_path, t: turns, L: o._l, sub: false, msgId: o.message?.id });
+          const e = o._sub ? { path: i.file_path, t: null, L: null, sub: true, msgId: undefined } : { path: i.file_path, t: turns, L: o._l, sub: false, msgId: o.message?.id };
+          modified.push(e); if (!o._sub && lastTurnText) fallbacks.set(e, lastTurnText);
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
@@ -127,6 +134,7 @@ export function scanSession(read, proj, dir) {
       }
     }
   }
+  for (const e of modified) { if (e.sub || !e.msgId) continue; const intent = textById.get(e.msgId) ?? fallbacks.get(e); if (intent) e.intent = intent; } // R12: pi/opencode (no msgId) and subagent writes get none
   // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const headLogs = new Set();
