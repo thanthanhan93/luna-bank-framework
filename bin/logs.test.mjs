@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf } from './logs.mjs';
+import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { STUB_PREFIX, STUB_PREFIX_RE, isStub, stubId, stubName, sessionOf, logState } from './logs.mjs';
 
 test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
@@ -16,4 +19,18 @@ test('stub/log name format and sessionOf (one owner: logs.mjs)', () => {
   assert.equal(stubId(stubName(new Date(), 'zz999999')), 'zz999999');
   assert.equal(sessionOf('# Log stub\n\nsession: sess-abcd-1234\ntranscript: /tmp/x.jsonl\n'), 'sess-abcd-1234');
   assert.equal(sessionOf('no field here\n'), '');
+});
+
+test('logState: a bare transcript: field does not read the next line as the path', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logs-test-'));
+  const now = Date.now(), twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+  const transcriptPath = join(dir, 'transcript.jsonl');
+  writeFileSync(transcriptPath, '{}\n');
+  const old = new Date(now - twoDaysMs);
+  utimesSync(transcriptPath, old, old);
+  const f = stubName(new Date(now), 'abcdef12');
+  const fullPath = join(dir, f);
+  writeFileSync(fullPath, '# Log stub\n');
+  const p = { raw: 'transcript:\n' + transcriptPath + '\n' };
+  assert.equal(logState(fullPath, f, p, now).liveTr, true);
 });
