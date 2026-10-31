@@ -61,7 +61,7 @@ Setup is idempotent and never overwrites.
 It prints `ok|created|conflict <path> -> <target>` per item and exits 1 on a conflict or a failed `check`.
 It does these steps:
 
-1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `work`, `git init`) if none exists.
+1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `work`, `git init`) if none exists.
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).

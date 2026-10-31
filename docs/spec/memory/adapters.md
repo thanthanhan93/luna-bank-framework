@@ -78,7 +78,7 @@ Parity (pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/00
 | skills (`~/.claude/skills/curate`) | `resources_discover` returns `skillPaths: [<checkout>/agent-skills, <bank>/skills/global]` (the bank path only when that dir exists), no symlinks, no `skills-sync`; user-only via `disable-model-invocation: true` | done |
 | subagents `~/.claude/agents/*.md` | none: pi has no bank adapter for subagent sessions — they get no context and write no stubs | gap |
 
-Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/setup.mjs:71-72`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
+Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/setup.mjs:72-73`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
 
 Budgets: pi injects the same five outputs as opencode (glossary + protocol + `rules --global` + index + skills); the opencode total and `OC_MAX` cover it, no new check budget (`bin/check.mjs:124-125`).
 
