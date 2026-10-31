@@ -1,4 +1,4 @@
-// Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/stub.mjs
+// Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/feature/log-stub.mjs
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 

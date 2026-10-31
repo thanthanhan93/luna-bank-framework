@@ -1,9 +1,9 @@
-// pi session source for the log stub: pi events, reads h.transcript_path (pi session JSONL) directly, no export step. Used by: bin/stub.mjs
+// pi session source for the log stub: pi events, reads h.transcript_path (pi session JSONL) directly, no export step. Used by: bin/feature/log-stub.mjs
 // pi JSONL (pi-docs/session-format.md, pi-docs/message-types.md): line 1 a SessionHeader {"type":"session","version":3,"id",...,"cwd"},
 // then typed entries {type,id,parentId,timestamp(ISO),...}. Message entries carry message:{role:'user'|'assistant'|'toolResult'|'system'|...,
 // content,timestamp(unix ms)}: user content string|(Text|Image)[]; assistant content (Text|Thinking|ToolCall)[] with ToolCall
 // {type:'toolCall',id,name,arguments} plus model/usage/stopReason; toolResult {toolCallId,toolName,content:(Text|Image)[],isError}.
-// Mapping to the normalized contract (bin/stub.mjs:12-14): user -> user (string content kept, Text/Image items as-is); assistant text/thinking
+// Mapping to the normalized contract (the normalized-record contract in bin/feature/log-stub.mjs): user -> user (string content kept, Text/Image items as-is); assistant text/thinking
 // kept, toolCall -> {type:'tool_use',id,name,input:arguments} with bash->Bash, write/edit->Write/Edit (path resolved against the header cwd),
 // read->Read, others unchanged; toolResult -> assistant record with {type:'tool_result',tool_use_id,is_error,content:text-joined}; other roles
 // (system, bashExecution, custom, ...) and non-message entries skipped. Garbage lines skipped; unreadable file -> null (pointer-only stub).
