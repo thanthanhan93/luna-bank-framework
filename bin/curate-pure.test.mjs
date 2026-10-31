@@ -60,7 +60,9 @@ test('layerOf: rules/ and learned-skill targets resolve to their layer, everythi
   assert.equal(lib.layerOf('skills/other/x/SKILL.md', 'proj'), null);
   assert.equal(lib.layerOf('skills/p.j/x/SKILL.md', 'p.j'), 'skill');
   assert.equal(lib.layerOf('skills/pxj/x/SKILL.md', 'p.j'), null);
-  assert.ok(lib.SKILL_TARGET_RE.test('skills/global/a-b1/SKILL.md'));
+  assert.equal(lib.layerOf('skills/global/a-b1/SKILL.md'), 'skill');
+  for (const bad of ['skills/global/A/SKILL.md', 'skills/global/a--b/SKILL.md', 'skills/global/-a/SKILL.md', 'skills/global/../SKILL.md'])
+    assert.equal(lib.layerOf(bad), null, bad);
 });
 
 test('skillName: folder name of a skill target, null otherwise', () => {

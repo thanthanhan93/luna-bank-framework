@@ -684,6 +684,15 @@ test('verify: bad skill drafts fail with skill draft / target message', () => {
   }
 });
 
+test('verify: staged skill body with frontmatter fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t, '---\nname: x\n---\nbody\n'); wDrafts(d, [draft(t)]);
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`draft ${t}: staged skill body has frontmatter`));
+});
+
 test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer target fails even for skip', () => {
   const { b, id, d, lid } = skillSetup();
   const sk = (target, skip, reason = 'r') => ({ target, skip, reason, decline_hint: 'h', claims: [lid] });

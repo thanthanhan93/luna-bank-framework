@@ -51,6 +51,18 @@ test('curate-inputs: same name in bank and system gives two lines; project skill
   ]);
 });
 
+test('curate-inputs: skills.txt lists only global and the run project bank skills', async () => {
+  clearSkills();
+  mkSkill(b, 'skills/global/g1', SK('g1', 'Global.'));
+  mkSkill(b, 'skills/p/p1', SK('p1', 'Project.'));
+  mkSkill(b, 'skills/otherproj/o1', SK('o1', 'Other.'));
+  const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk-scope'), emptyHome())).split('\n').filter(Boolean);
+  assert.deepEqual(lines, [
+    'g1 | bank:global | skills/global/g1/SKILL.md | Global.',
+    'p1 | bank:p | skills/p/p1/SKILL.md | Project.',
+  ]);
+});
+
 test('curate-inputs: skillsHome entries classified by realpath (ours skipped, framework, system), deduped with systemDir', async () => {
   clearSkills();
   const bankSkill = mkSkill(b, 'skills/global/mine', SK('mine', 'Mine.'));

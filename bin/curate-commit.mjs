@@ -54,7 +54,7 @@ export function skipDecisions(R, drafts, reports, lg) {
   const out = [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
     if (!d || typeof d !== 'object' || !d.skip) continue;
-    out.push({ layer: layerOf(d.target, R.project) || 'rule', target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
+    out.push({ layer: layerOf(d.target, R.project), target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
   }
   for (const r of Array.isArray(reports) ? reports : []) {
     if (!r || typeof r !== 'object' || r.status !== 'skip') continue;

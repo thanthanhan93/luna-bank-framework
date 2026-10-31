@@ -1,7 +1,7 @@
 // curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse, bodyOf } from './frontmatter.mjs';
+import { parse, bodyOf, FM_RE, canQuoteDesc } from './frontmatter.mjs';
 import { BANK, SKILL_DESC_MAX } from './paths.mjs';
 import { readJson } from './util.mjs';
 import { closedTargets } from './backlog.mjs';
@@ -207,10 +207,11 @@ export function verify(R, _ctx) {
               if (typeof desc !== 'string' || !desc.trim()) sk('description missing');
               else if (/[\r\n]/.test(desc)) sk('description must be one line');
               else if (desc.length > SKILL_DESC_MAX) sk(`description over ${SKILL_DESC_MAX} chars`);
-              else if (desc.includes('"') && desc.includes("'")) sk('description has both " and \' quotes');
+              else if (!canQuoteDesc(desc)) sk('description has both " and \' quotes');
               if (d.from !== undefined) sk('from not allowed');
               const staged = join(R.dir, d.target);
               const existing = join(BANK, d.target);
+              if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) bad.push(`draft ${d.target}: staged skill body has frontmatter`);
               if (existsSync(staged) && existsSync(existing)) {
                 const m = nonEmpty(bodyOf(readFileSync(existing, 'utf8')));
                 const n = nonEmpty(readFileSync(staged, 'utf8'));

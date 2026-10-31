@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setFm } from './frontmatter.mjs';
+import { setFm, quoteDesc } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
 import { readJson, writeJson, one } from './util.mjs';
 import { lessonGroups, groupSrc, layerOf, skillName } from './curate-lib.mjs';
@@ -82,13 +82,9 @@ function applyChosen(R, ctx) {
   const drafts = readJson(draftsFile);
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
-    if (
-      !d.target ||
-      !layerOf(d.target, R.project) ||
-      d.target.split('/').some(s => s === '..')
-    ) {
+    if (!d.target || !layerOf(d.target, R.project)) {
       console.error(
-        `bank: curate apply: target path outside rules/ or skills/<scope>/<name>/SKILL.md, or containing '..': ${d.target}`,
+        `bank: curate apply: target path outside rules/ or skills/<scope>/<name>/SKILL.md: ${d.target}`,
       );
       return 1;
     }
@@ -184,8 +180,6 @@ function applyChosen(R, ctx) {
           ? oldSource
           : `${oldSource}; ${quote}`;
       const layer = layerOf(d.target, R.project);
-      // skill description is always quoted: parse strips one outer quote pair without unescaping
-      const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
       const content = setFm(raw, layer === 'skill'
         ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
         : { source, created: oldCreated || now, summary: d.summary || '' });

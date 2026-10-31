@@ -581,7 +581,7 @@ test('apply --yes: skill target escaping the layer rejected, nothing written', (
     wStaged(d, t, 'body\n');
     const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
     assert.equal(r.status, 1, t);
-    assert.match(r.stderr, /outside rules\/ or skills\/<scope>\/<name>\/SKILL\.md, or containing '\.\.'/);
+    assert.match(r.stderr, /outside rules\/ or skills\/<scope>\/<name>\/SKILL\.md: /);
     assert.ok(!existsSync(join(d, 'apply.json')));
     assert.ok(!existsSync(join(b, 'x.md')) && !existsSync(join(b, 'rules/x')) && !existsSync(join(b, 'agent-skills')));
   }

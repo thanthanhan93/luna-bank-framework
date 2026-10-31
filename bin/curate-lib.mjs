@@ -12,12 +12,11 @@ export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
-const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // matches lintSkills: frontmatter name = folder name
+const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // lowercase slug; stricter than lintSkills (which only compares frontmatter name to folder name)
 const skillRe = scope => new RegExp(`^skills/(${scope})/(${SKILL_SLUG})/SKILL\\.md$`);
-export function skillTargetRe(project) {
+function skillTargetRe(project) {
   return skillRe(['global', ...(project ? [project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')] : [])].join('|'));
 }
-export const SKILL_TARGET_RE = skillTargetRe();
 // Layer a staged target belongs to: learned rule, learned skill (global or this project), or neither.
 export function layerOf(target, project) {
   if (typeof target !== 'string') return null;

@@ -46,9 +46,10 @@ const under = (p, dir) => (rp(p) + sep).startsWith(rp(dir) + sep);
 const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 
 // skills.txt lines `<name> | <owner> | <path> | <first description line>`; owner `bank:<scope>`, `framework` or `system`.
-// sources = {skillsHome, systemDir, frameworkDir}; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md.
+// sources = {skillsHome, systemDir, frameworkDir}; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md,
+// scope `global` and the run's project only (the scopes verify/apply accept via layerOf).
 // Order bank, framework, system (then name); deduped by realpath; the same name under two owners keeps both lines.
-export function skillLines(sources, bank) {
+export function skillLines(sources, bank, project) {
   const seen = new Set(), rows = [];
   const add = (owner, name, dir, path) => {
     const real = rp(dir);
@@ -56,7 +57,7 @@ export function skillLines(sources, bank) {
     seen.add(real);
     rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
   };
-  for (const scope of dirs(join(bank, 'skills')))
+  for (const scope of dirs(join(bank, 'skills')).filter(s => s === 'global' || s === project))
     for (const name of dirs(join(bank, 'skills', scope)))
       if (existsSync(join(bank, 'skills', scope, name, 'SKILL.md')))
         add(`bank:${scope}`, name, join(bank, 'skills', scope, name), `skills/${scope}/${name}/SKILL.md`);
@@ -88,7 +89,7 @@ export function curateInputs(R, ctx, opts = {}) {
     skillsHome: opts.skillsHome ?? skillsHome(),
     systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
     frameworkDir: opts.frameworkDir ?? FRAMEWORK_SKILLS_DIR,
-  }, BANK);
+  }, BANK, R.project);
   writeFileSync(join(R.dir, 'skills.txt'), skills.map(s => `${s}\n`).join(''));
   return 0;
 }
