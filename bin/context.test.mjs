@@ -159,6 +159,8 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
   assert.match(ext, /`keep: false` only for a stub `signals:` line/, 'keep:false limited to circumstantial stub signals');
+  assert.match(ext, /Read[^\n]*offset[^\n]*limit/, 'extractor reads a transcript line with Read offset/limit');
+  assert.doesNotMatch(ext, /sed -n/, 'extractor needs no Bash: no sed | jq on transcripts');
   const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
   assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
