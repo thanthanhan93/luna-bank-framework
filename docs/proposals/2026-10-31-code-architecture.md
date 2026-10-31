@@ -235,3 +235,8 @@ Before each merge run one live smoke of the hot commands (`context rules|index|g
 1. **`tools/` imports.** `tools/session-audit.mjs:6` already imports `bin/time.mjs`. May `tools/` import `bin/infra` only, or nothing?
 2. **`log-stub` and `source/`.** `log-stub` is hot and needs `source/` readers; 3B says hot features import only entity and infra. Allow `source/` for hot features, or move `SOURCES` selection into an entity?
 3. **`context agent` and `buildRolePrompt`.** `bin/cmd/context.mjs:4` imports it from `curate-lib` (a cold flow helper) on the hot `context` command. Place it in an entity (role prompt schema) or keep `context agent` as a lazy sub-branch?
+
+Decided in step 4 (features):
+1. **`tools/` imports.** Decided: `tools/` may import `bin/infra` only. Reason: `tools/session-audit.mjs` needs only `today()` from `infra/time`; entity and feature are bank internals. Encoded in `bin/map.test.mjs` `structure[tools]`.
+2. **`log-stub` and `source/`.** Decided: hot features may import `source/`; otherwise they import only entity and infra. Reason: `log-stub` is the only reader of transcripts, and `source/` imports only infra, so it adds no cold code. Encoded in `structure[hotpath]` (`HOT_LAYERS`).
+3. **`context agent` and `buildRolePrompt`.** Decided: `context agent` stays a lazy sub-branch: `bin/cmd/context.mjs` does `await import('../feature/curate/lib.mjs')` only inside the `agent` branch; `buildRolePrompt` stays in `feature/curate/lib.mjs`. Reason: the helper is a cold curate flow, not a file format, so an entity would be a thin wrapper.
