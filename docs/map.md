@@ -25,7 +25,7 @@ Node CLI (`bin/bank.mjs` dispatch via `bin/registry.mjs` and `bin/cmd/`, plus fl
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
-- `SessionStart`: `hooks/hooks.json` runs `bank.mjs context glossary`, then `context protocol`, then `context rules`, then `context index` (four commands, each with its own 10,000-char stdout cap); `glossaryOutput()`, `protocolOutput()`, `rulesOutput()` and `indexOutput()` print the glossary, protocol, rules, the claimed backlog item and the knowledge index to stdout (injected into the session). Every rule loads here; no `paths:` rules (see `docs/proposals/2026-10-25-drop-paths-rules.md`). See `protocol/protocol.md`.
+- `SessionStart`: `hooks/hooks.json` runs `bank.mjs context glossary`, then `context protocol`, then `context rules`, then `context index` (four commands, each with its own 10,000-char stdout cap); `glossaryOutput()`, `protocolOutput()`, `rulesOutput()` and `indexOutput()` print the glossary, protocol, rules, the claimed backlog item and the knowledge index to stdout (injected into the session). Every rule loads here; no `paths:` rules (see `docs/proposals/2026-10-25-drop-paths-rules.md`). See `protocol/protocol.md`. `log-sweep --bg` also runs at `SessionStart` (Claude Code hook, opencode plugin setup, pi `session_start`; detached, no stdout) and stubs idle sessions of the last 7 days that no end hook recorded.
 - `UserPromptSubmit` and `Stop`: `context-guard` reads hook JSON on stdin; `contextGuard()` warns on stdout once the transcript passes `CTX_WARN` tokens and keeps a per-session marker file. On `UserPromptSubmit` it also runs `turnNudge()`: every 10th user turn, when the bank has no work log newer than the counter's birth (session start), a one-line nudge to write the log goes out as `additionalContext` (per-session counter file in `os.tmpdir()`).
 - `PreCompact`: `log-stub` then `context-guard`; `contextGuard()` clears the session marker.
 - `PreToolUse`: `git-guard`; `gitGuard()` answers with JSON `permissionDecision: deny` on stdout; on `git worktree add` with no claimed backlog item naming the branch (claim file owner = branch), it sends a one-line reminder as `additionalContext` instead (not a deny).
@@ -92,6 +92,7 @@ Entry points:
   - `bin/stub-opencode.mjs` (leaf): opencode session source for the log stub: `ses_` ids, `opencode session export`, export to normalized records (`read` tool mapped to `Read`); exports `applies(h, sid)` and `read(h, sid)`.
   - `bin/stub-pi.mjs` (leaf): pi session source: session JSONL to normalized records (`read` mapped to `Read`); exports `applies(h, sid)` and `read(h, sid)`.
   - `bin/stub-files.mjs` (leaf): `files modified:`/`files read:` rendering: `renderFiles()`; owns the 4 KB cap and the read-entry limit.
+  - `bin/sweep.mjs`: sweep of sessions whose end hook never ran: `sweep()` (lock `.cache/sweep.lock`, at most `SWEEP_CAP` per run, replays each through `logStub()` as a sweep event), `eligible()` (idle gate plus no record or `closed:` before the last transcript record), `indexStubs()` (id8 to `closed:` over `work/<p>/log` stubs), `readSeen()`/`markSeen()` (ledger `.cache/sweep-seen`); imports the Claude Code and pi sources (`list()`), `bin/stub.mjs` and `bin/logs.mjs`.
   - `bin/stub.mjs`: generic stub writer + `SOURCES` pick of a session source: `logStub()`; internal `stubRun()` (creates the stub and rewrites it on every run, never removes it; keeps `curated:` while signals are unchanged); `scanSession()` collects files read/modified; sources hand it normalized records per the contract in its header comment.
   - `bin/secrets.mjs`: secret-scan regexes: `SECRETS` (incl. the `env assignment` rule: `NAME=value` with PASSWORD/SECRET/TOKEN/KEY in NAME); used by `bin/stub.mjs` (redaction), `bin/check.mjs` (lint) and `bin/sync.mjs` (snapshot hold-back).
   - `bin/time.mjs`: local date formatting helpers, zero dependencies: `today()`; used by `bin/sync.mjs`, `bin/curate-apply.mjs`, `bin/backlog.mjs`.
@@ -116,7 +117,7 @@ Entry points:
   - `setup`: loaded from `bin/cmd/setup.mjs` by dynamic import of `bin/setup.mjs`; `--dry` previews.
   - `uninstall`: loaded from `bin/cmd/uninstall.mjs` by dynamic import of `bin/uninstall.mjs`; `--dry` previews.
   - `ui`: loaded from `bin/cmd/ui.mjs` by dynamic import of `bin/serve.mjs`.
-  - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
+  - `log-stub`: `logStub()`; `log-sweep [--bg]`: `sweep()` (stubs for sessions whose end hook never ran; contract: `docs/spec/memory/adapters.md`); `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `context-guard`: `contextGuard()`; `git-guard`: `gitGuard()`.
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
