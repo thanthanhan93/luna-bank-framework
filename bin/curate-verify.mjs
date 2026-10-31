@@ -1,5 +1,5 @@
 // curate verify: check writer reports, false receipts, staged draft rule files, and claim id invariants.
-import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from './frontmatter.mjs';
 import { BANK } from './paths.mjs';
@@ -106,6 +106,16 @@ export function verify(R, _ctx) {
       }
     } else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) {
       bad.push(`false receipt: ${r.status} ${slug} but ${path} changed during run`);
+    }
+  }
+
+  // Staged run: every note file under stage/knowledge must be named by a manifest entry (a writer orphan is invisible to commit).
+  if (R.staged) {
+    const listed = new Set(okReports.map(reportPath));
+    let files = [];
+    try { files = readdirSync(join(noteRoot(R), 'knowledge'), { recursive: true }); } catch {}
+    for (const f of files.map(String).filter(f => f.endsWith('.md')).sort()) {
+      if (!listed.has(`knowledge/${f}`)) bad.push(`orphan staged note knowledge/${f}: not in writer manifest`);
     }
   }
 

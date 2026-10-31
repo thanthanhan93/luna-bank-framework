@@ -662,3 +662,13 @@ test('verify: staged skip whose staged file changed during run fails', () => {
   const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout + r.stderr, /changed during run/);
 });
+
+test('verify: staged note file missing from the writer manifest is an orphan error', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
+  stagedTouch(d, 'knowledge/p/orphan-note.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /orphan staged note knowledge\/p\/orphan-note\.md: not in writer manifest/);
+  assert.doesNotMatch(r.stdout, /orphan staged note knowledge\/p\/note-one\.md/);
+});
