@@ -30,6 +30,46 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 
 Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 lines, padded with real irrelevant lessons. Pick the smallest budget whose pass rates hold. The result goes to `RULES_MAX` in `bin/check.mjs`; the other budget constants in `bin/context.mjs`.
 
+## Token cost
+
+Recall alone hides what retrieval costs; the eval also reports tokens per retrieval and the useful share of them.
+`eval/tokens.mjs` owns estimation and usefulness (`est`, `usageOf`, `pairResults`, `usefulOf`, `costOf`, `fmtCost`).
+
+| Metric | Definition | Measured where |
+|---|---|---|
+| `est` | `ceil(chars/4)`; no tokenizer | `eval/tokens.mjs`, everywhere below |
+| surface bytes / `est` | size of each start surface: glossary, protocol, rules, index, `rules/global/*.md` | `eval/cost.mjs` |
+| `tok/q` | `est` of `formatPlain({status, hits})` per query | `eval/search.mjs` |
+| `tok_in`, `tok_out`, `usd`, `turns` | from the stream-json `result` event `usage` and `total_cost_usd` | `eval/run.mjs` live |
+| `ret_tok` | `est` of retrieval tool results: INDEX + knowledge reads and searches | `eval/run.mjs` live |
+| `useful%` | useful retrieval tokens / `ret_tok` | live and search eval |
+| `reached` | 1 if any gold file was Read/cat or named in a search hit/rg line, else 0 | live, `usefulOf` |
+
+Useful rule:
+- A unit is useful if it is a Read or whole `cat`/`head` of a gold file.
+- A search hit block or rg/grep line naming a gold path is useful.
+- The gold note's INDEX row is useful.
+- A repeat read of the same file counts as total only.
+- Gold matches by bank-relative suffix: tool-call paths are absolute under the temp bank, gold keys are `knowledge/<proj>/<file>` or `work/<proj>/docs/<file>`.
+
+Gold:
+- Each retrieval case lists its gold note paths in `eval/questions.mjs`; cases without gold report cost only (`n/a`).
+- Temporal gold is both notes (old and new), because the new note also holds the old value.
+- The dry run asserts every gold path is a key of the case fixture.
+
+Notes:
+- `usd` excludes haiku judge spend.
+- Fixed start overhead (protocol, glossary, rules, global rules) is outside the `useful%` ratio, which counts INDEX + knowledge retrieval tokens only.
+  Reason: ADR 0037:9 prices rules by load cost separately; folding them in would hide any gain from cheaper retrieval.
+- Notes filtered from the INDEX (`invalid_at`) have INDEX usefulness 0.
+- `est` is chars/4 and may differ from real tokens; the README records the calibration or states it unmeasured.
+
+Static start-surface cost, no model:
+
+```
+node eval/cost.mjs [--bank path] [--project name] [--query q] [--json]
+```
+
 ## Reference
 
 | Item | Value |
