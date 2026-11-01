@@ -131,6 +131,21 @@ test('index: over the 120-line cap (header counts) collapses visibly, never drop
   }
 });
 
+test('index: boundary at 119/120/121 total lines (header + rows): 119 and 120 list every row, 121 collapses', () => {
+  // indexOver: rows (scope headers + note rows) > INDEX_MAX - 1 = 119 collapses; output = 1 head line + rows
+  const at = (total) => {
+    const bank = tmp(), repo = mkrepo('p7'), n = total - 2; // n notes + '## p7' header + head = total
+    for (let i = 0; i < n; i++) put(bank, `knowledge/p7/n${String(i).padStart(3, '0')}.md`, note('s'));
+    return run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  };
+  let o = at(119);
+  assert.equal(o.length, 119); assert.equal(o.filter(l => l.startsWith('- n')).length, 117); assert.match(o[o.length - 1], /n116:/);
+  o = at(120);
+  assert.equal(o.length, 120); assert.equal(o.filter(l => l.startsWith('- n')).length, 118); assert.match(o[o.length - 1], /n117:/);
+  o = at(121);
+  assert.equal(o.length, 2); assert.match(o[1], /^- knowledge\/p7: 119 notes \(n000, n001, /);
+});
+
 test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   const bank = tmp(), repo = mkrepo('p-ref');
   const o = run(bank, repo, 'context', 'protocol').stdout;
