@@ -44,11 +44,12 @@ export const backlogOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\//);
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
-export const ID_MAX = 60; // max item id length; the one owner of the cap (slug() and okId())
-export const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, ID_MAX).replace(/^-|-$/g, '');
+export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
+export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
 export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
 export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
-export const okId = id => id.length <= ID_MAX && new RegExp(`^${ITEM_ID}$`).test(id);
+export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
+export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
 export function items(proj) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];

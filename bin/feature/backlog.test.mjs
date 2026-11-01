@@ -316,6 +316,24 @@ test('backlog add: --id over 60 chars exits 2 and writes no file; 60 chars works
   assert.equal(k.status, 0); assert.equal(k.stdout.trim(), ok);
 });
 
+test('backlog add: long title default id fits 60 chars, no trailing dash', () => {
+  const bank = tmp(), repo = mkrepo('bl16');
+  const r = run(bank, repo, 'backlog', 'add', 'feat', 'internationalization infrastructure modernization experimentation observability');
+  assert.equal(r.status, 0, r.stderr);
+  const id = r.stdout.trim();
+  assert.ok(id.length <= 60, id); assert.match(id, /^feat-internationalization-infrastructure-.*[a-z0-9]$/);
+  assert.equal(existsSync(join(bank, `work/bl16/backlog/${id}.md`)), true);
+});
+
+test('backlog: lookup of an existing item with a 70-char id still resolves (length is not checked)', () => {
+  const bank = tmp(), repo = mkrepo('bl17');
+  const id = 'c'.repeat(70);
+  put(bank, `work/bl17/backlog/${id}.md`, '# long\n');
+  const r = run(bank, repo, 'backlog', 'drop', id);
+  assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /^dropped c{70}/);
+  assert.equal(existsSync(join(bank, `work/bl17/backlog/${id}.md`)), false);
+});
+
 
 test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
   const bank = tmp();
