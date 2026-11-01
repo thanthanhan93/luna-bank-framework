@@ -96,6 +96,14 @@ test('check: budget, frontmatter, url source failures', () => {
   for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
+test('check: a rule file without frontmatter is reported, exit 1', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/plain.md', 'just text\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /rules\/global\/plain\.md: rule needs frontmatter \(source:, created:\)/);
+});
+
 test('check: rules budget counts body lines, not frontmatter', () => {
   const bank = tmp();
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
@@ -134,7 +142,7 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
 
 test('check: rules over 100 lines warns, exit 0', () => {
   const bank = tmp();
-  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  put(bank, 'rules/global/big.md', '---\nsource: s\ncreated: 2026-01-01\n---\n' + 'l\n'.repeat(101));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
 });

@@ -12,8 +12,8 @@ const inBank = (bank, code) => {
   return r.stdout.trim();
 };
 
-test('ruleProblems: a plain rule (no frontmatter) has no problems', () => {
-  assert.deepEqual(ruleProblems(R, null), []);
+test('ruleProblems: a rule without frontmatter is a problem', () => {
+  assert.deepEqual(ruleProblems(R, null), [`${R}: rule needs frontmatter (source:, created:)`]);
 });
 
 test('ruleProblems: a complete lesson has no problems', () => {

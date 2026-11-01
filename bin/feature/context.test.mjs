@@ -10,6 +10,7 @@ const { OC_MAX } = ctx, SKILLS_MAX = ctx.SKILLS_MAX;
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n'; // frontmatter every rule file needs
 
 test('project identity: repo, worktree, non-git', () => {
   const bank = tmp(), repo = mkrepo('myproj');
@@ -268,21 +269,21 @@ test('budget: --global rules above 10k not truncated; CC and opencode rules shed
   const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
   const chk = () => run(bank, repo, 'check').stdout;
   put(bank, 'knowledge/p6/a.md', note('ok'));
-  put(bank, 'rules/global/big.md', 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
   const g = run(bank, repo, 'context', 'rules', '--global').stdout;
   assert.ok(g.length > 10000 && g.length < OC_MAX); assert.doesNotMatch(g, /truncated/);
   assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
-  put(bank, 'rules/global/big.md', 'x'.repeat(16000 - base) + '\n');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(16000 - base) + '\n');
   assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
-  put(bank, 'rules/global/big.md', 'x'.repeat(OC_MAX - base) + '\n');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(OC_MAX - base) + '\n');
   const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, new RegExp(`limit ${OC_MAX}`)); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
   const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
   assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < OC_MAX); assert.doesNotMatch(gs, /truncated/); // glossary + protocol + rules --global + index
   // opencode budget counts the glossary and protocol: a rule that fits only if they were free is shed; one that fits with them stays loaded
   const room = OC_MAX - ix.length - pr.length;
-  put(bank, 'rules/global/big.md', 'x'.repeat(room - 100) + '\n');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(room - 100) + '\n');
   const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < OC_MAX);
-  put(bank, 'rules/global/big.md', 'x'.repeat(room + 100) + '\n');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(room + 100) + '\n');
   const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < OC_MAX);
   put(bank, 'rules/global/big.md', 'ok\n');
   const pb = run(bank, repo, 'context', 'rules').stdout.length;
@@ -389,7 +390,7 @@ test('rules --global leaves room for the skills section', () => {
   put(bank, 'knowledge/sk7/a.md', note('ok'));
   const sk = run(bank, repo, 'context', 'skills').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
   assert.ok(sk.length > 3000, `skills output ${sk.length}`);
-  put(bank, 'rules/global/big.md', 'x'.repeat(OC_MAX) + '\n');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(OC_MAX) + '\n');
   const gs = run(bank, repo, 'context', 'rules', '--global').stdout;
   assert.match(gs, /not loaded \(budget\)/);
   assert.ok(gs.length + ix.length + pr.length + sk.length <= OC_MAX, `total ${gs.length + ix.length + pr.length + sk.length}`);
