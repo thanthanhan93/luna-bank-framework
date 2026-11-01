@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, stubSec, stubBody, stubText } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubSec, stubBody, stubText } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -57,4 +57,37 @@ test('stubSec / stubBody / stubText: golden stub text, no assistant final', () =
   assert.equal(stubText({ event: 'SessionEnd', wrote: false, sid: 'sess-1', transcript: '/t.jsonl', cwd: '/w', branch: 'main', body, sig }),
     '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
   assert.match(stubText({ event: 'PreCompact', wrote: true, sid: 's', transcript: 't', cwd: 'c', branch: 'b', body, sig: '' }), /^# Log stub \(PreCompact\): session wrote a log; transcript for signals only\n[\s\S]*\nCurator: the log covers this session; read only the signals\. \/curate marks this stub `curated:`; nothing deletes it\.\n$/);
+});
+
+test('renderFiles: modified entries with t<k> L<n>, sub tagged without t<k>, reads plain, no intent', () => {
+  const snip = (t, n) => t.slice(0, n);
+  assert.equal(renderFiles([{ path: '/a.ts', t: 2, L: 41, sub: false }, { path: '/s.ts', t: null, L: null, sub: true }], ['/b.ts'], snip),
+    'files modified:\n- /a.ts t2 L41\n- /s.ts (sub)\nfiles read:\n- /b.ts\n');
+  assert.equal(renderFiles([], [], snip), '');
+  assert.equal(renderFiles([], ['/b.ts'], snip), 'files read:\n- /b.ts\n');
+  assert.equal(renderFiles([{ path: '/a.ts', t: 1, L: 3, sub: false }], [], snip), 'files modified:\n- /a.ts t1 L3\n');
+  assert.match(renderFiles([{ path: '/' + 'p'.repeat(300), t: 1, L: 3, sub: false }], [], snip), /^files modified:\n- \/p{199} t1 L3\n$/, 'path goes through snip(path, 200)');
+});
+
+test('renderFiles: reads deduped, at most READ_MAX shown as first 8 + omitted marker + last 7', () => {
+  const snip = (t, n) => t.slice(0, n);
+  const out = renderFiles([], [...Array.from({ length: 30 }, (_, i) => `/r${i}`), '/r0'], snip).split('\n');
+  assert.equal(READ_MAX, 15);
+  assert.deepEqual(out, ['files read:', ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => `- /r${i}`), '- (+15 omitted)', ...[23, 24, 25, 26, 27, 28, 29].map(i => `- /r${i}`), '']);
+});
+
+test('renderFiles: one 4 KB cap, modified entries first, first and last kept, (+k omitted)', () => {
+  const snip = (t, n) => t.slice(0, n);
+  const mod = Array.from({ length: 200 }, (_, i) => ({ path: `/repo/${'d'.repeat(70)}/f${i}.ts`, t: 1, L: i + 1, sub: false }));
+  const out = renderFiles(mod, ['/r1.ts', '/r2.ts'], snip);
+  assert.equal(FILES_CAP, 4096);
+  assert.ok(Buffer.byteLength(out) <= FILES_CAP, `${Buffer.byteLength(out)} bytes`);
+  assert.match(out, /^files modified:\n- \/repo\/d+\/f0\.ts t1 L1\n/);
+  assert.match(out, /\/f199\.ts t1 L200\n(?:files read:\n(?:- .*\n)*)?$/);
+  const k = +out.match(/\(\+(\d+) omitted\)/)[1];
+  assert.equal(out.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 200 - k, 'marker count matches the dropped entries');
+  // read entries are cut before modified ones: small modified list keeps all its entries even with many long reads
+  const small = renderFiles(mod.slice(0, 3), Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(400)}${i}`), (t, n) => t.slice(0, n));
+  assert.ok(Buffer.byteLength(small) <= FILES_CAP);
+  assert.equal(small.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 3);
 });
