@@ -41,12 +41,12 @@ test('check: scopes to the cwd repo project, global still checked', () => {
   assert.match(r.stdout, /size global:/); assert.match(r.stdout, /size p:/);
 });
 
-test('check: size info line per scope, exit 0, no opencode warn', () => {
+test('check: size info line per scope, exit 0', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
   assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
@@ -426,19 +426,42 @@ const skillsBank = (withSkills) => {
 };
 const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
 
-test('check counts project skills in the opencode total', () => {
+test('check warns, never fails, when rules + index + skills pass 20000', () => {
+  const over = tmp(), under = tmp();
+  put(over, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  put(under, 'rules/global/mid.md', FM + 'x'.repeat(15000));
+  const r = checkIn(over, tmp());
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: context total \(global\): rules \+ index \+ skills \d+ chars, warn at 20000$/m);
+  assert.doesNotMatch(r.stdout, /^(?!warn: ).*context total/m);
+  const u = checkIn(under, tmp());
+  assert.equal(u.status, 0);
+  assert.doesNotMatch(u.stdout, /context total/);
+});
+
+test('check total is rule bodies + index + skills only', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
+  put(bank, 'rules/p/r.md', FM + 'x'.repeat(500));
+  put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
+  put(bank, 'work/p/log/2026-01-01-0100-x.md', 'l'.repeat(3000));
+  const r = checkIn(bank, mkrepo('p'));
+  assert.match(r.stdout, /^size p: .*, total rules \+ index \+ skills 1500 chars$/m);
+});
+
+test('check total grows by exactly the skills chars when skills exist', () => {
   const repo = mkrepo('p');
-  const without = checkIn(skillsBank(false), repo);
-  assert.equal(without.status, 0);
-  assert.doesNotMatch(without.stdout, /opencode context/);
-  const r = checkIn(skillsBank(true), repo);
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+  const total = r => Number(r.stdout.match(/^size p: .*, total rules \+ index \+ skills (\d+) chars$/m)[1]);
+  const without = checkIn(skillsBank(false), repo), withS = checkIn(skillsBank(true), repo);
+  assert.equal(without.status, 0); assert.equal(withS.status, 0);
+  const sk = Number(withS.stdout.match(/^size p: .*, skills (\d+) chars, total/m)[1]);
+  assert.ok(sk > 0);
+  assert.equal(total(withS) - total(without), sk);
 });
 
 test('check size line mentions skills', () => {
   const r = checkIn(skillsBank(true), mkrepo('p'));
-  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
+  assert.match(r.stdout, /^size p: .*, skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m);
 });
 
 test('check: learned-skill descriptions over 10000 warn, exit 0', () => {

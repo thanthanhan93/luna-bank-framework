@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from '../testkit.mjs';
 import * as ctx from './context.mjs';
-const { OC_MAX } = ctx, SKILLS_MAX = ctx.SKILLS_MAX;
+const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -344,6 +344,7 @@ test('context skills exits 0 on an unreadable skill file', () => {
 
 test('context skills caps at SKILLS_MAX lines', () => {
   assert.equal(SKILLS_MAX, 40);
+  assert.ok(!('OC_MAX' in ctx) && !('CONTEXT_MAX' in ctx));
   const bank = tmp(), repo = mkrepo('sk5');
   for (let i = 0; i < 60; i++) put(bank, `skills/sk5/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
   const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
@@ -387,7 +388,7 @@ test('context rules loads all rules', () => {
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
-  const base = run(bank, repo, 'context', 'rules').stdout.length, each = Math.floor((9500 - base) / 4); // total ~9500: above the old 9000 shed budget, below the 10000 cap
+  const base = run(bank, repo, 'context', 'rules').stdout.length, each = Math.floor((9500 - base) / 4); // total ~9500: above the old 9000 budget, below the 10000 cap
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
