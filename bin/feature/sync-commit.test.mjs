@@ -234,7 +234,7 @@ test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeo
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/); // sequential, sync runs even if log-stub fails
 });
 
-test('hooks.json: SessionStart skips glossary, protocol and index on resume', () => {
+test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules, works and skills run on resume', () => {
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);
@@ -242,7 +242,7 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume', ()
   assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
   assert.ok(ss[1].matcher.includes('resume'));
-  assert.deepEqual(names(ss[1]), ['context rules', 'context skills']);
+  assert.deepEqual(names(ss[1]), ['context rules', 'context works', 'context skills']);
   assert.deepEqual(names(ss[2]), ['skills-sync']);
 });
 
