@@ -4,7 +4,7 @@ Goal (user's words): "làm task này orchestrate-fixes-from-oct-31-audit-severit
 Backlog intent: each candidate fix (severity-threshold stop, telemetry channel, PreCompact log gate, flaky-timeout root fix) has a merged PR or a recorded rejection with its reason.
 
 Source: `~/bank/work/luna-bank-framework/docs/2026-10-31-overnight-session-audit.md` (candidate fixes L321-356, L424-432; tradeoffs L452-471; lessons L434-450) and criteria `2026-10-31-session-audit-criteria-spec.md`.
-Editable targets in this repo: `agent-skills/orchestrate/SKILL.md` (57 lines), `agents/critic.md` (31 lines), hooks under `hooks/`, `bin/`.
+Editable targets in this repo: `agent-skills/orchestrate/SKILL.md`, `agents/critic.md`, hooks under `hooks/`, `bin/`.
 Fix 2 (flaky timeout) already landed in PR #204.
 
 ## Candidate fixes (evidence from the audit)
@@ -24,13 +24,21 @@ Fix 2 (flaky timeout) already landed in PR #204.
 | 8, 13 | telemetry JSONL incl. handback channel | audit costs ~15 min/54k tokens; "a direction" | new module + hooks |
 | 4 | merge docs-fix into code-fix call | class 4 already improved | SKILL |
 
-## Options
+## Decision
 
-| Option | What it does | Gain | Cost/risk |
-|---|---|---|---|
-| A | One PR: fixes 9/18, 10, 15, 14 as SKILL/critic text edits; all other fixes recorded deferred or rejected, each with reason | Evidence-backed fixes shipped; small diff; closes item | Defers severity stop, telemetry, PreCompact gate |
-| B | A plus fix 1 (severity-threshold stop) and fix 11 (plan review enforced) | Covers the item's title fix | Fix 1 has no evidence at current scope; adds SKILL text |
-| C | A plus telemetry JSONL (8, 13) as code + hooks | Cheaper audits long term | Large; direction undecided; new module to maintain |
-| D | Nothing shipped; record rejections only | Zero risk | Does not improve the system; no PR with change |
+Chosen: option A narrowed. Both critics ranked A first; their M and L findings are applied.
 
-Each fix without a shipped change gets a recorded rejection or deferral reason in the PR body (and the backlog item Todo).
+Shipped, in `agent-skills/orchestrate/SKILL.md`:
+- Fix 9/18: edge-case gap only (step 3). The file-list part is already in step 3 and the global `implementer-brief` skill.
+- Fix 10 and 15: structural rules in steps 5 and 6, not in `agents/critic.md`. It already says Run, was last changed 2026-10-27 and still failed. It is also not live on merge.
+
+Rejected for now (audit file `~/bank/work/luna-bank-framework/docs/2026-10-31-overnight-session-audit.md` line refs):
+- **14 stacked-PR**: step 6 already has a Stacked PR rule; seen once, L448 waits for a second occurrence.
+- **16, 17, 12**: seen once, L448. Fix 12 also widens the security surface, L459.
+- **1 severity-threshold stop**: value low at current scope, L438, L463. Step 5 already treats only `[high]` as blocking and caps rounds.
+- **3 and 11**: they conflict, decide together, L465. Plan review already runs in step 2 when a plan is written.
+- **5, 6, 7**: classes 5-7 not seen in the Nov 1 pass, L379-381, L466.
+- **8, 13 telemetry**: a direction, not decided, L337, L450.
+- **4**: class 4 already improved, L469.
+
+Fix 2 already landed in PR #204.
