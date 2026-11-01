@@ -26,7 +26,9 @@ function piRecords(file) {
       const content = m.content.flatMap(x => {
         if (x?.type !== 'toolCall') return [x];
         const a = x.arguments || {}, n = String(x.name).toLowerCase();
-        const input = n === 'write' || n === 'edit' ? { file_path: resolve(cwd || '.', String(a.path || a.filePath || a.file_path || '')), content: a.content }
+        const filePath = () => resolve(cwd || '.', String(a.path || a.filePath || a.file_path || ''));
+        const input = n === 'write' || n === 'edit' ? { file_path: filePath(), content: a.content }
+          : n === 'read' ? { file_path: filePath() }
           : n === 'bash' ? { command: a.command } : a;
         return [{ type: 'tool_use', id: x.id, name: NAMES[n] || x.name, input }];
       });

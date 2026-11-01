@@ -185,3 +185,15 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.ok(s6);
   assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
 });
+
+test('opencode source: read tool maps to Read with absolute file_path; no path emits only the tool_result', () => {
+  const oc = fakeOpencode();
+  const tool = (id, input) => ({ type: 'tool', id, name: 'read', state: { status: 'completed', input }, time: { completed: 1200 } });
+  writeFileSync(oc.fixPath, JSON.stringify({ messages: [
+    { type: 'assistant', time: { created: 1100 }, content: [tool('t9', { filePath: '/abs/x.ts' }), tool('t10', {})] },
+  ] }));
+  const r = oc.withPath(() => read({}, 'ses_aaaaaaaa55555555'));
+  const uses = r.records.flatMap(o => o.message.content).filter(x => x.type === 'tool_use');
+  assert.deepEqual(uses, [{ type: 'tool_use', id: 't9', name: 'Read', input: { file_path: '/abs/x.ts' } }]);
+  assert.equal(r.records.filter(o => o.message.content[0].type === 'tool_result').length, 2);
+});

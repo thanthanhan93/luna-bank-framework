@@ -61,7 +61,7 @@ test('claude source: missing transcript file -> records [] no throw; command mar
   assert.equal(applies({}, 'ses_x'), false);
   writeFileSync(tr, jl(uRec('hi')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
-  assert.deepEqual(r, { records: r.records, id8: 'abcdef12', pointer: tr, signalEveryRun: false });
+  assert.deepEqual(r, { records: r.records, id8: 'abcdef12', pointer: tr, signalEveryRun: false, gitBranch: '' });
   assert.equal(r.records.length, 1);
 });
 
@@ -85,4 +85,14 @@ test('claude source: /clear markup, local-command caveat and stdout records get 
   ));
   const r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.deepEqual(r.records.map(o => !!o._noise), [true, true, true, true, false, false]);
+});
+
+test('claude source: gitBranch = last non-HEAD value among main lines, else empty', () => {
+  const d = tmp(), tr = join(d, 't.jsonl');
+  writeFileSync(tr, jl(uRec('go', { gitBranch: 'feat-a' }), aRec('plan', { gitBranch: 'feat-a' }), uRec('end', { gitBranch: 'HEAD' })));
+  assert.equal(read({ transcript_path: tr }, 'sid-1234').gitBranch, 'feat-a');
+  writeFileSync(tr, jl(uRec('go', { gitBranch: 'HEAD' }), aRec('plan')));
+  assert.equal(read({ transcript_path: tr }, 'sid-1234').gitBranch, '');
+  writeFileSync(tr, jl(uRec('go')));
+  assert.equal(read({ transcript_path: tr }, 'sid-1234').gitBranch, '');
 });

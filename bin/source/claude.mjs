@@ -62,6 +62,9 @@ function claudeRecords(h) {
 
 export function applies(h, sid) { return !!h.transcript_path; }
 
+// gitBranch: last non-empty, non-HEAD value among main transcript lines (the stub falls back to it when the cwd is gone).
 export function read(h, sid) {
-  return { records: claudeRecords(h), id8: sid.slice(0, 8), pointer: h.transcript_path, signalEveryRun: false };
+  const records = claudeRecords(h), main = records.filter(o => !o._sub);
+  const gitBranch = main.map(o => o.gitBranch).reverse().find(b => b && b !== 'HEAD') || '';
+  return { records, id8: sid.slice(0, 8), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
 }
