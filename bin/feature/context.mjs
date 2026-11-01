@@ -12,7 +12,7 @@ import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../e
 import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn.
-export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, RULES_WARN = 10000, OC_MAX = 28000;
+export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, OC_MAX = 28000;
 const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.

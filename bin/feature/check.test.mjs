@@ -440,3 +440,21 @@ test('check size line mentions skills', () => {
   const r = checkIn(skillsBank(true), mkrepo('p'));
   assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
 });
+
+test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
+  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(250)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
+  const over = checkIn(mkSkills(tmp(), 'global', 41), tmp());
+  assert.equal(over.status, 0);
+  assert.match(over.stdout, /^warn: skills \(global\): learned descriptions total 10250 chars, warn at 10000$/m);
+  const under = checkIn(mkSkills(tmp(), 'global', 39), tmp());
+  assert.equal(under.status, 0);
+  assert.doesNotMatch(under.stdout, /learned descriptions total/);
+  const split = checkIn(mkSkills(mkSkills(tmp(), 'global', 20), 'p', 21), mkrepo('p'));
+  assert.equal(split.status, 0);
+  assert.match(split.stdout, /warn: skills \(p\): .* 10250 chars/);
+  assert.doesNotMatch(split.stdout, /warn: skills \(global\)/);
+  const globalOver = checkIn(mkSkills(mkSkills(tmp(), 'global', 41), 'p', 3), mkrepo('p'));
+  assert.equal(globalOver.status, 0);
+  assert.equal(globalOver.stdout.match(/warn: skills \(global\)/g).length, 1);
+  assert.doesNotMatch(globalOver.stdout, /warn: skills \(p\)/);
+});
