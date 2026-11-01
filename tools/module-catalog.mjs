@@ -18,7 +18,7 @@ const cut = (s) => {
   return `${head.slice(0, head.lastIndexOf(' '))}…`;
 };
 
-const role = (file, layer, src) => {
+const role = (layer, src) => {
   const first = src.split('\n').find((l, i) => !(i === 0 && l.startsWith('#!')) && l.trim() !== '');
   if (first?.startsWith('//')) return cut(first.replace(/^\/\/\s*/, ''));
   const feat = layer === 'cmd' && src.match(/\.\.\/feature\/([\w/-]+)\.mjs/);
@@ -34,7 +34,7 @@ const walk = (root, dir) =>
 
 export function catalog(root = REPO) {
   return LAYERS.flatMap((layer) =>
-    walk(root, `bin/${layer}`).sort().map((path) => ({ path, layer, role: role(path, layer, readFileSync(join(root, path), 'utf8')) })));
+    walk(root, `bin/${layer}`).sort().map((path) => ({ path, layer, role: role(layer, readFileSync(join(root, path), 'utf8')) })));
 }
 
 const id = (p) => p.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
