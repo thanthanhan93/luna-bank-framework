@@ -65,7 +65,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 ## Annotated directory tree
 
-- `adapters/`: opencode and pi ports (`adapters/opencode/`, `adapters/pi/`); touch when changing hook behavior, to keep parity. Known gaps (`docs/spec/memory/adapters.md`): opencode has no `git-guard`; the 10th-turn log nudge (`turnNudge()`) runs on Claude Code only.
+- `adapters/`: opencode and pi ports (`adapters/opencode/`, `adapters/pi/`); touch when changing hook behavior, to keep parity. Known gap (`docs/spec/memory/adapters.md`): the 10th-turn log nudge (`turnNudge()`) runs on Claude Code only.
 - `agent-skills/`: skills (list: `ls agent-skills/`; `auto-mode` runs unattended when the user invokes it, `changelog` updates CHANGELOG.md, `define-concept` defines a concept by necessary and sufficient conditions when the user invokes it, `map` refreshes this map, `pr` is the PR body template, `redesign` opens the option space before constraints, `writing-plans` writes plans for /orchestrate); touch to change an agent workflow.
 - `agents/`: shared subagent definitions `agents/critic.md` and `agents/implementer.md`; touch to change the reviewer or implementer. Curate agents live in `agent-skills/curate/agents/*.md`. The plugin does not ship them; `bank setup` links the curate agents and `implementer.md` into `~/.claude/agents/`, and `critic.md` and `implementer.md` into opencode.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
