@@ -10,7 +10,6 @@ const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
 const ago = d => new Date(Date.now() - d * 864e5).toISOString();
 const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); return b; };
-const rt = (bank, repo) => ({ bank, repo, rec: (...a) => run(bank, repo, 'recent', ...a) });
 
 test('recent: window, open vs closed, newest open time first, stubs and commits not listed, read-only', () => {
   const bank = mkbank(), repo = mkrepo('cur');
