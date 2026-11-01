@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
+// `context rules` prints bank/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
+const NO_BANK_PREFIX = 'bank: no bank at ';
 const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 
 // BANK_DUMP_EVENTS=<dir>: write every hook input, stream event and session.get reply this adapter sees to <dir>/<n>-<kind>.json,
@@ -43,7 +45,7 @@ async function setup(ctx) {
       const cwd = await dir(e.sessionID);
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
       const [glossary, protocol, rules, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
-      t = [glossary, protocol, rules, index, skills].filter(Boolean).join('\n\n');
+      t = [glossary, protocol, rules, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });
