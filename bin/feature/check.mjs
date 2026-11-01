@@ -13,7 +13,7 @@ import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutp
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides, SKILL_BUDGET_WARN } from '../entity/skill.mjs';
+import { lintSkills, skillsWarnings, readSkillOverrides } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
@@ -67,7 +67,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 export function checkData() {
-  const bad = [], warn = [], info = [], budget = []; // budget: size-cap warns, the user's to trim; curate commit does not print them
+  const bad = [], warn = [], info = [];
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -113,26 +113,26 @@ export function checkData() {
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) budget.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines`);
+    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines`);
     const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `index` + `skills`; opencode runs `glossary` + `protocol` + `rules --global` + `index` + `skills`
     for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
     for (const [name, o] of [['rules', r], ['rules --global', g]]) {
       const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
-      if (n) budget.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget)`);
+      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget)`);
     }
     const oc = gl.length + pr.length + g.length + i.length + k.length;
     if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index + skills ${oc} chars, limit ${OC_MAX}`);
     info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
-    if (indexOver(p)) budget.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
+    if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
-  for (const m of skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() })) (m.startsWith(SKILL_BUDGET_WARN) ? budget : warn).push(`warn: ${m}`);
+  warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
-  return { bad, warn, info, budget };
+  return { bad, warn, info };
 }
 export function check() {
-  const { bad, warn, info, budget } = checkData();
-  for (const l of [...info, ...bad, ...warn, ...budget]) console.log(l);
+  const { bad, warn, info } = checkData();
+  for (const l of [...info, ...bad, ...warn]) console.log(l);
   return bad.length ? 1 : 0;
 }
 
