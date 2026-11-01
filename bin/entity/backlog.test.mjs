@@ -61,9 +61,9 @@ test('items: parses title, todos, owner, blocked, parked, trigger; skips README,
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', blocked: false, parked: false, trigger: '' },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', blocked: true, parked: false, trigger: '' },
-    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', blocked: false, parked: true, trigger: 'ready' },
-    { id: 'd', title: 'd', todos: [], owner: '?', blocked: false, parked: false, trigger: '' },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', blocked: false, parked: false, trigger: '', intent: '' },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', blocked: true, parked: false, trigger: '', intent: '' },
+    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', blocked: false, parked: true, trigger: 'ready', intent: '' },
+    { id: 'd', title: 'd', todos: [], owner: '?', blocked: false, parked: false, trigger: '', intent: '' },
   ]);
 });

@@ -264,7 +264,7 @@ export function appendTodo(content, line) {
   return ls.join('\n');
 }
 
-// Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
+// Commit body outcome lines: one per unit log (`<file>.md -> <outcome>`) + noise stubs.
 // Reports attribute by claim log; rule and skill decisions by their src log.
 export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;
