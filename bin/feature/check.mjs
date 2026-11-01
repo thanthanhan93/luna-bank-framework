@@ -15,6 +15,7 @@ import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
@@ -123,7 +124,7 @@ export function checkData() {
     const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
     for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
-    const total = gn + pn + i.length + k.length; // rule bodies + index + skills; works (own bound), glossary and protocol stay out
+    const off = offSet(BANK), total = (off.has('rules') ? 0 : gn + pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // rule bodies + index + skills that `context off` left on; works (own bound), glossary and protocol stay out
     if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
     sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);

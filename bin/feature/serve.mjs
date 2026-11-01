@@ -62,14 +62,10 @@ async function checkState() {
   const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData();
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
-// Check card: bars for global + the shown scope only, each total counting just the blocks that are switched on.
+// Check card: bars for global + the shown scope only (checkData totals already skip switched-off blocks).
 async function checkView() {
-  const c = await checkState(), off = offSet(BANK);
-  const sizes = c.sizes.filter(z => z.scope === 'global' || z.scope === c.scope).map(z => {
-    const rules = z.total - z.index - z.skills; // total = rule bodies + index + skills
-    return { ...z, total: (off.has('rules') ? 0 : rules) + (off.has('index') ? 0 : z.index) + (off.has('skills') ? 0 : z.skills) };
-  });
-  return { ...c, sizes };
+  const c = await checkState();
+  return { ...c, sizes: c.sizes.filter(z => z.scope === 'global' || z.scope === c.scope) };
 }
 async function contextState() {
   const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);

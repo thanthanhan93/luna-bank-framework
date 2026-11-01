@@ -453,6 +453,14 @@ test('check warns, never fails, when rules + index + skills pass 20000', () => {
   assert.doesNotMatch(u.stdout, /context total/);
 });
 
+test('check total skips blocks switched off with `context off`', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  assert.match(checkIn(bank, tmp()).stdout, /context total \(global\)/);
+  put(bank, '.cache/context-off', 'rules\n');
+  assert.doesNotMatch(checkIn(bank, tmp()).stdout, /context total/);
+});
+
 test('check total is rule bodies + index + skills only', () => {
   const bank = tmp();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
