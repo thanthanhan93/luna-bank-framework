@@ -1,7 +1,7 @@
 ---
 name: define-concept
 description: Define a concept by necessary and sufficient conditions and place it in a MECE taxonomy with its neighbours.
-argument-hint: "Which concept, and what should it let an agent decide?"
+argument-hint: "Which concept, and what should it let its user decide?"
 disable-model-invocation: true
 ---
 
