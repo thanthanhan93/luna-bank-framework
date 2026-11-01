@@ -83,7 +83,7 @@ export function items(proj) {
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
-    return { id, title, todos, owner, blocked, parked, trigger, body: p?.body || '' };
+    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(p?.body || ''), body: p?.body || '' };
   });
 }
 export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)
