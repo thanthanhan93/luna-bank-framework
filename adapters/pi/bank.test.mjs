@@ -33,7 +33,7 @@ async function setup(execImpl, bankImpl, usage) {
 }
 
 const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:', skills: '# SKILLS:' };
-const cannedExec = () => (cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
+const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
   const h = await setup();
@@ -337,7 +337,7 @@ test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMOR
 });
 
 test('before_agent_start injects context skills output', { skip: !canTs }, async () => {
-  const h = await setup((cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
+  const h = await setup((_cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
   const res = await h.run('s-ctx-skills');
   assert.ok(h.calls.some(c => c.args[1] === 'context' && c.args[2] === 'skills'));
   assert.ok(res.systemPrompt.endsWith('IDX\n\nPROJECT SKILL INDEX'), 'skills output follows index');
