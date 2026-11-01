@@ -44,20 +44,20 @@ test('recent: deleted log in a logs: snapshot commit is not listed (no branch sc
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /snap-gone/); assert.doesNotMatch(r.stdout, /\[snapshot /); assert.doesNotMatch(r.stdout, /stubs \(pointer\)/);
   assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
-  const c = run(bank, repo, 'context', 'rules').stdout;
+  const c = run(bank, repo, 'context', 'works').stdout;
   assert.doesNotMatch(c, /snap-gone/); assert.doesNotMatch(c, /^recent \(/m);
 });
 
 test('recent: context line format, stubs only counted, omitted when empty, bad --days', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /^recent \(/m);
+  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /^recent \(/m);
   put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'x\n'); put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
   put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', 'x\n');
-  const c = run(bank, repo, 'context', 'rules').stdout;
+  const c = run(bank, repo, 'context', 'works').stdout;
   assert.match(c, /^recent \(2d\): cur: (alpha, beta|beta, alpha); zzz: gamma; \+1 stubs \(bank recent\)$/m);
   assert.doesNotMatch(c, /stub-aaaa1111/);
   for (let i = 0; i < 40; i++) put(bank, `work/cur/log/2026-10-21-1100-${'long'.repeat(8)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  const l = run(bank, repo, 'context', 'works').stdout.match(/^recent \(2d\): .*$/m)[0];
   assert.ok(l.length < 420); assert.match(l, /zzz: gamma/); assert.match(l, /, \+\d+; /);
   for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
@@ -67,7 +67,7 @@ test('recent: context line format, stubs only counted, omitted when empty, bad -
 test('recent: line caps with +N more across projects', () => {
   const bank = mkbank(), repo = mkrepo('cur');
   for (let p = 0; p < 12; p++) for (let i = 0; i < 3; i++) put(bank, `work/p${String(p).padStart(2, '0')}/log/2026-10-21-1100-${'slug'.repeat(6)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'rules').stdout.match(/^recent \(2d\): .*$/m)[0];
+  const l = run(bank, repo, 'context', 'works').stdout.match(/^recent \(2d\): .*$/m)[0];
   assert.ok(l.length < 420); assert.match(l, /; \+\d+ more \(bank recent\)$/);
 });
 

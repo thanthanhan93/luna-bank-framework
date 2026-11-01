@@ -59,11 +59,20 @@ test('system prompt: protocol heading once, before the rules part; again once af
   process.env.MEMORY_BANK = bank;
   const p = await load(), H = '# Memory bank protocol';
   const out = await p.system('sp1');
-  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules & work'));
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules'));
   assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
   await p.hooks.compaction({ sessionID: 'sp1' });
   const again = await p.system('sp1');
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
+});
+
+test('system prompt: works heading once, after the rules part, before INDEX; cached between', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load(), W = '# Bank works';
+  const out = await p.system('sw1');
+  assert.equal(count(out, W), 1); assert.match(out, /STATE P4/);
+  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf(W) < out.indexOf('# INDEX:'));
+  assert.equal(count(await p.system('sw1'), W), 1); // cached text pushed once per call, not accumulated
 });
 
 test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {

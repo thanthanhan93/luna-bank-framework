@@ -45,7 +45,7 @@ test('check: size info line per scope, exit 0, no opencode warn', () => {
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, works \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ works \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, works \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ works \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
   assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
@@ -427,10 +427,10 @@ test('check counts project skills in the opencode total', () => {
   assert.doesNotMatch(without.stdout, /opencode context/);
   const r = checkIn(skillsBank(true), repo);
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ works \+ index \+ skills \d+ chars, limit 28000$/m);
 });
 
 test('check size line mentions skills', () => {
   const r = checkIn(skillsBank(true), mkrepo('p'));
-  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
+  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ works \+ index \+ skills \d+ chars$/m);
 });
