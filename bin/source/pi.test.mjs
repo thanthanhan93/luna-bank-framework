@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, mkdirSync, utimesSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkrepo } from '../testkit.mjs';
-import { applies, read } from './pi.mjs';
+import { applies, read, list, idOf, SWEEP_EVENT } from './pi.mjs';
 
 // Fixture lines built to pi-docs/session-format.md + message-types.md: line 1 a SessionHeader
 // {"type":"session","version":3,"id",...,"cwd"}, then message entries {type:'message',id,parentId,timestamp(ISO),message:{role,content,...}};
@@ -100,4 +100,20 @@ test('pi source: read maps to Read with absolute file_path; other tools keep raw
   assert.deepEqual(c[1], { type: 'tool_use', id: 'r2', name: 'Read', input: { file_path: '/abs/b.ts' } });
   assert.deepEqual(c[2].input, { pattern: 'x' });
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('pi source: list() reads header id and cwd, skips non-session files', () => {
+  const root = tmp(), put = (rel, body, ageMs) => {
+    const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body);
+    const t = (Date.now() - ageMs) / 1000; utimesSync(f, t, t); return [f, statSync(f).mtimeMs];
+  };
+  const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
+  const hdr = { type: 'session', version: 3, id: '01a18efa-45b5-749c-9b96-608ca5952bc2', timestamp: '2026-01-01T00:00:00.000Z', cwd: '/proj' };
+  const [p, m] = put('--enc--/2026-01-01T00-00-00-000Z_01a1.jsonl', jl(hdr, userMsg, { type: 'message', id: 'z', timestamp: '2026-01-01T00:10:00.000Z', message: { role: 'user', content: 'x' } }, { type: 'custom' }), 3 * 3600e3);
+  put('--enc--/garbage.jsonl', 'not json\n', 3600e3);
+  put('--enc--/old.jsonl', jl(hdr), 30 * 864e5);
+  assert.deepEqual(list(Date.now() - 864e5, root), [{ session_id: hdr.id, transcript_path: p, cwd: '/proj', mtimeMs: m, lastRecordTs: Date.parse('2026-01-01T00:10:00.000Z') }]);
+  assert.deepEqual(list(0, '/nonexistent'), []);
+  assert.equal(idOf('01a18efa-45b5-749c-9b96-608ca5952bc2'), 'a5952bc2');
+  assert.equal(SWEEP_EVENT, 'pi sweep');
 });
