@@ -1,8 +1,7 @@
 // Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, NO_BANK, ROOT, OUT_MAX } from '../infra/roots.mjs';
+import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
@@ -27,7 +26,7 @@ export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 export function rulesOutput(proj, global = false) {
-  const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
+  const out = [], add = t => out.push({ t }); // printed in order, nothing is shed: claimed item, curate nudge, rules, backlog list, recent line
   let backlog = '';
   if (proj) {
     if (existsSync(bdir(proj))) {
@@ -48,27 +47,12 @@ export function rulesOutput(proj, global = false) {
     if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
       (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
   }
-  if (global) for (const [rel, p] of rulesOf('global')) add(p.body.trim(), 'rule', rel);
-  if (proj) for (const [rel, p] of rulesOf(proj)) add(p.body.trim(), 'rule', rel);
-  if (backlog) add(backlog, 'list');
-  try { add(recentLine(), 'recent'); } catch {}
+  if (global) for (const [, p] of rulesOf('global')) add(p.body.trim());
+  if (proj) for (const [, p] of rulesOf(proj)) add(p.body.trim());
+  if (backlog) add(backlog);
+  try { add(recentLine()); } catch {}
   const HEAD = '# Bank rules & work (loaded at session start)';
   const join_ = () => { const b = out.filter(x => x.t).map(x => x.t).join('\n\n'); return b ? `${HEAD}\n\n${b}\n` : '\n'; };
-  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, skills, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index + skills stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
-  if (join_().length < budget) return join_();
-  for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
-  const rules = out.filter(x => x.k === 'rule');
-  for (const x of rules) { x.body = x.t; x.ph = `not loaded (budget): ${join(BANK, x.rel)} - Read it when relevant`; }
-  // one pass in rule order: body if it fits, else its placeholder, else collapsed to one line per dir; later rules stay collapsed (reserved room) until decided
-  const st = rules.map(() => 'col');
-  const apply = () => {
-    const by = new Map();
-    rules.forEach((x, i) => { x.t = st[i] === 'body' ? x.body : st[i] === 'ph' ? x.ph : ''; if (st[i] === 'col') { const d = dirname(join(BANK, x.rel)); by.set(d, [...(by.get(d) || []), x]); } });
-    for (const [d, xs] of by) xs[0].t = `${xs.length} rules not loaded (budget): ${d}/ - Read the ones relevant`;
-  };
-  for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
-  apply();
   return join_();
 }
 
@@ -137,7 +121,7 @@ export async function contextMain([sub, ...rest]) {
   try {
     const p = project();
     if (sub === 'rules') {
-      process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
+      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : cap(rulesOutput(p)));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
