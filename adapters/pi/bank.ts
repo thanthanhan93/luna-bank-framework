@@ -87,6 +87,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
+    detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited
   });
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {

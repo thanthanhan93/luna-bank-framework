@@ -91,7 +91,7 @@ Decisions, target tree, migration order and open questions: `docs/proposals/2026
 Entry points:
 - `bin/bank.mjs`: builds `USAGE` from `COMMANDS`, `printUsage()`, handles `--help`/`-h`, unknown command, the `NO_BANK` pre-check, the stdin TTY check, then calls the command's `run`; no module imports it (no cycle).
 - `bin/registry.mjs`: exports `COMMANDS` (ordered array of `{name, help, load}`; the one owner of command names, help lines and USAGE order; `load` is `() => import('./cmd/<x>.mjs')`, so importing the registry loads no command); cmd files do not import it (no cycle). `bin/bank.mjs` loads only the matched command's descriptor.
-- `bin/cmd/`: one default-export descriptor `{needsBank, stdin, run}` per command (name and help live in the registry) (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them; `context agent` imports `bin/feature/curate/lib.mjs` (`buildRolePrompt`) dynamically inside its `agent` branch only.
+- `bin/cmd/`: one default-export descriptor `{needsBank, stdin, run}` per command (name and help live in the registry) (`bin/cmd/context.mjs`, `bin/cmd/log-stub.mjs`, `bin/cmd/log-sweep.mjs`, `bin/cmd/log-close.mjs`, `bin/cmd/context-guard.mjs`, `bin/cmd/git-guard.mjs`, `bin/cmd/check.mjs`, `bin/cmd/backlog.mjs`, `bin/cmd/recent.mjs`, `bin/cmd/curate.mjs`, `bin/cmd/search.mjs`, `bin/cmd/sync.mjs`, `bin/cmd/skills-sync.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`); `setup`, `uninstall`, `ui`, `curate`, `search` use dynamic import inside `run` so hook commands never load them; `context agent` imports `bin/feature/curate/lib.mjs` (`buildRolePrompt`) dynamically inside its `agent` branch only.
 - Modules (by layer folder: `bin/infra/` leaf owners, `bin/entity/` bank file types, `bin/feature/` use cases, `bin/source/` transcript readers; leaf first, imports go downward):
   - `bin/infra/roots.mjs` (leaf): `BANK`, `NO_BANK`, `HOME`, `CFG` (`~/.config/luna-bank`, where `bank setup` links live), `ROOT` (framework checkout), `OUT_MAX`, `cfgBank()`, `inRoot()`.
   - `bin/infra/git.mjs` (leaf): `git()`, `gitBank()`, `project()`, `branch()`.
@@ -142,6 +142,7 @@ Entry points:
   - `setup`: loaded from `bin/cmd/setup.mjs` by dynamic import of `bin/feature/setup.mjs`; `--dry` previews.
   - `uninstall`: loaded from `bin/cmd/uninstall.mjs` by dynamic import of `bin/feature/uninstall.mjs`; `--dry` previews.
   - `ui`: loaded from `bin/cmd/ui.mjs` by dynamic import of `bin/feature/serve.mjs`.
+  - `log-sweep`: `runSweep()` from `bin/feature/log-sweep.mjs` (`bin/cmd/log-sweep.mjs`); `--bg` spawns detached.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `context-guard`: `contextGuard()`; `git-guard`: `gitGuard()`.
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.

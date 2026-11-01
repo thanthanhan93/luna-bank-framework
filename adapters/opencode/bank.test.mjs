@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
 const t = () => tmp('bank-oc-');
+// setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
+process.env.HOME = t();
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;
@@ -298,4 +300,22 @@ test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are w
   assert.equal(r.status, 0, r.stderr);
   const kinds = readdirSync(dir).map(f => f.replace(/^\d+-|\.json$/g, '')).sort();
   assert.deepEqual(kinds, ['event.session.execution.failed', 'hook.context', 'session.get']);
+});
+
+test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a stub, setup does not wait for it', async () => {
+  const b = t(), r = mkrepo('px'), home = t(), prevHome = process.env.HOME, dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sweep123-aaaa.jsonl');
+  mkdirSync(dir, { recursive: true });
+  const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sweep123-aaaa', cwd: r, gitBranch: 'main', timestamp: ts, message: { content: text } }) + '\n';
+  writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'hello') + rec('user', '2026-01-01T00:10:00Z', 'again'));
+  const old = (Date.now() - 3 * 3600e3) / 1000; utimesSync(tr, old, old);
+  process.env.MEMORY_BANK = b; process.env.HOME = home;
+  try {
+    const { default: plugin } = await import('./bank.js');
+    await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, event: { subscribe: async function* () {} } });
+  } finally { process.env.HOME = prevHome; }
+  const d = join(b, 'work/px/log');
+  for (let i = 0; i < 200 && !(existsSync(d) && readdirSync(d).some(f => f.includes('-stub-sweep123'))); i++) await new Promise(f => setTimeout(f, 50));
+  const f = readdirSync(d).find(x => x.includes('-stub-sweep123'));
+  assert.ok(f, 'sweep wrote the stub');
+  assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
 });

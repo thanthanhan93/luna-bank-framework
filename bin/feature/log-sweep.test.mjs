@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as logList from '../entity/log-list.mjs';
 import * as log from '../entity/log.mjs';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { eligible, SWEEP_DAYS, SWEEP_CAP, SEEN_MAX, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
@@ -129,4 +129,48 @@ test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is 
   assert.equal(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }).wrote, 1);
   assert.equal(existsSync(lock), false);
   assert.deepEqual(sweep({ bank: join(b, 'nope'), now: NOW2, writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
+});
+
+// ---- CLI: bank.mjs log-sweep ----
+import { spawnSync } from 'node:child_process';
+import { readdirSync, utimesSync as utimes } from 'node:fs';
+import { SCRIPT, mkrepo } from '../testkit.mjs';
+
+// tmp HOME holding one idle Claude Code transcript (2 user turns, cwd = repo); returns the pieces a CLI run needs.
+const cliEnv = () => {
+  const home = tmp(), bank = tmp(), repo = mkrepo('psw'), dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sess1234-aaaa.jsonl');
+  mkdirSync(dir, { recursive: true });
+  const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sess1234-aaaa', cwd: repo, gitBranch: 'smoke', timestamp: ts, message: { content: text } }) + '\n';
+  writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'first') + rec('assistant', '2026-01-01T00:05:00Z', 'ok') + rec('user', '2026-01-01T00:10:00Z', 'second'));
+  const old = (Date.now() - 3 * H) / 1000; utimes(tr, old, old);
+  const sweepRun = (...a) => spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  const stubs = () => { const d = join(bank, 'work', 'psw', 'log'); return existsSync(d) ? readdirSync(d).filter(f => f.includes('-stub-')) : []; };
+  return { home, bank, repo, tr, sweepRun, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
+};
+
+test('log-sweep CLI: exit 0, empty stdout, stub closed at the last record; second run writes nothing', () => {
+  const e = cliEnv(), r = e.sweepRun();
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, '');
+  assert.equal(e.stubs().length, 1);
+  assert.match(e.text(), /^closed: 2026-01-01T00:10:00.000Z$/m);
+  const before = statSync(join(e.bank, 'work', 'psw', 'log', e.stubs()[0])).mtimeMs;
+  const r2 = e.sweepRun();
+  assert.equal(r2.status, 0); assert.equal(r2.stdout, '');
+  assert.equal(statSync(join(e.bank, 'work', 'psw', 'log', e.stubs()[0])).mtimeMs, before, 'second run leaves the stub alone');
+});
+
+test('log-sweep CLI: held lock exits 0 without writing; no bank exits 0', () => {
+  const e = cliEnv();
+  mkdirSync(join(e.bank, '.cache'), { recursive: true }); writeFileSync(join(e.bank, '.cache', 'sweep.lock'), '1');
+  const r = e.sweepRun();
+  assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(e.stubs().length, 0);
+  const nb = spawnSync('node', [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: e.home, MEMORY_BANK: join(e.bank, 'missing') }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(nb.status, 0); assert.equal(nb.stdout, '');
+});
+
+test('log-sweep CLI: --bg returns at once with empty stdout and the stub appears', async () => {
+  const e = cliEnv(), r = e.sweepRun('--bg');
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+  for (let i = 0; i < 100 && !e.stubs().length; i++) await new Promise(f => setTimeout(f, 50));
+  assert.equal(e.stubs().length, 1);
 });

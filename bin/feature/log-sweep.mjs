@@ -1,4 +1,4 @@
-// Sweep: records sessions whose end hook never ran. Used by: (not yet wired; the log-sweep command lands next)
+// Sweep: records sessions whose end hook never ran. Used by: bin/cmd/log-sweep.mjs
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, statSync, unlinkSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
@@ -78,7 +78,7 @@ function takeLock(bank, now) {
 }
 
 // Replays idle, unrecorded (or reopened) sessions of the sources through `writer` as the source's sweep event; at most SWEEP_CAP per run, oldest first.
-// writer(inputJson: string) returns truthy when it wrote a record; the caller injects the log stub writer. A session that yields no record
+// writer(inputJson: string) returns truthy when it wrote a record; the caller injects it (runSweep passes logStub). A session that yields no record
 // is ledgered by transcript mtime. Never throws; the lock is released in finally.
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, piSource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
@@ -108,4 +108,10 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (lock) try { unlinkSync(lock); } catch { /* already gone */ }
   }
   return res;
+}
+
+// The command's entry: sweep() with the log stub writer. Dynamic import: log-sweep is a hot command (SessionStart hook, adapters), so its static closure may not reach another feature.
+export async function runSweep(opts = {}) {
+  const { logStub } = await import('./log-stub.mjs');
+  return sweep({ writer: logStub, ...opts });
 }
