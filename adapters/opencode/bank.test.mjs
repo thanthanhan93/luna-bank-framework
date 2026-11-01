@@ -30,10 +30,10 @@ const repo = mkrepo('p4');
 async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
-  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [];
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: n => toolHooks.push(n) }, event: { subscribe: async function* () {} } });
+  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [], tools = {};
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, event: { subscribe: async function* () {} } });
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
-  return { hooks, toolHooks, system, opt };
+  return { hooks, toolHooks, tools, system, opt };
 }
 
 test('v2 default export: id + setup only', async () => {
@@ -105,10 +105,46 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: plugin registers no tool hooks, so reading a file triggers no context call', async () => {
+test('no read hook: the only tool hook is the git-guard on execute.before, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
-  assert.equal(p.toolHooks.length, 0);
+  assert.deepEqual(p.toolHooks, ['execute.before']);
+});
+
+// git-guard (PAR-01): tool.hook('execute.before', e) with e = { tool, sessionID, input }; throwing blocks the call.
+// opencode 2.1.0 names the bash tool `shell` (bank knowledge harness-hook-events); a recorded payload of this hook is not in fixtures/ yet.
+// `repo` is a main checkout, so a branch switch there is denied.
+const guardRun = async (p, tool, command, sessionID = 'ses_guard1') => {
+  const f = p.tools['execute.before'];
+  assert.ok(f, 'execute.before hook registered');
+  return f({ tool, sessionID, input: { command } });
+};
+const SWITCH = 'git checkout -b feature-x';
+
+test('git-guard: a branch switch in the main checkout is blocked (throws the guard reason), for shell and bash', async () => {
+  const p = await load();
+  await assert.rejects(guardRun(p, 'shell', SWITCH), /git-guard: main checkout stays on/);
+  await assert.rejects(guardRun(p, 'Bash', 'git switch -c feature-y'), /Use a worktree/);
+});
+
+test('git-guard: an allowed command passes', async () => {
+  const p = await load();
+  await guardRun(p, 'shell', 'git status');
+  await guardRun(p, 'shell', 'ls -la');
+});
+
+test('git-guard: a non-bash tool skips the guard', async () => {
+  const p = await load();
+  await guardRun(p, 'read', SWITCH);
+  await guardRun(p, 'edit', SWITCH);
+});
+
+test('git-guard: a guard failure (timeout) does not block', async () => {
+  const p = await load(), prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  await assert.rejects(guardRun(p, 'shell', SWITCH)); // blocks at the default budget
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '1';
+  try { await guardRun(p, 'shell', SWITCH); }
+  finally { process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
 });
 
 test('system prompt: rule with legacy paths: frontmatter loads as a plain rule', async () => {

@@ -144,7 +144,7 @@ The agent working with the user now.
 
 ### /curate
 
-The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules, and routes a moment-of-use lesson to a skill edit or a new-skill proposal for the user to approve.
+The manual run that reads logs and stubs, then writes knowledge notes and rules, and routes a moment-of-use lesson to a skill edit or a new-skill proposal for the user to approve.
 
 ### /handoff
 

@@ -5936,7 +5936,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>hooks/hooks.json:92-102 git-guard chạy ở PreToolUse trong Claude Code; bin/guards.mjs:55-113 chặn checkout/switch ở main checkout và push vào PR đã MERGED</li>
-          <li>adapters/pi/bank.ts:131-142: pi có guard tương đương qua tool_call bash; Adapter Opencode không có hook PreToolUse (hoàn toàn thiếu git-guard)</li>
+          <li>adapters/pi/bank.ts:131-142: pi có guard tương đương qua tool_call bash; Adapter Opencode chặn bash qua tool.execute.before (deny thành throw)</li>
           <li>worktree add thiếu backlog claim không bị chặn: chỉ nhận lời nhắc additionalContext</li>
         </ul>
       </div>

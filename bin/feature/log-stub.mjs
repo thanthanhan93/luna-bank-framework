@@ -6,7 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
-import { SECRETS } from '../infra/secrets.mjs';
+import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
 import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, ASSISTANT_MAX } from '../entity/stub.mjs';
 import * as piSource from '../source/pi.mjs';
@@ -40,7 +40,6 @@ export function logStub(input) {
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.

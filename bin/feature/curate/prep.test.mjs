@@ -85,6 +85,29 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
 });
 
+test('prep --all: runs every project dir under work/ in name order, ignoring --project', () => {
+  const b = prepBank(), L = 'work/q/log/';
+  put(b, L + '2026-01-01-0100-q.md', LOG('sess-q1'));
+  put(b, 'work/z/log/2026-01-01-0100-done.md', `---\ncurated: 20260101-000000-z\n---\nDone:\n`);
+  put(b, 'work/stray.md', 'not a project dir\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'more');
+  const r = run(b, 'curate', 'prep', '--all', '--project', 'nope'); assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout.trim().split('\n');
+  assert.equal(out.length, 3, r.stdout);
+  assert.match(out[0], /^run \S+ p: 3 units in 1 batches, 1 noise/);
+  assert.match(out[1], /^run \S+ q: 1 units in 1 batches, 0 noise/);
+  assert.equal(out[2], 'z: nothing to curate');
+  assert.doesNotMatch(r.stdout, /nope|stray/);
+});
+
+test('prep: no --project and cwd outside a git repo exits 2 with a message naming --project and --all', () => {
+  const b = prepBank(), r = run(b, 'curate', 'prep');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /bank: curate prep needs a project \(git repo or --project <name>\) or --all/);
+  assert.equal(r.stdout, '');
+  assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2); // not a valid project name
+});
+
 test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
   const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = d => new Date((mt - d) * 1000).toISOString();
   const A = '2026-01-01-0001.md', B = '2026-01-01-0002.md';
@@ -148,6 +171,18 @@ test('prep --skip-session: no match prints no skip line; sid8 of stub name match
   const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff');
   assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+});
+
+test('prep --skip-session: an own live log without a `session:` line is not skipped, only the stub is', () => {
+  const SID = 'ownsess-1234-5678', L = 'work/p/log/', NS = '2026-01-01-0800-nosession.md', SS = '2026-01-01-0801-stub-ownsess-.md';
+  const b = mkbank();
+  put(b, L + NS, '---\nbranch: main\n---\nDone:\nx\nFacts:\n- own fact\n');
+  put(b, L + SS, stub(SID) + 'signals:\n- own work\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session ownsess-1234-5678: 1 files$/m);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: NS, stub: null }]);
+  assert.ok(!(SS in u.files));
 });
 
 test('prep --latest: keeps the newest N units, older stay uncurated, bad value exits 2', () => {

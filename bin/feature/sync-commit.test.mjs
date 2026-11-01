@@ -246,6 +246,31 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume', ()
   assert.deepEqual(names(ss[2]), ['skills-sync']);
 });
 
+// spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.
+const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
+const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
+
+test('hooks.json: PreCompact runs log-stub then context-guard', () => {
+  const groups = hooksOf('PreCompact');
+  assert.equal(groups.length, 1);
+  assert.deepEqual(hookNames(groups[0]), ['log-stub', 'context-guard']);
+});
+
+test('hooks.json: UserPromptSubmit and Stop each run context-guard', () => {
+  for (const ev of ['UserPromptSubmit', 'Stop']) {
+    const groups = hooksOf(ev);
+    assert.equal(groups.length, 1, ev);
+    assert.deepEqual(hookNames(groups[0]), ['context-guard'], ev);
+  }
+});
+
+test('hooks.json: PreToolUse matcher Bash runs git-guard', () => {
+  const groups = hooksOf('PreToolUse');
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].matcher, 'Bash');
+  assert.deepEqual(hookNames(groups[0]), ['git-guard']);
+});
+
 const runNode = (bank, code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: tmp(),

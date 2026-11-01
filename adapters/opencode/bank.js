@@ -52,6 +52,18 @@ async function setup(ctx) {
     const g = guards.get(e.sessionID);
     if (g) e.system.push({ type: 'text', text: g });
   });
+  // Git guard (ADR 0038, same as Claude Code PreToolUse and pi tool_call): on the bash tool (`shell` in opencode 2.1.0), pipe the guard JSON to `bank git-guard`;
+  // a deny reply throws, which blocks the call and shows the reason to the model. Allow reply, empty output (bank() maps spawn error and timeout to ''),
+  // bad JSON: return, the tool proceeds. Child sessions are guarded too (a subagent can switch the main checkout as well). Reminders (additionalContext) are dropped: no channel.
+  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`).
+  await ctx.tool.hook('execute.before', async e => {
+    if (String(e.tool).toLowerCase() !== 'bash' && String(e.tool).toLowerCase() !== 'shell') return;
+    const command = e.input?.command;
+    if (typeof command !== 'string' || !command) return;
+    dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
+    let d; try { d = JSON.parse(await bank(undefined, { tool_name: 'Bash', tool_input: { command }, cwd: await dir(e.sessionID) }, 'git-guard'))?.hookSpecificOutput; } catch { return; }
+    if (d?.permissionDecision === 'deny') throw new Error(d.permissionDecisionReason ?? 'git-guard: denied');
+  });
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {
