@@ -1,4 +1,4 @@
-// Module catalog: bin/ layer modules with a role line, and the archify tree spec built from them
+// Module catalog: bin/ layer modules with a role line, and the archify architecture spec built from them
 // (docs/overview/09-module-catalog.html). Roles come from each file's first comment; none are hand-edited.
 // Run `node tools/module-catalog.mjs` to rewrite docs/overview/specs/09-module-catalog.json.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -39,46 +39,100 @@ export function catalog(root = REPO) {
 
 const id = (p) => p.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
 
+// Short role shown under a node: entity owner prefix and backticks dropped, cut at a word boundary.
+const SHOW_MAX = 36;
+const short = (r) => {
+  const t = r.replace(/^[\w-]+ entity: the one owner of (the )?/, 'owns ').replace(/`/g, '');
+  if (t.length <= SHOW_MAX) return t;
+  const head = t.slice(0, SHOW_MAX - 1);
+  return `${head.slice(0, head.lastIndexOf(' '))}…`;
+};
+
+// Grid: 5 columns, node 214x40, one band (region) per layer; cmd collapses to one node.
+const W = 214;
+const H = 40;
+const PITCH = 226;
+const STEP = 50;
+const COLS = 5;
+const X0 = 40;
+const LABEL = 30;
+const PAD = 12;
+const GAP = 18;
+const TYPE = { cmd: 'frontend', feature: 'backend', entity: 'cloud', infra: 'security', source: 'external' };
+const BAND = {
+  feature: 'feature/ - use cases (each bank command)',
+  entity: 'entity/ - one owner per bank file format',
+  infra: 'infra/ - fs, git, paths, hooks',
+  source: 'source/ - session readers',
+};
+
 export function buildSpec(modules, revision) {
-  const nodes = [{ id: 'bin', label: 'bin/', sublabel: `${modules.length} modules in 5 layers; imports point down only` }];
-  for (const layer of LAYERS) {
-    const mine = modules.filter((m) => m.layer === layer);
-    nodes.push({ id: layer, label: `${layer}/`, parent: 'bin', sublabel: `${mine.length} modules` });
-    const sub = new Set();
-    for (const m of mine) {
-      const rest = m.path.split('/').slice(2);
-      let parent = layer;
-      if (rest.length > 1) {
-        const dir = `${layer}_${rest[0]}`;
-        if (!sub.has(dir)) {
-          sub.add(dir);
-          nodes.push({ id: dir, label: `${rest[0]}/`, parent: layer, sublabel: `${mine.filter((x) => x.path.split('/')[2] === rest[0]).length} modules` });
-        }
-        parent = dir;
-      }
-      nodes.push({ id: id(m.path), label: basename(m.path), parent, ...(m.role && { sublabel: m.role }), sources: [{ path: m.path }] });
-    }
-  }
+  const components = [];
+  const boundaries = [];
+  let y = 24;
+  const place = (m, row, col, x0 = X0, y0 = y) => ({
+    id: id(m.path), type: TYPE[m.layer], label: basename(m.path), sublabel: short(m.role),
+    pos: [x0 + col * PITCH, y0 + row * STEP], size: [W, H], sources: [{ path: m.path }],
+  });
+  const grid = (list, cols, x0, y0) => list.map((m, i) => place(m, Math.floor(i / cols), i % cols, x0, y0));
+  const rowsOf = (n, cols) => Math.ceil(n / cols);
+  const height = (rows) => rows * STEP - (STEP - H);
+  const by = (layer) => modules.filter((m) => m.layer === layer);
+
+  const cmd = by('cmd');
+  components.push({
+    id: 'cmd', type: TYPE.cmd, label: `${cmd.length} command descriptors`, sublabel: 'one per bank command; loads feature/<x>.mjs lazily',
+    pos: [X0, y + LABEL], size: [W * 2 + (PITCH - W), H], sources: cmd.slice(0, 2).map((m) => ({ path: m.path })),
+  });
+  boundaries.push({ kind: 'region', label: 'cmd/ - thin descriptors, dispatch by registry', wraps: ['cmd'], pad: PAD });
+  y += LABEL + H + PAD + GAP;
+
+  const feat = by('feature');
+  const top = feat.filter((m) => m.path.split('/').length === 3);
+  const cur = feat.filter((m) => m.path.split('/').length > 3);
+  const top0 = y + LABEL;
+  components.push(...grid(top, COLS, X0, top0));
+  const cur0 = top0 + height(rowsOf(top.length, COLS)) + PAD + LABEL + 4;
+  components.push(...grid(cur, COLS, X0, cur0));
+  boundaries.push({ kind: 'region', label: BAND.feature, wraps: feat.map((m) => id(m.path)), pad: PAD });
+  boundaries.push({ kind: 'security-group', label: 'feature/curate/ - the curate pipeline', wraps: cur.map((m) => id(m.path)), pad: PAD });
+  y = cur0 + height(rowsOf(cur.length, COLS)) + PAD + GAP;
+
+  const ent = by('entity');
+  components.push(...grid(ent, COLS, X0, y + LABEL));
+  boundaries.push({ kind: 'region', label: BAND.entity, wraps: ent.map((m) => id(m.path)), pad: PAD });
+  y += LABEL + height(rowsOf(ent.length, COLS)) + PAD + GAP;
+
+  const inf = by('infra');
+  const src = by('source');
+  const infCols = 4;
+  const srcX = X0 + 4 * PITCH + 2 * PAD;
+  components.push(...grid(inf, infCols, X0, y + LABEL));
+  components.push(...src.map((m, i) => place(m, i, 0, srcX, y + LABEL)));
+  boundaries.push({ kind: 'region', label: BAND.infra, wraps: inf.map((m) => id(m.path)), pad: PAD });
+  boundaries.push({ kind: 'region', label: BAND.source, wraps: src.map((m) => id(m.path)), pad: PAD });
+
   return {
     schema_version: 1,
-    diagram_type: 'tree',
+    diagram_type: 'architecture',
     meta: {
       title: 'bin/ module catalog',
-      subtitle: 'Every non-test module per layer with its role (first comment line of the file). Generated: tools/module-catalog.mjs.',
       output: 'docs/overview/09-module-catalog.html',
       quality_profile: 'showcase',
       locale: 'en',
       repository: { url: 'https://github.com/thanthanhan93/luna-bank-framework', provider: 'github', revision },
+      legend: { entries: { frontend: { label: 'cmd/' }, backend: { label: 'feature/' }, cloud: { label: 'entity/' }, security: { label: 'infra/' }, external: { label: 'source/' } } },
     },
-    layout: { direction: 'right' },
-    nodes,
+    components,
+    boundaries,
+    cards: [{ dot: 'cyan', title: 'How to read', items: ['Layers top to bottom; imports point down only (edges: 08-code-dependencies)', 'Role = first comment line of each file; generated by tools/module-catalog.mjs'] }],
   };
 }
 
-// Paths in a spec that point at modules (nodes with a bin/ source), against paths on disk.
+// Paths in a spec that point at modules (components with a bin/ source), against paths on disk; cmd/ is one counted node.
 export function drift(spec, modules) {
-  const inSpec = new Set(spec.nodes.flatMap((n) => (n.sources ?? []).map((s) => s.path)).filter((p) => p.startsWith('bin/')));
-  const onDisk = new Set(modules.map((m) => m.path));
+  const inSpec = new Set(spec.components.flatMap((n) => (n.sources ?? []).map((s) => s.path)).filter((p) => p.startsWith('bin/') && !p.startsWith('bin/cmd/')));
+  const onDisk = new Set(modules.filter((m) => m.layer !== 'cmd').map((m) => m.path));
   return { missing: [...onDisk].filter((p) => !inSpec.has(p)), extra: [...inSpec].filter((p) => !onDisk.has(p)) };
 }
 

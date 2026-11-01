@@ -1,209 +1,72 @@
 {
   "schema_version": 1,
-  "diagram_type": "tree",
+  "diagram_type": "architecture",
   "meta": {
     "title": "bin/ module catalog",
-    "subtitle": "Every non-test module per layer with its role (first comment line of the file). Generated: tools/module-catalog.mjs.",
     "output": "docs/overview/09-module-catalog.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "9801bb74e1a4e7e91bd15cea88e8822195b995e9"
+      "revision": "47e4c8437b72e128b7a06e583586350b723fd72a"
+    },
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "cmd/"
+        },
+        "backend": {
+          "label": "feature/"
+        },
+        "cloud": {
+          "label": "entity/"
+        },
+        "security": {
+          "label": "infra/"
+        },
+        "external": {
+          "label": "source/"
+        }
+      }
     }
   },
-  "layout": {
-    "direction": "right"
-  },
-  "nodes": [
-    {
-      "id": "bin",
-      "label": "bin/",
-      "sublabel": "62 modules in 5 layers; imports point down only"
-    },
+  "components": [
     {
       "id": "cmd",
-      "label": "cmd/",
-      "parent": "bin",
-      "sublabel": "15 modules"
-    },
-    {
-      "id": "bin_cmd_backlog_mjs",
-      "label": "backlog.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/backlog.mjs",
+      "type": "frontend",
+      "label": "15 command descriptors",
+      "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
+      "pos": [
+        40,
+        54
+      ],
+      "size": [
+        440,
+        40
+      ],
       "sources": [
         {
           "path": "bin/cmd/backlog.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_check_mjs",
-      "label": "check.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/check.mjs",
-      "sources": [
+        },
         {
           "path": "bin/cmd/check.mjs"
         }
       ]
     },
     {
-      "id": "bin_cmd_context_guard_mjs",
-      "label": "context-guard.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/context-guard.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/context-guard.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_context_mjs",
-      "label": "context.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/context.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/context.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_curate_mjs",
-      "label": "curate.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/curate/index.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/curate.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_git_guard_mjs",
-      "label": "git-guard.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/git-guard.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/git-guard.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_log_close_mjs",
-      "label": "log-close.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/log-close.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/log-close.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_log_stub_mjs",
-      "label": "log-stub.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/log-stub.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/log-stub.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_recent_mjs",
-      "label": "recent.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/recent.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/recent.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_search_mjs",
-      "label": "search.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/search.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/search.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_setup_mjs",
-      "label": "setup.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/setup.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/setup.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_skills_sync_mjs",
-      "label": "skills-sync.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/skills-sync.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/skills-sync.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_sync_mjs",
-      "label": "sync.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/sync.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/sync.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_ui_mjs",
-      "label": "ui.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/serve.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/ui.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_cmd_uninstall_mjs",
-      "label": "uninstall.mjs",
-      "parent": "cmd",
-      "sublabel": "thin descriptor, runs feature/uninstall.mjs",
-      "sources": [
-        {
-          "path": "bin/cmd/uninstall.mjs"
-        }
-      ]
-    },
-    {
-      "id": "feature",
-      "label": "feature/",
-      "parent": "bin",
-      "sublabel": "23 modules"
-    },
-    {
       "id": "bin_feature_backlog_mjs",
+      "type": "backend",
       "label": "backlog.mjs",
-      "parent": "feature",
-      "sublabel": "backlogCmd: the `backlog list|add|claim|release|drop|done` flows (a…",
+      "sublabel": "backlogCmd: the backlog…",
+      "pos": [
+        40,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/backlog.mjs"
@@ -212,9 +75,17 @@
     },
     {
       "id": "bin_feature_check_mjs",
+      "type": "backend",
       "label": "check.mjs",
-      "parent": "feature",
-      "sublabel": "Bank lint (`bank check`): frontmatter, links, size caps, secrets,…",
+      "sublabel": "Bank lint (bank check):…",
+      "pos": [
+        266,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/check.mjs"
@@ -223,9 +94,17 @@
     },
     {
       "id": "bin_feature_context_guard_mjs",
+      "type": "backend",
       "label": "context-guard.mjs",
-      "parent": "feature",
-      "sublabel": "Context-size guard run as a hook (UserPromptSubmit, Stop, PreCompact)",
+      "sublabel": "Context-size guard run as a hook…",
+      "pos": [
+        492,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/context-guard.mjs"
@@ -234,9 +113,17 @@
     },
     {
       "id": "bin_feature_context_mjs",
+      "type": "backend",
       "label": "context.mjs",
-      "parent": "feature",
-      "sublabel": "Session-start context output (rules, index, glossary, protocol) and…",
+      "sublabel": "Session-start context output…",
+      "pos": [
+        718,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/context.mjs"
@@ -244,115 +131,18 @@
       ]
     },
     {
-      "id": "feature_curate",
-      "label": "curate/",
-      "parent": "feature",
-      "sublabel": "9 modules"
-    },
-    {
-      "id": "bin_feature_curate_apply_mjs",
-      "label": "apply.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate apply: inspect and apply rule and skill drafts to the bank",
-      "sources": [
-        {
-          "path": "bin/feature/curate/apply.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_commit_mjs",
-      "label": "commit.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate commit: stamps logs, runs checkData, writes commit body,…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/commit.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_index_mjs",
-      "label": "index.mjs",
-      "parent": "feature_curate",
-      "sublabel": "Curate dispatcher; commands live in <cmd>.mjs beside it (grep in…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/index.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_inputs_mjs",
-      "label": "inputs.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate inputs: write the run-dir input files the drafter prompts…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/inputs.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_lib_mjs",
-      "label": "lib.mjs",
-      "parent": "feature_curate",
-      "sublabel": "Curate helpers and constants: schemas, validation, reporting, and…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/lib.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_prep_mjs",
-      "label": "prep.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate prep: group fresh session logs and stubs into batches and…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/prep.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_repo_grep_mjs",
-      "label": "repo-grep.mjs",
-      "parent": "feature_curate",
-      "sublabel": "Pre-step for curate funnel: grep claims against repository code",
-      "sources": [
-        {
-          "path": "bin/feature/curate/repo-grep.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_validate_mjs",
-      "label": "validate.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate validate: checks batch JSONs from extractors and writes…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/validate.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_curate_verify_mjs",
-      "label": "verify.mjs",
-      "parent": "feature_curate",
-      "sublabel": "curate verify: check writer reports, false receipts, staged rule and…",
-      "sources": [
-        {
-          "path": "bin/feature/curate/verify.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_git_guard_mjs",
+      "type": "backend",
       "label": "git-guard.mjs",
-      "parent": "feature",
       "sublabel": "Git guard run as a PreToolUse hook",
+      "pos": [
+        944,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/git-guard.mjs"
@@ -361,9 +151,17 @@
     },
     {
       "id": "bin_feature_log_close_mjs",
+      "type": "backend",
       "label": "log-close.mjs",
-      "parent": "feature",
-      "sublabel": "`log-close`: stamp a closed time on a log so the curator takes it at…",
+      "sublabel": "log-close: stamp a closed time on…",
+      "pos": [
+        40,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/log-close.mjs"
@@ -372,9 +170,17 @@
     },
     {
       "id": "bin_feature_log_stub_mjs",
+      "type": "backend",
       "label": "log-stub.mjs",
-      "parent": "feature",
-      "sublabel": "SessionEnd/PreCompact log-stub hook: writes a transcript pointer…",
+      "sublabel": "SessionEnd/PreCompact log-stub…",
+      "pos": [
+        266,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/log-stub.mjs"
@@ -383,9 +189,17 @@
     },
     {
       "id": "bin_feature_recent_mjs",
+      "type": "backend",
       "label": "recent.mjs",
-      "parent": "feature",
-      "sublabel": "`bank recent`: session timeline across projects (read model:…",
+      "sublabel": "bank recent: session timeline…",
+      "pos": [
+        492,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/recent.mjs"
@@ -394,9 +208,17 @@
     },
     {
       "id": "bin_feature_search_mjs",
+      "type": "backend",
       "label": "search.mjs",
-      "parent": "feature",
-      "sublabel": "bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF",
+      "sublabel": "bank search: FTS5 (BM25) + ollama…",
+      "pos": [
+        718,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/search.mjs"
@@ -405,9 +227,17 @@
     },
     {
       "id": "bin_feature_serve_mjs",
+      "type": "backend",
       "label": "serve.mjs",
-      "parent": "feature",
-      "sublabel": "Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777,…",
+      "sublabel": "Bank browser: bank ui [port]…",
+      "pos": [
+        944,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/serve.mjs"
@@ -416,9 +246,17 @@
     },
     {
       "id": "bin_feature_setup_mjs",
+      "type": "backend",
       "label": "setup.mjs",
-      "parent": "feature",
-      "sublabel": "`bank setup [--dry]`: idempotent new-machine setup (symlinks, bank…",
+      "sublabel": "bank setup [--dry]: idempotent…",
+      "pos": [
+        40,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/setup.mjs"
@@ -427,9 +265,17 @@
     },
     {
       "id": "bin_feature_skills_sync_mjs",
+      "type": "backend",
       "label": "skills-sync.mjs",
-      "parent": "feature",
-      "sublabel": "Domain module: learned-skill link sync (bank skills/global ->…",
+      "sublabel": "Domain module: learned-skill link…",
+      "pos": [
+        266,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/skills-sync.mjs"
@@ -438,9 +284,17 @@
     },
     {
       "id": "bin_feature_sync_mjs",
+      "type": "backend",
       "label": "sync.mjs",
-      "parent": "feature",
-      "sublabel": "Commit and push the bank repo, with a secret scan, and snapshot it",
+      "sublabel": "Commit and push the bank repo,…",
+      "pos": [
+        492,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/sync.mjs"
@@ -449,9 +303,17 @@
     },
     {
       "id": "bin_feature_uninstall_mjs",
+      "type": "backend",
       "label": "uninstall.mjs",
-      "parent": "feature",
-      "sublabel": "`bank uninstall [--dry]`: reverse of `bank setup`",
+      "sublabel": "bank uninstall [--dry]: reverse of…",
+      "pos": [
+        718,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/feature/uninstall.mjs"
@@ -459,16 +321,189 @@
       ]
     },
     {
-      "id": "entity",
-      "label": "entity/",
-      "parent": "bin",
-      "sublabel": "13 modules"
+      "id": "bin_feature_curate_apply_mjs",
+      "type": "backend",
+      "label": "apply.mjs",
+      "sublabel": "curate apply: inspect and apply…",
+      "pos": [
+        40,
+        340
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/apply.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_commit_mjs",
+      "type": "backend",
+      "label": "commit.mjs",
+      "sublabel": "curate commit: stamps logs, runs…",
+      "pos": [
+        266,
+        340
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/commit.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_index_mjs",
+      "type": "backend",
+      "label": "index.mjs",
+      "sublabel": "Curate dispatcher; commands live…",
+      "pos": [
+        492,
+        340
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/index.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_inputs_mjs",
+      "type": "backend",
+      "label": "inputs.mjs",
+      "sublabel": "curate inputs: write the run-dir…",
+      "pos": [
+        718,
+        340
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/inputs.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_lib_mjs",
+      "type": "backend",
+      "label": "lib.mjs",
+      "sublabel": "Curate helpers and constants:…",
+      "pos": [
+        944,
+        340
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/lib.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_prep_mjs",
+      "type": "backend",
+      "label": "prep.mjs",
+      "sublabel": "curate prep: group fresh session…",
+      "pos": [
+        40,
+        390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/prep.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_repo_grep_mjs",
+      "type": "backend",
+      "label": "repo-grep.mjs",
+      "sublabel": "Pre-step for curate funnel: grep…",
+      "pos": [
+        266,
+        390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/repo-grep.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_validate_mjs",
+      "type": "backend",
+      "label": "validate.mjs",
+      "sublabel": "curate validate: checks batch…",
+      "pos": [
+        492,
+        390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/validate.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_verify_mjs",
+      "type": "backend",
+      "label": "verify.mjs",
+      "sublabel": "curate verify: check writer…",
+      "pos": [
+        718,
+        390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/verify.mjs"
+        }
+      ]
     },
     {
       "id": "bin_entity_backlog_mjs",
+      "type": "cloud",
       "label": "backlog.mjs",
-      "parent": "entity",
-      "sublabel": "Backlog entity: the one owner of the backlog file layout (ADR 0034),…",
+      "sublabel": "owns backlog file layout (ADR…",
+      "pos": [
+        40,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/backlog.mjs"
@@ -477,9 +512,17 @@
     },
     {
       "id": "bin_entity_cache_mjs",
+      "type": "cloud",
       "label": "cache.mjs",
-      "parent": "entity",
-      "sublabel": "Cache entity: the one owner of the bank's `.cache` root…",
+      "sublabel": "owns bank's .cache root…",
+      "pos": [
+        266,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/cache.mjs"
@@ -488,9 +531,17 @@
     },
     {
       "id": "bin_entity_handoff_mjs",
+      "type": "cloud",
       "label": "handoff.mjs",
-      "parent": "entity",
-      "sublabel": "Handoff entity: the one owner of the handoff doc path…",
+      "sublabel": "owns handoff doc path…",
+      "pos": [
+        492,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/handoff.mjs"
@@ -499,9 +550,17 @@
     },
     {
       "id": "bin_entity_layers_mjs",
+      "type": "cloud",
       "label": "layers.mjs",
-      "parent": "entity",
-      "sublabel": "Layers entity: the one owner of the bank's layer table (rules,…",
+      "sublabel": "owns bank's layer table (rules,…",
+      "pos": [
+        718,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/layers.mjs"
@@ -510,9 +569,17 @@
     },
     {
       "id": "bin_entity_ledger_mjs",
+      "type": "cloud",
       "label": "ledger.mjs",
-      "parent": "entity",
-      "sublabel": "Ledger entity: the one owner of the curate decision ledger (line…",
+      "sublabel": "owns curate decision ledger (line…",
+      "pos": [
+        944,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/ledger.mjs"
@@ -521,9 +588,17 @@
     },
     {
       "id": "bin_entity_log_list_mjs",
+      "type": "cloud",
       "label": "log-list.mjs",
-      "parent": "entity",
-      "sublabel": "Session log listing and state, one owner: uncurated log counts…",
+      "sublabel": "Session log listing and state, one…",
+      "pos": [
+        40,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/log-list.mjs"
@@ -532,9 +607,17 @@
     },
     {
       "id": "bin_entity_log_mjs",
+      "type": "cloud",
       "label": "log.mjs",
-      "parent": "entity",
-      "sublabel": "Log entity: the one owner of the session log file format - name,…",
+      "sublabel": "owns session log file format -…",
+      "pos": [
+        266,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/log.mjs"
@@ -543,9 +626,17 @@
     },
     {
       "id": "bin_entity_note_mjs",
+      "type": "cloud",
       "label": "note.mjs",
-      "parent": "entity",
-      "sublabel": "Note entity: the one owner of knowledge/<scope>/<slug>.md (paths,…",
+      "sublabel": "owns knowledge/<scope>/<slug>.md…",
+      "pos": [
+        492,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/note.mjs"
@@ -554,9 +645,17 @@
     },
     {
       "id": "bin_entity_project_mjs",
+      "type": "cloud",
       "label": "project.mjs",
-      "parent": "entity",
-      "sublabel": "Project entity: the one owner of the project-name format (work/<p>/,…",
+      "sublabel": "owns project-name format…",
+      "pos": [
+        718,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/project.mjs"
@@ -565,9 +664,17 @@
     },
     {
       "id": "bin_entity_rule_mjs",
+      "type": "cloud",
       "label": "rule.mjs",
-      "parent": "entity",
-      "sublabel": "Rule entity: the one owner of rules/<scope>/<slug>.md (paths,…",
+      "sublabel": "owns rules/<scope>/<slug>.md…",
+      "pos": [
+        944,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/rule.mjs"
@@ -576,9 +683,17 @@
     },
     {
       "id": "bin_entity_run_mjs",
+      "type": "cloud",
       "label": "run.mjs",
-      "parent": "entity",
-      "sublabel": "Run entity: the one owner of a curate run's id format, its dir under…",
+      "sublabel": "owns a curate run's id format, its…",
+      "pos": [
+        40,
+        590
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/run.mjs"
@@ -587,9 +702,17 @@
     },
     {
       "id": "bin_entity_skill_mjs",
+      "type": "cloud",
       "label": "skill.mjs",
-      "parent": "entity",
-      "sublabel": "Skill entity: the one owner of learned skills…",
+      "sublabel": "owns learned skills…",
+      "pos": [
+        266,
+        590
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/skill.mjs"
@@ -598,9 +721,17 @@
     },
     {
       "id": "bin_entity_stub_mjs",
+      "type": "cloud",
       "label": "stub.mjs",
-      "parent": "entity",
-      "sublabel": "Stub entity: the one owner of the log stub file format - name,…",
+      "sublabel": "owns log stub file format - name,…",
+      "pos": [
+        492,
+        590
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/entity/stub.mjs"
@@ -608,16 +739,18 @@
       ]
     },
     {
-      "id": "infra",
-      "label": "infra/",
-      "parent": "bin",
-      "sublabel": "8 modules"
-    },
-    {
       "id": "bin_infra_frontmatter_mjs",
+      "type": "security",
       "label": "frontmatter.mjs",
-      "parent": "infra",
-      "sublabel": "Frontmatter parse/set and body hash shared by all bank readers; the…",
+      "sublabel": "Frontmatter parse/set and body…",
+      "pos": [
+        40,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/frontmatter.mjs"
@@ -626,9 +759,17 @@
     },
     {
       "id": "bin_infra_fs_mjs",
+      "type": "security",
       "label": "fs.mjs",
-      "parent": "infra",
       "sublabel": "Infra: generic fs and text helpers",
+      "pos": [
+        266,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/fs.mjs"
@@ -637,9 +778,17 @@
     },
     {
       "id": "bin_infra_git_mjs",
+      "type": "security",
       "label": "git.mjs",
-      "parent": "infra",
-      "sublabel": "Infra: git wrappers and project/branch names from a cwd",
+      "sublabel": "Infra: git wrappers and…",
+      "pos": [
+        492,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/git.mjs"
@@ -648,9 +797,17 @@
     },
     {
       "id": "bin_infra_hook_mjs",
+      "type": "security",
       "label": "hook.mjs",
-      "parent": "infra",
-      "sublabel": "Hook output envelope: one owner of the `additionalContext` JSON the…",
+      "sublabel": "Hook output envelope: one owner of…",
+      "pos": [
+        718,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/hook.mjs"
@@ -659,9 +816,17 @@
     },
     {
       "id": "bin_infra_roots_mjs",
+      "type": "security",
       "label": "roots.mjs",
-      "parent": "infra",
-      "sublabel": "Infra: bank and framework locations, output budget constant,…",
+      "sublabel": "Infra: bank and framework…",
+      "pos": [
+        40,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/roots.mjs"
@@ -670,9 +835,17 @@
     },
     {
       "id": "bin_infra_secrets_mjs",
+      "type": "security",
       "label": "secrets.mjs",
-      "parent": "infra",
       "sublabel": "secret-scan regexes",
+      "pos": [
+        266,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/secrets.mjs"
@@ -681,9 +854,17 @@
     },
     {
       "id": "bin_infra_time_mjs",
+      "type": "security",
       "label": "time.mjs",
-      "parent": "infra",
       "sublabel": "Local date formatting helpers",
+      "pos": [
+        492,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/time.mjs"
@@ -692,9 +873,17 @@
     },
     {
       "id": "bin_infra_util_mjs",
+      "type": "security",
       "label": "util.mjs",
-      "parent": "infra",
-      "sublabel": "Neutral helpers: JSON file IO and text normalisation",
+      "sublabel": "Neutral helpers: JSON file IO and…",
+      "pos": [
+        718,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/infra/util.mjs"
@@ -702,16 +891,18 @@
       ]
     },
     {
-      "id": "source",
-      "label": "source/",
-      "parent": "bin",
-      "sublabel": "3 modules"
-    },
-    {
       "id": "bin_source_claude_mjs",
+      "type": "external",
       "label": "claude.mjs",
-      "parent": "source",
-      "sublabel": "Claude Code session source for the log stub: transcript JSONL,…",
+      "sublabel": "Claude Code session source for the…",
+      "pos": [
+        968,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/source/claude.mjs"
@@ -720,9 +911,17 @@
     },
     {
       "id": "bin_source_opencode_mjs",
+      "type": "external",
       "label": "opencode.mjs",
-      "parent": "source",
-      "sublabel": "opencode session source for the log stub: ses_ ids, 'opencode…",
+      "sublabel": "opencode session source for the…",
+      "pos": [
+        968,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/source/opencode.mjs"
@@ -731,13 +930,132 @@
     },
     {
       "id": "bin_source_pi_mjs",
+      "type": "external",
       "label": "pi.mjs",
-      "parent": "source",
-      "sublabel": "pi session source for the log stub: pi events, reads…",
+      "sublabel": "pi session source for the log…",
+      "pos": [
+        968,
+        790
+      ],
+      "size": [
+        214,
+        40
+      ],
       "sources": [
         {
           "path": "bin/source/pi.mjs"
         }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "cmd/ - thin descriptors, dispatch by registry",
+      "wraps": [
+        "cmd"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "feature/ - use cases (each bank command)",
+      "wraps": [
+        "bin_feature_backlog_mjs",
+        "bin_feature_check_mjs",
+        "bin_feature_context_guard_mjs",
+        "bin_feature_context_mjs",
+        "bin_feature_curate_apply_mjs",
+        "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_index_mjs",
+        "bin_feature_curate_inputs_mjs",
+        "bin_feature_curate_lib_mjs",
+        "bin_feature_curate_prep_mjs",
+        "bin_feature_curate_repo_grep_mjs",
+        "bin_feature_curate_validate_mjs",
+        "bin_feature_curate_verify_mjs",
+        "bin_feature_git_guard_mjs",
+        "bin_feature_log_close_mjs",
+        "bin_feature_log_stub_mjs",
+        "bin_feature_recent_mjs",
+        "bin_feature_search_mjs",
+        "bin_feature_serve_mjs",
+        "bin_feature_setup_mjs",
+        "bin_feature_skills_sync_mjs",
+        "bin_feature_sync_mjs",
+        "bin_feature_uninstall_mjs"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "security-group",
+      "label": "feature/curate/ - the curate pipeline",
+      "wraps": [
+        "bin_feature_curate_apply_mjs",
+        "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_index_mjs",
+        "bin_feature_curate_inputs_mjs",
+        "bin_feature_curate_lib_mjs",
+        "bin_feature_curate_prep_mjs",
+        "bin_feature_curate_repo_grep_mjs",
+        "bin_feature_curate_validate_mjs",
+        "bin_feature_curate_verify_mjs"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "entity/ - one owner per bank file format",
+      "wraps": [
+        "bin_entity_backlog_mjs",
+        "bin_entity_cache_mjs",
+        "bin_entity_handoff_mjs",
+        "bin_entity_layers_mjs",
+        "bin_entity_ledger_mjs",
+        "bin_entity_log_list_mjs",
+        "bin_entity_log_mjs",
+        "bin_entity_note_mjs",
+        "bin_entity_project_mjs",
+        "bin_entity_rule_mjs",
+        "bin_entity_run_mjs",
+        "bin_entity_skill_mjs",
+        "bin_entity_stub_mjs"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "infra/ - fs, git, paths, hooks",
+      "wraps": [
+        "bin_infra_frontmatter_mjs",
+        "bin_infra_fs_mjs",
+        "bin_infra_git_mjs",
+        "bin_infra_hook_mjs",
+        "bin_infra_roots_mjs",
+        "bin_infra_secrets_mjs",
+        "bin_infra_time_mjs",
+        "bin_infra_util_mjs"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "source/ - session readers",
+      "wraps": [
+        "bin_source_claude_mjs",
+        "bin_source_opencode_mjs",
+        "bin_source_pi_mjs"
+      ],
+      "pad": 12
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "How to read",
+      "items": [
+        "Layers top to bottom; imports point down only (edges: 08-code-dependencies)",
+        "Role = first comment line of each file; generated by tools/module-catalog.mjs"
       ]
     }
   ]
