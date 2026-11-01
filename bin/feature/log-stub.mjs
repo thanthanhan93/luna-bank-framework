@@ -8,7 +8,8 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { claimedItem } from '../entity/backlog.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -167,7 +168,8 @@ function stubRun(h, proj, cwdDir) {
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
-  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?'), body: stubBody(S), sig });
+  const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
+  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br), snip), body: stubBody(S), sig });
   const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
   // Every run rewrites the stub. `curated:` survives only while the content (everything below the frontmatter) is unchanged.
   const prevCurated = prev && prev.body === stubContent ? prev.fm?.curated : '';

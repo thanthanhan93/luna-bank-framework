@@ -447,3 +447,40 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: '77777777-bbbb', transcript_path: tr2, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
   assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
 });
+
+// backlog: line - the item claimed by the session branch (the .claim file holds the branch name)
+test('log-stub: backlog line from the item the session branch claims, title and Intent, one line', () => {
+  const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');
+  put(bank, 'work/pbl/backlog/feat-x.md', '---\ncreated: 2026-11-01\n---\n# Make X work\nIntent: X works end to end\nTodo:\n- [ ] a\n');
+  put(bank, 'work/pbl/backlog/feat-x.claim', 'feat-claimed\n');
+  deadRun(bank, tmp(), { cwd: repo }, turn());
+  const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.match(t, /^branch: feat-claimed\nbacklog: Make X work - X works end to end\n/m);
+  assert.equal(t.match(/^backlog:/gm).length, 1);
+});
+
+test('log-stub: no backlog line when the branch holds no claim', () => {
+  const bank = tmp(), repo = mkrepo('pbl2', 'feat-other'), dir = join(bank, 'work/pbl2/log');
+  put(bank, 'work/pbl2/backlog/feat-x.md', '# Make X work\nIntent: X works\n');
+  put(bank, 'work/pbl2/backlog/feat-x.claim', 'feat-claimed\n');
+  deadRun(bank, tmp(), { cwd: repo }, turn());
+  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^backlog:/m);
+});
+
+test('log-stub: backlog intent over 300 chars is cut with an ellipsis, still one line', () => {
+  const bank = tmp(), repo = mkrepo('pbl3', 'feat-long'), dir = join(bank, 'work/pbl3/log');
+  put(bank, 'work/pbl3/backlog/feat-long.md', `# Long one\nIntent: ${'word '.repeat(100)}\nTodo:\n`);
+  put(bank, 'work/pbl3/backlog/feat-long.claim', 'feat-long\n');
+  deadRun(bank, tmp(), { cwd: repo }, turn());
+  const l = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8').match(/^backlog: Long one - (.*)$/m)[1];
+  assert.equal(l.length, 300); assert.ok(l.endsWith('…'));
+});
+
+test('log-stub: a session with no known branch (dead cwd, HEAD) gets no backlog line', () => {
+  const bank = tmp(), repo = mkrepo('pbl4'), dir = join(bank, 'work/pbl4/log');
+  put(bank, 'work/pbl4/backlog/feat-q.md', '# Q\nIntent: q\n');
+  put(bank, 'work/pbl4/backlog/feat-q.claim', '?\n'); // a '?' claim must not match the '?' branch placeholder
+  deadRun(bank, tmp(), { cwd: join(repo, '.worktrees/gone') }, turn({ gitBranch: 'HEAD' }));
+  const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^backlog:/m);
+});
