@@ -482,7 +482,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| works \| index \| skills \| glossary \| protocol \| agent <role>>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| works \| index \| skills \| glossary \| protocol \| agent <role>/);
   }
 });
 
@@ -556,4 +556,25 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.equal(nobank.status, 0);
   assert.equal(nobank.stdout, '');
   assert.equal(nobank.stderr, '');
+});
+
+test('context off/on/status: switch gates rules, works, index, skills; glossary and protocol stay on', () => {
+  const bank = tmp(), repo = mkrepo('swp');
+  put(bank, 'rules/swp/r.md', 'PROJECT RULE\n');
+  put(bank, 'knowledge/swp/n.md', note('a note'));
+  const out = sub => run(bank, repo, 'context', sub).stdout, ctl = (...a) => run(bank, repo, 'context', ...a);
+  assert.match(out('index'), /a note/);
+  assert.match(ctl('status').stdout, /off: none; on: rules, index, skills, works/);
+  const r = ctl('off', 'index', 'works');
+  assert.equal(r.status, 0); assert.match(r.stdout, /off: index, works; on: rules, skills; applies at the next/);
+  assert.equal(out('index'), ''); assert.equal(out('works'), '');
+  assert.match(out('rules'), /PROJECT RULE/); // rules still on
+  assert.match(out('glossary'), /# Bank glossary/); assert.match(out('protocol'), /# Memory bank protocol/);
+  assert.match(ctl('on', 'index').stdout, /off: works; on: rules, index, skills/);
+  assert.match(out('index'), /a note/); assert.equal(out('works') === '', true);
+  ctl('off'); for (const s of ['rules', 'works', 'index', 'skills']) assert.equal(out(s), '', s);
+  assert.match(out('glossary'), /# Bank glossary/);
+  ctl('on'); assert.match(out('index'), /a note/);
+  const bad = ctl('off', 'protocol'); assert.equal(bad.status, 0); assert.match(bad.stderr, /unknown context name protocol/);
+  assert.match(out('protocol'), /# Memory bank protocol/);
 });
