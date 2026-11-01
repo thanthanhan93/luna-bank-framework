@@ -4,7 +4,7 @@
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
-- Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
+- Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|works|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
