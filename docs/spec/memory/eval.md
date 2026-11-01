@@ -7,8 +7,12 @@
 In the framework repo:
 
 ```
-node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N]
+node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N] [--jobs N] [--no-bank] [--repeat N]
 ```
+
+`--jobs N`: parallel questions (default 4; dry runs use 8).
+`--no-bank`: control run with a fixture repo and an empty bank, no hook or symlink; leakage positive controls are skipped.
+`--repeat N`: run each question N times and report variance.
 
 Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank. The check reads the output and the transcript.
 
@@ -28,7 +32,7 @@ Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank.
 
 ## Budget tuning
 
-Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 lines, padded with real irrelevant lessons. Pick the smallest budget whose pass rates hold. The result goes to `RULES_MAX` in `bin/check.mjs`; the other budget constants in `bin/context.mjs`.
+Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 lines, padded with real irrelevant lessons. Pick the smallest budget whose pass rates hold. The result goes to `RULES_MAX` in `bin/feature/check.mjs`; the other budget constants in `bin/feature/context.mjs`.
 
 ## Reference
 

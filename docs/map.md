@@ -164,7 +164,8 @@ Env vars: `MEMORY_BANK` (bank path), `BANK_FRAMEWORK` (framework path used by `h
   - `check`: 1 on problems or a missing bank.
   - Other commands that need a bank (`backlog`, `curate`, `recent`): 2 when it is missing, and 2 on usage errors; `backlog` also 1 on runtime failure (gh failed, main checkout refused).
   - `recent`: also 1 when `recent()` throws.
-  - `sync`: 1 only for not-a-repo, detached HEAD, unreadable `--msg`; 0 otherwise, including runtime failures (one stderr line).
+  - `search`: 2 on a missing bank or an unexpected error; 0 on a usage error (message to stderr).
+  - `sync`: 1 only for not-a-repo, detached HEAD, unreadable `--msg`; 0 otherwise, including runtime failures such as a failed fetch (one stderr line).
   - Hook commands: 2 only when stdin is a TTY, otherwise 0 even on error (error to stderr).
   - `skills-sync`: always 0 (`syncSkills` swallows errors; nothing goes to stderr).
   - `log-close`: always 0.
