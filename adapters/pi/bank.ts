@@ -96,12 +96,12 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);
     if (cached === undefined) {
-      const [glossary, protocol, rules, index, skills] = await Promise.all([
+      const [glossary, protocol, rules, works, index, skills] = await Promise.all([
         bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
-        bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
-        bankFn(['context', 'skills']),
+        bankFn(['context', 'rules', '--global']), bankFn(['context', 'works']),
+        bankFn(['context', 'index']), bankFn(['context', 'skills']),
       ]);
-      cached = [glossary, protocol, rules, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
+      cached = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');
