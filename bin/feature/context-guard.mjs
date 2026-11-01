@@ -32,7 +32,9 @@ function contextGuard(input) {
 function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
-  if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
+  // PreCompact stamps the compact start: an assistant message older than the stamp is pre-compact usage, stale until the boundary or a newer message lands.
+  const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
+  if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } return; }
   if (h.hook_event_name === 'UserPromptSubmit' && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
@@ -46,12 +48,14 @@ function collect(h, out) {
   if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
+  let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}
   for (const l of buf.toString('utf8').split('\n').reverse()) {
     let o; try { o = JSON.parse(l); } catch { continue; }
     if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
     if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
+    if (Date.parse(o.timestamp) < cutoff) return; // sent before the last compact began: its count is gone after compaction
     return warn(t);
   }
 }
