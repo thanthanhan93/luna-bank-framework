@@ -103,7 +103,7 @@ created: YYYY-MM-DD
 source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
-Intent: <why + where it stands, one line>
+Intent: <why + finish line, one line>
 Todo:
 - [ ] next action      # first = next
 - [ ] X (blocked: Y)

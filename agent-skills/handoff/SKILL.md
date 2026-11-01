@@ -12,5 +12,5 @@ Arguments, when given, name what the next session will focus on; tailor the doc 
 2. **Doc.** Read the `handoff.md` path the Memory bank protocol names, then overwrite `work/<project>/handoff/<branch>.md` in the bank per it.
    Done when the doc exists and every section points at, rather than repeats, existing artifacts.
 3. **Backlog item.** Read the `backlog.md` path the protocol names, then rewrite the claimed item `work/<project>/backlog/<id>.md`: its `Todo:` per it, plus `Handoff: work/<project>/handoff/<branch>.md`.
-   No claimed item but a Todo to carry: `bank.mjs backlog add <type> "<title>"` (type per protocol/backlog.md), then `bank.mjs backlog claim <id>` from the worktree (claim refuses in the main checkout; there, only add).
+   No claimed item but a Todo to carry: `bank.mjs backlog add <type> "<title>" --intent "<finish line>"` (type per protocol/backlog.md; name the id and Intent in your next reply to the user), then `bank.mjs backlog claim <id>` from the worktree (claim refuses in the main checkout; there, only add).
    Done when the item's Todo matches the remaining work and its `Handoff:` line names the doc.

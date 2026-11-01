@@ -63,7 +63,7 @@ function gitGuard(input) {
       const proj = project(cwd);
       if (proj) {
         const claimed = !!claimedBy(proj, wtBranch);
-        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no claimed backlog item. If it serves one, run "node bin/bank.mjs backlog claim <id>" from inside it; if it is a new topic, run "node bin/bank.mjs backlog add <fix|feat|discuss|spec|chore> \"<title>\"" first.`);
+        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no claimed backlog item. If it serves one, run "node bin/bank.mjs backlog claim <id>" from inside it; if it is a new topic whose Intent can state a checkable finish line, run "node bin/bank.mjs backlog add <fix|feat|discuss|spec|chore> \"<title>\" --intent \"<finish line>\"" first.`);
       }
     }
   }

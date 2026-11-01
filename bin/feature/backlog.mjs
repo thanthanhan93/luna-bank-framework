@@ -26,7 +26,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') {
-    if (!ID_TYPES.includes(a)) { console.error('usage: bank backlog add <fix|feat|discuss|spec|chore> "<title> (<=5 words)" [--id <id>] [--source <s>] [--intent <i>]'); return 2; }
+    if (!ID_TYPES.includes(a)) { console.error('usage: bank backlog add <fix|feat|discuss|spec|chore> "<title> (<=5 words)" [--id <id>] [--source <s>] --intent "<finish line>"'); return 2; }
     const title = positional.slice(1).join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
     if (!title) { console.error('bank: backlog add: missing <title> (an argument starting with -- is read as a flag)'); return 2; }
     if (slug(title).split('-').filter(Boolean).length > 5) { console.error('title too long: <=5 words; put the sentence in --intent'); return 2; }
@@ -34,10 +34,11 @@ export function backlogCmd(proj, [verb, ...args]) {
     if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
     const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     const intent = (flag('--intent') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+    if (!intent) { console.error('bank: backlog add: missing --intent "<finish line>" (the Intent states a checkable finish line)'); return 2; }
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${today()}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent:${intent ? ` ${intent}` : ''}\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${today()}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent: ${intent}\nTodo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
