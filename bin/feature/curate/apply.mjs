@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, writeJson, one } from '../../infra/util.mjs';
+import { fromProblem } from './verify.mjs';
 import { lessonGroups, groupSrc, layerOf, skillName } from './lib.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -50,6 +51,7 @@ function showDrafts(R, ctx) {
     const kind = d.from ? 'move' : has(d.target) ? 'EDIT' : 'NEW';
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
+    if (d.from) console.log(`from: ${d.from}`);
     if (layerOf(d.target, R.project) === LAYER.skill && d.description) console.log(`description: ${d.description}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
     if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
@@ -157,6 +159,12 @@ function applyChosen(R, ctx) {
     const d = nonSkip[i];
     const num = i + 1;
     if (chosen.has(num)) {
+      // refuse before any write: from is deleted below, and a draft's from is untrusted
+      const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
+      if (fp) {
+        console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
+        return 1;
+      }
       const stagedFile = join(R.dir, d.target);
       const raw = readFileSync(stagedFile, 'utf8');
       const dest = join(BANK, d.target);

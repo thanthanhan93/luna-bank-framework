@@ -1,6 +1,6 @@
 // curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -16,6 +16,24 @@ import {
   reportPath,
   summaryLines,
 } from './lib.mjs';
+
+// Problem text when a rule draft's `from` may not be deleted by apply, else null. The one check
+// shared by verify and apply: bank-relative path inside the bank, an existing file under rules/
+// or skills/, and not the draft's own target.
+export function fromProblem(bank, from, target) {
+  if (typeof from !== 'string' || !from.trim()) return 'from must be a non-empty string';
+  if (isAbsolute(from)) return `from ${from} is absolute, not bank-relative`;
+  const rel = relative(bank, resolve(bank, from));
+  if (rel === '..' || rel.startsWith('..') || isAbsolute(rel)) return `from ${from} escapes the bank`;
+  if (!/^(rules|skills)\//.test(rel.split('\\').join('/'))) return `from ${from} is not under rules/ or skills/`;
+  if (rel === normalize(target)) return `from ${from} equals the draft target`;
+  try {
+    if (!statSync(join(bank, rel)).isFile()) return `from ${from} is not a file`;
+  } catch {
+    return `from ${from} does not exist in the bank`;
+  }
+  return null;
+}
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
@@ -223,6 +241,10 @@ export function verify(R, _ctx) {
               if (!isEvidence) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
+            }
+            if (layer === LAYER.rule && d.from !== undefined) {
+              const fp = fromProblem(BANK, d.from, d.target);
+              if (fp) bad.push(`draft ${d.target}: ${fp}`);
             }
             if (layer === LAYER.skill) {
               const check = skillDraftProblems(R, d);

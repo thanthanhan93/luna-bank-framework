@@ -726,3 +726,21 @@ test('verify: skill edit removing over half the lines warns, exit unchanged', ()
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /warn:/);
 });
+
+test('verify: rule draft from must be a bank file under rules/ or skills/, not the target', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+  put(b, 'rules/p/old-rule.md', 'old\n');
+  const draft = from => [{ target, from, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid] }];
+  for (const from of ['../victim.txt', join(b, 'rules/p/old-rule.md'), target, 'rules/p/missing.md']) {
+    wDrafts(d, draft(from));
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: from /);
+  }
+  wDrafts(d, draft('rules/p/old-rule.md'));
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});

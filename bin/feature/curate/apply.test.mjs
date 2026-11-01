@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, put, flow, rep, g } from '../../testkit.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -597,4 +597,44 @@ test('apply --show: skill edit prints description line and diff hunk', () => {
   assert.match(r.stdout, new RegExp(`1\\. EDIT ${SKILL_TARGET.replace(/\./g, '\\.')}\\ndescription: Use when: shown\\n`));
   assert.match(r.stdout, /-old body/);
   assert.match(r.stdout, /\+new body/);
+});
+
+test('apply --yes: from outside the bank or equal to target is refused, nothing deleted', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/moved-rule.md';
+  wStaged(d, target, '# Moved Rule\n\nnew content\n');
+  const victim = join(b, '..', `victim-${id}.txt`);
+  writeFileSync(victim, 'keep me\n');
+  try {
+    wDrafts(d, [{ target, from: `../victim-${id}.txt`, summary: 'moved rule', quote: 'quote move' }]);
+    let r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`${target.replace(/\./g, '\\.')}.*from`));
+    assert.ok(existsSync(victim));
+
+    wDrafts(d, [{ target, from: victim, summary: 'moved rule', quote: 'quote move' }]);
+    r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok(existsSync(victim));
+
+    put(b, target, 'existing\n');
+    wDrafts(d, [{ target, from: target, summary: 'moved rule', quote: 'quote move' }]);
+    r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(readFileSync(join(b, target), 'utf8'), 'existing\n');
+  } finally {
+    rmSync(victim, { force: true });
+  }
+});
+
+test('apply --show: prints the from path of a move draft', () => {
+  const { b, id, d } = flow();
+  const fromTarget = 'rules/p/old-rule.md';
+  const target = 'rules/p/moved-rule.md';
+  put(b, fromTarget, 'old content\n');
+  wDrafts(d, [{ target, from: fromTarget, summary: 'moved rule', quote: 'quote move' }]);
+  wStaged(d, target, 'new content\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^from: rules\/p\/old-rule\.md$/m);
 });
