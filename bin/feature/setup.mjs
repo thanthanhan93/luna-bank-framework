@@ -53,14 +53,17 @@ link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'im
 link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
 // 6 plugin
 const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
-const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-if (list.error) { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
-else if (/luna-bank/.test(list.stdout || '')) say('ok', 'plugin luna-bank');
-else for (const c of cmds) {
+const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
+const runClaude = (list, ok) => { for (const c of list) {
   if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
   const r = spawnSync('claude', c, { stdio: 'inherit' });
   if (r.status) { console.log(`bank setup: claude ${c.join(' ')} failed`); conflicts++; }
-}
+  else if (ok) say(ok, `claude ${c.join(' ')}`);
+} };
+const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
+if (list.error) { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
+else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
+else runClaude(cmds);
 // 7 opencode
 const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
