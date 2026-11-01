@@ -7,7 +7,7 @@ import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT } from '../testkit.mjs'
 
 const tmp = () => kitTmp('setup-t-');
 const mk = mkEnv, run = runEnv;
-const stubClaude = (dir, log, listOut = '') => { mkdirSync(dir, { recursive: true }); const f = join(dir, 'claude'); writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\nexit 0\n`); chmodSync(f, 0o755); };
+const stubClaude = (dir, log, listOut = '', failOn = '') => { mkdirSync(dir, { recursive: true }); const f = join(dir, 'claude'); writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\n[ "$1 $2" = "${failOn}" ] && exit 1\nexit 0\n`); chmodSync(f, 0o755); };
 // PATH without claude: BASE may hold a real one; filter by checking
 const cleanPath = () => { const d = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(d, n)]); return d; }; // only node+git: no claude
 
@@ -77,6 +77,38 @@ test('--dry creates nothing', () => {
 
 test('no claude: commands printed', () => {
   const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
+});
+
+test('installed plugin: marketplace update then plugin update, no add/install', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = readFileSync(log, 'utf8');
+  assert.ok(calls.indexOf('plugin marketplace update luna-bank') >= 0 && calls.indexOf('plugin marketplace update luna-bank') < calls.indexOf('plugin update luna-bank@luna-bank'), calls);
+  assert.doesNotMatch(calls, /marketplace add|plugin install/);
+  assert.match(r.stdout, /updated claude plugin marketplace update luna-bank/); assert.match(r.stdout, /updated claude plugin update luna-bank@luna-bank/);
+});
+
+test('installed plugin: failing plugin update -> failed, exit 1', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank', 'plugin update');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bank setup: claude plugin update luna-bank@luna-bank failed/);
+});
+
+test('installed plugin: --dry prints would run, spawns no update', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup', '--dry');
+  assert.match(r.stdout, /would run claude plugin marketplace update luna-bank/);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
+});
+
+test('no claude: no update output', () => {
+  const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.doesNotMatch(r.stdout, /plugin marketplace update|plugin update/);
+});
+
+test('fresh plugin install: no update call', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
 });
 
 test('pi extension linked when ~/.pi exists, rerun ok', () => {
