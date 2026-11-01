@@ -696,12 +696,14 @@ test('verify: skill draft missing summary fails', () => {
   assert.match(r.stdout, new RegExp(`skill draft ${t}: summary missing`));
 });
 
-test('verify: skill draft summary over 80 chars fails', () => {
+test('verify: skill draft summary over 250 chars fails, 250 passes', () => {
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';
-  stage(t); wDrafts(d, [draft(t, { summary: 'a'.repeat(81) })]);
-  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary exceeds 80 chars`));
+  stage(t); wDrafts(d, [draft(t, { summary: 'a'.repeat(251) })]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary exceeds 250 chars`));
+  wDrafts(d, [draft(t, { summary: 'a'.repeat(250) })]);
+  r = verify(b, id); assert.doesNotMatch(r.stdout, /summary exceeds/);
 });
 
 test('verify: bad skill drafts fail with skill draft / target message', () => {

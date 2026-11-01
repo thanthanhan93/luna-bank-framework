@@ -38,11 +38,11 @@ export function fromProblem(bank, from, target) {
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
-// Shared check: draft summary required, non-blank string, <= 80 chars. Rule and skill drafts both use it.
-function summaryProblem(d, out, prefix) {
+// Shared check: draft summary required, non-blank string, <= max chars (rule drafts 80, skill drafts 250). Rule and skill drafts both use it.
+function summaryProblem(d, out, prefix, max = 80) {
   const add = prefix ?? (m => out.push(`draft ${d.target}: ${m}`));
   if (typeof d.summary !== 'string' || !d.summary.trim()) add('summary missing');
-  else if (d.summary.length > 80) add('summary exceeds 80 chars');
+  else if (d.summary.length > max) add(`summary exceeds ${max} chars`);
 }
 
 // Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
@@ -55,7 +55,7 @@ function skillDraftProblems(R, d) {
   else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
   else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
   else if (!canQuoteDesc(desc)) problem('description has an apostrophe together with a double quote or backslash');
-  summaryProblem(d, problems, problem);
+  summaryProblem(d, problems, problem, SKILL_DESC_MAX);
   if (d.from !== undefined) problem('from not allowed');
   const staged = join(R.dir, d.target);
   const existing = join(BANK, d.target);
