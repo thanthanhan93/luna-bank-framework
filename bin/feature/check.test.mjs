@@ -10,6 +10,7 @@ import { OUT_MAX } from '../infra/roots.mjs';
 import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
 
 
+const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
 test('check: clean bank passes, long backlog item is fine', () => {
@@ -87,13 +88,13 @@ test('lintLog: valid log clean; markdown heading, missing or out-of-order headin
 
 test('check: budget, frontmatter, url source failures', () => {
   const bank = tmp();
-  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(10001));
   put(bank, 'knowledge/p/nofm.md', 'bare\n');
   put(bank, 'knowledge/p/partial.md', '---\nsource: x\n---\n');
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/warn: rules\/.*: \d+\/\d+ lines/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/warn: rules\/global: \d+ chars, warn at 10000/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
 test('check: a rule file without frontmatter is reported, exit 1', () => {
@@ -104,18 +105,30 @@ test('check: a rule file without frontmatter is reported, exit 1', () => {
   assert.match(r.stdout, /rules\/global\/plain\.md: rule needs frontmatter \(source:, created:\)/);
 });
 
-test('check: rules budget counts body lines, not frontmatter', () => {
-  const bank = tmp();
+test('check: rules warn counts body chars after frontmatter, global and project separately', () => {
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
-  put(bank, 'rules/global/r.md', longFm + 'short body\n');
+  const bank = tmp();
+  put(bank, 'rules/global/r.md', longFm + 'x'.repeat(10000) + '\n');
   let r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
+  put(bank, 'rules/global/r.md', longFm + 'x'.repeat(10001) + '\n');
   r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0); assert.match(r.stdout, /^warn: rules\/global: 10001 chars, warn at 10000$/m);
+  const b2 = tmp();
+  put(b2, 'rules/global/g.md', FM + 'small\n');
+  put(b2, 'rules/p/a.md', FM + 'x'.repeat(10001) + '\n');
+  r = run(b2, mkrepo('p'), 'check');
+  assert.match(r.stdout, /^warn: rules\/p: 10001 chars, warn at 10000$/m); assert.doesNotMatch(r.stdout, /warn: rules\/global/);
+  const b3 = tmp();
+  put(b3, 'rules/global/g.md', FM + 'x'.repeat(6000) + '\n');
+  put(b3, 'rules/p/a.md', FM + 'x'.repeat(6000) + '\n');
+  r = run(b3, mkrepo('p'), 'check');
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
-  r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines/);
+  const b4 = tmp();
+  put(b4, 'rules/global/g.md', FM + 'x'.repeat(10001) + '\n');
+  put(b4, 'rules/p/a.md', FM + 'small\n'); put(b4, 'rules/q/a.md', FM + 'small\n');
+  r = run(b4, tmp(), 'check');
+  assert.equal(r.status, 0); assert.equal(r.stdout.match(/warn: rules\/global/g).length, 1);
 });
 
 test('check: protocol refs named both ways', () => {
@@ -138,13 +151,6 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
   const r = run(bank, tmp(), 'check');
   assert.doesNotMatch(r.stderr, /ENOENT|TypeError/);
   assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
-});
-
-test('check: rules over 100 lines warns, exit 0', () => {
-  const bank = tmp();
-  put(bank, 'rules/global/big.md', '---\nsource: s\ncreated: 2026-01-01\n---\n' + 'l\n'.repeat(101));
-  const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines/);
 });
 
 test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
