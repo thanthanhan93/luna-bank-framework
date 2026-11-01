@@ -9,6 +9,7 @@ import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import {
   WRITES,
   layerOf,
+  manifestProblem,
   readReports,
   unitProblems,
   validateReport,
@@ -98,7 +99,9 @@ export function verify(R, _ctx) {
     }
   }
 
-  for (const id of expectedClaimIds) {
+  const mp = manifestProblem(R);
+  if (mp) bad.push(mp);
+  for (const id of mp ? [] : expectedClaimIds) {
     if (!seenClaimIds.has(id)) {
       bad.push(`claim id '${id}' missing from writer manifest`);
     }
@@ -241,6 +244,10 @@ export function verify(R, _ctx) {
               if (!isEvidence) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
+            }
+            if (layer === LAYER.rule) {
+              if (typeof d.summary !== 'string' || !d.summary.trim()) bad.push(`draft ${d.target}: summary missing`);
+              else if (d.summary.length > 80) bad.push(`draft ${d.target}: summary exceeds 80 chars`);
             }
             if (layer === LAYER.rule && d.from !== undefined) {
               const fp = fromProblem(BANK, d.from, d.target);

@@ -6,7 +6,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { one, readJson } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS, LAYER, norm } from '../../entity/ledger.mjs';
-import { ITEM_ID } from '../../entity/backlog.mjs';
+import { isProjectName } from '../../entity/project.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -160,7 +160,7 @@ export const unitText = (u, logText, stubText) => {
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], cands = [], seen = new Map(), slugRe = new RegExp(`^${ITEM_ID}$`);
+  const errors = [], cands = [], seen = new Map();
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
@@ -184,7 +184,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
         out = { ...out, label: DROP, reason: 'not-durable' };
       } else {
         const s = c.scope;
-        if (typeof s !== 'string' || !(s === proj || s === 'global' || slugRe.test(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
+        if (typeof s !== 'string' || !(s === proj || s === 'global' || isProjectName(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
         // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
         else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
           out = { ...out, label: DROP, reason: `unknown-project:${s}` };
@@ -326,6 +326,17 @@ export function lessonGroups(R) {
     }
   }
   return m;
+}
+
+// Problem text when writer/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
+export function manifestProblem(R) {
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  if (!existsSync(mf)) return null;
+  try {
+    return Array.isArray(readJson(mf)) ? null : 'writer manifest: not a JSON array';
+  } catch (e) {
+    return `writer manifest: not a JSON array (${e.message})`;
+  }
 }
 
 // writer reports with `claims` attached (from manifest or dedup-fact.json);
