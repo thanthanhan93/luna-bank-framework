@@ -52,7 +52,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 ## Data and storage layout
 
 No DB of record. State is the bank git repo plus links under `~/.config/luna-bank`; `bank search` keeps a rebuildable, self-gitignored cache `bank:.cache/bank.db`.
-- Layers (Rules / Knowledge / Skills / Work; four), scope axis (`<project>` | `global`) and per-layer CRUD: `protocol/protocol.md` `## Bank`; spec `docs/spec/memory/README.md` Layers.
+- Layers (Rules / Knowledge / Skills / Work / Guards; five; Guards contract: `docs/spec/memory/guards.md`), scope axis (`<project>` | `global`) and per-layer CRUD: `protocol/protocol.md` `## Bank`; spec `docs/spec/memory/README.md` Layers.
 - `bank:knowledge/`: durable notes, `global/` and per project; the index is built by `indexOutput()`. `bank:knowledge/<p>/overview.md` holds project pointers (Purpose, Aliases, Repo path, Docs, Entry points, Related; template in `protocol/knowledge.md`), updated by sessions, /curate and /overview.
 - `bank:work/<p>/log/`: session logs and stubs; never deleted, `curated: <run-id> <hash12>` marks the processed logs, stubs carry `curated: <run-id>` (hash and re-curation: Invariants).
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
@@ -61,6 +61,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:work/<p>/docs/`: project work docs: plans always; proposals, specs, reports, design notes when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:skills/`: learned skills `skills/<scope>/<name>/SKILL.md` (scope `global` | `<project>`; frontmatter `name` = folder, `description`, `source`, `created`). `skills/global/*` is linked into `skillsHome()` by `skills-sync`; `skills/<project>/*` is listed by `skillsOutput()` for that project only (never linked). `bank check` lints them via `lintSkills()`.
+- `bank:guards/`: guards `guards/<scope>/<id>/` (`GUARD.md`, optional `check.mjs`, `fixtures/`); declared in spec, engine not built (`docs/spec/memory/guards.md`).
 - `bank:curate/decisions.jsonl`: decision ledger (one bank-wide file), written by `curate apply` (declines) and `curate commit` (skips) through `recordDecisions()` with `layer` `rule|note|skill`, read by `curateInputs()` into the slices; not a rule file.
 - Format and budgets: `protocol/protocol.md` and reference files; `bank check` enforces them.
 
