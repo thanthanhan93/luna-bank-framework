@@ -79,7 +79,10 @@ if (existsSync(oc)) {
   }
 }
 
-// 6. Clean up ~/.config/luna-bank if empty
+// 6. Pi extension link (setup links it when ~/.pi exists, ADR 0038) pointing into ROOT
+removeLink(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), ROOT);
+
+// 7. Clean up ~/.config/luna-bank if empty
 if (!DRY && existsSync(CFG)) {
   try {
     if (readdirSync(CFG).length === 0) rmdirSync(CFG);
