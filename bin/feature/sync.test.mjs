@@ -419,3 +419,42 @@ test('bank sync: fetch failing for another reason exits 0 and pushes nothing', (
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('bank sync: unborn branch (no commits yet) makes the first commit and exits 0', () => {
+  const root = tmp();
+  try {
+    const bank = join(root, 'bank');
+    mkdirSync(bank);
+    g(bank, 'init', '-q', '-b', 'main');
+    g(bank, 'config', 'user.name', 'bank');
+    g(bank, 'config', 'user.email', 'bank@example.com');
+    put(bank, 'rules/global/init.md', '# Init\n');
+
+    const r = run(bank, bank, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(g(bank, 'rev-list', '--count', 'HEAD').trim(), '1');
+    assert.deepEqual(filesOf(bank, 'HEAD'), ['rules/global/init.md']);
+    assert.match(r.stdout, /no remote, push skipped/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bank sync: truly detached HEAD still exits 1', () => {
+  const root = tmp();
+  try {
+    const bank = join(root, 'bank');
+    mkdirSync(bank);
+    g(bank, 'init', '-q', '-b', 'main');
+    put(bank, 'rules/global/init.md', '# Init\n');
+    g(bank, 'add', '.');
+    g(bank, 'commit', '-q', '-m', 'initial');
+    g(bank, 'checkout', '-q', '--detach');
+
+    const r = run(bank, bank, 'sync');
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr.trim(), 'bank sync: detached HEAD');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
