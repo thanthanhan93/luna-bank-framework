@@ -12,13 +12,12 @@ export function rulesOf(scope) {
   return mds(rulesDir(scope)).map(f => [join('rules', scope, f), load(join(rulesDir(scope), f))]).filter(([, p]) => p);
 }
 
-// Lint problems of one rule file (fm = parsed frontmatter or null). A rule with frontmatter is a lesson; a plain rule needs none.
+// Lint problems of one rule file (fm = parsed frontmatter or null). A rule needs frontmatter (protocol.md: source: required); no frontmatter is a problem.
 export function ruleProblems(rel, fm) {
+  if (!fm) return [`${rel}: rule needs frontmatter (source:, created:)`];
   const bad = [];
-  if (fm && 'paths' in fm) bad.push(`${rel}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
-  if (fm) {
-    bad.push(...fieldProblems(rel, fm, ['source', 'created']));
-    if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: lesson source must be external evidence, not a url`);
-  }
+  if ('paths' in fm) bad.push(`${rel}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
+  bad.push(...fieldProblems(rel, fm, ['source', 'created']));
+  if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: lesson source must be external evidence, not a url`);
   return bad;
 }
