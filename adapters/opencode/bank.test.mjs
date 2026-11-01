@@ -93,6 +93,18 @@ test('system prompt: no bank leaves no protocol block (no empty header)', async 
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
+test('no bank: three turns inject nothing (no NO_BANK text); with a bank all three turns carry context', async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    process.env.MEMORY_BANK = join(t(), 'missing');
+    const p = await load();
+    for (let i = 0; i < 3; i++) assert.equal(await p.system('nb1'), '', `turn ${i + 1}`);
+    process.env.MEMORY_BANK = bank;
+    const q = await load();
+    for (let i = 0; i < 3; i++) assert.match(await q.system('nb2'), /GLOBAL RULE/, `turn ${i + 1}`);
+  } finally { process.env.MEMORY_BANK = prev; }
+});
+
 test('no read hook: plugin registers no tool hooks, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);

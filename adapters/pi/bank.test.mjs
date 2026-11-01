@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
@@ -67,6 +68,22 @@ test('no bank: prompt returned unchanged', { skip: !canTs }, async () => {
   const h = await setup(() => ({ stdout: '' }));
   const res = await h.run('s-empty');
   assert.equal(res.systemPrompt, 'BASE'); // no trailing whitespace, no empty headers
+});
+
+// Fake pi.exec that runs the real CLI, so the no-bank text is what `bank context` prints, not a hand-built string.
+const realExec = () => (cmd, args) => ({ stdout: spawnSync(cmd, args, { encoding: 'utf8' }).stdout });
+
+test('no bank: three turns leave the prompt unchanged (no NO_BANK text); with a bank all three turns carry context', { skip: !canTs }, async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    process.env.MEMORY_BANK = join(tmp(), 'missing');
+    const h = await setup(realExec());
+    for (let i = 0; i < 3; i++) assert.equal((await h.run('s-nobank')).systemPrompt, 'BASE', `turn ${i + 1}`);
+    const b = tmp(); mkdirSync(join(b, 'rules', 'global'), { recursive: true }); writeFileSync(join(b, 'rules', 'global', 'g.md'), 'GLOBAL RULE\n');
+    process.env.MEMORY_BANK = b;
+    const g = await setup(realExec());
+    for (let i = 0; i < 3; i++) assert.match((await g.run('s-bank')).systemPrompt, /GLOBAL RULE/, `turn ${i + 1}`);
+  } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
 });
 
 test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
