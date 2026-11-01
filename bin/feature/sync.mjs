@@ -39,9 +39,9 @@ export async function snapshotBank(msgFile = '') {
     return { code: 1, stop: true, committed: false, held: [], messages };
   }
 
-  const branchRes = await runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branchRes = await runGit(['symbolic-ref', '--short', '-q', 'HEAD']);
   const branch = branchRes.stdout.trim();
-  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+  if (branchRes.status !== 0 || !branch) {
     messages.push({ level: 'error', text: 'bank sync: detached HEAD' });
     return { code: 1, stop: true, committed: false, held: [], messages };
   }
@@ -91,9 +91,9 @@ export async function syncBank(msgFile = '') {
 
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branchRes = runGit(['symbolic-ref', '--short', '-q', 'HEAD']);
   const branch = branchRes.stdout.trim();
-  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+  if (branchRes.status !== 0 || !branch) {
     console.error('bank sync: cannot determine current branch, push skipped');
     return 0;
   }
