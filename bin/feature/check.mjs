@@ -68,7 +68,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 export function checkData() {
-  const bad = [], warn = [], info = [];
+  const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -104,7 +104,7 @@ export function checkData() {
   }
   if (existsSync(join(BANK, OLD_DECLINED_REL))) warn.push(`warn: ${OLD_DECLINED_REL}: legacy ledger; run bank curate inputs to migrate to ${LEDGER_REL}`);
   const pr = protocolOutput(), gl = glossaryOutput(); // scope-independent: checked once; CC hooks run `glossary` and `protocol`, opencode prints both too
-  info.push(`size glossary: ${gl.length} chars`, `size protocol: ${pr.length} chars`);
+  shared.glossary = gl.length; shared.protocol = pr.length;
   const bound = (label, o) => {
     if (o.length >= OUT_MAX) bad.push(`${label}: ${o.length} chars, limit ${OUT_MAX}`);
     else if (o.length >= OUT_WARN) warn.push(`warn: ${label}: ${o.length} chars, warn at ${OUT_WARN}`);
@@ -125,18 +125,31 @@ export function checkData() {
     bound(`context works (${tag})`, w);
     const total = gn + pn + i.length + k.length; // rule bodies + index + skills; works (own bound), glossary and protocol stay out
     if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, works ${w.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, total rules + index + skills ${total} chars`);
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
-  return { bad, warn, info };
+  return { bad, warn, sizes, shared };
+}
+// One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
+const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
+export function formatCheck({ bad, warn, sizes, shared }) {
+  const out = [bad.length || warn.length ? `bank check: ${bad.length} error, ${warn.length} warn` : 'bank check: ok'];
+  if (bad.length) out.push('', 'ERROR', ...bad.flatMap(issueLines));
+  if (warn.length) out.push('', 'WARN', ...warn.flatMap(issueLines));
+  const w = Math.max(5, ...sizes.map(s => s.scope.length));
+  const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
+  out.push('', 'SIZE (chars)', `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  for (const s of sizes) out.push(`  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`);
+  out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
+  return out.join('\n');
 }
 export function check() {
-  const { bad, warn, info } = checkData();
-  for (const l of [...info, ...bad, ...warn]) console.log(l);
-  return bad.length ? 1 : 0;
+  const d = checkData();
+  console.log(formatCheck(d));
+  return d.bad.length ? 1 : 0;
 }
 
 // Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project; commits resolve in the code repo or the bank repo.
