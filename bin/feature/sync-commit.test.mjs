@@ -220,11 +220,18 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
   assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
 });
 
-test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
-  const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd[0].hooks.map(x => x.command);
-  assert.equal(h.length, 2);
-  assert.ok(h[0].endsWith('bank.mjs" log-stub'));
-  assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
+test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeout 10', () => {
+  const groups = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].hooks.length, 1);
+  const [hook] = groups[0].hooks;
+  assert.equal(hook.type, 'command');
+  assert.equal(hook.timeout, 10);
+  const stub = hook.command.indexOf('bank.mjs" log-stub');
+  const sync = hook.command.indexOf('bank.mjs" sync --bg');
+  assert.ok(stub >= 0, 'command runs log-stub');
+  assert.ok(sync > stub, 'sync --bg after log-stub');
+  assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/); // sequential, sync runs even if log-stub fails
 });
 
 test('hooks.json: SessionStart skips glossary, protocol and index on resume', () => {
