@@ -44,8 +44,8 @@ async function setup(ctx) {
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
-      const [glossary, protocol, rules, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
-      t = [glossary, protocol, rules, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
+      const [glossary, protocol, rules, works, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'works'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
+      t = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });
