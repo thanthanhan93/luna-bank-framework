@@ -59,6 +59,16 @@ export function sliceSections(text, allowedSections) {
   return result;
 }
 
+// True when the allowed sections hold at least one real line: heading lines and `- none` placeholders
+// (case-insensitive, optional trailing period, as protocol/log.md writes them) do not count.
+const NONE_LINE = /^(?:-\s*)?none\.?$/i;
+export function hasCuratable(text, allowedSections) {
+  return sliceSections(text, allowedSections).some(({ text: t }) => {
+    const body = t.replace(/^[A-Za-z][A-Za-z ]*:(\s|$)/, '').trim();
+    return body.length > 0 && !NONE_LINE.test(body);
+  });
+}
+
 // Slices markdown content under matching headings (levels 1-6) outside fenced blocks.
 export function sliceMarkdownSections(content, headings) {
   const lines = content.split('\n');
