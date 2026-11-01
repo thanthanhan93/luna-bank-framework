@@ -15,7 +15,7 @@
 - Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the situation prompts a lookup; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: the trigger cannot be stated as a skill description line that fires at the right moment, or the needed behaviour is the trigger itself.
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
-- Write: on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. Then run `node "${BANK_BIN}" check`; it warns `rules/<scope>` or `context total`: tell the user.
+- Write (first Read `${BANK_REF}/rule-skill.md`): on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. Then run `node "${BANK_BIN}" check`; it warns `rules/<scope>` or `context total`: tell the user.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
@@ -36,7 +36,7 @@
 
 ## Skills
 `skills/<scope>/<name>/SKILL.md`:
-- Write: on user order.
+- Write (first Read `${BANK_REF}/rule-skill.md`): on user order.
   - Route the order: a known moment ("lần sau khi X", "khi làm Y thì") → edit the learned skill owning it (match `description`), else create one; no moment prompts a lookup, or the behaviour is the trigger ("từ giờ", "đừng bao giờ") → rule; a fact ("nhớ là X ở Y") → knowledge; mixed → split: fact to knowledge, steps to a skill.
   - Reply names the target and reason in one line, and for a new skill "next session or `/reload-skills`"; ask no question.
 

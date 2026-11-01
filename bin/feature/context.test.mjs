@@ -534,6 +534,8 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(dr.stdout, /<!-- protocol\/glossary\.md -->/);
   assert.match(dr.stdout, /## Rules/);
   assert.match(dr.stdout, /### `source:` on a rule/);
+  assert.match(dr.stdout, /<!-- protocol\/rule-skill\.md -->/);
+  assert.match(dr.stdout, /One trigger/, 'drafter slice carries the rule-skill body section');
   assert.ok(dr.stdout.length < 10000);
   assert.doesNotMatch(dr.stdout, /rest in the file/);
   assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
