@@ -86,6 +86,20 @@ test('no bank: three turns leave the prompt unchanged (no NO_BANK text); with a 
   } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
 });
 
+test('first run carries a 30000-char global rule whole', { skip: !canTs }, async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    const b = tmp(); mkdirSync(join(b, 'rules', 'global'), { recursive: true });
+    writeFileSync(join(b, 'rules', 'global', 'huge.md'), '---\nsource: x\ncreated: 2026-01-01\n---\n' + 'z'.repeat(30000) + '\nTAIL MARK\n');
+    process.env.MEMORY_BANK = b;
+    const h = await setup(realExec());
+    for (let i = 0; i < 2; i++) { // turn 2 uses the cached text
+      const { systemPrompt } = await h.run('s-huge');
+      assert.ok(systemPrompt.includes('TAIL MARK'), `turn ${i + 1}`); assert.doesNotMatch(systemPrompt, /not loaded \(budget\): /, `turn ${i + 1}`);
+    }
+  } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
+});
+
 test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
