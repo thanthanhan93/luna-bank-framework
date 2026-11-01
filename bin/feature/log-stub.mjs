@@ -8,7 +8,7 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX } from '../entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, renderFiles } from '../entity/stub.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -68,7 +68,7 @@ function scanSession(read, proj, dir) {
   const inputs = [];
   const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
-  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
+  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set(), modified = [], readSet = new Set();
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
@@ -98,6 +98,8 @@ function scanSession(read, proj, dir) {
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
+        if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: turns, L: o._l, sub: false });
+        if (x.name === 'Read' && typeof i.file_path === 'string') readSet.add(i.file_path);
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
@@ -140,7 +142,7 @@ function scanSession(read, proj, dir) {
   }
   // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
 // Writes (or rewrites) the stub for one session.

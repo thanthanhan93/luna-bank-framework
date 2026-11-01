@@ -427,3 +427,23 @@ test('log-stub: a stub is rewritten on every run, closed: reopens when the trans
   assert.match(text(), /user turns: 3/);
   go('SessionEnd'); assert.match(text(), /^closed: 2026-01-01T00:20:00.000Z$/m);
 });
+
+test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stub body, secrets redacted', () => {
+  const bank = tmp(), repo = mkrepo('p12'), dir = join(bank, 'work/p12/log'), elsewhere = tmp(), d = tmp(), stem = 'abcdef12-3456-4444-8888-999999999999', tr = join(d, `${stem}.jsonl`);
+  const user = (text, sec) => JSON.stringify({ type: 'user', timestamp: `2026-01-01T00:00:0${sec}Z`, message: { content: [{ type: 'text', text }] } });
+  const use = (name, input, id, sec = 0) => JSON.stringify({ type: 'assistant', timestamp: `2026-01-01T00:00:0${sec}Z`, message: { content: [{ type: 'tool_use', id, name, input }] } });
+  writeFileSync(tr, [user('fix the parser', 0), use('Read', { file_path: '/repo/src/b.ts' }, 'r1'), use('Write', { file_path: '/repo/src/a.ts', content: 'x' }, 'w1'), user('and the lexer', 1),
+    use('Edit', { file_path: '/repo/src/c.ts' }, 'w2'), use('Read', { file_path: '/repo/src/b.ts' }, 'r2'), use('Read', { file_path: '/repo/PGPASSWORD=hunter2hunter2.txt' }, 'r3')].join('\n') + '\n');
+  put(d, `${stem}/subagents/agent-aaaa11112222.jsonl`, [user('sub task', 0), use('Write', { file_path: '/repo/src/s.ts', content: 'y' }, 's1')].join('\n') + '\n');
+  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const s = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.match(s, /files modified:\n- \/repo\/src\/a\.ts t1 L3\n- \/repo\/src\/c\.ts t2 L5\n- \/repo\/src\/s\.ts \(sub\)\nfiles read:\n- \/repo\/src\/b\.ts\n- \/repo\/\[redacted\]\n/);
+  assert.ok(s.indexOf('user:\n') < s.indexOf('files modified:') && s.indexOf('files modified:') < s.indexOf('files read:'), 'section order');
+  assert.doesNotMatch(s, /hunter2/);
+  assert.doesNotMatch(s, /signals:/);
+  // a session with no Write/Edit/Read has no files sections
+  const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, user('hi', 0) + '\n');
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: '77777777-bbbb', transcript_path: tr2, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
+});
