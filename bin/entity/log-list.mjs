@@ -9,8 +9,9 @@ import { parse } from '../infra/frontmatter.mjs';
 import { logDate, logSlug, isCuratedText, curatedTokens, closedMs, OUTCOME_RE } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 
-const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
-const CLOSED_TOLERANCE = 5000;
+const LOG_FRESH = 45 * 60 * 1000;
+export const TRANSCRIPT_FRESH = 60 * 60 * 1000; // a transcript touched more recently than this is a live session (also the sweep idle gate)
+export const CLOSED_TOLERANCE = 5000; // mtime slack after closed: before a log counts as edited since close (also the sweep reopen margin)
 
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
