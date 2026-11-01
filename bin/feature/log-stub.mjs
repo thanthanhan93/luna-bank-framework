@@ -1,6 +1,6 @@
 // SessionEnd/PreCompact log-stub hook: writes a transcript pointer when a session left no log. Used by: bank.mjs (log-stub), hooks/hooks.json
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, realpathSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve, sep, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
@@ -31,12 +31,20 @@ const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interr
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
-  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
-  const proj = project();
+  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
+  const dir = resolveDir(h.cwd), proj = dir && project(dir);
   if (!proj) return;
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(process.cwd()), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
-  stubRun(h, proj);
+  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
+  stubRun(h, proj, dir);
+}
+
+// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
+function resolveDir(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return '';
+  if (isDir(cwd)) return cwd;
+  for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
+  return '';
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
@@ -139,7 +147,7 @@ function scanSession(read, proj, dir) {
 }
 
 // Writes/updates/removes the stub for one session.
-function stubRun(h, proj) {
+function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
   const src = SOURCES.find(s => s.applies(h, sid));
@@ -150,7 +158,7 @@ function stubRun(h, proj) {
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
   if (read.records !== null && !S.user) return;
   const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
-  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(process.cwd()); // closed: = last record timestamp, never now
+  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir); // closed: = last record timestamp, never now
   if (isSessionEnd) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
@@ -164,7 +172,7 @@ function stubRun(h, proj) {
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
-  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd, branch: one(branch() || '?'), body: stubBody(S), sig });
+  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?'), body: stubBody(S), sig });
   const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker unless the signals: section changed (count-only changes keep it)
   const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : stubContent;
   const out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
