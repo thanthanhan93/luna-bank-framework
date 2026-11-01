@@ -16,16 +16,13 @@ import * as opencodeSource from '../source/opencode.mjs';
 // Normalized-record contract: each session source (SOURCES below) hands the writer an array of records
 // { type: 'user'|'assistant', timestamp: <ISO>, message: { content: string | Array<item> }, isMeta?, isSidechain?, _l? };
 // item is { type: 'text', text } or { type: 'tool_use', id, name, input } or { type: 'tool_result', tool_use_id, is_error, content }.
-// _l is the 1-based index behind L<n> pointers; _sub: true marks subagent records. Reserved strings and text rules the writer itself knows:
+// _l is the 1-based index behind L<n> pointers; _sub: true marks subagent records; _noise: true marks user records that carry no user text (the claude source flags /clear markup), so they do not make the session count as user activity (spec adapters.md log-stub). Reserved strings and text rules the writer itself knows:
 // - tool_result content 'aborted' - interrupt; arms the after-interrupt window.
 // - user text starting '[Request interrupted' - interrupt; arms the after-interrupt window, never a turn.
 // - user text starting '<' - markup, never a turn (covers <system-reminder>).
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [piSource, claudeSource, opencodeSource];
-
-// /clear markup and its companion records (caveat, stdout) are not user text: a session with only these writes no stub (spec adapters.md log-stub).
-const CLEAR_NOISE_RE = /^\s*<(?:command-name>\s*\/clear\b|local-command-(?:caveat|stdout)>)/;
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
@@ -70,7 +67,10 @@ function scanSession(read, proj, dir) {
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (!o._sub && o.type === 'user' && x.type === 'text') {
-        const tx = String(x.text); if (!CLEAR_NOISE_RE.test(tx)) user = true;
+        const tx = String(x.text);
+        if (!o._noise) {
+          user = true;
+        }
         const isIntr = tx.startsWith('[Request interrupted');
         if (isIntr) afterIntr = 2;
         else if (!o.isMeta) {
