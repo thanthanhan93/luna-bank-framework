@@ -294,6 +294,14 @@ test('context skills keeps a 200-char description unclipped', () => {
   assert.ok(r.stdout.includes(`- long: ${d} (`), r.stdout);
 });
 
+test('context skills shows the real text of a block-scalar (>) description, not the marker', () => {
+  const bank = tmp(), repo = mkrepo('sk2b');
+  put(bank, 'skills/sk2b/blk/SKILL.md', skill('blk', '>\n  folded first.\n  folded second.'));
+  put(bank, 'skills/sk2b/one/SKILL.md', skill('one', 'single line'));
+  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
+  assert.deepEqual(o.slice(1), [`- blk: folded first. folded second. (${bank}/skills/sk2b/blk/SKILL.md)`, `- one: single line (${bank}/skills/sk2b/one/SKILL.md)`]);
+});
+
 test('context skills ignores global skills', () => {
   const bank = tmp(), repo = mkrepo('sk2');
   put(bank, 'skills/global/g-skill/SKILL.md', skill('g-skill'));

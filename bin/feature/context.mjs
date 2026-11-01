@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT, OUT_MAX } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
-import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine } from '../entity/skill.mjs';
+import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { LAYERS } from '../entity/layers.mjs';
 import { indexItems } from '../entity/note.mjs';
@@ -93,8 +93,9 @@ export function skillsOutput(proj) {
   const root = skillsDir(proj), items = [];
   for (const name of dirs(root).sort()) {
     const file = skillFile(root, name), p = existsSync(file) ? load(file) : null;
-    if (!p || !p.fm || !p.fm.description) continue;
-    items.push(skillIndexLine(name, p.fm.description, file));
+    const desc = p && p.fm ? fullDesc(p.raw) : '';
+    if (!desc) continue;
+    items.push(skillIndexLine(name, desc, file));
   }
   if (!items.length) return '';
   const head = `# SKILLS: project skills under ${BANK}/${SKILLS_DIR}/${proj} (read the SKILL.md when a trigger matches)`;
