@@ -23,9 +23,9 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context protocol | context rules | context index | context skills | context agent <role> | log-stub | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | sync [--msg <file>] [--bg] | skills-sync
+bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
-bin/curate.mjs                            # curate dispatcher + bin/infra/util.mjs (shared leaf: readJson/writeJson/one) + bin/curate-lib.mjs + one module per subcommand bin/curate-<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs
+bin/cmd/curate.mjs                        # curate command, loads the dispatcher bin/feature/curate/index.mjs + shared bin/feature/curate/lib.mjs + one module per subcommand in bin/feature/curate/<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs; bin/infra/util.mjs is the shared leaf (readJson/writeJson/one)
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
 agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
@@ -39,7 +39,7 @@ docs/                                     # spec + ADR 0032
 
 Bank (`$MEMORY_BANK`, default `~/bank`):
 ```
-rules/global/<slug>.md                    # always loaded
+rules/global/<slug>.md                    # always loaded: Claude Code via the `~/.claude/rules/bank` symlink (`bank setup`), others via `context rules --global`
 rules/<project>/<slug>.md                 # loaded only in that project
 skills/global/<name>/SKILL.md             # learned skill, any project; linked into the Claude Code skills dir at session start (`bank skills-sync`); pi via `skillPaths`
 skills/<project>/<name>/SKILL.md          # learned skill, one project; listed in the session-start context (`context skills`: name, description, path), not linked
@@ -57,9 +57,9 @@ curate/decisions.jsonl                    # /curate decision ledger: user declin
 
 `recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
-Session-start context prints one `recent (2d): ...` slug line.
+Session-start context prints one `Recent session logs (last 2d, ...): ...` slug line, with `+N more` for hidden logs and `+N stubs (auto-written placeholders)` (from `context works`).
 
-No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/context.mjs` and `bin/check.mjs`.
+No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/feature/context.mjs` (`INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `RULES_WARN`, `SKILLS_DESC_WARN`, `CONTEXT_WARN`) and `bin/infra/roots.mjs` (`OUT_MAX`).
 
 ## Layers
 
@@ -67,7 +67,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 |---|---|---|---|---|
 | RULES | `rules/` | how to behave | a resident lesson passing the four conditions in `protocol/protocol.md` (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable); a fact is KNOWLEDGE; a moment-of-use lesson edits or creates a skill | session start (global + current project) |
 | SKILLS | `skills/` | how to act at a moment of use (a recurring "when doing X" procedure); frontmatter `name` (= folder), `description` (trigger line, at most 250 chars), `source`, `created` | the ADR 0037 skill conditions: a recurring moment, no learned skill owns it, enough content for a trigger description; a resident lesson is a rule, a fact is KNOWLEDGE | global: linked into the skills dir at session start; project: one index line per skill at session start, the agent reads `SKILL.md` when a trigger matches |
-| WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item in full + list at session start; logs read by `recent` and the curator |
+| WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item (cut at 20 lines, done `[x]` lines dropped) + open-item list at session start; logs read by `recent` and the curator |
 | KNOWLEDGE | `knowledge/` | durable facts | passes the knowledge test in `protocol/knowledge.md` (external and stable, re-checkable, atomic declarative, not cheaply recoverable) | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
 Scope is a second axis over RULES, SKILLS and KNOWLEDGE (definition in Principles); not in a git repo: global only. `curate/` is not a layer (no load, no search, no INDEX).
@@ -103,7 +103,7 @@ created: YYYY-MM-DD
 source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
-Intent: <why + where it stands, one line>
+Intent: <why + finish line, one line>
 Todo:
 - [ ] next action      # first = next
 - [ ] X (blocked: Y)
@@ -128,10 +128,10 @@ Status is derived, not a field:
 ## Session start
 
 Context is about 5-6k tokens:
-1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Budget 100 body lines in total (frontmatter not counted), script-enforced.
+1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Claude Code loads `rules/global/*` through the `~/.claude/rules/bank` symlink, so `context rules` prints only `rules/<project>/*`; `context rules --global` adds `rules/global/*` (opencode adapter). `bank check` warns when `rules/global` or `rules/<project>` bodies pass 10000 chars (counted separately, frontmatter not counted) and warns when rule bodies + index + skills pass 20000 (never fails).
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Replaces state and "Other branch states".
-4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
+3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works: open backlog items and recent sessions of this project`; order: claimed item, uncurated count, list, `recent` line): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
+4. Also from `context works`, a count line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. The agent never asks to run curate on its own.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).
 
@@ -143,12 +143,13 @@ Context is about 5-6k tokens:
 | User | answer y/n on every rule and skill change; order session edits to any bank file |
 | [Curator](curator.md) extractor (subagent) | writes only `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json`; nothing in the bank |
 | Curator knowledge writer (subagent) | writes one `knowledge/<project\|global>/<slug>.md` per slug (new, update, or `invalid_at`), then reports; never deletes; sessions invalidate only on explicit user order |
-| Curator script (`bin/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id> <hash12>` on processed logs and `curated: <run-id>` on stubs, and of the `curate:` commit message body per project run (summary, `<log> -> <outcomes>`, rule and skill decisions, `run: <id>`), handed to `bank sync --msg`; the commit can also carry notes other sessions wrote; never deletes logs or stubs; no `logs: drop no-log` commit |
+| Curator script (`bin/cmd/curate.mjs`) | sole writer of backlog Todo lines, of `curated: <run-id> <hash12>` on processed logs and `curated: <run-id>` on stubs, and of the `curate:` commit message body per project run (summary, `<log> -> <outcomes>`, rule and skill decisions, `run: <id>`), handed to `bank sync --msg`; the commit can also carry notes other sessions wrote; never deletes logs or stubs; no `logs: drop no-log` commit |
 | Drafter (rules and skills) (subagent) | drafts rules and skills changes and re-checks user-ordered `rules/` edits named in logs (outcome `kept` or an `EDIT` draft); writes nothing |
 | Curator orchestrator (main session) | sequences the run; writes approved `rules/` and `skills/` changes on `y`; never edits `knowledge/`, backlog or logs |
 | `bank.mjs sync` (SessionEnd hook after `log-stub`, detached via `--bg`; end of /curate; the user) | the only git writer: `git add -A` over the whole bank (a file with a possible secret is held back and named), one commit with `--msg` content or `bank: <project> <date>`, fetch, rebase `--autostash`, push; exits 0 on any runtime failure (one stderr line), the next sync retries; opencode has no session end and does not sync |
 | `bank.mjs context index` | the only source of INDEX lines, length-capped |
-| `bank.mjs log-stub` (session-end hook) | a pointer log `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` (session id, transcript path) when the session wrote no log, or when `SessionEnd` sees at least one tool error, as a `signals:` section next to the log; no LLM |
+| `bank.mjs log-stub` (session-end, pre-compact and sweep) | a stub `<YYYY-MM-DD>-<HHMM>-stub-<id>.md` for every session with user text (also one that wrote a log), rewritten on every run and kept: `started:`/`closed:`, session id, transcript path, `branch:`, `backlog:`, user turns, `files modified:`/`files read:`, denials, bank writes, and a `signals:` section when `SessionEnd` sees at least one tool error; no assistant text; no LLM |
+| `bank.mjs log-sweep` (SessionStart hook, opencode setup, pi `session_start`; detached) | replays idle sessions whose end hook never ran through the `log-stub` writer, so each gets a stub with `closed:` at its last record; no LLM |
 | Framework (`protocol.md`) | owns the bank protocol; changes via framework PR (curator outcome `framework:`), never in bank `rules/` |
 
 | Type | Path | Create | Read | Change | Delete |
@@ -180,7 +181,8 @@ Every project has `knowledge/<project>/overview.md` (folder = bank project name)
 
 `bank search` over `knowledge/` (`rg` over the project repo's `docs/` and bank `work/<project>/docs/`, and as fallback); when there are many hits a summarizing subagent reads them and returns the answer with sources. Notes are English: the agent translates query terms to English when search reports `# mode: fts-only` (the INDEX header says so).
 
-`ponytail:` v1 ceiling is about 1000 notes or bad ranking in [eval](eval.md). Next: a `node:sqlite` FTS5 index (gitignored, rebuildable), built when eval recall drops or at about 1000 notes, whichever comes first (shipped as `bank search`, [ADR 0036](../../adr/0036-ollama-embeddings.md)); then semantic search on the same trigger.
+`bank search` (`bin/feature/search.mjs`) ranks notes by an FTS5 (BM25) index and ollama embeddings (cosine), merged by reciprocal rank fusion, in one rebuildable SQLite file at `$MEMORY_BANK/.cache/bank.db` (self-gitignored; [ADR 0036](../../adr/0036-ollama-embeddings.md)).
+`--fts-only` and `--sem-only` pick one ranker; with ollama down it falls back to FTS and prints `# mode: fts-only`; `search --index` rebuilds the full index.
 
 ## Lesson lifecycle
 

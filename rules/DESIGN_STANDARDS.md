@@ -25,4 +25,4 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
-- Adding to `protocol/protocol.md` or `protocol/glossary.md`: run `node bin/bank.mjs check`; the opencode total stays under its limit.
+- Adding to `protocol/protocol.md` or `protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context total` line stays absent (rules + index + skills under `CONTEXT_WARN` in `bin/feature/context.mjs`).

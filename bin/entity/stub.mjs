@@ -30,7 +30,7 @@ export function extractSignals(content) {
   return sigs.join('; ');
 }
 
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `assistant final:`): the `- ` items right after the header.
+// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `files read:`): the `- ` items right after the header.
 export function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];
@@ -48,15 +48,41 @@ export function stubNoise(content) {
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }
 
-export const USER_MAX = 8, ASSISTANT_MAX = 10; // stub bounds: user lines kept, assistant excerpt lines
+export const USER_MAX = 8; // stub bound: user lines kept
+
+export const FILES_CAP = 4096, READ_MAX = 15; // files sections: total bytes of both (modified entries take it first), `files read:` entry limit
+const lineBytes = l => Buffer.byteLength(l) + 1;
+// Keeps the first and last entries, then alternately the next from the front and the back, while at most maxKeep stay and the section (heading + lines) fits budget bytes;
+// the dropped middle becomes one `- (+k omitted)` line. '' when not even the marker fits.
+function fitSection(name, lines, budget, maxKeep = Infinity) {
+  const head = `${name}:\n`, room = budget - Buffer.byteLength(head), total = lines.reduce((n, l) => n + lineBytes(l), 0);
+  if (lines.length <= maxKeep && total <= room) return head + lines.map(l => l + '\n').join('');
+  const marker = k => `- (+${k} omitted)`;
+  let h = 0, t = 0, used = lineBytes(marker(lines.length));
+  for (let front = true; h + t < lines.length && h + t < maxKeep; front = !front) {
+    const l = front ? lines[h] : lines[lines.length - 1 - t];
+    if (used + lineBytes(l) > room) break;
+    used += lineBytes(l); front ? h++ : t++;
+  }
+  if (used > room) return '';
+  const k = lines.length - h - t;
+  return head + [...lines.slice(0, h), ...(k ? [marker(k)] : []), ...lines.slice(lines.length - t)].map(l => l + '\n').join('');
+}
+// files modified: / files read: sections. modified = [{ path, t, L, sub }] (t = user-turn index, L = transcript line, both null for a `_sub` write); read = paths. snip(text, n) clips and redacts.
+export function renderFiles(modified, read, snip) {
+  const mod = fitSection('files modified', modified.map(m => m.sub ? `- ${snip(m.path, 200)} (sub)` : `- ${snip(m.path, 200)} t${m.t} L${m.L}`), FILES_CAP);
+  const rd = fitSection('files read', [...new Set(read.map(p => snip(p, 200)))].map(p => `- ${p}`), FILES_CAP - Buffer.byteLength(mod), READ_MAX);
+  return (modified.length ? mod : '') + (read.length ? rd : '');
+}
 
 // Rendering: a section is `<name>:` plus its lines, empty when there are none.
 export const stubSec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${stubSec('assistant final', S.asstLines)}`;
-// Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch}; body and sig are pre-rendered.
-export const stubText = ({ event, wrote, sid, transcript, cwd, branch, body, sig }) => {
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
-  return `# Log stub (${event}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${transcript}\ncwd: ${cwd}\nbranch: ${branch}\n${body}${sig}\n${cur}\n`;
+export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${S.filesText ?? ''}`;
+export const INTENT_MAX = 300;
+// `backlog:` line for the item a session's branch claims ({ title, intent } or null): one line, intent cut at INTENT_MAX; snip(text, n) clips and redacts. '' without an item.
+export const backlogLine = (item, snip) => item ? `backlog: ${snip(item.title, 120)}${item.intent ? ` - ${snip(item.intent, INTENT_MAX)}` : ''}\n` : '';
+// Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch, backlog}; backlog = a pre-rendered backlogLine() or ''; body and sig are pre-rendered.
+export const stubText = ({ event, wrote, sid, transcript, cwd, branch, backlog = '', body, sig }) => {
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  return `# Log stub (${event}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${transcript}\ncwd: ${cwd}\nbranch: ${branch}\n${backlog}${body}${sig}\n${cur}\n`;
 };
-// Turn and tool counters of a stub: with extractSignals, what decides whether a rewrite keeps the `curated:` marker.
-export const stubCounts = t => `${t.match(/^user turns:.*$/m)?.[0]}|${t.match(/^tool uses:.*$/m)?.[0]}`;

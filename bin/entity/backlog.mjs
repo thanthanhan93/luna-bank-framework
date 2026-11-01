@@ -39,14 +39,25 @@ export const claimedBy = (proj, owner) => {
     && readFileSync(join(d, f), 'utf8').trim() === owner);
   return f ? f.slice(0, -6) : '';
 };
+// { id, title, intent } of the open item claimed by branch b, else null. No item for a missing branch: '', '?' and 'HEAD' are placeholders, not branch names.
+export const claimedItem = (proj, b) => {
+  if (!b || b === '?' || b === 'HEAD') return null;
+  const id = claimedBy(proj, b);
+  if (!id) return null;
+  const body = load(itemPath(proj, id))?.body || '';
+  return { id, title: body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id, intent: body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '' };
+};
 // bank-relative path -> { proj, done } when inside a project backlog (done = under done/), else null
 export const backlogOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\//);
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
-export const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
-export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug; the one owner of the id format
-export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id);
+export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
+export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
+export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
+export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
+export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
 export function items(proj) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];

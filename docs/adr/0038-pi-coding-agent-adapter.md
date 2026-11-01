@@ -18,7 +18,7 @@ Research found no blockers: pi has a full in-process TypeScript extension API wi
 - No MCP: the bank is file- and subprocess-based; pi's native MCP support does not map to it.
 
 ## Consequences
-- pi has no rules-directory concept: global rules reach pi only via `before_agent_start` injection or `~/.pi/agent/AGENTS.md`; the `context rules` budget-shed logic transfers, the `~/.claude/rules/bank` symlink path does not exist.
+- pi has no rules-directory concept: global rules reach pi only via `before_agent_start` injection or `~/.pi/agent/AGENTS.md`; every rule loads in full, the `~/.claude/rules/bank` symlink path does not exist.
 - `session_shutdown` misses only SIGKILL - the same exposure as Claude Code's `SessionEnd`, strictly better than opencode's absent session end.
 - Extension errors are logged and swallowed; a broken bank extension degrades silently, so a live install is verified by its output (stub and context lines), not by absence of errors.
 - Stub signals read the session JSONL directly (`ctx.sessionManager.getSessionFile()`, format documented, version 3, auto-migrating) - no export step, unlike opencode.

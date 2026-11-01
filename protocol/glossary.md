@@ -10,7 +10,7 @@ The git repo that holds all memory, shared by every project and CLI.
 
 ### Project
 
-The basename of the parent of `git rev-parse --path-format=absolute --git-common-dir`: the checkout folder, same in every worktree. Not the remote repo name. Not a git repo: no project.
+The checkout folder, same in every worktree. Not the remote repo name. Not a git repo: no project.
 
 ### Scope
 
@@ -37,10 +37,6 @@ The bank has four layers, one top-level folder each: Rules, Knowledge, Work, Ski
 #### Lesson
 
 A line in a log's `Lessons:`: a candidate for a rule, a skill instruction or a knowledge note.
-
-#### Decision ledger
-
-`curate/decisions.jsonl`. One line per distinct root cause of a /curate decision: a lesson the user declined, a rule or skill draft the drafter skipped, a note the writer skipped. `curate/` is a bank folder outside the four layers.
 
 ### Knowledge: `knowledge/<scope>/`
 
@@ -86,11 +82,7 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. Open work: title, Intent, Todo.
-
-#### Item id
-
-The slug of the item's title.
+`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it.
 
 #### Item claim
 
@@ -98,7 +90,7 @@ The slug of the item's title.
 
 #### Item status
 
-Derived from files. Taken: an item claim exists. Blocked: the first Todo line says `(blocked: ...)`. Parked: every open line says `when ...`. Done: the item sits in `backlog/done/`.
+Derived from files. Taken: an item claim exists. Done: the item sits in `backlog/done/`.
 
 #### Handoff doc
 
@@ -128,27 +120,11 @@ Lowercase words joined by `-`, naming the topic.
 
 One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it.
 
-### `source:` on a knowledge note
-
-Where the fact was verified; forms in `knowledge.md` Note format.
-
 ### `source:` on a rule
 
 A witness to the trigger: a recorded miss - `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` - or a user order in its place. Never a URL.
 
 ## Writers
-
-### Session
-
-The agent working with the user now.
-
-### /curate
-
-The manual run that reads logs and stubs, then merges, invalidates and writes knowledge and rules, and routes a moment-of-use lesson to a skill edit or a new-skill proposal for the user to approve.
-
-### /handoff
-
-The user-invoked skill that writes the handoff doc for the current branch and rewrites the claimed backlog item's Todo and `Handoff:` line.
 
 ### /overview
 

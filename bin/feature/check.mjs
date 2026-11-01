@@ -9,16 +9,18 @@ import { git, project } from '../infra/git.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides } from '../entity/skill.mjs';
+import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
-const RULES_MAX = 100; // check-only rules-line budget (D16)
+const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
+const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -67,7 +69,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 export function checkData() {
-  const bad = [], warn = [], info = [];
+  const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -103,36 +105,54 @@ export function checkData() {
   }
   if (existsSync(join(BANK, OLD_DECLINED_REL))) warn.push(`warn: ${OLD_DECLINED_REL}: legacy ledger; run bank curate inputs to migrate to ${LEDGER_REL}`);
   const pr = protocolOutput(), gl = glossaryOutput(); // scope-independent: checked once; CC hooks run `glossary` and `protocol`, opencode prints both too
-  info.push(`size glossary: ${gl.length} chars`, `size protocol: ${pr.length} chars`);
+  shared.glossary = gl.length; shared.protocol = pr.length;
   const bound = (label, o) => {
     if (o.length >= OUT_MAX) bad.push(`${label}: ${o.length} chars, limit ${OUT_MAX}`);
     else if (o.length >= OUT_WARN) warn.push(`warn: ${label}: ${o.length} chars, warn at ${OUT_WARN}`);
   };
   bound('context glossary', gl);
   bound('context protocol', pr);
+  const gn = ruleChars('global');
+  shared.globalRules = gn; // read from ~/.claude/rules/bank, outside the `rules` switch
+  if (gn > RULES_WARN) warn.push(`warn: rules/global: ${gn} chars, warn at ${RULES_WARN}`); // once, not per scope
+  const gd = descChars('global');
+  shared.globalSkills = gd; // learned global skills are linked into the skills dir by skills-sync, outside the `skills` switch
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines; /curate trims`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `index` + `skills`; opencode runs `glossary` + `protocol` + `rules --global` + `index` + `skills`
+    const sd = gd + (p ? descChars(p) : 0);
+    if (sd > SKILLS_DESC_WARN && (!p || gd <= SKILLS_DESC_WARN)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${SKILLS_DESC_WARN}`); // a global overflow is reported once, not per project
+    const pn = p ? ruleChars(p) : 0;
+    if (pn > RULES_WARN) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${RULES_WARN}`);
+    const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
     for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
-    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
-      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
-      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget); /curate trims`);
-    }
-    const oc = gl.length + pr.length + g.length + i.length + k.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + index + skills ${oc} chars, limit ${OC_MAX}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + index + skills ${oc} chars`);
+    bound(`context works (${tag})`, w);
+    const off = offSet(BANK), total = gn + gd + (off.has('rules') ? 0 : pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // global rule bodies and global skill descriptions (always loaded, no switch) + project rule bodies, index and skills that `context off` left on; works (own bound), glossary and protocol stay out
+    if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
+    if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
-  return { bad, warn, info };
+  return { bad, warn, sizes, shared };
+}
+// One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
+const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
+export function formatCheck({ bad, warn, sizes, shared }) {
+  const out = [bad.length || warn.length ? `bank check: ${bad.length} error, ${warn.length} warn` : 'bank check: ok'];
+  if (bad.length) out.push('', 'ERROR', ...bad.flatMap(issueLines));
+  if (warn.length) out.push('', 'WARN', ...warn.flatMap(issueLines));
+  const w = Math.max(5, ...sizes.map(s => s.scope.length));
+  const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
+  out.push('', 'SIZE (chars)', `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  for (const s of sizes) out.push(`  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`);
+  out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
+  return out.join('\n');
 }
 export function check() {
-  const { bad, warn, info } = checkData();
-  for (const l of [...info, ...bad, ...warn]) console.log(l);
-  return bad.length ? 1 : 0;
+  const d = checkData();
+  console.log(formatCheck(d));
+  return d.bad.length ? 1 : 0;
 }
 
 // Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project; commits resolve in the code repo or the bank repo.

@@ -6,12 +6,13 @@ import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSyn
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
-import { gitBank } from '../infra/git.mjs';
+import { gitBank, project } from '../infra/git.mjs';
 import { mdsDeep } from '../infra/fs.mjs';
 import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
+import { SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
@@ -56,6 +57,22 @@ function state() {
 const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
 
+// Check card and context card data: sizes come from checkData; the card shows the scope of the server's cwd project, else global.
+async function checkState() {
+  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData();
+  return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
+}
+// Check card: bars for global + the shown scope only (checkData totals already skip switched-off blocks).
+async function checkView() {
+  const c = await checkState();
+  return { ...c, sizes: c.sizes.filter(z => z.scope === 'global' || z.scope === c.scope) };
+}
+async function contextState() {
+  const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);
+  const chars = { rules: z.rules, works: z.works, index: z.index, skills: z.skills };
+  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), chars, shared, scope };
+}
+
 function restore(id, p) {
   if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+\\.md$`).test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
   const src = join(TRASH, id, p), dst = join(BANK, p);
@@ -87,6 +104,14 @@ const server = createServer(async (req, res) => {
       case 'DELETE /api/file': {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
+      }
+      case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
+      case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
+      case 'POST /api/context': {
+        const n = q('name');
+        if (!SWITCHABLE.includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
+        setOff(BANK, [n], q('set') === 'off');
+        return send(200, JSON.stringify(await contextState()), 'application/json');
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/commit': {

@@ -4,12 +4,13 @@ import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { lintLog, checkProtocolRefs, checkRoleSections } from './check.mjs';
+import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/lib.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
 import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
 
 
+const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 
 test('check: clean bank passes, long backlog item is fine', () => {
@@ -36,18 +37,47 @@ test('check: scopes to the cwd repo project, global still checked', () => {
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /q\/broken\.md/);
-  assert.doesNotMatch(r.stdout, /size q:/);
-  assert.match(r.stdout, /size global:/); assert.match(r.stdout, /size p:/);
+  assert.doesNotMatch(r.stdout, /^  q /m);
+  assert.match(r.stdout, /^  global /m); assert.match(r.stdout, /^  p /m);
 });
 
-test('check: size info line per scope, exit 0, no opencode warn', () => {
+test('check: SIZE table has a row per scope and shared sizes once, exit 0', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
-  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
+  assert.match(r.stdout, /^bank check: /m);
+  assert.match(r.stdout, /^SIZE \(chars\)$/m);
+  assert.match(r.stdout, /^  scope +rules +index +lines +skills +total \/ limit$/m);
+  assert.match(r.stdout, /^  global +\d+ +\d+ +\d+\/120 +\d+ +\d+ \/ 20000 +\(\d+%\)$/m);
+  assert.match(r.stdout, /^  works: global \d+/m);
+  assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
+});
+
+test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, over-limit row marked', () => {
+  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, total: 20001 }], shared = { glossary: 6, protocol: 7 };
+  assert.match(formatCheck({ bad: [], warn: [], sizes, shared }), /^bank check: ok$/m);
+  const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
+  assert.match(out, /^bank check: 1 error, 1 warn$/m);
+  assert.match(out, /^ERROR\nk\/a\.md: unreadable$/m);
+  assert.match(out, /^WARN\nwarn: skills: too big\n  raise the budget$/m);
+  assert.match(out, /^  p +1 +3 +4\/120 +5 +20001 \/ 20000 +\(100%\) !$/m);
+});
+
+test('check: warns when the index collapses over the 120-line cap; 118 notes stay quiet', () => {
+  const mk = n => { const bank = tmp(), repo = mkrepo('p'); for (let i = 0; i < n; i++) put(bank, `knowledge/p/n${i}.md`, note('s')); return run(bank, repo, 'check'); };
+  const ok = mk(118);
+  assert.equal(ok.status, 0); assert.doesNotMatch(ok.stdout, /warn: context index/); assert.match(ok.stdout, /^  p +\d+ +\d+ +120\/120 /m);
+  for (const n of [119, 121]) {
+    const r = mk(n);
+    assert.equal(r.status, 0); assert.match(r.stdout, /^warn: context index \(p\): over the 120-line cap .*collapsed to one line per scope/m);
+  }
+});
+
+test('check: `protocol` size equals the chars `context protocol` prints for the same bank', () => {
+  const bank = tmp(), c = run(bank, tmp(), 'check'), p = run(bank, tmp(), 'context', 'protocol');
+  assert.equal(+c.stdout.match(/^  glossary \d+, protocol (\d+)$/m)[1], [...p.stdout].length); // chars, as OUT_MAX/OUT_WARN count; wc -c counts bytes (protocol has non-ASCII)
 });
 
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
@@ -58,7 +88,7 @@ test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stdout, new RegExp(`^context protocol: ${OUT_MAX + 11} chars, limit ${OUT_MAX}$`, 'm'));
-  assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1);
+  assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1);
 });
 
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
@@ -72,27 +102,47 @@ test('lintLog: valid log clean; markdown heading, missing or out-of-order headin
 
 test('check: budget, frontmatter, url source failures', () => {
   const bank = tmp();
-  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(10001));
   put(bank, 'knowledge/p/nofm.md', 'bare\n');
   put(bank, 'knowledge/p/partial.md', '---\nsource: x\n---\n');
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/warn: rules\/global: \d+ chars, warn at 10000/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
-test('check: rules budget counts body lines, not frontmatter', () => {
+test('check: a rule file without frontmatter is reported, exit 1', () => {
   const bank = tmp();
+  put(bank, 'rules/global/plain.md', 'just text\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /rules\/global\/plain\.md: rule needs frontmatter \(source:, created:\)/);
+});
+
+test('check: rules warn counts body chars after frontmatter, global and project separately', () => {
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
-  put(bank, 'rules/global/r.md', longFm + 'short body\n');
+  const bank = tmp();
+  put(bank, 'rules/global/r.md', longFm + 'x'.repeat(10000) + '\n');
   let r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
+  put(bank, 'rules/global/r.md', longFm + 'x'.repeat(10001) + '\n');
   r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
-  put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
-  r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /^warn: rules\/global: 10001 chars, warn at 10000$/m);
+  const b2 = tmp();
+  put(b2, 'rules/global/g.md', FM + 'small\n');
+  put(b2, 'rules/p/a.md', FM + 'x'.repeat(10001) + '\n');
+  r = run(b2, mkrepo('p'), 'check');
+  assert.match(r.stdout, /^warn: rules\/p: 10001 chars, warn at 10000$/m); assert.doesNotMatch(r.stdout, /warn: rules\/global/);
+  const b3 = tmp();
+  put(b3, 'rules/global/g.md', FM + 'x'.repeat(6000) + '\n');
+  put(b3, 'rules/p/a.md', FM + 'x'.repeat(6000) + '\n');
+  r = run(b3, mkrepo('p'), 'check');
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
+  const b4 = tmp();
+  put(b4, 'rules/global/g.md', FM + 'x'.repeat(10001) + '\n');
+  put(b4, 'rules/p/a.md', FM + 'small\n'); put(b4, 'rules/q/a.md', FM + 'small\n');
+  r = run(b4, tmp(), 'check');
+  assert.equal(r.status, 0); assert.equal(r.stdout.match(/warn: rules\/global/g).length, 1);
 });
 
 test('check: protocol refs named both ways', () => {
@@ -115,13 +165,6 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
   const r = run(bank, tmp(), 'check');
   assert.doesNotMatch(r.stderr, /ENOENT|TypeError/);
   assert.match(r.stdout, /a\.md: lesson source/); assert.match(r.stdout, /b\.md: lesson source/);
-});
-
-test('check: rules over 100 lines warns, exit 0', () => {
-  const bank = tmp();
-  put(bank, 'rules/global/big.md', 'l\n'.repeat(101));
-  const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
 });
 
 test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
@@ -168,7 +211,7 @@ test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
   const bank = join(tmp(), 'nope'), cwd = tmp();
   const c = run(bank, cwd, 'check');
   assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank));
-  const b = run(bank, cwd, 'backlog', 'add', 'z', '--project', 'p');
+  const b = run(bank, cwd, 'backlog', 'add', 'fix', 'z', '--project', 'p', '--intent', 'x done');
   assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
 });
 
@@ -239,12 +282,12 @@ test('protocol: glossary.md headings follow original layering without tables', (
   const groups = [
     { heading: '## Places', level: '###', terms: ['Bank', 'Project', 'Scope', 'Repo docs', 'Transcript'] },
     { heading: '## Layers', terms: [] },
-    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson', 'Decision ledger'] },
+    { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
-    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item id', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
     { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
-    { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a knowledge note', '`source:` on a rule'] },
-    { heading: '## Writers', level: '###', terms: ['Session', '/curate', '/handoff', '/overview'] },
+    { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a rule'] },
+    { heading: '## Writers', level: '###', terms: ['/overview'] },
   ];
 
   let prevIdx = -1;
@@ -397,17 +440,70 @@ const skillsBank = (withSkills) => {
 };
 const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
 
-test('check counts project skills in the opencode total', () => {
+test('check warns, never fails, when rules + index + skills pass 20000', () => {
+  const over = tmp(), under = tmp();
+  put(over, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  put(under, 'rules/global/mid.md', FM + 'x'.repeat(15000));
+  const r = checkIn(over, tmp());
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: context total \(global\): rules \+ index \+ skills \d+ chars, warn at 20000$/m);
+  assert.doesNotMatch(r.stdout, /^(?!warn: ).*context total/m);
+  const u = checkIn(under, tmp());
+  assert.equal(u.status, 0);
+  assert.doesNotMatch(u.stdout, /context total/);
+});
+
+test('check total skips the project rules switched off, keeps global rules', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
+  const total = out => +out.match(/context total \(p\): rules \+ index \+ skills (\d+) chars/)[1];
+  const on = total(checkIn(bank, repo).stdout);
+  put(bank, '.cache/context-off', 'rules\n');
+  const off = total(checkIn(bank, repo).stdout);
+  assert.equal(on - off, 500); // the project rule bodies only; global rules have no switch
+});
+
+test('check total is rule bodies + index + skills only', () => {
+  const bank = tmp();
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
+  put(bank, 'rules/p/r.md', FM + 'x'.repeat(500));
+  put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
+  put(bank, 'work/p/log/2026-01-01-0100-x.md', 'l'.repeat(3000));
+  const r = checkIn(bank, mkrepo('p'));
+  assert.match(r.stdout, /^  p +\d+ +\d+ +\d+\/120 +\d+ +1500 \/ 20000 /m);
+});
+
+test('check total grows by exactly the skills chars when skills exist', () => {
   const repo = mkrepo('p');
-  const without = checkIn(skillsBank(false), repo);
-  assert.equal(without.status, 0);
-  assert.doesNotMatch(without.stdout, /opencode context/);
-  const r = checkIn(skillsBank(true), repo);
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+  const total = r => Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[4]);
+  const without = checkIn(skillsBank(false), repo), withS = checkIn(skillsBank(true), repo);
+  assert.equal(without.status, 0); assert.equal(withS.status, 0);
+  const sk = Number(withS.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[3]);
+  assert.ok(sk > 0);
+  assert.equal(total(withS) - total(without), sk);
 });
 
 test('check size line mentions skills', () => {
   const r = checkIn(skillsBank(true), mkrepo('p'));
-  assert.match(r.stdout, /^size p: .*, skills \d+ chars, opencode glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars$/m);
+  assert.match(r.stdout, /^  scope +rules +index +lines +skills +total \/ limit$/m);
+  assert.ok(Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[3]) > 0);
+});
+
+test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
+  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(250)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
+  const over = checkIn(mkSkills(tmp(), 'global', 41), tmp());
+  assert.equal(over.status, 0);
+  assert.match(over.stdout, /^warn: skills \(global\): learned descriptions total 10250 chars, warn at 10000$/m);
+  const under = checkIn(mkSkills(tmp(), 'global', 39), tmp());
+  assert.equal(under.status, 0);
+  assert.doesNotMatch(under.stdout, /learned descriptions total/);
+  const split = checkIn(mkSkills(mkSkills(tmp(), 'global', 20), 'p', 21), mkrepo('p'));
+  assert.equal(split.status, 0);
+  assert.match(split.stdout, /warn: skills \(p\): .* 10250 chars/);
+  assert.doesNotMatch(split.stdout, /warn: skills \(global\)/);
+  const globalOver = checkIn(mkSkills(mkSkills(tmp(), 'global', 41), 'p', 3), mkrepo('p'));
+  assert.equal(globalOver.status, 0);
+  assert.equal(globalOver.stdout.match(/warn: skills \(global\)/g).length, 1);
+  assert.doesNotMatch(globalOver.stdout, /warn: skills \(p\)/);
 });

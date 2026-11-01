@@ -105,7 +105,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: repo, input: JSON.stringify(h), encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
 
-  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> no stub (and pre-existing stub removed)
+  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> stub kept, covered by the log
   const sidA = 'ses_aaaaaaaa11111111';
   put(bank, 'work/p11/log/2026-01-01-0000-stub-11111111.md', 'stub\n');
   assert.ok(ls().some(f => f.includes('11111111')));
@@ -114,7 +114,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't1', name: 'write', state: { status: 'completed', input: { path: join(dir, '2026-01-01-0000-real.md') } } }] }
   ] });
   stub({ session_id: sidA, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('11111111')), false);
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('11111111'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
   // (b) apply_patch with a RELATIVE *** Add File: path into the log dir resolved from cwd -> wrote
   const sidB = 'ses_aaaaaaaa22222222';
@@ -124,7 +124,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't2', name: 'apply_patch', state: { status: 'completed', input: { patchText: `*** Add File: ${relPath}\n+ # heading\n` } } }] }
   ] });
   stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.equal(ls().some(f => f.includes('22222222')), false);
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('22222222'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
   // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s: no signals (denied: kept); one real tool error: signals at turn end
   const sidC = 'ses_aaaaaaaa33333333';
@@ -173,7 +173,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.ok(s42);
   assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
 
-  // (f) assistant text in the export maps into the stub's assistant final excerpt
+  // (f) assistant text in the export no longer reaches the stub (assistant final dropped)
   const sidF = 'ses_aaaaaaaa66666666';
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
   setFix({ messages: [
@@ -183,5 +183,33 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidF, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   const s6 = ls().find(f => f.includes('66666666'));
   assert.ok(s6);
-  assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
+  assert.doesNotMatch(readFileSync(join(dir, s6), 'utf8'), /assistant final:|verdict: keep engram/);
+});
+
+test('opencode source: read tool maps to Read with absolute file_path; no path emits only the tool_result', () => {
+  const oc = fakeOpencode();
+  const tool = (id, input) => ({ type: 'tool', id, name: 'read', state: { status: 'completed', input }, time: { completed: 1200 } });
+  writeFileSync(oc.fixPath, JSON.stringify({ messages: [
+    { type: 'assistant', time: { created: 1100 }, content: [tool('t9', { filePath: '/abs/x.ts' }), tool('t10', {})] },
+  ] }));
+  const r = oc.withPath(() => read({}, 'ses_aaaaaaaa55555555'));
+  const uses = r.records.flatMap(o => o.message.content).filter(x => x.type === 'tool_use');
+  assert.deepEqual(uses, [{ type: 'tool_use', id: 't9', name: 'Read', input: { file_path: '/abs/x.ts' } }]);
+  assert.equal(r.records.filter(o => o.message.content[0].type === 'tool_result').length, 2);
+});
+
+test('opencode: relative write path resolves against h.cwd, not the spawn cwd', () => {
+  const bank = tmp(), repo = mkrepo('pocrel'), dir = join(bank, 'work/pocrel/log'), bin = tmp();
+  const rel = relative(repo, join(dir, '2026-01-01-0000-rel.md'));
+  const json = { messages: [
+    { type: 'user', time: { created: 1000 }, text: 'write it' },
+    { type: 'assistant', time: { created: 1100 }, content: [
+      { type: 'tool', id: 'w1', name: 'write', state: { status: 'completed', input: { path: rel } } },
+      { type: 'tool', id: 'e1', name: 'shell', time: { created: 1200, completed: 1300 }, state: { status: 'error', input: { command: 'make z' }, error: 'boom happened' } }] },
+  ] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012relrel12', cwd: repo, hook_event_name: 'opencode' }), encoding: 'utf8' });
+  const f = readdirSync(dir).find(n => /-stub-relrel12\.md$/.test(n));
+  assert.ok(f);
+  assert.match(readFileSync(join(dir, f), 'utf8'), /session wrote a log/);
 });

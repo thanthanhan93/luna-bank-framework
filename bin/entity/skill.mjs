@@ -40,7 +40,7 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
     for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
     if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
-    const desc = String(fm.description ?? '');
+    const desc = fullDesc(p.raw); // block-scalar (`>`/`|`) text, not the marker
     if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
   }
@@ -73,7 +73,7 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
     }
   } catch {}
   const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies); raise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
+  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
   const taken = new Set([...dirs(system), ...dirs(framework)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;

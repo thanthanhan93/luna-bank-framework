@@ -102,7 +102,7 @@
       "id": "oc_missing_guard",
       "type": "security",
       "label": "Git Guard Opencode",
-      "sublabel": "THIẾU: Không có hook PreToolUse",
+      "sublabel": "tool.execute.before chặn bash",
       "pos": [
         800,
         320
@@ -111,7 +111,7 @@
         240,
         68
       ],
-      "tag": "khoảng cách tính năng: thiếu"
+      "tag": "adapters/opencode/bank.js:55-66"
     },
     {
       "id": "pi_git_guard",
@@ -379,7 +379,7 @@
       "id": "c_oc_git",
       "from": "oc_missing_guard",
       "to": "core_guards",
-      "label": "thiếu PreToolUse",
+      "label": "execute.before",
       "variant": "dashed"
     },
     {
@@ -466,7 +466,7 @@
       "title": "Điểm căng thẳng: Bất đối xứng Git Guard giữa các Adapter",
       "items": [
         "hooks/hooks.json:92-102 & bin/guards.mjs:55-113: Claude Code chặn git push vào PR đã merge và checkout chuyển nhánh ở main checkout; worktree add thiếu backlog claim chỉ được nhắc",
-        "adapters/pi/bank.ts:131-142: pi có guard tương đương qua sự kiện tool_call — deny của git-guard thành block; opencode không có tool hook nên không được bảo vệ",
+        "adapters/pi/bank.ts:131-142: pi có guard tương đương qua sự kiện tool_call — deny của git-guard thành block; opencode chặn bash qua tool.execute.before (deny thành throw, cần opencode 2.1.0); khoảng cách còn lại chỉ là nudge ở lượt thứ 10",
         "Bất đối xứng bảo mật: Claude Code và pi chặn ngay trước khi shell chạy; Opencode hoàn toàn dựa vào prompt tuân thủ của model"
       ]
     },

@@ -220,14 +220,21 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
   assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
 });
 
-test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
-  const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd[0].hooks.map(x => x.command);
-  assert.equal(h.length, 2);
-  assert.ok(h[0].endsWith('bank.mjs" log-stub'));
-  assert.ok(h[1].endsWith('bank.mjs" sync --bg'));
+test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeout 10', () => {
+  const groups = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].hooks.length, 1);
+  const [hook] = groups[0].hooks;
+  assert.equal(hook.type, 'command');
+  assert.equal(hook.timeout, 10);
+  const stub = hook.command.indexOf('bank.mjs" log-stub');
+  const sync = hook.command.indexOf('bank.mjs" sync --bg');
+  assert.ok(stub >= 0, 'command runs log-stub');
+  assert.ok(sync > stub, 'sync --bg after log-stub');
+  assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/); // sequential, sync runs even if log-stub fails
 });
 
-test('hooks.json: SessionStart skips glossary, protocol and index on resume', () => {
+test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules, works and skills run on resume', () => {
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);
@@ -235,8 +242,33 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume', ()
   assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
   assert.ok(ss[1].matcher.includes('resume'));
-  assert.deepEqual(names(ss[1]), ['context rules', 'context skills']);
-  assert.deepEqual(names(ss[2]), ['skills-sync']);
+  assert.deepEqual(names(ss[1]), ['context rules', 'context works', 'context skills']);
+  assert.deepEqual(names(ss[2]), ['skills-sync', 'log-sweep --bg']);
+});
+
+// spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.
+const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
+const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
+
+test('hooks.json: PreCompact runs log-stub then context-guard', () => {
+  const groups = hooksOf('PreCompact');
+  assert.equal(groups.length, 1);
+  assert.deepEqual(hookNames(groups[0]), ['log-stub', 'context-guard']);
+});
+
+test('hooks.json: UserPromptSubmit and Stop each run context-guard', () => {
+  for (const ev of ['UserPromptSubmit', 'Stop']) {
+    const groups = hooksOf(ev);
+    assert.equal(groups.length, 1, ev);
+    assert.deepEqual(hookNames(groups[0]), ['context-guard'], ev);
+  }
+});
+
+test('hooks.json: PreToolUse matcher Bash runs git-guard', () => {
+  const groups = hooksOf('PreToolUse');
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].matcher, 'Bash');
+  assert.deepEqual(hookNames(groups[0]), ['git-guard']);
 });
 
 const runNode = (bank, code) => {

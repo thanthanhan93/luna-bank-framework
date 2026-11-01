@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, g, mkrepo } from '../testkit.mjs';
 
-test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; blocks merged PR push', () => {
+test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub', () => {
   const repo = mkrepo('r', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
@@ -33,6 +33,52 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   assert.equal(hook('git push', repo), '');
   assert.equal(hook('git push', wt), '');
   isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
+});
+
+test('git-guard: push is denied when gh reports the branch PR MERGED, allowed when OPEN', () => {
+  const repo = mkrepo('r-merged', 'main');
+  const wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  const shim = tmp('ghshim-'), argsLog = join(shim, 'args.log');
+  writeFileSync(join(shim, 'gh'), `#!/bin/sh\necho "$@" >> "${argsLog}"\necho "$GH_STATE"\n`, { mode: 0o755 });
+  const push = (state, cwd, command = 'git push') => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }),
+      env: { ...process.env, PATH: `${shim}:${process.env.PATH}`, GH_STATE: state },
+      encoding: 'utf8'
+    });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  const o = JSON.parse(push('MERGED', wt));
+  assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.equal(o.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /PR for feat is merged/);
+  assert.match(readFileSync(argsLog, 'utf8'), /^pr view feat --json state/m);
+  assert.equal(push('OPEN', wt), '');
+  assert.equal(push('MERGED', repo), '', 'main branch is never gh-checked');
+});
+
+test('git-guard: git global options before the verb do not bypass the deny', () => {
+  const repo = mkrepo('r-gopt', 'main');
+  const wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  const hook = (command, cwd) => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  const deny = /main checkout stays on main/;
+  const forms = [`git -C ${repo} checkout x`, 'git --no-pager checkout x', 'git -c k=v switch x', 'git --git-dir=.git --work-tree=. checkout x', 'git -C "a b" -p checkout x'];
+  for (const c of forms) {
+    const o = JSON.parse(hook(c, repo) || '{}');
+    assert.equal(o.hookSpecificOutput?.permissionDecision, 'deny', c);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, deny, c);
+    assert.equal(hook(c, wt), '', `worktree free: ${c}`);
+  }
+  assert.equal(hook('git -C x status', repo), '');
+  assert.equal(hook('git status -C x', repo), '');
+  assert.equal(hook('git --no-pager log --grep checkout', repo), '');
 });
 
 test('git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched', () => {

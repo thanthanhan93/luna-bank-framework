@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, put, flow, rep, g } from '../../testkit.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -597,4 +597,119 @@ test('apply --show: skill edit prints description line and diff hunk', () => {
   assert.match(r.stdout, new RegExp(`1\\. EDIT ${SKILL_TARGET.replace(/\./g, '\\.')}\\ndescription: Use when: shown\\n`));
   assert.match(r.stdout, /-old body/);
   assert.match(r.stdout, /\+new body/);
+});
+
+test('apply --yes: from outside the bank or equal to target is refused, nothing deleted', () => {
+  const { b, id, d } = flow();
+  const target = 'rules/p/moved-rule.md';
+  wStaged(d, target, '# Moved Rule\n\nnew content\n');
+  const victim = join(b, '..', `victim-${id}.txt`);
+  writeFileSync(victim, 'keep me\n');
+  try {
+    wDrafts(d, [{ target, from: `../victim-${id}.txt`, summary: 'moved rule', quote: 'quote move' }]);
+    let r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`${target.replace(/\./g, '\\.')}.*from`));
+    assert.ok(existsSync(victim));
+
+    wDrafts(d, [{ target, from: victim, summary: 'moved rule', quote: 'quote move' }]);
+    r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok(existsSync(victim));
+
+    put(b, target, 'existing\n');
+    wDrafts(d, [{ target, from: target, summary: 'moved rule', quote: 'quote move' }]);
+    r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(readFileSync(join(b, target), 'utf8'), 'existing\n');
+  } finally {
+    rmSync(victim, { force: true });
+  }
+});
+
+test('apply --show: prints the from path of a move draft', () => {
+  const { b, id, d } = flow();
+  const fromTarget = 'rules/p/old-rule.md';
+  const target = 'rules/p/moved-rule.md';
+  put(b, fromTarget, 'old content\n');
+  wDrafts(d, [{ target, from: fromTarget, summary: 'moved rule', quote: 'quote move' }]);
+  wStaged(d, target, 'new content\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^from: rules\/p\/old-rule\.md$/m);
+});
+
+test('apply --yes: missing decline reason changes nothing before exit 1, corrected retry succeeds', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/ok-one.md', t2 = 'rules/p/declined-two.md';
+  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+  put(b, 'knowledge/p/note-one.md', 'writer output\n');
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1' },
+    { target: t2, summary: 's2', quote: 'q2' },
+  ]);
+  wStaged(d, t1, 'c1\n');
+  wStaged(d, t2, 'c2\n');
+
+  const r1 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--veto-notes', 'p/note-one');
+  assert.equal(r1.status, 1, r1.stdout + r1.stderr);
+  assert.ok(!existsSync(join(b, t1)), 'rule written before validation');
+  assert.ok(existsSync(join(b, 'knowledge/p/note-one.md')), 'note vetoed before validation');
+  assert.ok(!existsSync(join(d, 'apply.json')));
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
+
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--veto-notes', 'p/note-one', '--decline-reasons', JSON.stringify({ 2: 'not wanted' }));
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.ok(existsSync(join(b, t1)));
+  assert.ok(!existsSync(join(b, 'knowledge/p/note-one.md')));
+  assert.deepEqual(readJson(join(d, 'apply.json')), {
+    applied: [{ target: t1, kind: 'rule', status: 'new' }],
+    declined: [{ target: t2, reason: 'not wanted' }],
+    vetoed: [{ target: 'p/note-one', status: 'new' }],
+  });
+});
+
+test('apply: a later call merges into apply.json, vetoed from the earlier call is kept', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/r1.md';
+  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+  rep(d, 'note-two', { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['x:2:1'] });
+  put(b, 'knowledge/p/note-one.md', 'one\n');
+  put(b, 'knowledge/p/note-two.md', 'two\n');
+
+  const r1 = runT(b, 'curate', 'apply', '--run', id, '--veto-notes', 'p/note-one');
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.deepEqual(readJson(join(d, 'apply.json')), {
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    declined: [],
+    vetoed: [{ target: 'p/note-one', status: 'new' }],
+  });
+
+  // a later decision for the same draft replaces the earlier one
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
+  wStaged(d, t1, 'c1\n');
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '1').status, 0);
+  const r3 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'changed mind' }));
+  assert.equal(r3.status, 0, r3.stdout + r3.stderr);
+  assert.deepEqual(readJson(join(d, 'apply.json')), {
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    declined: [{ target: t1, reason: 'changed mind' }],
+    vetoed: [{ target: 'p/note-one', status: 'new' }],
+  });
+});
+
+test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage', () => {
+  const { b, id, d } = flow();
+  const t = 'rules/p/r1.md';
+  wDrafts(d, [{ target: t, summary: 's', quote: 'q' }]);
+  wStaged(d, t, 'c\n');
+  for (const args of [[], ['--yes', 'abc'], ['--yes', '9'], ['--yes'], ['--yes', '1,,'], ['--yes', '1,x']]) {
+    const r = runT(b, 'curate', 'apply', '--run', id, ...args);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /usage|--yes/, args.join(' '));
+    assert.ok(!existsSync(join(b, t)), args.join(' '));
+    assert.ok(!existsSync(join(d, 'apply.json')), args.join(' '));
+  }
 });

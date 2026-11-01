@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
 const t = () => tmp('bank-oc-');
+// setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
+process.env.HOME = t();
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;
@@ -30,10 +32,10 @@ const repo = mkrepo('p4');
 async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
-  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [];
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: n => toolHooks.push(n) }, event: { subscribe: async function* () {} } });
+  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [], tools = {};
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, event: { subscribe: async function* () {} } });
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
-  return { hooks, toolHooks, system, opt };
+  return { hooks, toolHooks, tools, system, opt };
 }
 
 test('v2 default export: id + setup only', async () => {
@@ -53,17 +55,34 @@ test('system prompt: global rules over 10k are not truncated', async () => {
   assert.ok(out.length > 10000); assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /truncated to output cap/);
 });
 
+test('system prompt: 30000-char global rule loads whole, no placeholder', async () => {
+  put('rules/global/huge.md', '---\nsource: x\ncreated: 2026-01-01\n---\n' + 'z'.repeat(30000) + '\nTAIL MARK\n');
+  let out;
+  try { out = await (await load()).system('s-huge'); }
+  finally { rmSync(join(bank, 'rules/global/huge.md')); }
+  assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /not loaded/); assert.doesNotMatch(out, /truncated to output cap/);
+});
+
 const count = (s, sub) => s.split(sub).length - 1;
 
 test('system prompt: protocol heading once, before the rules part; again once after compaction; cached between', async () => {
   process.env.MEMORY_BANK = bank;
   const p = await load(), H = '# Memory bank protocol';
   const out = await p.system('sp1');
-  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules & work'));
+  assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules'));
   assert.equal(count(await p.system('sp1'), H), 1); // cached text pushed once per call, not accumulated
   await p.hooks.compaction({ sessionID: 'sp1' });
   const again = await p.system('sp1');
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
+});
+
+test('system prompt: works heading once, after the rules part, before INDEX; cached between', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load(), W = '# Bank works';
+  const out = await p.system('sw1');
+  assert.equal(count(out, W), 1); assert.match(out, /STATE P4/);
+  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf(W) < out.indexOf('# INDEX:'));
+  assert.equal(count(await p.system('sw1'), W), 1); // cached text pushed once per call, not accumulated
 });
 
 test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {
@@ -93,10 +112,58 @@ test('system prompt: no bank leaves no protocol block (no empty header)', async 
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: plugin registers no tool hooks, so reading a file triggers no context call', async () => {
+test('no bank: three turns inject nothing (no NO_BANK text); with a bank all three turns carry context', async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    process.env.MEMORY_BANK = join(t(), 'missing');
+    const p = await load();
+    for (let i = 0; i < 3; i++) assert.equal(await p.system('nb1'), '', `turn ${i + 1}`);
+    process.env.MEMORY_BANK = bank;
+    const q = await load();
+    for (let i = 0; i < 3; i++) assert.match(await q.system('nb2'), /GLOBAL RULE/, `turn ${i + 1}`);
+  } finally { process.env.MEMORY_BANK = prev; }
+});
+
+test('no read hook: the only tool hook is the git-guard on execute.before, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
-  assert.equal(p.toolHooks.length, 0);
+  assert.deepEqual(p.toolHooks, ['execute.before']);
+});
+
+// git-guard (PAR-01): tool.hook('execute.before', e) with e = { tool, sessionID, input }; throwing blocks the call.
+// opencode 2.1.0 names the bash tool `shell` (bank knowledge harness-hook-events); a recorded payload of this hook is not in fixtures/ yet.
+// `repo` is a main checkout, so a branch switch there is denied.
+const guardRun = async (p, tool, command, sessionID = 'ses_guard1') => {
+  const f = p.tools['execute.before'];
+  assert.ok(f, 'execute.before hook registered');
+  return f({ tool, sessionID, input: { command } });
+};
+const SWITCH = 'git checkout -b feature-x';
+
+test('git-guard: a branch switch in the main checkout is blocked (throws the guard reason), for shell and bash', async () => {
+  const p = await load();
+  await assert.rejects(guardRun(p, 'shell', SWITCH), /git-guard: main checkout stays on/);
+  await assert.rejects(guardRun(p, 'Bash', 'git switch -c feature-y'), /Use a worktree/);
+});
+
+test('git-guard: an allowed command passes', async () => {
+  const p = await load();
+  await guardRun(p, 'shell', 'git status');
+  await guardRun(p, 'shell', 'ls -la');
+});
+
+test('git-guard: a non-bash tool skips the guard', async () => {
+  const p = await load();
+  await guardRun(p, 'read', SWITCH);
+  await guardRun(p, 'edit', SWITCH);
+});
+
+test('git-guard: a guard failure (timeout) does not block', async () => {
+  const p = await load(), prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  await assert.rejects(guardRun(p, 'shell', SWITCH)); // blocks at the default budget
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '1';
+  try { await guardRun(p, 'shell', SWITCH); }
+  finally { process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
 });
 
 test('system prompt: rule with legacy paths: frontmatter loads as a plain rule', async () => {
@@ -233,4 +300,22 @@ test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are w
   assert.equal(r.status, 0, r.stderr);
   const kinds = readdirSync(dir).map(f => f.replace(/^\d+-|\.json$/g, '')).sort();
   assert.deepEqual(kinds, ['event.session.execution.failed', 'hook.context', 'session.get']);
+});
+
+test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a stub, setup does not wait for it', async () => {
+  const b = t(), r = mkrepo('px'), home = t(), prevHome = process.env.HOME, dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sweep123-aaaa.jsonl');
+  mkdirSync(dir, { recursive: true });
+  const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sweep123-aaaa', cwd: r, gitBranch: 'main', timestamp: ts, message: { content: text } }) + '\n';
+  writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'hello') + rec('user', '2026-01-01T00:10:00Z', 'again'));
+  const old = (Date.now() - 3 * 3600e3) / 1000; utimesSync(tr, old, old);
+  process.env.MEMORY_BANK = b; process.env.HOME = home;
+  try {
+    const { default: plugin } = await import('./bank.js');
+    await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, event: { subscribe: async function* () {} } });
+  } finally { process.env.HOME = prevHome; }
+  const d = join(b, 'work/px/log');
+  for (let i = 0; i < 200 && !(existsSync(d) && readdirSync(d).some(f => f.includes('-stub-sweep123'))); i++) await new Promise(f => setTimeout(f, 50));
+  const f = readdirSync(d).find(x => x.includes('-stub-sweep123'));
+  assert.ok(f, 'sweep wrote the stub');
+  assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
 });

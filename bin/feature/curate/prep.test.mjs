@@ -47,6 +47,34 @@ test('prep: unit whose extract sections slice blank routes to noise (signals-les
   assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
 });
 
+test('prep: signal-less stub with files and backlog: lines is noise, its sliced text is empty', () => {
+  const b = mkbank(), L = 'work/p/log/', S = '2026-01-01-0100-stub-files123.md';
+  put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: files123\ntranscript: /tmp/x.jsonl\ncwd: /w\nbranch: b\nbacklog: T - an intent\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nfiles modified:\n- /r/a.ts t1 L3\nfiles read:\n- /r/b.ts\n\nCurator: triage\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []); assert.deepEqual(u.noise, [S]);
+});
+
+test('prep: log whose sections are all `- none` routes to noise, not a batch', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- None.\nFacts:\n- NONE\nOpen:\n- next\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(u.noise, [A]);
+  assert.match(r.stdout, /0 units in 0 batches, 1 noise/);
+});
+
+test('prep: log with one real fact line among `- none` sections stays a unit', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- none\nFacts:\n- real fact (source: x:1)\nOpen:\n- none\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: null }]);
+  assert.deepEqual(u.noise, []);
+  assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+});
+
 test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
@@ -63,6 +91,29 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
   assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);
   assert.match(run(b, 'curate', 'prep', '--project', 'nope').stdout, /nothing to curate/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
+});
+
+test('prep --all: runs every project dir under work/ in name order, ignoring --project', () => {
+  const b = prepBank(), L = 'work/q/log/';
+  put(b, L + '2026-01-01-0100-q.md', LOG('sess-q1'));
+  put(b, 'work/z/log/2026-01-01-0100-done.md', `---\ncurated: 20260101-000000-z\n---\nDone:\n`);
+  put(b, 'work/stray.md', 'not a project dir\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'more');
+  const r = run(b, 'curate', 'prep', '--all', '--project', 'nope'); assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout.trim().split('\n');
+  assert.equal(out.length, 3, r.stdout);
+  assert.match(out[0], /^run \S+ p: 3 units in 1 batches, 1 noise/);
+  assert.match(out[1], /^run \S+ q: 1 units in 1 batches, 0 noise/);
+  assert.equal(out[2], 'z: nothing to curate');
+  assert.doesNotMatch(r.stdout, /nope|stray/);
+});
+
+test('prep: no --project and cwd outside a git repo exits 2 with a message naming --project and --all', () => {
+  const b = prepBank(), r = run(b, 'curate', 'prep');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /bank: curate prep needs a project \(git repo or --project <name>\) or --all/);
+  assert.equal(r.stdout, '');
+  assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2); // not a valid project name
 });
 
 test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
@@ -128,6 +179,18 @@ test('prep --skip-session: no match prints no skip line; sid8 of stub name match
   const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff');
   assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+});
+
+test('prep --skip-session: an own live log without a `session:` line is not skipped, only the stub is', () => {
+  const SID = 'ownsess-1234-5678', L = 'work/p/log/', NS = '2026-01-01-0800-nosession.md', SS = '2026-01-01-0801-stub-ownsess-.md';
+  const b = mkbank();
+  put(b, L + NS, '---\nbranch: main\n---\nDone:\nx\nFacts:\n- own fact\n');
+  put(b, L + SS, stub(SID) + 'signals:\n- own work\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session ownsess-1234-5678: 1 files$/m);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: NS, stub: null }]);
+  assert.ok(!(SS in u.files));
 });
 
 test('prep --latest: keeps the newest N units, older stay uncurated, bad value exits 2', () => {

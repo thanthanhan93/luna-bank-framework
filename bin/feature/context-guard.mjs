@@ -9,7 +9,7 @@ import { isStub } from '../entity/stub.mjs';
 const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 // Every 10 user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
-function turnNudge(h, san) {
+function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
   let n = 0, born = Date.now();
   const prev = existsSync(f) ? readFileSync(f, 'utf8').trim().split(/\s+/) : [];
@@ -21,14 +21,21 @@ function turnNudge(h, san) {
   const d = join(BANK, 'work', proj, 'log');
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
-  if (!logged) say(h.hook_event_name, `bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
+  if (!logged) out.push(`bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
+// One invocation prints at most one envelope: the nudge and the token warning are joined in one additionalContext.
 function contextGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
+  const out = [];
+  try { collect(h, out); } finally { if (out.length) say(h.hook_event_name, out.join('\n')); }
+}
+function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
-  if (h.hook_event_name === 'PreCompact') { if (h.session_id) rmSync(mark, { force: true }); return; }
-  if (h.hook_event_name === 'UserPromptSubmit' && san) turnNudge(h, san);
+  // PreCompact stamps the compact start: an assistant message older than the stamp is pre-compact usage, stale until the boundary or a newer message lands.
+  const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
+  if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } return; }
+  if (h.hook_event_name === 'UserPromptSubmit' && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
@@ -36,17 +43,19 @@ function contextGuard(input) {
     if (stop) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
     const msg = (h.hook_event_name === 'opencode' ? 'context-guard: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
-    say(h.hook_event_name, msg);
+    out.push(msg);
   };
   if (hasTok) return warn(h.tokens);
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
+  let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}
   for (const l of buf.toString('utf8').split('\n').reverse()) {
     let o; try { o = JSON.parse(l); } catch { continue; }
     if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
     if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
+    if (Date.parse(o.timestamp) < cutoff) return; // sent before the last compact began: its count is gone after compaction
     return warn(t);
   }
 }

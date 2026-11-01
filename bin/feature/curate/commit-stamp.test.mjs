@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from '../../entity/log.mjs';
 import { unitHash } from './index.mjs';
-import { put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
+import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();
@@ -30,7 +30,7 @@ test('curated log edited after commit is uncurated again (prep, nudge count); un
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
-  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
+  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
   assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
@@ -163,7 +163,7 @@ test('commit: outcome none and approved rules line', () => {
   const staged = join(d, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'apply.json'), JSON.stringify({

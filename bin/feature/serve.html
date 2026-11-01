@@ -338,9 +338,9 @@ body {
 }
 
 .tab-btn.active, .tab-btn[aria-selected="true"] {
-  background: var(--card-bg);
-  color: var(--text);
-  font-weight: 600;
+  background: var(--primary-hover);
+  color: #fff;
+  font-weight: 700;
   box-shadow: var(--shadow-xs);
 }
 
@@ -354,6 +354,12 @@ body {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+#bar-toggles {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
 }
 
 select {
@@ -375,6 +381,14 @@ select {
   transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 
+select.on {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+  font-weight: 600;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>');
+}
+
 select:hover {
   border-color: var(--text-muted);
 }
@@ -386,26 +400,42 @@ select:focus {
 }
 
 .hide-dead {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--text-muted);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  transition: color 0.15s var(--ease);
+  transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.hide-dead input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hide-dead:hover {
   color: var(--text);
+  border-color: var(--text-muted);
 }
 
-#hd {
-  accent-color: var(--primary);
-  cursor: pointer;
-  margin: 0;
+.hide-dead:has(input:checked) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+  font-weight: 600;
+}
+
+.hide-dead:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 #warn {
@@ -477,6 +507,11 @@ summary {
   background: var(--side-bg);
   z-index: 1;
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+details.g-global > summary {
+  box-shadow: inset -3px 0 0 var(--primary);
+  background: var(--primary-light);
 }
 
 summary::-webkit-details-marker {
@@ -768,11 +803,30 @@ details > .f {
   align-items: center;
 }
 
-.chip-global { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border-subtle); }
+.chip-t {
+  --h: 220;
+  background: color-mix(in srgb, hsl(var(--h) 75% 50%) 16%, var(--card-bg));
+  color: color-mix(in srgb, hsl(var(--h) 80% 42%) 70%, var(--text));
+  border-color: color-mix(in srgb, hsl(var(--h) 75% 50%) 35%, transparent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.chip-t-log { --h: 215; }
+.chip-t-stub { --h: 215; opacity: 0.65; }
+.chip-t-backlog { --h: 265; }
+.chip-t-handoff { --h: 28; }
+.chip-t-plan { --h: 150; }
+.chip-t-proposal { --h: 330; }
+.chip-t-spec { --h: 185; }
+.chip-t-report { --h: 48; }
+.chip-t-design { --h: 285; }
+.chip-t-eval { --h: 100; }
+.chip-t-audit { --h: 5; }
+.chip-t-doc { --h: 220; opacity: 0.65; }
+.chip-global { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
 .chip-taken { background: var(--state-taken); border-color: transparent; color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
-.chip-stub { background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
 .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
@@ -1203,6 +1257,44 @@ table.fm tr:last-child td {
   margin-top: 4px;
 }
 
+.health { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.health .dash-card { cursor: default; }
+.health .dash-card:hover { transform: none; box-shadow: var(--shadow-xs); border-color: var(--border); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hbadges { display: flex; gap: 6px; flex-wrap: wrap; }
+.hbadge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius-full); border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted); white-space: nowrap; }
+.hbadge.bad { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+.hbadge.warn { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-border); }
+.hnote { font-size: 11px; color: var(--text-faint); }
+.bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; font-size: 12px; }
+.bar-row .bar { grid-column: 1 / -1; grid-row: 2; }
+.bar-row .name { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { position: relative; height: 8px; background: var(--border-subtle); border-radius: var(--radius-full); }
+.bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-full); background: #059669; }
+.bar > i.over { background: var(--danger); }
+.bar > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-muted); }
+.bar-row .num { text-align: right; font-family: var(--font-mono); color: var(--text-muted); }
+.bar-row .num b { color: var(--danger); font-weight: 600; }
+.hshared { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); margin-top: 6px; }
+.health details { margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
+.health summary { cursor: pointer; font-size: 12px; font-weight: 550; color: var(--primary); }
+.hmsg { font-size: 12px; font-family: var(--font-mono); background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 8px; overflow-wrap: anywhere; }
+.hmsg.bad { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.sw-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.sw-name { font-weight: 600; font-family: var(--font-mono); font-size: 13px; }
+.sw-sub { font-size: 11px; color: var(--text-faint); }
+.sw-chars { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
+.sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
+.sw-row.locked { opacity: .6; }
+.sw-lock { width: 40px; text-align: center; font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
+.toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
+.toggle[aria-checked="true"] { background: var(--primary); }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); }
+.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ctx-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.ctx-foot strong { font-family: var(--font-mono); color: var(--text); }
 .dash-sections {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1331,7 +1423,7 @@ table.fm td:first-child {
   #bpath {
     max-width: 35vw;
   }
-  .dash-stats, .dash-sections {
+  .dash-stats, .dash-sections, .health {
     grid-template-columns: 1fr;
   }
 }
@@ -1371,10 +1463,12 @@ table.fm td:first-child {
         <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
       </div>
       <div id=bar-filters>
-        <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
+        <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
         <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
-        <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
-        <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+        <div id=bar-toggles>
+          <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
+          <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+        </div>
       </div>
     </div>
     <div id=warn role=status></div>
@@ -1467,10 +1561,11 @@ async function load() {
   }
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  pj.replaceChildren(el('option', 'all projects', ''));
+  pj.replaceChildren(el('option', '◎ all projects', ''));
   pj.firstChild.value = '';
-  for (const p of projs) { const opt = el('option', p); opt.value = p; pj.append(opt); }
+  for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (p === 'global' ? '🌐 ' : '📁 ') + p); opt.value = p; pj.append(opt); }
   if (projs.includes(prev)) pj.value = prev; else pj.value = '';
+  syncPj();
   draw();
   hashFile();
 }
@@ -1483,7 +1578,7 @@ function group(title, rows, key, filtering, head) {
   d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
   const sum = el('summary');
   if (head) {
-    d.className = 'g-' + head.kind + ($('k').value ? ' hide-g-kind' : '');
+    d.className = 'g-' + head.kind + ($('k').value ? ' hide-g-kind' : '') + (head.scope === 'global' ? ' g-global' : '');
     sum.append(el('span', head.kind, 'g-kind'), chip(head.scope, head.scope === 'global' ? 'chip-global' : ''), el('span', head.rest, 'g-title g-rest'));
   } else {
     sum.append(el('span', title, 'g-title'));
@@ -1491,6 +1586,15 @@ function group(title, rows, key, filtering, head) {
   sum.append(el('span', String(rows.length), 'badge'));
   d.append(sum, ...rows);
   return d;
+}
+
+// work/<p>/<entity>/...: entity folder, docs split by the -<type> filename suffix
+function workType(p) {
+  const m = /^work\/[^/]+\/(log|backlog|handoff|docs)\//.exec(p);
+  if (!m) return '';
+  if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
+  if (m[1] !== 'docs') return m[1];
+  return /-(plan|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
 }
 
 function row(f, flat, pinned = false) {
@@ -1511,12 +1615,13 @@ function row(f, flat, pinned = false) {
   const name = kind === 'skills' ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '') : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
+  const wt = workType(f.p);
+  if (wt) sub.append(chip(wt, 'chip-t chip-t-' + wt));
   sub.append(el('span', name, 'f-name'));
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
-  if (/^work\/[^/]+\/log\/[^/]*-stub-[^/]*\.md$/.test(f.p)) sub.append(chip('stub', 'chip-stub'));
   if (f.state) sub.append(chip(f.state, 'chip-' + f.state));
   else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
@@ -1666,6 +1771,70 @@ function dashItem(f, extra) {
   return item;
 }
 
+const fmt = n => n.toLocaleString('en-US');
+const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
+
+function checkCard(c) {
+  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  badges.append(hbadge(`${c.bad.length} error`, c.bad.length ? 'bad' : ''), hbadge(`${c.warn.length} warn`, c.warn.length ? 'warn' : ''));
+  head.append(el('div', 'Bank check', 'dash-card-label'), badges);
+  card.append(head, el('div', `Characters loaded into a session per scope; the tick marks the ${fmt(CTX_LIMIT)} limit.`, 'hnote'));
+  const bars = el('div', null, 'bars');
+  for (const z of c.sizes) {
+    const row = el('div', null, 'bar-row'), bar = el('div', null, 'bar'), fill = el('i'), tick = el('s'), over = z.total > CTX_LIMIT;
+    const max = Math.max(CTX_LIMIT, z.total) * 1.05;
+    fill.style.width = `${Math.min(100, z.total / max * 100)}%`; fill.className = over ? 'over' : ''; tick.style.left = `${CTX_LIMIT / max * 100}%`;
+    bar.append(fill, tick);
+    const num = el('span', null, 'num');
+    if (over) num.append(el('b', fmt(z.total))); else num.append(fmt(z.total));
+    num.append(` / ${fmt(CTX_LIMIT)}`);
+    row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
+  }
+  card.append(bars, el('div', `always loaded, no switch: global rules ${fmt(c.shared.globalRules)} \u00b7 global skills ${fmt(c.shared.globalSkills)} \u00b7 glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
+  const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
+  if (msgs.length) {
+    const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);
+    det.append(sum); for (const [m, k] of msgs) det.append(el('div', m.replace(/^warn: /, ''), 'hmsg' + (k ? ' ' + k : '')));
+    card.append(det);
+  }
+  card.append(el('div', 'Same data as `bank check`; warnings never fail it.', 'dash-card-hint'));
+  return card;
+}
+
+function contextCard(x, onChange) {
+  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
+  head.append(el('div', 'Session context', 'dash-card-label'), badges);
+  card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
+  let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
+  for (const n of x.switchable) {
+    const off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
+    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', n);
+    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
+    const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
+    row.append(t, info, el('div', fmt(x.chars[n]), 'sw-chars')); card.append(row);
+    if (off) saved += x.chars[n]; else total += x.chars[n];
+  }
+  for (const [n, label, sub] of [['globalRules', 'global rules', 'no switch: loaded from ~/.claude/rules/bank'], ['globalSkills', 'global skills', 'no switch: descriptions linked into ~/.claude/skills'], ['glossary', 'glossary', 'no switch'], ['protocol', 'protocol', 'no switch']]) {
+    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', label, 'sw-name'), el('div', sub, 'sw-sub'));
+    row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
+  }
+  const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
+  l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
+  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'));
+  card.append(foot);
+  return card;
+}
+
+// Health row: Check and Context cards; failures to load leave the dashboard without them.
+function healthRow() {
+  const row = el('div', null, 'health');
+  const draw = (c, x) => row.replaceChildren(checkCard(c), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx)));
+  Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
+  return row;
+}
+
 function dash() {
   const d = el('div', null, 'dash');
 
@@ -1731,7 +1900,7 @@ function dash() {
   c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  d.append(stats);
+  d.append(stats, healthRow());
 
   // Lists section
   const secs = el('div', null, 'dash-sections');
@@ -1850,7 +2019,8 @@ $('s').onchange = () => {
   draw();
 };
 
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { semHits = null; draw(); };
+function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); semHits = null; draw(); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
