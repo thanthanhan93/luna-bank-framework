@@ -95,3 +95,19 @@ test('context-guard: turn counter only on UserPromptSubmit; token warn path unch
     assert.match(JSON.parse(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 160000 }).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   } finally { rmSync(tf, { force: true }); }
 });
+
+test('context-guard: turn 10 nudge plus 150k token warning print one JSON envelope with both texts', () => {
+  const bank = tmp(), repo = mkrepo('both-proj'), f = join(tmp(), 't.jsonl');
+  writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 159990, cache_creation_input_tokens: 0 } } }) + '\n');
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const sid = `both${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(tf, { force: true });
+  try {
+    for (let i = 1; i <= 9; i++) assert.equal(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo }).stdout, '', `turn ${i} silent`);
+    const r = cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo, transcript_path: f });
+    assert.equal(r.status, 0);
+    const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+    assert.match(ctx, /10 user turns this session, no bank log written yet/);
+    assert.match(ctx, /Context 160k tokens/);
+  } finally { rmSync(tf, { force: true }); }
+});
