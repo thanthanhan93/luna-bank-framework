@@ -113,8 +113,10 @@ export function checkData() {
   bound('context glossary', gl);
   bound('context protocol', pr);
   const gn = ruleChars('global');
+  shared.globalRules = gn; // read from ~/.claude/rules/bank, outside the `rules` switch
   if (gn > RULES_WARN) warn.push(`warn: rules/global: ${gn} chars, warn at ${RULES_WARN}`); // once, not per scope
   const gd = descChars('global');
+  shared.globalSkills = gd; // learned global skills are linked into the skills dir by skills-sync, outside the `skills` switch
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const sd = gd + (p ? descChars(p) : 0);
@@ -124,7 +126,7 @@ export function checkData() {
     const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
     for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
-    const off = offSet(BANK), total = gn + (off.has('rules') ? 0 : pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // global rule bodies (loaded by the CLI's rules dir, no switch) + project rule bodies, index and skills that `context off` left on; works (own bound), glossary and protocol stay out
+    const off = offSet(BANK), total = gn + gd + (off.has('rules') ? 0 : pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // global rule bodies and global skill descriptions (always loaded, no switch) + project rule bodies, index and skills that `context off` left on; works (own bound), glossary and protocol stay out
     if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
     sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);

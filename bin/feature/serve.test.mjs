@@ -279,7 +279,7 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
     const c = await (await fetch(`${base}/api/check`)).json();
     assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
     assert.ok(c.sizes.some(z => z.scope === 'global'));
-    assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0);
+    assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
     assert.ok(c.sizes.every(z => z.scope === 'global' || z.scope === c.scope)); // not one bar per project in the bank
     const t0 = c.sizes.find(z => z.scope === c.scope).total;
 
