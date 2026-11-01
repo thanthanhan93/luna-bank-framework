@@ -7,6 +7,7 @@ import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { LAYERS } from '../entity/layers.mjs';
+import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
@@ -102,6 +103,18 @@ export function skillsOutput(proj) {
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
 }
 
+// `bank context off|on [name...]` and `status`: names are SWITCHABLE entries; none given means all. Takes effect at the next SessionStart run (new session, /clear, or /compact).
+function switchMain(sub, names) {
+  if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
+  const bad = names.filter(n => !SWITCHABLE.includes(n));
+  if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${SWITCHABLE.join(' | ')}`); return 0; }
+  try {
+    const off = sub === 'status' ? [...offSet(BANK)] : setOff(BANK, names.length ? names : SWITCHABLE, sub === 'off');
+    console.log(`context off: ${off.join(', ') || 'none'}; on: ${SWITCHABLE.filter(n => !off.includes(n)).join(', ') || 'none'}${sub === 'status' ? '' : '; applies at the next session start, /clear or /compact'}`);
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  return 0;
+}
+
 // `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Always returns 0: every failure prints and returns 0.
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
@@ -117,10 +130,12 @@ export async function contextMain([sub, ...rest]) {
     } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
     return 0;
   }
+  if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (![...LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role>>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | off|on [name...] | status>');
     return 0;
   }
+  if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)
   if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
   if ((sub === 'protocol' || sub === 'glossary' || sub === 'works') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol, glossary and works are useless without a bank
   try {
