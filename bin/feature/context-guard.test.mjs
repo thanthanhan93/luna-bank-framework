@@ -48,6 +48,22 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
   assert.equal(existsSync(mark), false, 'cleanup hits the sanitized marker path');
 });
 
+test('context-guard: assistant usage older than the last PreCompact is stale, a newer one warns', () => {
+  const f = join(tmp(), 't.jsonl'), sid = `stale${process.pid}`;
+  const at = (tok, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(ms).toISOString(), message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(input), encoding: 'utf8' });
+  const guard = lines => { writeFileSync(f, lines.join('\n') + '\n'); return cg({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: sid }).stdout; };
+  const stamp = join(tmpdir(), `bank-ctx-compact-${sid}`);
+  rmSync(stamp, { force: true });
+  try {
+    const old = at(160000, Date.now() - 60000);
+    assert.match(guard([old]), /Context 160k tokens/, 'no compact seen: warns');
+    cg({ hook_event_name: 'PreCompact', session_id: sid });
+    assert.equal(guard([old]), '', 'prompt during or just after compact, boundary not yet written');
+    assert.match(JSON.parse(guard([old, at(155000, Date.now() + 60000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/, 'a post-compact message counts again');
+  } finally { rmSync(stamp, { force: true }); }
+});
+
 test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log newer than session start exists', () => {
   const bank = tmp(), repo = mkrepo('nudge-proj'), logdir = join(bank, 'work', 'nudge-proj', 'log');
   const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
