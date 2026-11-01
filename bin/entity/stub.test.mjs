@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, ASSISTANT_MAX, stubSec, stubBody, stubText, stubCounts } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, ASSISTANT_MAX, stubSec, stubBody, stubText } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -46,7 +46,7 @@ test('stubNoise: nothing to curate = no signals and (covered by a log, or one tu
   assert.equal(stubNoise(head + 'user:\n- L1: hi\n'), false); // old format without counters is a unit
 });
 
-test('stubSec / stubBody / stubText / stubCounts: golden stub text', () => {
+test('stubSec / stubBody / stubText: golden stub text', () => {
   assert.equal([USER_MAX, ASSISTANT_MAX].join(), '8,10');
   assert.equal(stubSec('user', []), '');
   assert.equal(stubSec('user', ['- L1: hi', '- L2 mid: x']), 'user:\n- L1: hi\n- L2 mid: x\n');
@@ -57,6 +57,4 @@ test('stubSec / stubBody / stubText / stubCounts: golden stub text', () => {
   assert.equal(stubText({ event: 'SessionEnd', wrote: false, sid: 'sess-1', transcript: '/t.jsonl', cwd: '/w', branch: 'main', body, sig }),
     '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
   assert.match(stubText({ event: 'PreCompact', wrote: true, sid: 's', transcript: 't', cwd: 'c', branch: 'b', body, sig: '' }), /^# Log stub \(PreCompact\): session wrote a log; transcript for signals only\n[\s\S]*\nCurator: the log covers this session; read only the signals\. \/curate marks this stub `curated:`; nothing deletes it\.\n$/);
-  assert.equal(stubCounts(body), 'user turns: 2|tool uses: 1');
-  assert.equal(stubCounts('x'), 'undefined|undefined');
 });

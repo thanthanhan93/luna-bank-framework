@@ -18,16 +18,28 @@ function subRecords(h) {
 // guard makes them never-a-turn while the record still counts the session as having user activity. Non-text items
 // and markup without a command-name tag keep their shape: the writer's `<` guard owns it.
 const controlRe = /^\/(clear|compact|resume|fork|exit|model|config|cost|status|help)\b|^\/goal\s+clear$/; // session control: no task content
-const cmdParse = tx => {
+const cmdText = tx => {
   const cm = tx.match(/<command-name>\s*([^<]*?)\s*<\/command-name>/);
   if (!cm) return null;
   const ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
-  const cmdTxt = `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim();
-  return controlRe.test(cmdTxt) ? null : cmdTxt; // null: keep the record as-is (no markup, or control markup the writer's `<` guard owns)
+  return `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim();
 };
+const cmdParse = tx => {
+  const cmdTxt = cmdText(tx);
+  return cmdTxt === null || controlRe.test(cmdTxt) ? null : cmdTxt; // null: keep the record as-is (no markup, or control markup the writer's `<` guard owns)
+};
+// /clear noise: the /clear command markup and its companion records (local-command caveat, stdout) carry no user text. Records made only of these get
+// `_noise: true`, so the writer does not count them as user activity (a session of only /clear writes no stub).
+const noiseTx = tx => {
+  if (/^\s*<local-command-(?:caveat|stdout)>/.test(tx)) return true;
+  const cmdTxt = cmdText(tx);
+  return cmdTxt !== null && controlRe.exec(cmdTxt)?.[1] === 'clear';
+};
+const isNoise = c => typeof c === 'string' ? noiseTx(c) : Array.isArray(c) && c.length > 0 && c.every(x => x?.type === 'text' && typeof x.text === 'string' && noiseTx(x.text));
 function parseCommand(o) {
   if (o.type !== 'user') return [o];
   const c = o.message?.content;
+  if (isNoise(c)) return [{ ...o, _noise: true }];
   if (typeof c === 'string') {
     const t = cmdParse(c);
     if (t === null) return [o];

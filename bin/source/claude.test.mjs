@@ -72,3 +72,17 @@ test('claude source: read() is exact, non-user records keep markup untouched', (
   assert.equal(r.records.length, 2); // writer's `<` guard owns non-command markup; assistant records unparsed
   assert.equal(r.records[0].message.content, '<system-reminder>ctx</system-reminder>');
 });
+
+test('claude source: /clear markup, local-command caveat and stdout records get _noise; real turns and non-control commands do not', () => {
+  const d = tmp(), tr = join(d, 't.jsonl');
+  writeFileSync(tr, jl(
+    uRec('<local-command-caveat>Caveat: local commands</local-command-caveat>', { isMeta: true }),
+    uRec('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>'),
+    uRec('<local-command-stdout></local-command-stdout>'),
+    uRec([{ type: 'text', text: '<command-name>/clear</command-name>' }]),
+    uRec('hello there'),
+    uRec('<command-name>/foo</command-name><command-args>bar</command-args>'),
+  ));
+  const r = read({ transcript_path: tr }, 'abcdef12-3456');
+  assert.deepEqual(r.records.map(o => !!o._noise), [true, true, true, true, false, false]);
+});
