@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { applies, read } from './claude.mjs';
+import { applies, read, list, idOf, SWEEP_EVENT } from './claude.mjs';
 
 const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
 const uRec = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: text }, ...extra });
@@ -95,4 +95,23 @@ test('claude source: gitBranch = last non-HEAD value among main lines, else empt
   assert.equal(read({ transcript_path: tr }, 'sid-1234').gitBranch, '');
   writeFileSync(tr, jl(uRec('go')));
   assert.equal(read({ transcript_path: tr }, 'sid-1234').gitBranch, '');
+});
+
+test('claude source: list() returns recent top-level transcripts newest first', () => {
+  const root = tmp(), put = (rel, body, ageMs) => {
+    const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body);
+    const t = (Date.now() - ageMs) / 1000; utimesSync(f, t, t); return [f, statSync(f).mtimeMs];
+  };
+  const [aPath, aM] = put('projA/aaaa1111-0000.jsonl', jl({ type: 'user', sessionId: 'aaaa1111-0000', cwd: '/w/a', timestamp: '2026-01-01T00:00:00Z' }, uRec('x', { timestamp: '2026-01-01T00:10:00Z' }), { type: 'cost-state' }), 3 * 3600e3);
+  put('projA/old.jsonl', jl(uRec('x')), 30 * 864e5);
+  const [bPath, bM] = put('projB/bbbb2222.jsonl', jl({ type: 'cost-state' }), 3600e3);
+  put('projA/aaaa1111-0000/subagents/agent-x.jsonl', jl(uRec('sub')), 3600e3);
+  const got = list(Date.now() - 864e5, root);
+  assert.deepEqual(got, [
+    { session_id: 'bbbb2222', transcript_path: bPath, cwd: '', mtimeMs: bM, lastRecordTs: 0 },
+    { session_id: 'aaaa1111-0000', transcript_path: aPath, cwd: '/w/a', mtimeMs: aM, lastRecordTs: Date.parse('2026-01-01T00:10:00Z') },
+  ]);
+  assert.deepEqual(list(0, '/nonexistent'), []);
+  assert.equal(idOf('aaaabbbb-1111'), 'aaaabbbb');
+  assert.equal(SWEEP_EVENT, 'sweep');
 });
