@@ -24,20 +24,22 @@ import * as opencodeSource from '../source/opencode.mjs';
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [piSource, claudeSource, opencodeSource];
+// End events: the hook events that close a session. A source's SWEEP_EVENT (the sweep replays an idle session as one) counts as an end.
+const END_EVENTS = new Set(['SessionEnd', 'pi SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): leave a pointer to the session's transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, tool error text). No LLM, never fails. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
+// (user text, denied commands, bank writes, tool error text). No LLM, never fails. Returns true when it wrote a stub, false on every skip. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
 export function logStub(input) {
-  let h; try { h = JSON.parse(input); } catch { return; }
-  if (!isDir(BANK)) return; // never create a bank at a mistyped path
+  let h; try { h = JSON.parse(input); } catch { return false; }
+  if (!isDir(BANK)) return false; // never create a bank at a mistyped path
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
   const dir = resolveDir(h.cwd), proj = dir && project(dir);
-  if (!proj) return;
+  if (!proj) return false;
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
-  stubRun(h, proj, dir);
+  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return false; } catch {}
+  return stubRun(h, proj, dir);
 }
 
 // cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
@@ -146,18 +148,18 @@ function scanSession(read, proj, dir) {
   return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
-// Writes (or rewrites) the stub for one session.
+// Writes (or rewrites) the stub for one session; true when written.
 function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
-  if (!/^[\w-]{8,}$/.test(sid)) return;
+  if (!/^[\w-]{8,}$/.test(sid)) return false;
   const src = SOURCES.find(s => s.applies(h, sid));
-  if (!src) return;
+  if (!src) return false;
   const read = src.read(h, sid);
   const dir = join(BANK, 'work', proj, 'log'), id = read.id8, stub = mds(dir).find(f => stubId(f) === id);
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
-  if (read.records !== null && !S.user) return;
-  const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
+  if (read.records !== null && !S.user) return false;
+  const isSessionEnd = END_EVENTS.has(h.hook_event_name);
   const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir); // closed: = last record timestamp, never now
   if (isSessionEnd) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
@@ -182,4 +184,5 @@ function stubRun(h, proj, cwdDir) {
   // temp file + rename: SessionEnd, PreCompact and a sweep may write the same stub; a reader never sees half a file. The dot-name is not a `.md` file, so a leftover is never listed.
   const tmp = join(dir, `.${name}.${process.pid}.tmp`);
   writeFileSync(tmp, out); renameSync(tmp, join(dir, name));
+  return true;
 }

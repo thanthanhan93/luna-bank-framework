@@ -6,7 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
 import { dirs, mds, load2 } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { logDate, logSlug, isCuratedText, curatedTokens, closedMs, OUTCOME_RE } from './log.mjs';
+import { logDate, logSlug, isCuratedText, curatedTokens, closedMs, startedMs, OUTCOME_RE } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000;
@@ -39,10 +39,10 @@ export function recentData(days, deep = true) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
     const file = join(BANK, 'work', p, 'log', f);
-    let t = 0, approx = false;
-    if (!isStub(f)) t = closedMs(load2(file));
+    const ft = load2(file);
+    let t = isStub(f) ? closedMs(ft) || startedMs(ft) : closedMs(ft), approx = false; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
-    const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
+    const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
     if (t >= since) add(p, { t, approx, f, stub: isStub(f), noise: isStub(f) && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   let outcomes = {};

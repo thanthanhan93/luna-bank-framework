@@ -73,3 +73,17 @@ test('recent: line caps with +N more across projects', () => {
   assert.ok(l.length < 420); assert.match(l, /; \+\d+ more \(bank recent\)$/);
 });
 
+
+test('recent: stub order and window use closed/started, not mtime', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  const hrs = h => new Date(Date.now() - h * 3600e3).toISOString();
+  const body = '\n# Log stub (SessionEnd): session left no log\n\nuser turns: 3\ntool uses: 2\n';
+  put(bank, 'work/cur/log/2026-10-21-0905-stub-aaaaaaaa.md', `---\nclosed: ${hrs(3)}\n---${body}`, 0); // old close, fresh mtime
+  put(bank, 'work/cur/log/2026-10-21-0906-stub-bbbbbbbb.md', `---\nclosed: ${hrs(1)}\n---${body}`, 5 * 3600); // recent close, old mtime
+  put(bank, 'work/cur/log/2026-10-21-0907-stub-cccccccc.md', `---\nstarted: ${hrs(2)}\n---${body}`, 5 * 3600); // started only
+  const r = run(bank, repo, 'recent', '--days', '1');
+  assert.match(r.stdout, /stubs \(pointer\): 3, newest .*stub-bbbbbbbb/);
+  assert.doesNotMatch(r.stdout, /~\d\d-\d\d/);
+  put(bank, 'work/cur/log/2026-10-21-0908-stub-dddddddd.md', `---\nclosed: ${hrs(30)}\n---${body}`, 0); // fresh mtime, closed outside 1 day
+  assert.match(run(bank, repo, 'recent', '--days', '1').stdout, /stubs \(pointer\): 3,/);
+});

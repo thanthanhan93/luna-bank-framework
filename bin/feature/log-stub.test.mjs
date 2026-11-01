@@ -484,3 +484,38 @@ test('log-stub: a session with no known branch (dead cwd, HEAD) gets no backlog 
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
   assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^backlog:/m);
 });
+
+test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does not', () => {
+  const bank = tmp(), repo = mkrepo('p27'), dir = join(bank, 'work/p27/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
+  mkdirSync(dir, { recursive: true });
+  const logf = join(dir, '2026-01-01-0000-real.md'); writeFileSync(logf, 'x\n');
+  const rec = (o) => JSON.stringify(o) + '\n';
+  writeFileSync(tr,
+    rec({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'go' } }) +
+    rec({ type: 'assistant', timestamp: '2026-01-01T00:05:00Z', message: { content: [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: logf, content: 'x' } }] } }) +
+    rec({ type: 'user', timestamp: '2026-01-01T00:10:00Z', message: { content: [{ type: 'tool_result', tool_use_id: 'w', is_error: true, content: 'boom failure' }] } }));
+  const go = hook => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const stubText = () => readFileSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))), 'utf8');
+  go('PreCompact');
+  assert.doesNotMatch(stubText(), /^closed:/m); assert.doesNotMatch(readFileSync(logf, 'utf8'), /closed:/);
+  go('sweep');
+  assert.match(stubText(), /^closed: 2026-01-01T00:10:00.000Z$/m);
+  assert.match(stubText(), /signals:\n- tool errors: 1/);
+  assert.match(readFileSync(logf, 'utf8'), /closed: 2026-01-01T00:10:00.000Z/);
+  rmSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))));
+  writeFileSync(logf, 'x\n');
+  go('pi sweep'); // not a pi session: no source applies, nothing written
+  assert.equal(readdirSync(dir).filter(f => /-stub-/.test(f)).length, 0);
+});
+
+test('logStub returns true when it wrote a stub, false for every skip', () => {
+  const bank = tmp(), repo = mkrepo('p28'), tr = join(tmp(), 't.jsonl'), empty = join(tmp(), 'e.jsonl'), nogit = tmp();
+  writeFileSync(tr, JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n');
+  writeFileSync(empty, JSON.stringify({ type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: 'no user' } }) + '\n');
+  const code = `import('${new URL('./log-stub.mjs', import.meta.url).href}').then(({ logStub }) => {
+    const h = o => JSON.stringify({ session_id: 'abcdef12-3456', hook_event_name: 'sweep', ...o });
+    console.log(JSON.stringify([logStub('{bad'), logStub(h({ transcript_path: ${JSON.stringify(empty)}, cwd: ${JSON.stringify(repo)} })), logStub(h({ transcript_path: ${JSON.stringify(tr)}, cwd: ${JSON.stringify(nogit)} })), logStub(h({ transcript_path: ${JSON.stringify(tr)}, cwd: ${JSON.stringify(repo)} }))]));
+  });`;
+  const r = spawnSync('node', ['--input-type=module', '-e', code], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), '[false,false,false,true]', r.stderr);
+});
