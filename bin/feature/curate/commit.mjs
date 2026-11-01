@@ -138,7 +138,7 @@ export async function commit(R, ctx) {
     const f = join(BANK, rel);
     writeFileSync(f, stampCurated(readFileSync(f, 'utf8'), R.run, !isStub(rel.split('/').pop())));
   }
-  const { bad, warn } = checkData(); // errors are shown, never halt
+  const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }

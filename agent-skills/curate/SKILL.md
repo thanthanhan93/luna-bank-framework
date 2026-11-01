@@ -20,7 +20,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only writers, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
-- **No auto-fix.** `bank check` failures print as `warn:` lines at commit: report, change nothing.
+- **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
 
@@ -75,5 +75,5 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 9. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
-   Show any `warn:` lines to the user.
+   Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
