@@ -62,6 +62,15 @@ async function checkState() {
   const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData();
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
+// Check card: bars for global + the shown scope only, each total counting just the blocks that are switched on.
+async function checkView() {
+  const c = await checkState(), off = offSet(BANK);
+  const sizes = c.sizes.filter(z => z.scope === 'global' || z.scope === c.scope).map(z => {
+    const rules = z.total - z.index - z.skills; // total = rule bodies + index + skills
+    return { ...z, total: (off.has('rules') ? 0 : rules) + (off.has('index') ? 0 : z.index) + (off.has('skills') ? 0 : z.skills) };
+  });
+  return { ...c, sizes };
+}
 async function contextState() {
   const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);
   const chars = { rules: z.rules, works: z.works, index: z.index, skills: z.skills };
@@ -100,7 +109,7 @@ const server = createServer(async (req, res) => {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
       }
-      case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');
+      case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
         const n = q('name');
