@@ -126,7 +126,7 @@ Lowercase words joined by `-`, naming the topic.
 
 ### `summary:`
 
-One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it.
+One line in a note or rule frontmatter: at most 80 chars for a note, 100 for a rule. The INDEX shows it.
 
 ### `source:` on a knowledge note
 

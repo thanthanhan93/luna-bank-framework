@@ -431,10 +431,10 @@ test('verify: rule draft summary required and <= 80 chars', () => {
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
   writeFileSync(join(d, target), 'rule content');
   const draft = o => wDrafts(d, [{ target, quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid], ...o }]);
-  for (const summary of ['', '  ', undefined, 'x'.repeat(81)]) {
+  for (const summary of ['', '  ', undefined, 'x'.repeat(101)]) {
     draft({ summary });
     const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: summary (missing|exceeds 80 chars)/);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: summary (missing|exceeds 100 chars)/);
   }
   draft({ summary: 'x'.repeat(80) });
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);

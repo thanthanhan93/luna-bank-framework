@@ -38,8 +38,9 @@ export function fromProblem(bank, from, target) {
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
-// Shared check: draft summary required, non-blank string, <= max chars (rule drafts 80, skill drafts 250). Rule and skill drafts both use it.
-function summaryProblem(d, out, prefix, max = 80) {
+// Shared check: draft summary required, non-blank string, <= max chars (rule drafts RULE_SUMMARY_MAX 100, skill drafts 250). Rule and skill drafts both use it.
+const RULE_SUMMARY_MAX = 100;
+function summaryProblem(d, out, prefix, max = RULE_SUMMARY_MAX) {
   const add = prefix ?? (m => out.push(`draft ${d.target}: ${m}`));
   if (typeof d.summary !== 'string' || !d.summary.trim()) add('summary missing');
   else if (d.summary.length > max) add(`summary exceeds ${max} chars`);
