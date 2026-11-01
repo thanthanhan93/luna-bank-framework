@@ -77,6 +77,22 @@ function showDrafts(R, ctx) {
   return 0;
 }
 
+const USAGE = 'usage: bank curate apply --run <id> (--show | --yes <numbers|none> [--decline-reasons <json>] [--veto-notes <targets>])';
+
+// --yes value -> Set of draft numbers; null when a token is not an integer in 0..max.
+// `none` (and 0) apply nothing.
+function parseYes(v, max) {
+  if (v === true) return null;
+  const s = String(v).trim();
+  if (s === 'none') return new Set();
+  const nums = [];
+  for (const t of s.split(',').map(x => x.trim())) {
+    if (!/^\d+$/.test(t) || Number(t) > max) return null;
+    nums.push(Number(t));
+  }
+  return new Set(nums.filter(n => n >= 1));
+}
+
 function applyChosen(R, ctx) {
   const { o } = ctx;
   const draftsFile = join(R.dir, 'drafts.json');
@@ -109,7 +125,9 @@ function applyChosen(R, ctx) {
   // that: new -> rm, updated -> restore from R.startCommit.
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
-  const vetoed = [];
+  // Validate everything that can fail before any write, delete or veto: a failed call
+  // changes nothing and a retry with corrected flags works.
+  const found = [];
   if (o['veto-notes'] !== undefined) {
     if (o['veto-notes'] === true) {
       console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
@@ -118,7 +136,6 @@ function applyChosen(R, ctx) {
     const byTarget = new Map(
       (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
     );
-    const found = [];
     for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
       const e = byTarget.get(t);
       if (!e || (e.status !== 'new' && e.status !== 'updated')) {
@@ -136,35 +153,63 @@ function applyChosen(R, ctx) {
         return 1;
       }
     }
-    for (const e of found) {
-      const rel = join('knowledge', `${e.target}.md`);
-      if (e.status === 'new') rmSync(join(BANK, rel));
-      else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
-      vetoed.push({ target: e.target, status: e.status });
+  }
+  // --yes absent (veto only): drafts stay undecided for a later call.
+  let chosen = null;
+  if (o.yes !== undefined) {
+    chosen = parseYes(o.yes, nonSkip.length);
+    if (!chosen) {
+      console.error(`bank: curate apply: --yes needs draft numbers 1..${nonSkip.length} (comma-separated) or none\n${USAGE}`);
+      return 2;
     }
   }
-  const chosen = new Set(
-    String(o.yes)
-      .split(',')
-      .map(s => Number(s.trim()))
-      .filter(n => Number.isInteger(n) && n >= 1),
-  );
   const now = today();
+  const lg = lessonGroups(R);
+  const plan = [];
+  const noReason = [];
+  if (chosen) {
+    for (let i = 0; i < nonSkip.length; i++) {
+      const d = nonSkip[i];
+      const num = i + 1;
+      if (chosen.has(num)) {
+        // refuse before any write: from is deleted below, and a draft's from is untrusted
+        const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
+        if (fp) {
+          console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
+          return 1;
+        }
+        if (!existsSync(join(R.dir, d.target))) {
+          console.error(`bank: curate apply: draft ${d.target}: staged file missing`);
+          return 1;
+        }
+        plan.push({ d, accept: true });
+      } else {
+        const reason = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
+        if (!reason) noReason.push(d.target);
+        plan.push({ d, accept: false, reason });
+      }
+    }
+  }
+  if (noReason.length) {
+    console.error(
+      `bank: curate apply: declined without a reason (pass --decline-reasons): ${noReason.join(', ')}`,
+    );
+    return 1;
+  }
+  // From here on nothing validates; effects only.
+  const vetoed = [];
+  for (const e of found) {
+    const rel = join('knowledge', `${e.target}.md`);
+    if (e.status === 'new') rmSync(join(BANK, rel));
+    else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
+    vetoed.push({ target: e.target, status: e.status });
+  }
   // Task 18: apply.json pinned shape {"applied": [{"target", "kind", "status"}],
   // "declined": [{"target", "reason"}], "vetoed": [{"target", "status"}]}
   const applyLog = { applied: [], declined: [], vetoed };
-  const lg = lessonGroups(R);
   const declinedRows = [];
-  for (let i = 0; i < nonSkip.length; i++) {
-    const d = nonSkip[i];
-    const num = i + 1;
-    if (chosen.has(num)) {
-      // refuse before any write: from is deleted below, and a draft's from is untrusted
-      const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
-      if (fp) {
-        console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
-        return 1;
-      }
+  for (const { d, accept, reason } of plan) {
+    if (accept) {
       const stagedFile = join(R.dir, d.target);
       const raw = readFileSync(stagedFile, 'utf8');
       const dest = join(BANK, d.target);
@@ -198,8 +243,6 @@ function applyChosen(R, ctx) {
       }
       applyLog.applied.push({ target: d.target, kind: layer, status: existed ? 'updated' : 'new' });
     } else {
-      const ur = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
-      const reason = ur;
       applyLog.declined.push({ target: d.target, reason });
       declinedRows.push({
         layer: layerOf(d.target, R.project),
@@ -214,25 +257,26 @@ function applyChosen(R, ctx) {
       });
     }
   }
-  if (declinedRows.length) {
-    const noReason = declinedRows.filter(r => !r.reason);
-    if (noReason.length) {
-      console.error(
-        `bank: curate apply: declined without a reason (pass --decline-reasons): ${noReason.map(r => r.target).join(', ')}`,
-      );
-      return 1;
-    }
-  }
   if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
+  // A later call merges into the earlier apply.json: vetoed is a union, applied/declined
+  // are keyed by target and the later decision replaces the earlier one.
+  const apFile = join(R.dir, 'apply.json');
+  const prev = existsSync(apFile) ? readJson(apFile) : {};
+  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
   // vetoed lands in applied so the commit body reports notes from apply.json.
-  const vetoTargets = new Set(vetoed.map(v => v.target));
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
-    if (vetoTargets.has(e.target)) continue;
+    if (vetoAll.has(e.target)) continue;
     applyLog.applied.push({ target: e.target, kind: LAYER.note, status: e.status });
   }
-  writeJson(join(R.dir, 'apply.json'), applyLog);
+  const decided = new Set([...applyLog.applied, ...applyLog.declined].map(x => x.target));
+  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, x])]).values();
+  writeJson(apFile, {
+    applied: [...mergeBy(prev.applied, applyLog.applied)].filter(x => !vetoAll.has(x.target)),
+    declined: [...mergeBy(prev.declined, applyLog.declined)],
+    vetoed: [...vetoAll.values()],
+  });
   return 0;
 }
 
@@ -244,5 +288,6 @@ export function apply(R, ctx) {
   if (o.yes !== undefined || o['veto-notes'] !== undefined) {
     return applyChosen(R, ctx);
   }
-  return 0;
+  console.error(`bank: curate apply: need --show, --yes or --veto-notes\n${USAGE}`);
+  return 2;
 }
