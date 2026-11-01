@@ -168,7 +168,7 @@ test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
   const bank = join(tmp(), 'nope'), cwd = tmp();
   const c = run(bank, cwd, 'check');
   assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank));
-  const b = run(bank, cwd, 'backlog', 'add', 'z', '--project', 'p');
+  const b = run(bank, cwd, 'backlog', 'add', 'fix', 'z', '--project', 'p');
   assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
 });
 

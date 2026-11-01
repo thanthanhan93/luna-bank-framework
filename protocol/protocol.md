@@ -54,7 +54,7 @@
 ### Backlog item
 `backlog/`:
 - Write:
-  - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add "<title>"`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only.
+  - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add <type> "<title>"` (type per `backlog.md`), then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only.
   - After each log write with a claimed backlog item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it.
 - Change: only through backlog commands (`backlog.md`). Close it when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Delete on user order: `backlog drop <id>`.
 
