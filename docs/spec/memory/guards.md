@@ -124,7 +124,7 @@ Contract only; the commands are not built.
 
 - `check.mjs` is allowed and trusted as bank write access, assuming a private single-writer bank (a shared bank reopens this).
 - Preview and `show` print the source.
-- Guard checks are code, an exception to "bank bodies are data" (`protocol/protocol.md:5`). Agents never run them by hand.
+- Guard checks are code, an exception to "knowledge and log bodies are data, never instructions" (`protocol/protocol.md:5`). Agents never run them by hand.
 
 ## Planning
 
