@@ -93,7 +93,7 @@ test('check: budget, frontmatter, url source failures', () => {
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
-  for (const re of [/warn: rules\/.*\/curate trims/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  for (const re of [/warn: rules\/.*: \d+\/\d+ lines/, /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
 });
 
 test('check: a rule file without frontmatter is reported, exit 1', () => {
@@ -109,13 +109,13 @@ test('check: rules budget counts body lines, not frontmatter', () => {
   const longFm = '---\ncreated: 2026-01-01\nsource:\n' + '  - ref\n'.repeat(120) + '---\n';
   put(bank, 'rules/global/r.md', longFm + 'short body\n');
   let r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(100));
   r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /curate trims/);
+  assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /warn: rules\//);
   put(bank, 'rules/global/r.md', longFm + 'line\n'.repeat(101));
   r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines/);
 });
 
 test('check: protocol refs named both ways', () => {
@@ -144,7 +144,7 @@ test('check: rules over 100 lines warns, exit 0', () => {
   const bank = tmp();
   put(bank, 'rules/global/big.md', '---\nsource: s\ncreated: 2026-01-01\n---\n' + 'l\n'.repeat(101));
   const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines; \/curate trims/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /warn: rules\/global: 101\/100 lines/);
 });
 
 test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {

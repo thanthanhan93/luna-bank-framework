@@ -437,3 +437,14 @@ test('skipDecisions: pure mapping', () => {
   assert.equal(skipDecisions(R, [{ target: 'skills/global/x/SKILL.md', skip: 'not-rule', reason: 'r', claims: ['c1'] }], [], lg)[0].layer, 'skill');
   assert.deepEqual(skipDecisions(R, [{ target: 'rules/p/x.md', src: 'a.md' }], [{ target: 'p/y', status: 'new' }], lg), []);
 });
+
+test('commit: budget warns (rules over line cap) are not printed; a frontmatter error still is', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  put(b, 'rules/global/long.md', RULE + 'line\n'.repeat(101), 0);
+  put(b, 'rules/global/plain.md', 'just text\n', 0);
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warn: rules\/global\/plain\.md: rule needs frontmatter/);
+  assert.doesNotMatch(r.stdout, /lines|not loaded \(budget\)|descriptions total/);
+});

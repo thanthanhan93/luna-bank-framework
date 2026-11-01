@@ -75,5 +75,5 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 9. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
-   Show any `warn:` lines to the user.
+   Show any `warn:` lines to the user; budget warnings are not curate's (the user trims) and commit never prints them.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.

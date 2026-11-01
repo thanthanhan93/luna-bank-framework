@@ -459,7 +459,7 @@ test('D18: 360 one-line rules collapse to one line; claimed item and nudge survi
   assert.doesNotMatch(o, /# Memory bank protocol/); assert.ok(proto.length > 500); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
   assert.match(o, /\d+ rules not loaded \(budget\): .*\/rules\/pc\/ - Read the ones relevant/);
   const c = run(bank, repo, 'check');
-  assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\); \/curate trims/);
+  assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\)/);
 });
 
 test('cap: under 10000 chars, no split surrogate', () => {

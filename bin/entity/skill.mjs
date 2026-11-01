@@ -60,6 +60,7 @@ export const readSkillOverrides = (env = process.env, home = HOME, cwd = process
   return out;
 };
 
+export const SKILL_BUDGET_WARN = 'skills: descriptions total'; // prefix of the budget warn below; callers tell it from shadowing warns
 // Warning strings (never errors): description budget over the skills dir, and learned skills shadowing a system or framework skill.
 // overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
 export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
@@ -73,7 +74,7 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
     }
   } catch {}
   const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies); raise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
+  if (total > budget) w.push(`${SKILL_BUDGET_WARN} ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies); raise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
   const taken = new Set([...dirs(system), ...dirs(framework)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;
