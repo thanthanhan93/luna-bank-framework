@@ -314,19 +314,19 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
 test('curate prompt only at threshold', () => {
   const bank = tmp(), repo = mkrepo('p2');
   for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
-  assert.doesNotMatch(run(bank, repo, 'context', 'rules').stdout, /Run curate now/);
+  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /Run curate now/);
   // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
-  const o = run(bank, repo, 'context', 'rules').stdout;
+  const o = run(bank, repo, 'context', 'works').stdout;
   assert.match(run(bank, repo, 'context', 'protocol').stdout, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
-  assert.match(run(bank, repo, 'context', 'rules').stdout, /Run curate now\? \(y\/n\)/);
+  assert.match(run(bank, repo, 'context', 'works').stdout, /Run curate now\? \(y\/n\)/);
 });
 
 test('stub name is anchored: a real log with "-stub-" in its slug is a log, not a stub', () => {
   const bank = tmp(), repo = mkrepo('p3');
   put(bank, 'work/p3/log/2026-10-18-0615-opencode-log-stub-export.md', 'x');
   put(bank, 'work/p3/log/2026-10-18-0616-stub-abcdef12.md', 'x');
-  assert.match(run(bank, repo, 'context', 'rules').stdout, /1 session logs not curated \(oldest 2026-10-18\), 1 stubs →/);
+  assert.match(run(bank, repo, 'context', 'works').stdout, /1 session logs not curated \(oldest 2026-10-18\), 1 stubs →/);
 });

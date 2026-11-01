@@ -1,4 +1,4 @@
-// Session-start context output (rules, index, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
+// Session-start context output (rules, works, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_MAX (check-only) lives in bin/feature/check.mjs.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, OC_MAX = 28000;
-const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to rulesOutput
+const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to worksOutput
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
@@ -27,38 +27,15 @@ export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 export function rulesOutput(proj, global = false) {
-  const out = [], add = (t, k = 'keep', rel) => out.push({ t, k, rel }); // k: keep | rule | recent | list (shed order: recent, list, then rules by order); keep parts print before rules so a cap never cuts them
-  let backlog = '';
-  if (proj) {
-    if (existsSync(bdir(proj))) {
-      try {
-        const me = claimKey();
-        const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); add(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
-        const other = all.filter(x => x.owner !== me);
-        if (other.length) {
-          other.sort(byTaken);
-          const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
-          if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          backlog = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
-        }
-      } catch { add('backlog: unavailable'); }
-    }
-    const { real, stubs } = logs(proj);
-    if (real.length || stubs) add(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
-      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
-  }
-  if (global) for (const [rel, p] of rulesOf('global')) add(p.body.trim(), 'rule', rel);
-  if (proj) for (const [rel, p] of rulesOf(proj)) add(p.body.trim(), 'rule', rel);
-  if (backlog) add(backlog, 'list');
-  try { add(recentLine(), 'recent'); } catch {}
-  const HEAD = '# Bank rules & work (loaded at session start)';
+  const out = [];
+  if (global) for (const [rel, p] of rulesOf('global')) out.push({ t: p.body.trim(), rel });
+  if (proj) for (const [rel, p] of rulesOf(proj)) out.push({ t: p.body.trim(), rel });
+  const HEAD = '# Bank rules (loaded at session start)';
   const join_ = () => { const b = out.filter(x => x.t).map(x => x.t).join('\n\n'); return b ? `${HEAD}\n\n${b}\n` : '\n'; };
-  // D18 budget: CC hook OUT_WARN (protocol has its own hook); opencode OC_MAX minus the index, skills, protocol and glossary outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + index + skills stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) : OUT_WARN;
+  // D18 budget: CC hook OUT_WARN (protocol and works have their own hooks); opencode OC_MAX minus the index, skills, protocol, glossary and works outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + works + index + skills stays under OC_MAX (check fails there)
+  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) - Math.min(worksOutput(proj).length, OUT_MAX) : OUT_WARN;
   if (join_().length < budget) return join_();
-  for (const k of ['recent', 'list']) { for (const x of out) if (x.k === k) x.t = ''; if (join_().length < budget) return join_(); }
-  const rules = out.filter(x => x.k === 'rule');
+  const rules = out;
   for (const x of rules) { x.body = x.t; x.ph = `not loaded (budget): ${join(BANK, x.rel)} - Read it when relevant`; }
   // one pass in rule order: body if it fits, else its placeholder, else collapsed to one line per dir; later rules stay collapsed (reserved room) until decided
   const st = rules.map(() => 'col');
@@ -70,6 +47,34 @@ export function rulesOutput(proj, global = false) {
   for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
   apply();
   return join_();
+}
+
+// Work state at session start (own hook, own cap, no shed): claimed item(s), curate nudge, backlog list, recent line. Falsy proj: the recent line only.
+export function worksOutput(proj) {
+  const parts = []; let list = '';
+  if (proj) {
+    if (existsSync(bdir(proj))) {
+      try {
+        const me = claimKey();
+        const all = items(proj);
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        const other = all.filter(x => x.owner !== me);
+        if (other.length) {
+          other.sort(byTaken);
+          const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
+          if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
+          list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
+        }
+      } catch { parts.push('backlog: unavailable'); }
+    }
+    const { real, stubs } = logs(proj);
+    if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
+      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+  }
+  if (list) parts.push(list);
+  try { parts.push(recentLine()); } catch {}
+  const b = parts.filter(Boolean).join('\n\n');
+  return b ? `# Bank works (loaded at session start)\n\n${b}\n` : '';
 }
 
 // Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.
@@ -128,17 +133,18 @@ export async function contextMain([sub, ...rest]) {
     } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
     return 0;
   }
-  if (![...LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role>>');
+  if (![...LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role>>');
     return 0;
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
-  if ((sub === 'protocol' || sub === 'glossary') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol and glossary are useless without a bank
+  if ((sub === 'protocol' || sub === 'glossary' || sub === 'works') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol, glossary and works are useless without a bank
   try {
     const p = project();
     if (sub === 'rules') {
       process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
-    } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
+    } else if (sub === 'works') process.stdout.write(cap(worksOutput(p)));
+    else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));
