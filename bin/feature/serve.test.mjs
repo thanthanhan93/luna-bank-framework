@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, g } from '../testkit.mjs';
+import { tmp, mkput, mkbank, g, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
 const put = mkput(0);
 
@@ -264,5 +264,39 @@ test('serve: POST /api/commit holds back file with secret', async () => {
     const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
     assert.ok(ls.includes('knowledge/x/safe.md'));
     assert.ok(!ls.includes('knowledge/x/leaky.md'));
+  } finally { srv.kill(); }
+});
+
+test('serve: /api/check returns checkData and /api/context reads and writes the switch file', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const post = (q, h = { 'x-bank': '1' }) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
+
+    const c = await (await fetch(`${base}/api/check`)).json();
+    assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
+    assert.ok(c.sizes.some(z => z.scope === 'global'));
+    assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0);
+
+    let x = await (await fetch(`${base}/api/context`)).json();
+    assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
+    assert.deepEqual(x.off, []);
+    assert.ok(x.chars.rules > 0);
+
+    x = await (await post('name=works&set=off')).json();
+    assert.deepEqual(x.off, ['works']);
+    assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
+    const cli = spawnSync('node', [BANK_CLI, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+    assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
+
+    x = await (await post('name=works&set=on')).json();
+    assert.deepEqual(x.off, []);
+
+    assert.equal((await post('name=glossary&set=off')).status, 400);
+    assert.equal((await post('name=works&set=maybe')).status, 400);
+    assert.equal((await post('name=works&set=off', {})).status, 403);
   } finally { srv.kill(); }
 });

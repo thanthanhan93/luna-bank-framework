@@ -1257,6 +1257,44 @@ table.fm tr:last-child td {
   margin-top: 4px;
 }
 
+.health { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.health .dash-card { cursor: default; }
+.health .dash-card:hover { transform: none; box-shadow: var(--shadow-xs); border-color: var(--border); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hbadges { display: flex; gap: 6px; flex-wrap: wrap; }
+.hbadge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius-full); border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted); white-space: nowrap; }
+.hbadge.bad { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+.hbadge.warn { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-border); }
+.hnote { font-size: 11px; color: var(--text-faint); }
+.bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; font-size: 12px; }
+.bar-row .bar { grid-column: 1 / -1; grid-row: 2; }
+.bar-row .name { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { position: relative; height: 8px; background: var(--border-subtle); border-radius: var(--radius-full); }
+.bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-full); background: #059669; }
+.bar > i.over { background: var(--danger); }
+.bar > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-muted); }
+.bar-row .num { text-align: right; font-family: var(--font-mono); color: var(--text-muted); }
+.bar-row .num b { color: var(--danger); font-weight: 600; }
+.hshared { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); margin-top: 6px; }
+.health details { margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
+.health summary { cursor: pointer; font-size: 12px; font-weight: 550; color: var(--primary); }
+.hmsg { font-size: 12px; font-family: var(--font-mono); background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 8px; overflow-wrap: anywhere; }
+.hmsg.bad { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.sw-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.sw-name { font-weight: 600; font-family: var(--font-mono); font-size: 13px; }
+.sw-sub { font-size: 11px; color: var(--text-faint); }
+.sw-chars { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
+.sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
+.sw-row.locked { opacity: .6; }
+.sw-lock { width: 40px; text-align: center; font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
+.toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
+.toggle[aria-checked="true"] { background: var(--primary); }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); }
+.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ctx-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.ctx-foot strong { font-family: var(--font-mono); color: var(--text); }
 .dash-sections {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1385,7 +1423,7 @@ table.fm td:first-child {
   #bpath {
     max-width: 35vw;
   }
-  .dash-stats, .dash-sections {
+  .dash-stats, .dash-sections, .health {
     grid-template-columns: 1fr;
   }
 }
@@ -1733,6 +1771,70 @@ function dashItem(f, extra) {
   return item;
 }
 
+const fmt = n => n.toLocaleString('en-US');
+const CTX_LIMIT = 20000, CTX_SUB = { rules: 'global + project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
+
+function checkCard(c) {
+  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  badges.append(hbadge(`${c.bad.length} error`, c.bad.length ? 'bad' : ''), hbadge(`${c.warn.length} warn`, c.warn.length ? 'warn' : ''));
+  head.append(el('div', 'Bank check', 'dash-card-label'), badges);
+  card.append(head, el('div', `Characters loaded into a session per scope; the tick marks the ${fmt(CTX_LIMIT)} limit.`, 'hnote'));
+  const bars = el('div', null, 'bars');
+  for (const z of c.sizes) {
+    const row = el('div', null, 'bar-row'), bar = el('div', null, 'bar'), fill = el('i'), tick = el('s'), over = z.total > CTX_LIMIT;
+    const max = Math.max(CTX_LIMIT, z.total) * 1.05;
+    fill.style.width = `${Math.min(100, z.total / max * 100)}%`; fill.className = over ? 'over' : ''; tick.style.left = `${CTX_LIMIT / max * 100}%`;
+    bar.append(fill, tick);
+    const num = el('span', null, 'num');
+    if (over) num.append(el('b', fmt(z.total))); else num.append(fmt(z.total));
+    num.append(` / ${fmt(CTX_LIMIT)}`);
+    row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
+  }
+  card.append(bars, el('div', `shared by every scope: glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
+  const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
+  if (msgs.length) {
+    const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);
+    det.append(sum); for (const [m, k] of msgs) det.append(el('div', m.replace(/^warn: /, ''), 'hmsg' + (k ? ' ' + k : '')));
+    card.append(det);
+  }
+  card.append(el('div', 'Same data as `bank check`; warnings never fail it.', 'dash-card-hint'));
+  return card;
+}
+
+function contextCard(x, onChange) {
+  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
+  head.append(el('div', 'Session context', 'dash-card-label'), badges);
+  card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
+  let total = x.shared.glossary + x.shared.protocol, saved = 0;
+  for (const n of x.switchable) {
+    const off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
+    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', n);
+    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
+    const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
+    row.append(t, info, el('div', fmt(x.chars[n]), 'sw-chars')); card.append(row);
+    if (off) saved += x.chars[n]; else total += x.chars[n];
+  }
+  for (const n of ['glossary', 'protocol']) {
+    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', n, 'sw-name'), el('div', 'no switch', 'sw-sub'));
+    row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
+  }
+  const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
+  l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
+  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'));
+  card.append(foot);
+  return card;
+}
+
+// Health row: Check and Context cards; failures to load leave the dashboard without them.
+function healthRow() {
+  const row = el('div', null, 'health');
+  const draw = (c, x) => row.replaceChildren(checkCard(c), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx)));
+  Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
+  return row;
+}
+
 function dash() {
   const d = el('div', null, 'dash');
 
@@ -1798,7 +1900,7 @@ function dash() {
   c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  d.append(stats);
+  d.append(stats, healthRow());
 
   // Lists section
   const secs = el('div', null, 'dash-sections');
