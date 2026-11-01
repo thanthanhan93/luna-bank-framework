@@ -42,7 +42,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, changelog update | skill | same skill dir |
+| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/define-concept`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, concept definition and taxonomy, changelog update | skill | same skill dir |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-guard, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
