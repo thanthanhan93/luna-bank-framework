@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECRETS } from './secrets.mjs';
+import { SECRETS, redact } from './secrets.mjs';
 
-// Same application as bin/feature/log-stub.mjs redact(): every pattern, global replace, '[redacted]'.
-const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
 const pat = label => SECRETS.find(([l]) => l === label)[1];
 
 // Synthetic samples, assembled from parts so no real-looking credential is committed.

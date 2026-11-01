@@ -1,4 +1,4 @@
-// secret-scan regexes. Used by: bin/feature/log-stub.mjs (redaction), bin/feature/check.mjs (lint), bin/feature/sync.mjs
+// secret-scan regexes. Used by: bin/feature/log-stub.mjs (redact), bin/feature/check.mjs (lint), bin/feature/sync.mjs
 // ponytail: known token shapes + `key: <long value>`; misses free-form secrets. Upgrade: gitleaks in a pre-push hook.
 export const SECRETS = [
   ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
@@ -9,3 +9,6 @@ export const SECRETS = [
   // value must look literal: not $VAR, ${..}, process.env, <placeholder>
   ['assignment', /\b(api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)[^\s"'<>]{12,}/i],
 ];
+
+// Replaces every SECRETS match in t with '[redacted]'. Sole owner of redaction; log-stub and tests import it.
+export const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
