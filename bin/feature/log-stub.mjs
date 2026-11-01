@@ -8,7 +8,7 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, ASSISTANT_MAX } from '../entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX } from '../entity/stub.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -27,7 +27,7 @@ const SOURCES = [piSource, claudeSource, opencodeSource];
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): leave a pointer to the session's transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
+// (user text, denied commands, bank writes, tool error text). No LLM, never fails. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -66,7 +66,7 @@ function scanSession(read, proj, dir) {
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const inputs = [];
-  const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
+  const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
   for (const o of read.records ?? []) {
@@ -92,7 +92,6 @@ function scanSession(read, proj, dir) {
           }
         }
       }
-      if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
       if (x.type === 'tool_use') {
         const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
@@ -139,11 +138,9 @@ function scanSession(read, proj, dir) {
     const head = li >= 0 ? ls[li].trim() : '';
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
-  // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = last ASSISTANT_MAX non-empty
-  // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
+  // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
-  const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
 // Writes (or rewrites) the stub for one session.

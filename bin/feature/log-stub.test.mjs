@@ -77,7 +77,7 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept 
   assert.equal(existsSync(join(bank, 'missing')), false);
 });
 
-test('log-stub: mid-session user turns and bounded final-assistant excerpt; plain session unchanged', () => {
+test('log-stub: mid-session user turns, no assistant final; plain session unchanged', () => {
   const bank = tmp(), repo = mkrepo('p10a'), dir = join(bank, 'work/p10a/log'), elsewhere = tmp();
   const stub = h => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
@@ -87,7 +87,7 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   const tr = join(tmp(), 'ta.jsonl');
   const h = id => ({ session_id: id, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' });
 
-  // final assistant message: 12 lines (cap 10), one clipped at the 160-char snip, a superseded earlier answer stays out
+  // assistant text never reaches the stub
   const long = 'x'.repeat(200);
   writeFileSync(tr, user('turn one: hãy phân tích stub format nhé') + asst('superseded first answer') + user('[Request interrupted by user]') + user('làm tiếp phần curate guard') + user('vẫn làm tiếp phần guard') + user('mid turn: xem lại delete guard') + asst(`final line 1\nfinal line 2\n` + [3, 4, 5, 6, 7, 8, 9, 10].map(i => `final line ${i}`).join('\n') + `\n${long}\nfinal line 11`));
   assert.equal(stub(h('aabbccdd-1234')).status, 0);
@@ -98,21 +98,14 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.match(s, /- L5 after interrupt: vẫn làm tiếp phần guard/);
   assert.match(s, /- L6 mid: mid turn: xem lại delete guard/);
   assert.doesNotMatch(s, /superseded first answer/);
-  assert.match(s, /assistant final:\n- L7: final line 3\n/);
-  const asstLines = s.split('assistant final:\n')[1].split('\n').filter(l => l.startsWith('- L7:'));
-  assert.equal(asstLines.length, 10, 'assistant excerpt capped at 10 lines');
-  assert.ok(!asstLines.some(l => /final line [12]$/.test(l)), 'first 2 lines out (tail kept)');
-  assert.ok(asstLines.at(-1).endsWith('final line 11'), 'last line kept');
-  const clipped = asstLines.find(l => l.includes('xxx'));
-  assert.ok(clipped, 'long line kept');
-  assert.ok(clipped.endsWith('…') && clipped.length <= 160 + '- L7: '.length, 'long line clipped with ellipsis');
+  assert.doesNotMatch(s, /assistant final:|final line|xxx/);
     assert.doesNotMatch(s, /signals:/);
 
   // user-turn cap: 12 content turns -> turn 1 + the latest 7 lines
   writeFileSync(tr, [asst('q'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => user(`user turn ${i}`))].join(''));
   assert.equal(stub(h('ddeeff00-1234')).status, 0);
   s = read('ddeeff00-1234');
-  const userLines = s.split('user:\n')[1].split('\nassistant final:')[0].split('\n').filter(l => l.startsWith('- '));
+  const userLines = s.split('user:\n')[1].split('\n\n')[0].split('\n').filter(l => l.startsWith('- '));
   assert.equal(userLines.length, 9, 'turn 1 + omitted marker + latest 7');
   assert.equal(userLines[1], '- (+4 omitted)');
   assert.match(userLines[0], /- L2: user turn 1$/, 'turn 1 kept');
@@ -125,7 +118,7 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   s = read('ffeedd00-1234');
   assert.match(s, /user turns: 1/);
   assert.match(s, /user:\n- L1: hi\n/);
-  assert.match(s, /assistant final:\n- L2: Hello! How can I help you today\?\n/);
+  assert.doesNotMatch(s, /assistant final:|Hello! How can I help/);
   assert.doesNotMatch(s, /mid:|after interrupt:/);
   // plain noise stub still droppable by curate prep (guard test below): no signals keep it here
   assert.doesNotMatch(s, /signals:/);

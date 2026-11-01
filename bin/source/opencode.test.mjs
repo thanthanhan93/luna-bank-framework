@@ -173,7 +173,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.ok(s42);
   assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
 
-  // (f) assistant text in the export maps into the stub's assistant final excerpt
+  // (f) assistant text in the export no longer reaches the stub (assistant final dropped)
   const sidF = 'ses_aaaaaaaa66666666';
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
   setFix({ messages: [
@@ -183,7 +183,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidF, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   const s6 = ls().find(f => f.includes('66666666'));
   assert.ok(s6);
-  assert.match(readFileSync(join(dir, s6), 'utf8'), /assistant final:\n- L2: verdict: keep engram, adopt 3 ideas\n/);
+  assert.doesNotMatch(readFileSync(join(dir, s6), 'utf8'), /assistant final:|verdict: keep engram/);
 });
 
 test('opencode source: read tool maps to Read with absolute file_path; no path emits only the tool_result', () => {

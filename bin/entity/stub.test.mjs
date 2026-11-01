@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, ASSISTANT_MAX, stubSec, stubBody, stubText } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, stubSec, stubBody, stubText } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -31,7 +31,7 @@ test('stubSection: `- ` lines right after the named header, [] when absent', () 
   assert.deepEqual(stubSection(t, 'user'), ['- L1: hi', '- L3 mid: ok']);
   assert.deepEqual(stubSection(t, 'denied'), ['- Bash: rm']);
   assert.deepEqual(stubSection(t, 'bank writes'), []);
-  assert.deepEqual(stubSection(t, 'assistant final'), []);
+  assert.deepEqual(stubSection(t, 'files read'), []);
 });
 
 test('stubNoise: nothing to curate = no signals and (covered by a log, or one turn, no tools, no bank writes)', () => {
@@ -46,15 +46,15 @@ test('stubNoise: nothing to curate = no signals and (covered by a log, or one tu
   assert.equal(stubNoise(head + 'user:\n- L1: hi\n'), false); // old format without counters is a unit
 });
 
-test('stubSec / stubBody / stubText: golden stub text', () => {
-  assert.equal([USER_MAX, ASSISTANT_MAX].join(), '8,10');
+test('stubSec / stubBody / stubText: golden stub text, no assistant final', () => {
+  assert.equal(USER_MAX, 8);
   assert.equal(stubSec('user', []), '');
   assert.equal(stubSec('user', ['- L1: hi', '- L2 mid: x']), 'user:\n- L1: hi\n- L2 mid: x\n');
-  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: [], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] };
+  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: [], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] }; // asstLines is ignored: assistant final is gone
   const body = stubBody(S);
-  assert.equal(body, 'user turns: 2\ntool uses: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/p/x.md\nassistant final:\n- L9: done\n');
+  assert.equal(body, 'user turns: 2\ntool uses: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/p/x.md\n');
   const sig = '\nsignals:\n- tool errors: 1\n  - boom\n';
   assert.equal(stubText({ event: 'SessionEnd', wrote: false, sid: 'sess-1', transcript: '/t.jsonl', cwd: '/w', branch: 'main', body, sig }),
-    '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/assistant/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
+    '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
   assert.match(stubText({ event: 'PreCompact', wrote: true, sid: 's', transcript: 't', cwd: 'c', branch: 'b', body, sig: '' }), /^# Log stub \(PreCompact\): session wrote a log; transcript for signals only\n[\s\S]*\nCurator: the log covers this session; read only the signals\. \/curate marks this stub `curated:`; nothing deletes it\.\n$/);
 });
