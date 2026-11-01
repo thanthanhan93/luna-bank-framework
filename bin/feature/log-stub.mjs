@@ -92,7 +92,7 @@ function scanSession(read, proj, dir) {
         if (x.name === 'Bash' && typeof i.command === 'string') {
           inputs.push(i.command);
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
-          for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
+          for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
       if (!o._sub && x.type === 'tool_result') {

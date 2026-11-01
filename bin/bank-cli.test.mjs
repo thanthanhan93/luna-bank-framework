@@ -85,7 +85,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const blBad = run(b, repo, 'backlog', 'invalid-verb');
   assert.equal(blBad.status, 2);
-  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|drop> [args]\n');
+  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"\n');
 
   const syncBad = run(b, repo, 'sync', '--msg');
   assert.equal(syncBad.status, 1);

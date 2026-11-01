@@ -45,7 +45,8 @@ export const backlogOf = rel => {
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
 export const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
-export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug; the one owner of the id format
+export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id);
 export function items(proj) {
   const d = bdir(proj);
