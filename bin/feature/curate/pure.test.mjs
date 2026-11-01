@@ -135,9 +135,8 @@ test('stubRun: curated marker kept when signals unchanged, dropped when they cha
   const f = join(b, 'work/cur/log/' + readdirSync(join(b, 'work/cur/log'))[0]);
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
   st(); assert.match(readFileSync(f, 'utf8'), /curated: r1/);
-  writeFileSync(tr, line + line + use(1) + '\n'); st(); // resumed: same signals, one more user turn
-  assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
-  writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
+  writeFileSync(tr, line + line + use(1) + '\n'); st(); // resumed: same signals, one more user turn: count-only change keeps curated
+  assert.match(readFileSync(f, 'utf8'), /curated: r1/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
   writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st(); // 6 errors, 3 lines kept: the count line changes
   const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
 });

@@ -8,7 +8,7 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, stubCounts, USER_MAX, ASSISTANT_MAX } from '../entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, ASSISTANT_MAX } from '../entity/stub.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -165,7 +165,7 @@ function stubRun(h, proj) {
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
   const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd, branch: one(branch() || '?'), body: stubBody(S), sig });
-  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', cnt = stubCounts, prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) && cnt(prevText) === cnt(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker only while signals and turn/tool counts are unchanged
+  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker unless the signals: section changed (count-only changes keep it)
   const out = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent;
   writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
 }
