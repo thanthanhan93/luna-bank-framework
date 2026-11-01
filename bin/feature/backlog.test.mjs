@@ -23,6 +23,25 @@ test('backlog add: needs a non-empty --intent, also with --id', () => {
   assert.equal(run(bank, repo, 'backlog', 'add', 'fix', 'Other', '--id', 'fix-gate2', '--intent', 'x done').stdout.trim(), 'fix-gate2');
 });
 
+test('backlog done: prints one log reminder after the done line', () => {
+  const bank = tmp(), repo = mkrepo('blrem');
+  assert.equal(run(bank, repo, 'backlog', 'add', 'fix', 'Rem', '--intent', 'x done').stdout.trim(), 'fix-rem');
+  const today = localToday();
+  const dn = run(bank, repo, 'backlog', 'done', 'fix-rem');
+  const sameDay = localToday() === today; // local date rolled between calls: skip the second-call assertions (flake)
+  assert.equal(dn.status, 0);
+  const lines = dn.stdout.trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^done fix-rem -> done\//);
+  assert.equal(lines[1], 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished');
+  // failure path: item file is gone after done, so re-create it; same-day done again exits 2 with no reminder
+  put(bank, 'work/blrem/backlog/fix-rem.md', '# Rem\n');
+  const dn2 = run(bank, repo, 'backlog', 'done', 'fix-rem');
+  if (sameDay && localToday() === today) {
+    assert.equal(dn2.status, 2); assert.match(dn2.stderr, /already marked done/); assert.doesNotMatch(dn2.stdout, /reminder:/);
+  }
+});
+
 test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () => {
   const bank = tmp(), repo = mkrepo('bl1');
   // bad id exit 2 before any path use
