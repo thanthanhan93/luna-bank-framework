@@ -5,13 +5,13 @@ argument-hint: "Which concept, and what should it let an agent decide?"
 disable-model-invocation: true
 ---
 
-Build an intensional definition: conditions that hold for every instance and only for instances, so an agent holding the definition can classify a case it has never seen.
+Build an intensional definition: conditions that hold for every instance and only for instances, so anyone holding the definition can classify a case they have never seen.
 Work in rounds with the user; one problem per round, numbered questions, each with your recommendation and why.
-Facts are yours to find (read the code, docs, data, transcripts); decisions are the user's.
+Facts are yours to find (read the sources); decisions are the user's.
 
-1. **Purpose.** State what the concept lets an agent decide or do, in the user's words, and who applies the definition (an agent observing a session, a reviewer, a check).
+1. **Purpose.** State what the concept lets its user decide or do, in the user's words, and who applies the definition (a person, an agent, an automated check).
    Done when the user confirms the purpose line.
-2. **Cases.** Collect real instances and near misses from the code, the data and the conversation: things that are clearly in, clearly out, and borderline.
+2. **Cases.** Collect real instances and near misses from the domain's sources (code, data, documents, the conversation): things that are clearly in, clearly out, and borderline.
    Done when there are at least two cases on each side and every borderline case is listed.
 3. **Neighbours.** List the existing concepts the new one sits beside, with their current definitions quoted from their owner file.
    Done when every concept a case could be confused with is listed.
@@ -28,11 +28,11 @@ Facts are yours to find (read the code, docs, data, transcripts); decisions are 
    A neighbour whose definition overlaps gets its line rewritten in its owner file, in the same change.
    Done when a table of concepts against distinguishing properties shows no shared row and no unplaced case.
 7. **Record.** Write the definition where the user names (a glossary, a spec, a proposal): one or two sentences saying what it is, the conditions, and Avoid terms.
-   Keep it free of mechanics: limits, file names, thresholds and procedure go to the spec or the protocol that applies the definition.
+   Keep it free of operational detail: limits, thresholds, names and procedure go to the document that applies the definition.
    Rejected ideas go in a Rejected list, each with its reason, never as clauses in the definition.
    Offer an ADR only when the choice is hard to reverse, surprising without context, and a real trade-off.
    Done when the user approves the written text.
 
 During every step:
 - A term that conflicts with an existing definition: name the conflict at once and ask which meaning holds.
-- A user statement about how the system works that the code contradicts: show the file:line and ask which is right.
+- A user statement that the sources contradict: cite the source and ask which is right.
