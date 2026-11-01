@@ -91,3 +91,14 @@ test('renderFiles: one 4 KB cap, modified entries first, first and last kept, (+
   assert.ok(Buffer.byteLength(small) <= FILES_CAP);
   assert.equal(small.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 3);
 });
+
+test('stubNoise / extractSignals: files modified, files read and backlog: lines are never signals and never lift a stub out of noise', () => {
+  const extra = 'backlog: Make X work - X works end to end\nfiles modified:\n- /r/a.ts t1 L3\nfiles read:\n- /r/b.ts\n';
+  const mk = (turns, tools) => `# Log stub (SessionEnd): session left no log\n\nsession: s1\ntranscript: /t\ncwd: /w\nbranch: b\n${extra}user turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hi\n\nCurator: triage\n`;
+  assert.equal(stubNoise(mk(1, 0)), true);
+  assert.equal(extractSignals(mk(1, 0)), '');
+  assert.equal(stubNoise(mk(1, 2)), false); // existing rule: tool uses make it a unit
+  assert.equal(extractSignals(mk(1, 2)), '');
+  const logged = mk(1, 2).replace('session left no log', 'session wrote a log; transcript for signals only');
+  assert.equal(stubNoise(logged), true);
+});
