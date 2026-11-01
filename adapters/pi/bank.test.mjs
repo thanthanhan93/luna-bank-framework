@@ -3,12 +3,14 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
+// session_start spawns `log-sweep --bg`, which reads ~/.pi and ~/.claude: point HOME at an empty dir so no test sweeps the real machine's sessions.
+process.env.HOME = tmp();
 
 // Events recorded from a real pi run with BANK_DUMP_EVENTS (adapters/pi/fixtures/<event>.json: { name, event, ctx }); the system prompt body is cut.
 // Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); tool_call with another tool or command swaps fields of the recorded bash event.
@@ -379,4 +381,23 @@ test('BANK_DUMP_EVENTS set: every registered handler writes its event, then runs
     await h.run('s-dump0001');
   } finally { delete process.env.BANK_DUMP_EVENTS; }
   assert.deepEqual(readdirSync(dir), ['001-session_start.json', '002-before_agent_start.json']);
+});
+
+test('session_start spawns log-sweep --bg: an idle pi session under HOME gets a stub; the handler returns synchronously', { skip: !canTs }, async () => {
+  const env = stubEnv(), home = tmp(), prevHome = process.env.HOME, dir = join(home, '.pi', 'agent', 'sessions', 'x');
+  mkdirSync(dir, { recursive: true });
+  const sf = join(dir, 'sweep-session.jsonl');
+  writeFileSync(sf, [
+    JSON.stringify({ type: 'session', version: 3, id: 'pi-sweep-1234', cwd: env.repo }),
+    JSON.stringify({ type: 'message', timestamp: '2026-01-01T00:00:00Z', message: { role: 'user', content: 'hello from a swept pi session', timestamp: 1767225600000 } }),
+  ].join('\n') + '\n');
+  const old = (Date.now() - 3 * 3600e3) / 1000; utimesSync(sf, old, old);
+  const h = await setup();
+  let ret;
+  process.env.HOME = home;
+  try { ret = h.events.session_start(EV.session_start, h.ctx('start1234', undefined)); } finally { process.env.HOME = prevHome; }
+  assert.equal(ret, undefined);
+  const [s] = await stubs(env.bank);
+  assert.match(s, /^user turns: 1$/m);
+  assert.match(s, /^session: pi-sweep-1234$/m);
 });

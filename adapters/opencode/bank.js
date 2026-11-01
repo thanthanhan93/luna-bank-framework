@@ -22,6 +22,12 @@ const dump = (kind, data) => {
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
+  // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are not swept: its source has no list().)
+  try {
+    const c = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
+    c.on('error', e => console.error('bank: log-sweep:', e.message));
+    c.unref();
+  } catch (e) { console.error('bank: log-sweep:', e.message); }
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.

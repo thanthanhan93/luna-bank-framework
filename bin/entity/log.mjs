@@ -16,6 +16,7 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
 }
 export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
+export const startedMs = c => Date.parse(parse(c).fm?.started) || 0; // `started:` = first transcript record timestamp (stub frontmatter)
 export const OUTCOME_RE = /^(?:- )?(\S+\.md) (?:->|→) (.+)$/; // one outcome line of a curate commit body: `<file>.md -> <outcome>`
 
 // `curated: <run-id> [<12hex>]`. Hash token (logs) must match current content; no hash (stubs, legacy stamps) = curated.

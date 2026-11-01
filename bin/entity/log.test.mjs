@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unitHash, parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, OUTCOME_RE, curatedTokens, isCuratedText, stampCurated } from './log.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs, OUTCOME_RE, curatedTokens, isCuratedText, stampCurated } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -67,4 +67,10 @@ test('stampCurated: hash form for logs, plain run id for stubs; idempotent and v
   assert.match(s, /^curated: r1$/m);
   assert.ok(isCuratedText(s));
   assert.equal(stampCurated('body\n', 'r2', false), '---\ncurated: r2\n---\nbody\n');
+});
+
+test('startedMs: reads started: frontmatter', () => {
+  assert.equal(startedMs('---\nstarted: 2026-01-02T03:04:05.000Z\n---\nb\n'), Date.parse('2026-01-02T03:04:05.000Z'));
+  assert.equal(startedMs('body only\n'), 0);
+  assert.equal(startedMs('---\nstarted: nope\n---\nb\n'), 0);
 });

@@ -102,6 +102,14 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   assert.ok(c >= 0 && c < n && n < l && l < r, `order ${[c, n, l, r]}`);
 });
 
+test('works: nudge counts non-noise stubs only', () => {
+  const bank = tmp(), repo = mkrepo('pn');
+  put(bank, 'work/pn/log/2026-10-20-0900-stub-aaaa1111.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: a\n');
+  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /session logs not curated/);
+  put(bank, 'work/pn/log/2026-10-20-0901-stub-bbbb2222.md', '# Log stub (SessionEnd): session left no log\n\nsession: b\nuser turns: 3\ntool uses: 2\n');
+  assert.match(run(bank, repo, 'context', 'works').stdout, /0 session logs not curated, 1 stubs → user can run \/curate/);
+});
+
 test('works: non-git cwd prints the recent line only, exit 0', () => {
   const bank = tmp(), day = new Date().toISOString().slice(0, 10);
   put(bank, 'work/wp/backlog/item.md', '# ITEM\n');

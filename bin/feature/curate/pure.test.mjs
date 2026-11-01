@@ -125,7 +125,7 @@ test('unitHash: closing the session after the curated: stamp keeps the log curat
   assert.ok(!isCuratedText(closed + 'edit'));
 });
 
-test('stubRun: curated marker kept when signals unchanged, dropped when they change', () => {
+test('stubRun: curated marker kept while the stub content is unchanged, dropped when it changes', () => {
   const b = mkbank(), repo = mkrepo('cur');
   const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
   const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
@@ -135,9 +135,10 @@ test('stubRun: curated marker kept when signals unchanged, dropped when they cha
   const f = join(b, 'work/cur/log/' + readdirSync(join(b, 'work/cur/log'))[0]);
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
   st(); assert.match(readFileSync(f, 'utf8'), /curated: r1/);
-  writeFileSync(tr, line + line + use(1) + '\n'); st(); // resumed: same signals, one more user turn: count-only change keeps curated
-  assert.match(readFileSync(f, 'utf8'), /curated: r1/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
-  writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st(); // 6 errors, 3 lines kept: the count line changes
+  writeFileSync(tr, line + line + use(1) + '\n'); st(); // resumed: one more user turn changes the content, so curated goes
+  assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r2\n'));
+  writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st();
   const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
 });
 

@@ -58,10 +58,10 @@ test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', (
   // written only via Bash: not closed
   end('aaaa0002-2', [use('Bash', { command: `cat > ${f('2026-01-01-0000-bash.md')} <<'EOF'` })]);
   assert.ok(!closed('2026-01-01-0000-bash.md'));
-  // matched only by heading text in a Write content: stub suppressed, log not closed
+  // matched only by heading text in a Write content: log not closed
   end('aaaa0003-3', [use('Write', { file_path: '/tmp/elsewhere.md', content: '# heading of a log\nDone: x\n' })]);
   assert.ok(!closed('2026-01-01-0000-other.md'));
-  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 0);
+  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 3, 'every session keeps its stub, log or not');
 });
 
 test('log-close: CLI sets marker idempotently without duplicate key', () => {
@@ -112,7 +112,7 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
   const f = readdirSync(dir).find(n => /-stub-k1k1k1k1\.md$/.test(n)), t = readFileSync(join(dir, f), 'utf8');
   assert.match(t, /branch: .*\nuser turns: 4\ntool uses: 6\nuser:\n- L1: first prompt x+…\n- L7 after interrupt: redirect with \[redacted\] inside\n- L8 after interrupt: later talk 1\n- L9 mid: later talk 2\ndenied:\n- Bash: rm -rf \/important\nbank writes:\n- knowledge\/k1\/n\.md\n- rules\/k1\/r\.md\n- work\/k1\/handoff\/h\.md\n- backlog add fix Fix the thing\n- backlog done fix-it\n/);
   assert.doesNotMatch(t, /skip me|not-bank|abcdefghijklmnop1234/);
-  assert.match(t, /Curator: triage from user\/assistant\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
+  assert.match(t, /Curator: triage from user\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
   assert.ok(t.split('\n').find(l => l.startsWith('- L1:')).length <= 170);
   // sections without content are omitted
   const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, jl(uMsg('only prompt')));

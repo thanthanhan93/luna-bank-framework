@@ -2,6 +2,7 @@
 export const COMMANDS = [
   { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [rules|works|index|skills ...]', 'context status'], load: () => import('./cmd/context.mjs') },
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
+  { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
   { name: 'context-guard', help: ['context-guard < hook.json'], load: () => import('./cmd/context-guard.mjs') },
   { name: 'git-guard', help: ['git-guard < hook.json'], load: () => import('./cmd/git-guard.mjs') },

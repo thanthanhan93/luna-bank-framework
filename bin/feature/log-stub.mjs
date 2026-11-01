@@ -1,6 +1,6 @@
-// SessionEnd/PreCompact log-stub hook: writes a transcript pointer when a session left no log. Used by: bank.mjs (log-stub), hooks/hooks.json
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, realpathSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+// SessionEnd/PreCompact log-stub hook: writes a transcript pointer for every session with user text (also when it wrote a log). Used by: bank.mjs (log-stub), hooks/hooks.json
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, realpathSync } from 'node:fs';
+import { join, resolve, sep, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
@@ -8,7 +8,8 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, USER_MAX, ASSISTANT_MAX } from '../entity/stub.mjs';
+import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { claimedItem } from '../entity/backlog.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -23,20 +24,30 @@ import * as opencodeSource from '../source/opencode.mjs';
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [piSource, claudeSource, opencodeSource];
+// End events: the hook events that close a session. A source's SWEEP_EVENT (the sweep replays an idle session as one) counts as an end.
+const END_EVENTS = new Set(['SessionEnd', 'pi SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
-// SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// SessionEnd / PreCompact hook (Claude Code JSON on stdin): leave a pointer to the session's transcript plus what the curator needs to triage
+// (user text, denied commands, bank writes, tool error text). No LLM, never fails. Returns true when it wrote a stub, false on every skip. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
 export function logStub(input) {
-  let h; try { h = JSON.parse(input); } catch { return; }
-  if (!isDir(BANK)) return; // never create a bank at a mistyped path
-  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
-  const proj = project();
-  if (!proj) return;
+  let h; try { h = JSON.parse(input); } catch { return false; }
+  if (!isDir(BANK)) return false; // never create a bank at a mistyped path
+  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
+  const dir = resolveDir(h.cwd), proj = dir && project(dir);
+  if (!proj) return false;
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(process.cwd()), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return; } catch {}
-  stubRun(h, proj);
+  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return false; } catch {}
+  return stubRun(h, proj, dir);
+}
+
+// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
+function resolveDir(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return '';
+  if (isDir(cwd)) return cwd;
+  for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
+  return '';
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
@@ -58,12 +69,13 @@ function scanSession(read, proj, dir) {
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const inputs = [];
-  const tools = {}, tin = {}; let wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false, lastAsst = null, lastAsstL = 0; const errLines = [];
+  const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
-  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set();
+  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set(), modified = [], readSet = new Set();
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
     if (t < start) start = t;
+    if (t > 0) { if (firstT === null || t < firstT) firstT = t; if (lastT === null || t > lastT) lastT = t; } // epoch 0 / invalid timestamps (opencode without time) are ignored
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (!o._sub && o.type === 'user' && x.type === 'text') {
         const tx = String(x.text);
@@ -83,13 +95,14 @@ function scanSession(read, proj, dir) {
           }
         }
       }
-      if (o.type === 'assistant' && !o.isSidechain && x.type === 'text' && String(x.text).trim()) { lastAsst = String(x.text); lastAsstL = o._l; } // final-message excerpt: last assistant text wins
       if (x.type === 'tool_use') {
         const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
           if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
+        if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: turns, L: o._l, sub: false });
+        if (x.name === 'Read' && typeof i.file_path === 'string') readSet.add(i.file_path);
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
@@ -130,41 +143,46 @@ function scanSession(read, proj, dir) {
     const head = li >= 0 ? ls[li].trim() : '';
     if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
   }
-  // Bounds (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest), assistant excerpt = last ASSISTANT_MAX non-empty
-  // lines (verdicts live at the tail) of the final assistant message, 160 chars each - no full dumps, secrets redacted by snip().
+  // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
-  const asstLines = lastAsst ? lastAsst.split('\n').map(s => s.trim()).filter(Boolean).slice(-ASSISTANT_MAX).map(s => `- L${lastAsstL}: ${snip(s, 160)}`) : [];
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
-// Writes/updates/removes the stub for one session.
-function stubRun(h, proj) {
+// Writes (or rewrites) the stub for one session; true when written.
+function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
-  if (!/^[\w-]{8,}$/.test(sid)) return;
+  if (!/^[\w-]{8,}$/.test(sid)) return false;
   const src = SOURCES.find(s => s.applies(h, sid));
-  if (!src) return;
+  if (!src) return false;
   const read = src.read(h, sid);
   const dir = join(BANK, 'work', proj, 'log'), id = read.id8, stub = mds(dir).find(f => stubId(f) === id);
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
   // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
-  if (read.records !== null && !S.user) return;
-  const isSessionEnd = h.hook_event_name === 'SessionEnd' || h.hook_event_name === 'pi SessionEnd';
-  const iso = new Date().toISOString(), cwd = one(process.cwd());
+  if (read.records !== null && !S.user) return false;
+  const isSessionEnd = END_EVENTS.has(h.hook_event_name);
+  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir); // closed: = last record timestamp, never now
   if (isSessionEnd) {
-    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, iso, { session: sid, cwd }); } catch {} }
+    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
-  }
-  if (isSessionEnd && !wrote && stub) {
-    try { closeLogFile(join(dir, stub), iso); } catch {}
   }
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
-  const d = new Date(), name = stub || stubName(d, id);
+  const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
-  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd, branch: one(branch() || '?'), body: stubBody(S), sig });
-  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker unless the signals: section changed (count-only changes keep it)
-  const out = isSessionEnd ? setClosedFrontmatter(stubContent, iso) : stubContent;
-  writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
+  const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
+  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br), snip), body: stubBody(S), sig });
+  const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
+  // Every run rewrites the stub. `curated:` survives only while the content (everything below the frontmatter) is unchanged.
+  const prevCurated = prev && prev.body === stubContent ? prev.fm?.curated : '';
+  // closed: an end event stamps the last record ts; a non-end run keeps the previous one only while the transcript has no newer record (a resumed session reopens).
+  const prevClosed = prev?.fm?.closed, lastMs = Date.parse(S.lastTs);
+  const keepClosed = prevClosed && (!(lastMs > 0) || lastMs <= Date.parse(prevClosed)) ? prevClosed : '';
+  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, keepClosed) : stubContent;
+  const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
+  const out = prevCurated ? setFm(withStart, { curated: prevCurated }) : withStart;
+  // temp file + rename: SessionEnd, PreCompact and a sweep may write the same stub; a reader never sees half a file. The dot-name is not a `.md` file, so a leftover is never listed.
+  const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+  writeFileSync(tmp, out); renameSync(tmp, join(dir, name));
+  return true;
 }

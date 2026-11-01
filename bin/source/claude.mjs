@@ -1,5 +1,6 @@
-// Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/feature/log-stub.mjs
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+// Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
+import { readFileSync, readdirSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -62,6 +63,48 @@ function claudeRecords(h) {
 
 export function applies(h, sid) { return !!h.transcript_path; }
 
+// gitBranch: last non-empty, non-HEAD value among main transcript lines (the stub falls back to it when the cwd is gone).
 export function read(h, sid) {
-  return { records: claudeRecords(h), id8: sid.slice(0, 8), pointer: h.transcript_path, signalEveryRun: false };
+  const records = claudeRecords(h), main = records.filter(o => !o._sub);
+  const gitBranch = main.map(o => o.gitBranch).reverse().find(b => b && b !== 'HEAD') || '';
+  return { records, id8: idOf(sid), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
+}
+
+export const SWEEP_EVENT = 'sweep'; // hook_event_name the sweep replays through the log stub writer
+export const idOf = sid => sid.slice(0, 8); // stub filename id of a session
+
+const CHUNK = 64 * 1024;
+// Up to CHUNK bytes of f from `from` (clamped to 0) as parsed JSON lines; a line cut by the chunk edge fails to parse and is skipped.
+function chunkLines(f, from, size) {
+  let fd;
+  try {
+    fd = openSync(f, 'r');
+    const start = Math.max(0, from), buf = Buffer.alloc(Math.min(CHUNK, size - start));
+    const n = readSync(fd, buf, 0, buf.length, start);
+    return buf.toString('utf8', 0, n).split('\n').flatMap(l => { try { const o = JSON.parse(l); return o && typeof o === 'object' ? [o] : []; } catch { return []; } });
+  } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
+}
+
+// Recent top-level transcripts under root (subagents/ skipped), newest first. Reads only the first and last 64 KB of each file; lastRecordTs = ms of the last line
+// carrying a string timestamp (real transcripts end with timestamp-less lines such as cost-state, so mtime is later). Never throws.
+export function list(sinceMs, root = join(homedir(), '.claude', 'projects')) {
+  const out = [];
+  try {
+    for (const dir of readdirSync(root)) {
+      let files;
+      try { files = readdirSync(join(root, dir)).filter(f => f.endsWith('.jsonl')); } catch { continue; }
+      for (const f of files) {
+        try {
+          const p = join(root, dir, f), st = statSync(p);
+          if (!st.isFile() || st.mtimeMs < sinceMs) continue;
+          const head = chunkLines(p, 0, st.size);
+          const sid = head.find(o => typeof o.sessionId === 'string')?.sessionId;
+          const cwd = head.find(o => typeof o.cwd === 'string')?.cwd;
+          const last = chunkLines(p, st.size - CHUNK, st.size).findLast(o => typeof o.timestamp === 'string');
+          out.push({ session_id: sid ?? f.replace(/\.jsonl$/, ''), transcript_path: p, cwd: cwd ?? '', mtimeMs: st.mtimeMs, lastRecordTs: last ? (Date.parse(last.timestamp) || 0) : 0 });
+        } catch { /* skip unreadable file */ }
+      }
+    }
+  } catch { return []; }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }

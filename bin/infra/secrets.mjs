@@ -8,6 +8,8 @@ export const SECRETS = [
   ['url credentials', /\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@<>${}]*:[^\s@\/<>${}]{3,}@/i], ['bearer token', /\bBearer\s+[A-Za-z0-9._~+\/=-]{20,}/],
   // value must look literal: not $VAR, ${..}, process.env, <placeholder>
   ['assignment', /\b(api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)[^\s"'<>]{12,}/i],
+  // R16: env-style NAME_(PASSWORD|SECRET|TOKEN|KEY)=value; case-sensitive, `=` only, value >= 4 chars, same literal-value guard
+  ['env assignment', /\b[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]*=["']?(?![$<{]|process\.env)[^\s"'<>]{4,}/],
 ];
 
 // Replaces every SECRETS match in t with '[redacted]'. Sole owner of redaction; log-stub and tests import it.
