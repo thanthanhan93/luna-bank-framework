@@ -55,7 +55,7 @@ export function recentData(days, deep = true) {
 }
 // One-line recent summary for SessionStart (`context works`), at most RECENT_MAX chars; '' when no logs in the window.
 export function recentLine(days = 2) {
-  const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
+  const head = `Recent session logs (last ${days}d, newest first; \`bank recent\` shows paths and curate state): `; let stubs = 0, s = '', dropped = 0, full = true;
   for (const { proj, entries } of recentData(days, false)) {
     stubs += entries.filter(e => e.stub && !e.noise).length;
     const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
@@ -63,8 +63,8 @@ export function recentLine(days = 2) {
       const piece = `${i ? ', ' : (s ? '; ' : '') + proj + ': '}${x}`;
       if (!full || head.length + s.length + piece.length > RECENT_MAX - 60) { full = false; dropped++; } else s += piece;
     });
-    if (sl.length > 5) { if (full) s += `, +${sl.length - 5}`; else dropped += sl.length - 5; }
+    if (sl.length > 5) { if (full) s += `, +${sl.length - 5} more`; else dropped += sl.length - 5; }
   }
   if (!s) return '';
-  return `${head}${s}${dropped ? `; +${dropped} more` : ''}${stubs ? `; +${stubs} stubs` : ''} (bank recent)`;
+  return `${head}${s}${dropped ? `; +${dropped} more logs` : ''}${stubs ? `; +${stubs} stubs (auto-written placeholders)` : ''}`;
 }

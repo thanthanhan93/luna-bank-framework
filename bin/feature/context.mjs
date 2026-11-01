@@ -7,13 +7,14 @@ import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { LAYERS } from '../entity/layers.mjs';
+import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
-const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to worksOutput
+const ITEM_WARN = 20, BACKLOG_MAX = 30; // internal to worksOutput
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
@@ -30,10 +31,10 @@ export function rulesOutput(proj, global = false) {
   if (global) for (const [, p] of rulesOf('global')) out.push(p.body.trim());
   if (proj) for (const [, p] of rulesOf(proj)) out.push(p.body.trim());
   const b = out.filter(Boolean).join('\n\n');
-  return b ? `# Bank rules (loaded at session start)\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
+  return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), curate nudge, backlog list, recent line. Falsy proj: the recent line only.
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, recent line. Falsy proj: the recent line only.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -52,13 +53,12 @@ export function worksOutput(proj) {
       } catch { parts.push('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);
-    if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.` +
-      (real.length >= CURATE_AT ?' At a natural pause, ask the user "Run curate now? (y/n)"; run it only on yes, never unprompted' : ''));
+    if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
   if (list) parts.push(list);
   try { parts.push(recentLine()); } catch {}
   const b = parts.filter(Boolean).join('\n\n');
-  return b ? `# Bank works (loaded at session start)\n\n${b}\n` : '';
+  return b ? `# Bank works: open backlog items and recent sessions of this project\n\n${b}\n` : '';
 }
 
 // Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.
@@ -102,6 +102,18 @@ export function skillsOutput(proj) {
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
 }
 
+// `bank context off|on [name...]` and `status`: names are SWITCHABLE entries; none given means all. Takes effect at the next SessionStart run (new session, /clear, or /compact).
+function switchMain(sub, names) {
+  if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
+  const bad = names.filter(n => !SWITCHABLE.includes(n));
+  if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${SWITCHABLE.join(' | ')}`); return 0; }
+  try {
+    const off = sub === 'status' ? [...offSet(BANK)] : setOff(BANK, names.length ? names : SWITCHABLE, sub === 'off');
+    console.log(`context off: ${off.join(', ') || 'none'}; on: ${SWITCHABLE.filter(n => !off.includes(n)).join(', ') || 'none'}${sub === 'status' ? '' : '; applies at the next session start, /clear or /compact'}`);
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  return 0;
+}
+
 // `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Always returns 0: every failure prints and returns 0.
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
@@ -117,10 +129,12 @@ export async function contextMain([sub, ...rest]) {
     } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
     return 0;
   }
+  if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (![...LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role>>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | off|on [name...] | status>');
     return 0;
   }
+  if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)
   if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
   if ((sub === 'protocol' || sub === 'glossary' || sub === 'works') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol, glossary and works are useless without a bank
   try {

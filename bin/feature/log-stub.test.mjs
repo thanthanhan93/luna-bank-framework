@@ -322,17 +322,16 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.equal(s5.split('\n').filter(l => l.startsWith('  - ')).length, 2, 'empty error text counts but has no line');
 });
 
-test('curate prompt only at threshold', () => {
+test('works never asks to run curate now', () => {
   const bank = tmp(), repo = mkrepo('p2');
   for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
-  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /Run curate now/);
-  // stubs are counted apart and never trigger the prompt (curate waits 1h on them)
+  // stubs are counted apart from logs
   for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
   const o = run(bank, repo, 'context', 'works').stdout;
   assert.match(run(bank, repo, 'context', 'protocol').stdout, /node "\/[^"]+" search <terms>/);
   assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
   put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
-  assert.match(run(bank, repo, 'context', 'works').stdout, /Run curate now\? \(y\/n\)/);
+  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /Run curate now/);
 });
 
 test('stub name is anchored: a real log with "-stub-" in its slug is a log, not a stub', () => {
