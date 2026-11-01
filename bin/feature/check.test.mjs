@@ -427,7 +427,7 @@ test('check counts project skills in the opencode total', () => {
   assert.doesNotMatch(without.stdout, /opencode context/);
   const r = checkIn(skillsBank(true), repo);
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ index \+ skills \d+ chars, limit 28000$/m);
+  assert.match(r.stdout, /^opencode context \(p\): glossary \+ protocol \+ rules --global \+ works \+ index \+ skills \d+ chars, limit 28000$/m);
 });
 
 test('check size line mentions skills', () => {
