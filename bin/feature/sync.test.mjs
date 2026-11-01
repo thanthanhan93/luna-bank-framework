@@ -375,3 +375,47 @@ test('bank sync: no remote still snapshots', () => {
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('bank sync: first sync into an empty bare remote pushes the branch', () => {
+  const root = tmp();
+  try {
+    const remote = join(root, 'remote.git'), bank = join(root, 'bank');
+    mkdirSync(remote);
+    g(remote, 'init', '--bare', '-q', '-b', 'main');
+    mkdirSync(bank);
+    g(bank, 'init', '-q', '-b', 'main');
+    put(bank, 'rules/global/init.md', '# Init\n');
+    g(bank, 'add', '.');
+    g(bank, 'commit', '-q', '-m', 'initial');
+    g(bank, 'remote', 'add', 'origin', remote);
+    const local = g(bank, 'rev-parse', 'HEAD').trim();
+
+    const r = run(bank, bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.equal(g(remote, 'for-each-ref', '--format=%(objectname)', 'refs/heads/main').trim(), local);
+    assert.equal(g(bank, 'config', '--get', 'branch.main.remote').trim(), 'origin');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bank sync: fetch failing for another reason exits 0 and pushes nothing', () => {
+  const root = tmp();
+  try {
+    const missing = join(root, 'missing.git'), bank = join(root, 'bank');
+    mkdirSync(bank);
+    g(bank, 'init', '-q', '-b', 'main');
+    put(bank, 'rules/global/init.md', '# Init\n');
+    g(bank, 'add', '.');
+    g(bank, 'commit', '-q', '-m', 'initial');
+    g(bank, 'remote', 'add', 'origin', missing);
+
+    const r = run(bank, bank, 'sync');
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /^bank sync: /);
+    assert.equal(r.stderr.trim().split('\n').length, 1);
+    assert.equal(existsSync(missing), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

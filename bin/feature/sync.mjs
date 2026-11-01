@@ -106,6 +106,16 @@ export async function syncBank(msgFile = '') {
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
   if (fetchRes.status !== 0) {
+    const heads = runGit(['ls-remote', '--heads', 'origin', branch]); // contact ok but no ref: fresh empty remote, first push creates the branch
+    if (heads.status === 0 && !heads.stdout.trim()) {
+      const firstRes = runGit(['push', '-u', 'origin', branch]);
+      if (firstRes.status !== 0) {
+        console.error(`bank sync: ${firstLine(firstRes)}`);
+        return 0;
+      }
+      console.log(`bank sync: pulled 0, pushed ${parseInt(runGit(['rev-list', '--count', 'HEAD']).stdout.trim(), 10) || 0}`);
+      return 0;
+    }
     const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
     console.error(`bank sync: ${errLine}`);
     return 0;
