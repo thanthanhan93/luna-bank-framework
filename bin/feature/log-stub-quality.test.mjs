@@ -58,10 +58,10 @@ test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', (
   // written only via Bash: not closed
   end('aaaa0002-2', [use('Bash', { command: `cat > ${f('2026-01-01-0000-bash.md')} <<'EOF'` })]);
   assert.ok(!closed('2026-01-01-0000-bash.md'));
-  // matched only by heading text in a Write content: stub suppressed, log not closed
+  // matched only by heading text in a Write content: log not closed
   end('aaaa0003-3', [use('Write', { file_path: '/tmp/elsewhere.md', content: '# heading of a log\nDone: x\n' })]);
   assert.ok(!closed('2026-01-01-0000-other.md'));
-  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 0);
+  assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 3, 'every session keeps its stub, log or not');
 });
 
 test('log-close: CLI sets marker idempotently without duplicate key', () => {

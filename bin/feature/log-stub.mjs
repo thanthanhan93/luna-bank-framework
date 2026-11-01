@@ -1,5 +1,5 @@
-// SessionEnd/PreCompact log-stub hook: writes a transcript pointer when a session left no log. Used by: bank.mjs (log-stub), hooks/hooks.json
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, realpathSync } from 'node:fs';
+// SessionEnd/PreCompact log-stub hook: writes a transcript pointer for every session with user text (also when it wrote a log). Used by: bank.mjs (log-stub), hooks/hooks.json
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, realpathSync } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
@@ -26,8 +26,8 @@ const SOURCES = [piSource, claudeSource, opencodeSource];
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
-// SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. A stub from PreCompact is removed if a log appears later, unless SessionEnd signals keep it.
+// SessionEnd / PreCompact hook (Claude Code JSON on stdin): leave a pointer to the session's transcript plus what the curator needs to triage
+// (user text, denied commands, bank writes, a bounded final-assistant-message excerpt, tool error text). No LLM, never fails. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!isDir(BANK)) return; // never create a bank at a mistyped path
@@ -146,7 +146,7 @@ function scanSession(read, proj, dir) {
   return { wrote, user, errCount, errLines, writtenLogs, stampLogs: new Set([...bashLogs, ...headLogs]), turns, toolUses, userLines, denied, bankWrites: [...bankWrites], asstLines, firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
-// Writes/updates/removes the stub for one session.
+// Writes (or rewrites) the stub for one session.
 function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return;
@@ -163,18 +163,22 @@ function stubRun(h, proj, cwdDir) {
     for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
     for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
   }
-  if (isSessionEnd && !wrote && stub) {
-    try { closeLogFile(join(dir, stub), endIso); } catch {}
-  }
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
-  if (!sig) { if (wrote && stub) rmSync(join(dir, stub), { force: true }); if (wrote || stub) return; }
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
   const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?'), body: stubBody(S), sig });
-  const prevText = stub ? readFileSync(join(dir, stub), 'utf8') : '', prevCurated = stub && extractSignals(prevText) === extractSignals(stubContent) ? parse(prevText).fm?.curated : ''; // keep the curate marker unless the signals: section changed (count-only changes keep it)
-  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : stubContent;
-  const out = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
-  writeFileSync(join(dir, name), prevCurated ? setFm(out, { curated: prevCurated }) : out);
+  const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
+  // Every run rewrites the stub. `curated:` survives only while the content (everything below the frontmatter) is unchanged.
+  const prevCurated = prev && prev.body === stubContent ? prev.fm?.curated : '';
+  // closed: an end event stamps the last record ts; a non-end run keeps the previous one only while the transcript has no newer record (a resumed session reopens).
+  const prevClosed = prev?.fm?.closed, lastMs = Date.parse(S.lastTs);
+  const keepClosed = prevClosed && (!(lastMs > 0) || lastMs <= Date.parse(prevClosed)) ? prevClosed : '';
+  const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, keepClosed) : stubContent;
+  const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
+  const out = prevCurated ? setFm(withStart, { curated: prevCurated }) : withStart;
+  // temp file + rename: SessionEnd, PreCompact and a sweep may write the same stub; a reader never sees half a file. The dot-name is not a `.md` file, so a leftover is never listed.
+  const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+  writeFileSync(tmp, out); renameSync(tmp, join(dir, name));
 }
