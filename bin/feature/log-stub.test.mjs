@@ -45,7 +45,7 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stale stub
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 1);
   writeFileSync(tr, say + use('Bash', { command: `cat > ${dir}/2026-01-01-0000-b.md <<'EOF'` }) + '\n');
   stub({ ...h, session_id: '77777777-bbbb', hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 0);
-  // no user text at all or missing transcript: no stub (a /clear-only session DOES get one, see its own test)
+  // no user text at all or missing transcript: no stub (a /clear-only session too, see its own test)
   writeFileSync(tr, use('Read', { file_path: '/x' }) + '\n');
   stub({ ...h, session_id: '99999999-dddd' }); stub({ ...h, session_id: '99999999-eeee', transcript_path: join(dir, 'gone.jsonl') });
   assert.equal(ls().length, 0);
@@ -123,18 +123,22 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.doesNotMatch(s, /signals:/);
 });
 
-test('log-stub: transcript whose only user record is /clear markup still writes a pointer stub', () => {
+test('log-stub: transcript whose only user records are /clear markup writes no stub; /clear then a real turn still does', () => {
   const bank = tmp(), repo = mkrepo('p10e'), dir = join(bank, 'work/p10e/log'), elsewhere = tmp();
   const stub = h => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
   const tr = join(tmp(), 'tclear.jsonl');
-  writeFileSync(tr, JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: '<command-name>/clear</command-name>' } }) + '\n');
+  const user = (content, extra = {}) => JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content }, ...extra }) + '\n';
+  const clear = user('<local-command-caveat>Caveat: local commands</local-command-caveat>', { isMeta: true }) + user('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>') + user('<local-command-stdout></local-command-stdout>');
   const h = { session_id: 'aabb0011-1234', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
+  writeFileSync(tr, clear);
+  assert.equal(stub(h).status, 0);
+  assert.equal(ls().length, 0);
+  writeFileSync(tr, clear + user('hãy phân tích stub format nhé'));
   assert.equal(stub(h).status, 0);
   assert.equal(ls().length, 1);
   assert.match(ls()[0], /-stub-aabb0011\.md$/);
-  const s = readFileSync(join(dir, ls()[0]), 'utf8');
-  assert.match(s, new RegExp(`transcript: ${tr}`));
+  assert.match(readFileSync(join(dir, ls()[0]), 'utf8'), /- L4: hãy phân tích stub format nhé/);
 });
 
 test('log-stub: frontmatter log and subagent-written log never make a false no-log stub', () => {

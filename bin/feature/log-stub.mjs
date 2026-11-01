@@ -24,6 +24,9 @@ import * as opencodeSource from '../source/opencode.mjs';
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [piSource, claudeSource, opencodeSource];
 
+// /clear markup and its companion records (caveat, stdout) are not user text: a session with only these writes no stub (spec adapters.md log-stub).
+const CLEAR_NOISE_RE = /^\s*<(?:command-name>\s*\/clear\b|local-command-(?:caveat|stdout)>)/;
+
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
 // SessionEnd / PreCompact hook (Claude Code JSON on stdin): when the session wrote no log, leave a pointer to its transcript plus what the curator needs to triage
@@ -67,7 +70,8 @@ function scanSession(read, proj, dir) {
     if (t < start) start = t;
     for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
       if (!o._sub && o.type === 'user' && x.type === 'text') {
-        user = true; const tx = String(x.text), isIntr = tx.startsWith('[Request interrupted');
+        const tx = String(x.text); if (!CLEAR_NOISE_RE.test(tx)) user = true;
+        const isIntr = tx.startsWith('[Request interrupted');
         if (isIntr) afterIntr = 2;
         else if (!o.isMeta) {
           const txt = !tx.trimStart().startsWith('<') && tx.trim() ? tx : '';
