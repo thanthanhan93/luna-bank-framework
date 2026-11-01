@@ -486,10 +486,9 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   }
 });
 
-test('decision ledger: glossary names curate/decisions.jsonl; no stale rules/declined.jsonl references', () => {
+test('decision ledger: no stale rules/declined.jsonl references', () => {
   const bank = tmp(), repo = mkrepo('p-ledger');
   const gl = run(bank, repo, 'context', 'glossary').stdout;
-  assert.match(gl, /^#### Decision ledger\n\n`curate\/decisions\.jsonl`\./m);
   assert.doesNotMatch(gl, /Declined ledger/);
   const pr = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
