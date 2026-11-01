@@ -19,7 +19,7 @@ function line(proj, e, now) {
 export function recent(days) {
   const L = [`recent (${days}d; newest open time first; local times; "open" = no closed: and not curated, age since last edit):`], now = Date.now();
   for (const { proj, entries } of recentData(days)) {
-    const logs = entries.filter(e => !e.stub).sort((a, b) => b.openMs - a.openMs);
+    const logs = entries.filter(e => !e.stub);
     if (logs.length) L.push(`${proj}:`, ...logs.flatMap(e => line(proj, e, now)));
   }
   if (L.length === 1) L.push('no sessions logged');

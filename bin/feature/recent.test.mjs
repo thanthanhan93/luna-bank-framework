@@ -90,3 +90,18 @@ test('recent: line caps with +N more across projects', () => {
   const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
   assert.ok(l.length < 420); assert.match(l, /; \+\d+ more logs$/);
 });
+
+test('recent: order is open time desc, same minute by name desc, in both recent and the context works line', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/log/2026-10-21-0900-aa-first.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-bb-second.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-1000-cc-later.md', `---\nclosed: ${new Date().toISOString()}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0800-dd-early.md', `---\nclosed: ${ago(0.1)}\n---\nx\n`);
+  const names = ['cc-later', 'bb-second', 'aa-first', 'dd-early'];
+  const ordered = s => { const o = names.map(n => s.indexOf(n)); return o.every(i => i >= 0) && o.every((i, k) => k === 0 || o[k - 1] < i); };
+  const r = run(bank, repo, 'recent', '--days', '30');
+  assert.equal(r.status, 0);
+  assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
+  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
+  assert.ok(ordered(l), `context order: ${l}`);
+});

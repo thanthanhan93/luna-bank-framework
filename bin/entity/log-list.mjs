@@ -40,14 +40,14 @@ export function recentData(days) {
   for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
     const file = join(BANK, 'work', p, 'log', f);
     const ft = load2(file), stub = isStub(f), closed = closedMs(ft);
-    let t = stub ? closed || startedMs(ft) : closed, approx = false, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
+    let t = stub ? closed || startedMs(ft) : closed, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
     try { mtimeMs = statSync(file).mtimeMs; } catch { continue; }
-    if (!t) { t = mtimeMs; approx = true; }
+    if (!t) t = mtimeMs;
     const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, f, stub, noise: stub && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur, openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
+    if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: cur, openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
   }
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
-  return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
+  return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.openMs - a.openMs || b.f.localeCompare(a.f)) }));
 }
 // One-line recent summary for SessionStart (`context works`), at most RECENT_MAX chars; '' when no logs in the window.
 export function recentLine(days = 2) {
