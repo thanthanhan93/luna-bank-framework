@@ -40,7 +40,7 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
     for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
     if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
-    const desc = String(fm.description ?? '');
+    const desc = fullDesc(p.raw); // block-scalar (`>`/`|`) text, not the marker
     if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
   }

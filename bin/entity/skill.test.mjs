@@ -95,6 +95,15 @@ test('lintSkills: description over SKILL_DESC_MAX is an error', () => {
   assert.deepEqual(lintSkill(SK({ description: 'x'.repeat(SKILL_DESC_MAX + 1) })), [`skills/global/a/SKILL.md: description is ${SKILL_DESC_MAX + 1} chars (max ${SKILL_DESC_MAX})`]);
 });
 
+test('lintSkills: block-scalar (>) description over SKILL_DESC_MAX is measured by its text, not the marker', () => {
+  const half = 'x'.repeat(SKILL_DESC_MAX / 2 + 1), md = SK({ description: `>\n  ${half}\n  ${half}` });
+  assert.deepEqual(lintSkill(md), [`skills/global/a/SKILL.md: description is ${half.length * 2 + 1} chars (max ${SKILL_DESC_MAX})`]);
+});
+
+test('lintSkills: short block-scalar description is accepted', () => {
+  assert.deepEqual(lintSkill(SK({ description: '>\n  one\n  two' })), []);
+});
+
 test('lintSkills: no frontmatter', () => {
   assert.deepEqual(lintSkill('body only\n'), ['skills/global/a/SKILL.md: missing frontmatter']);
 });
