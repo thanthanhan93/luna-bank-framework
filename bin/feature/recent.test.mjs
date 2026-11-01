@@ -10,28 +10,45 @@ const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
 const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
 const ago = d => new Date(Date.now() - d * 864e5).toISOString();
 const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); return b; };
-const rt = (bank, repo) => ({ bank, repo, rec: (...a) => run(bank, repo, 'recent', ...a) });
 
-test('recent: window, closed vs mtime, stubs, current project first, read-only', () => {
+test('recent: window, open vs closed, newest open time first, stubs and commits not listed, read-only', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  put(bank, 'work/cur/log/2026-01-01-0900-in-window.md', `---\nclosed: ${ago(0.5)}\n---\nx\n`);
+  const closed = new Date(Date.now() - 0.5 * 864e5).toISOString();
+  put(bank, 'work/cur/log/2026-01-01-0900-in-window.md', `---\nclosed: ${closed}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-01-01-1000-newer-open.md', 'x\n');
+  put(bank, 'work/cur/log/2026-01-01-0800-curated-no-close.md', '---\ncurated: r1\n---\nx\n');
   put(bank, 'work/cur/log/2026-10-20-0900-old-closed.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
-  put(bank, 'work/cur/log/2026-10-21-0900-mtime-log.md', 'x\n');
   put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: abcd1234\n');
-  put(bank, 'work/cur/log/2026-10-21-0906-stub-efgh5678.md', '# Log stub (SessionEnd): session left no log\n\nsession: efgh5678\nuser turns: 3\ntool uses: 2\n');
   put(bank, 'work/aaa/log/2026-10-21-0900-other-proj.md', 'x\n');
   gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
   const r = run(bank, repo, 'recent');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^ {2}\d\d-\d\d \d\d:\d\d in-window {2}\[uncurated\]/m);
-  assert.doesNotMatch(r.stdout, /old-closed/);
-  assert.match(r.stdout, /^ {2}~\d\d-\d\d \d\d:\d\d mtime-log/m);
-  assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-efgh5678/);
-  assert.doesNotMatch(r.stdout, /stub-abcd1234/);
+  assert.match(r.stdout, /^ {2}01-01 09:00 -> (\d\d-\d\d )?\d\d:\d\d closed {2}in-window$/m);
+  assert.match(r.stdout, /^ {2}01-01 10:00 -> open \d+[mhd]\w* {2}newer-open$/m);
+  assert.match(r.stdout, /^ {2}01-01 08:00 -> curated, no close time {2}curated-no-close$/m);
+  assert.ok(r.stdout.indexOf('newer-open') < r.stdout.indexOf('in-window'));
+  assert.doesNotMatch(r.stdout, /old-closed|stub|repo commits|curated:|\[uncurated\]/);
   assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
-  assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
   assert.equal(run(bank, repo, 'recent', '--days', '30').stdout.includes('old-closed'), true);
+});
+
+test('recent: intent comes from the first backlog tag, open or done item, clipped; no tag or no item: slug only', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  const long = 'finish line '.repeat(20).trim();
+  put(bank, 'work/cur/backlog/item-open.md', `# t\nIntent: ${long}\nTodo:\n`);
+  put(bank, 'work/cur/backlog/done/item-done-2026-10-01.md', '# t\nIntent: shipped thing\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-a-open-item.md', 'Done:\n- x (backlog item-open)\n');
+  put(bank, 'work/cur/log/2026-10-21-0901-b-done-item.md', 'Done:\n- x\n\nOpen:\n- y (backlog item-done)\n');
+  put(bank, 'work/cur/log/2026-10-21-0902-c-gone-item.md', 'Done:\n- x (backlog item-gone)\n');
+  put(bank, 'work/cur/log/2026-10-21-0903-d-no-tag.md', 'Done:\n- x\n');
+  const r = run(bank, repo, 'recent', '--days', '30');
+  assert.equal(r.status, 0); assert.equal(r.stderr, '');
+  const intent = n => r.stdout.split('\n')[r.stdout.split('\n').findIndex(l => l.endsWith(n)) + 1];
+  assert.match(intent('a-open-item'), /^ {6}intent: finish line.*… \(backlog item-open\)$/);
+  assert.ok(intent('a-open-item').length < 150);
+  assert.equal(intent('b-done-item'), '      intent: shipped thing (backlog item-done)');
+  for (const n of ['c-gone-item', 'd-no-tag']) assert.doesNotMatch(intent(n) || '', /intent:/);
 });
 
 test('recent: deleted log in a logs: snapshot commit is not listed (no branch scan); read-only', () => {
@@ -44,46 +61,85 @@ test('recent: deleted log in a logs: snapshot commit is not listed (no branch sc
   const log0 = g(bank, 'log', '--oneline');
   const r = run(bank, repo, 'recent');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /snap-gone/); assert.doesNotMatch(r.stdout, /\[snapshot /); assert.doesNotMatch(r.stdout, /stubs \(pointer\)/);
+  assert.doesNotMatch(r.stdout, /snap-gone/); assert.doesNotMatch(r.stdout, /\[snapshot /);
   assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
   const c = run(bank, repo, 'context', 'works').stdout;
   assert.doesNotMatch(c, /snap-gone/); assert.doesNotMatch(c, /^Recent session logs \(/m);
 });
 
-test('recent: context line format, stubs only counted, omitted when empty, bad --days', () => {
+const HEAD = 'Recent session logs (last 2d, newest open time first, max 10; run `bank recent` for the full list, open/closed state and each task\'s Intent):';
+const block = out => out.split('\n\n').find(x => x.startsWith('Recent session logs ('))?.trimEnd() ?? ''; // the block ends at the next blank line
+const stubText = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: aaaa1111\n';
+
+test('recent: context block has the header, per-project per-log lines, no stub count; omitted when empty; bad --days', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /^Recent session logs \(/m);
-  put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'x\n'); put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
-  put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', 'x\n');
-  const c = run(bank, repo, 'context', 'works').stdout;
-  assert.match(c, /^Recent session logs \(last 2d, newest first; `bank recent` shows paths and curate state\): cur: (alpha, beta|beta, alpha); zzz: gamma; \+1 stubs \(auto-written placeholders\)$/m);
-  assert.doesNotMatch(c, /stub-aaaa1111/);
-  for (let i = 0; i < 40; i++) put(bank, `work/cur/log/2026-10-21-1100-${'long'.repeat(8)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
-  assert.ok(l.length < 420); assert.match(l, /zzz: gamma/); assert.match(l, /, \+\d+ more; /);
-  for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
+  assert.equal(block(run(bank, repo, 'context', 'works').stdout), '');
+  put(bank, 'work/cur/backlog/item-open.md', '# t\nIntent: finish the thing\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'Done:\n- x (backlog item-open)\n');
+  put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-1100-gone.md', 'Done:\n- x (backlog item-gone)\n');
+  put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', stubText);
+  const c = run(bank, repo, 'context', 'works').stdout, b = block(c).split('\n');
+  assert.equal(b[0], HEAD);
+  assert.deepEqual(b.slice(1).map(l => l.replace(/ open \d+[mhd]\w*/, ' open AGE')), [
+    'cur:',
+    '  10-21 11:00 -> open AGE  gone',
+    '  10-21 10:00 -> open AGE  beta',
+    '  10-21 09:00 -> open AGE  alpha',
+    '      intent: finish the thing (backlog item-open)',
+    'zzz:',
+    '  10-21 10:00 -> open AGE  gamma',
+  ]);
+  assert.doesNotMatch(c, /stub/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
   assert.equal(run(bank, repo, 'recent', '--days').status, 2);
 });
 
-test('recent: line caps with +N more across projects', () => {
-  const bank = mkbank(), repo = mkrepo('cur');
-  for (let p = 0; p < 12; p++) for (let i = 0; i < 3; i++) put(bank, `work/p${String(p).padStart(2, '0')}/log/2026-10-21-1100-${'slug'.repeat(6)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
-  assert.ok(l.length < 420); assert.match(l, /; \+\d+ more logs$/);
+test('recent: context block shows at most 10 logs across projects, `…N more (bank recent)` only when logs are hidden', () => {
+  const bank = mkbank(), repo = mkrepo('cur'), count = o => o.split('\n').filter(l => /^ {2}\d\d-\d\d /.test(l)).length;
+  for (let i = 0; i < 10; i++) put(bank, `work/cur/log/2026-10-21-10${String(i).padStart(2, '0')}-log${i}.md`, 'x\n');
+  let o = run(bank, repo, 'context', 'works').stdout;
+  assert.equal(count(block(o)), 10); assert.doesNotMatch(block(o), /more/);
+  for (let p = 0; p < 2; p++) put(bank, `work/p${p}/log/2026-10-21-1100-other${p}.md`, 'x\n');
+  o = run(bank, repo, 'context', 'works').stdout;
+  assert.equal(count(block(o)), 10); assert.equal(block(o).split('\n').pop(), '…2 more (bank recent)');
+  assert.match(block(o), /^cur:$/m); assert.doesNotMatch(block(o), /^p\d:$/m); // the current project fills the 10, later projects get no header
+  assert.equal(count(run(bank, repo, 'recent').stdout), 12);
 });
 
-
-test('recent: stub order and window use closed/started, not mtime', () => {
+test('recent: the context block shows the same log text as `bank recent`', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  const hrs = h => new Date(Date.now() - h * 3600e3).toISOString();
-  const body = '\n# Log stub (SessionEnd): session left no log\n\nuser turns: 3\ntool uses: 2\n';
-  put(bank, 'work/cur/log/2026-10-21-0905-stub-aaaaaaaa.md', `---\nclosed: ${hrs(3)}\n---${body}`, 0); // old close, fresh mtime
-  put(bank, 'work/cur/log/2026-10-21-0906-stub-bbbbbbbb.md', `---\nclosed: ${hrs(1)}\n---${body}`, 5 * 3600); // recent close, old mtime
-  put(bank, 'work/cur/log/2026-10-21-0907-stub-cccccccc.md', `---\nstarted: ${hrs(2)}\n---${body}`, 5 * 3600); // started only
-  const r = run(bank, repo, 'recent', '--days', '1');
-  assert.match(r.stdout, /stubs \(pointer\): 3, newest .*stub-bbbbbbbb/);
-  assert.doesNotMatch(r.stdout, /~\d\d-\d\d/);
-  put(bank, 'work/cur/log/2026-10-21-0908-stub-dddddddd.md', `---\nclosed: ${hrs(30)}\n---${body}`, 0); // fresh mtime, closed outside 1 day
-  assert.match(run(bank, repo, 'recent', '--days', '1').stdout, /stubs \(pointer\): 3,/);
+  put(bank, 'work/cur/backlog/item-open.md', '# t\nIntent: same text\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-a-tagged.md', `---\nclosed: ${ago(0.2)}\n---\nDone:\n- x (backlog item-open)\n`);
+  put(bank, 'work/cur/log/2026-10-21-0901-b-plain.md', 'x\n');
+  put(bank, 'work/aaa/log/2026-10-21-0902-c-other.md', '---\ncurated: r1\n---\nx\n');
+  const lines = s => s.split('\n').filter(l => /^ {2,}\S|^\S+:$/.test(l) && !/^(recent|Recent session logs) \(/.test(l));
+  const r = lines(run(bank, repo, 'recent').stdout), c = lines(block(run(bank, repo, 'context', 'works').stdout));
+  assert.ok(r.length >= 6); assert.deepEqual(c, r);
+});
+
+test('recent: a log opened earlier but closed later sorts below a log opened later; an item only in backlog/done prints its Intent, in recent and the context block', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/backlog/done/item-done-2026-10-01.md', '# t\nIntent: shipped thing\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-early-closed-late.md', `---\nclosed: ${new Date().toISOString()}\n---\nDone:\n- x (backlog item-done)\n`);
+  put(bank, 'work/cur/log/2026-10-21-1000-later-open.md', 'x\n');
+  for (const s of [run(bank, repo, 'recent').stdout, block(run(bank, repo, 'context', 'works').stdout)]) {
+    assert.ok(s.indexOf('later-open') >= 0 && s.indexOf('later-open') < s.indexOf('early-closed-late'), s);
+    assert.match(s, /^ {2}10-21 09:00 -> (\d\d-\d\d )?\d\d:\d\d closed {2}early-closed-late\n {6}intent: shipped thing \(backlog item-done\)$/m);
+  }
+});
+
+test('recent: order is open time desc, same minute by name desc, in both recent and the context works line', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/log/2026-10-21-0900-aa-first.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-bb-second.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-1000-cc-later.md', `---\nclosed: ${new Date().toISOString()}\n---\nx\n`);
+  put(bank, 'work/cur/log/2026-10-21-0800-dd-early.md', `---\nclosed: ${ago(0.1)}\n---\nx\n`);
+  const names = ['cc-later', 'bb-second', 'aa-first', 'dd-early'];
+  const ordered = s => { const o = names.map(n => s.indexOf(n)); return o.every(i => i >= 0) && o.every((i, k) => k === 0 || o[k - 1] < i); };
+  const r = run(bank, repo, 'recent', '--days', '30');
+  assert.equal(r.status, 0);
+  assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
+  const l = block(run(bank, repo, 'context', 'works').stdout);
+  assert.ok(ordered(l), `context order: ${l}`);
 });
