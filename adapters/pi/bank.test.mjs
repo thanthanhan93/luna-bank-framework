@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkrepo } from '../../bin/testkit.mjs';
+import { tmp, mkrepo, mergeFixture, g } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 // session_start spawns `log-sweep --bg`, which reads ~/.pi and ~/.claude: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -400,4 +400,23 @@ test('session_start spawns log-sweep --bg: an idle pi session under HOME gets a 
   const [s] = await stubs(env.bank);
   assert.match(s, /^user turns: 1$/m);
   assert.match(s, /^session: pi-sweep-1234$/m);
+});
+
+// pull-main: tool_result on bash spawns `bank.mjs pull-main` detached with the process cwd; it fast-forwards the main checkout after `gh pr merge`.
+// tool_result is not recorded in fixtures/ yet; the event reuses the recorded tool_call envelope (toolName, input).
+test('bash tool_result with gh pr merge pulls the main checkout; other commands do not', { skip: !canTs }, async () => {
+  const { main, wt } = mergeFixture();
+  const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();
+  const h = await setup();
+  const prev = process.cwd();
+  process.chdir(wt);
+  try {
+    assert.equal(h.events.tool_result(bashCall('gh pr view 3')), undefined);
+    assert.equal(h.events.tool_result({ ...bashCall('gh pr merge 3'), toolName: 'read' }), undefined);
+    await new Promise(r => setTimeout(r, 500));
+    assert.notEqual(head(main), 'merged pr');
+    assert.equal(h.events.tool_result(bashCall('gh pr merge 3 --squash')), undefined);
+    for (let i = 0; i < 400 && head(main) !== 'merged pr'; i++) await new Promise(r => setTimeout(r, 50));
+    assert.equal(head(main), 'merged pr');
+  } finally { process.chdir(prev); }
 });

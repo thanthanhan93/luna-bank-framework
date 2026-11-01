@@ -174,4 +174,14 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     if (d?.permissionDecision !== 'deny') return undefined;
     return { block: true, reason: d.permissionDecisionReason ?? '' };
   });
+
+  // Pull main after a PR merge: on bash, `bank.mjs pull-main` fast-forwards the main checkout (it filters for `gh pr merge` itself).
+  // Detached, never awaited: a git pull must not hit the adapter timeout and pi has no channel for its note. tool_result carries toolName and input like tool_call (not recorded in fixtures/ yet).
+  on('tool_result', (event: ToolCallEvent): undefined => {
+    if (String(event.toolName).toLowerCase() !== 'bash') return undefined;
+    const command = event.input?.command;
+    if (typeof command !== 'string' || !/\bpr\s+merge\b/.test(command)) return undefined;
+    detached(['pull-main'], { tool_name: 'Bash', tool_input: { command }, cwd: process.cwd() });
+    return undefined;
+  });
 }
