@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's rules, the claimed backlog item plus open items list, and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, open items list, curate nudge, recent line), and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -14,8 +14,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`protocol/protocol.md`); second of five SessionStart `context` commands (glossary, protocol, rules, index, skills), own 10k cap | SessionStart hook | `context` hook |
-| `context rules` | global + project rules, claimed item in full, backlog list, `recent` slug line, curate nudge; over budget sheds recent, list, then rules | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills), own 10k cap | SessionStart hook | `context` hook |
+| `context rules` | global + project rules only, every rule in full (nothing is shed; `check` warns when bodies pass 10000 chars) | SessionStart hook | `context` hook |
+| `context works` | claimed item in full, curate nudge, backlog list, `recent` slug line; own 10k cap, no shed | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
@@ -42,7 +43,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, changelog update | skill | same skill dir |
+| `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/define-concept`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, concept definition and taxonomy, changelog update | skill | same skill dir |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-guard, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
@@ -69,7 +70,7 @@ It does these steps:
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
 4. Links every dir of `agent-skills/` into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`) (opencode reads them too) and the curate agents `agent-skills/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
-6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing). The plugin ships only the critic agent as `luna-bank:critic`; the curate agents come from step 4.
+6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships only the critic agent as `luna-bank:critic`; the curate agents come from step 4.
 7. Only when `~/.config/opencode` exists: links the plugin, critic agent, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.

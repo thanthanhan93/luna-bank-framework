@@ -1,0 +1,310 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from '../../testkit.mjs';
+import { extractSignals, stubNoise } from '../../entity/stub.mjs';
+
+test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
+  const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^run \d{8}-\d{6}-p p: 3 units in 1 batches, 1 noise, dir /m);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-stub-cccc3333.md', stub: null, orphan: true }]);
+  assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
+  assert.equal(u.batch, 3); assert.equal(u.project, 'p');
+  const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
+  assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n9: - a fact\n/);
+  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n/);
+  assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
+  assert.ok(Number.isFinite(u.started) && u.started <= Date.now()); assert.ok(!existsSync(join(d, 'baseline.txt')) && !existsSync(join(d, 'baseline-hash.json')));
+  assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
+  assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(g(b, 'status', '--porcelain'), before);
+  assert.equal(g(b, 'status', '--porcelain', '-uall'), before);
+});
+
+test('prep: units.json records startCommit = bank HEAD', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.match(u.startCommit, /^[0-9a-f]{40}$/);
+  assert.equal(u.startCommit, g(b, 'rev-parse', 'HEAD').trim());
+});
+
+test('prep: unit whose extract sections slice blank routes to noise (signals-less stub, sectionless log)', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  const S = '2026-01-01-0100-stub-nosig1234.md', A = '2026-01-01-0200-a.md';
+  // orphan stub with user turns (not stubNoise) but no `signals:` heading: slices to blank
+  put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: nosig1234\ntranscript: /tmp/x.jsonl\nuser turns: 3\ntool uses: 2\nuser:\n- L1: hello\n');
+  // log with none of Lessons/Failures/Facts: slices to blank
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nOpen:\n- next\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(u.noise, [A, S]);
+  assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
+});
+
+test('prep: log whose sections are all `- none` routes to noise, not a batch', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- None.\nFacts:\n- NONE\nOpen:\n- next\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(u.noise, [A]);
+  assert.match(r.stdout, /0 units in 0 batches, 1 noise/);
+});
+
+test('prep: log with one real fact line among `- none` sections stays a unit', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- none\nFacts:\n- real fact (source: x:1)\nOpen:\n- none\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: null }]);
+  assert.deepEqual(u.noise, []);
+  assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+});
+
+test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
+  put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\nsignals:\n- wrote a note\n');
+  put(b, L + '2026-01-01-0300-stub-gggg7777.md', stub('gggg7777', 1, 0));
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0100-stub-eeee5555.md', '2026-01-01-0200-stub-ffff6666.md']);
+  assert.deepEqual(u.noise, ['2026-01-01-0300-stub-gggg7777.md']);
+});
+
+test('prep: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
+  const b = prepBank();
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);
+  assert.match(run(b, 'curate', 'prep', '--project', 'nope').stdout, /nothing to curate/);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
+});
+
+test('prep --all: runs every project dir under work/ in name order, ignoring --project', () => {
+  const b = prepBank(), L = 'work/q/log/';
+  put(b, L + '2026-01-01-0100-q.md', LOG('sess-q1'));
+  put(b, 'work/z/log/2026-01-01-0100-done.md', `---\ncurated: 20260101-000000-z\n---\nDone:\n`);
+  put(b, 'work/stray.md', 'not a project dir\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'more');
+  const r = run(b, 'curate', 'prep', '--all', '--project', 'nope'); assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout.trim().split('\n');
+  assert.equal(out.length, 3, r.stdout);
+  assert.match(out[0], /^run \S+ p: 3 units in 1 batches, 1 noise/);
+  assert.match(out[1], /^run \S+ q: 1 units in 1 batches, 0 noise/);
+  assert.equal(out[2], 'z: nothing to curate');
+  assert.doesNotMatch(r.stdout, /nope|stray/);
+});
+
+test('prep: no --project and cwd outside a git repo exits 2 with a message naming --project and --all', () => {
+  const b = prepBank(), r = run(b, 'curate', 'prep');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /bank: curate prep needs a project \(git repo or --project <name>\) or --all/);
+  assert.equal(r.stdout, '');
+  assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2); // not a valid project name
+});
+
+test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = d => new Date((mt - d) * 1000).toISOString();
+  const A = '2026-01-01-0001.md', B = '2026-01-01-0002.md';
+  put(b, L + A, `---\nclosed: ${iso(2)}\n---\nDone:\nx\nFacts:\n- a\n`, 60);
+  put(b, L + B, `---\nclosed: ${iso(10)}\n---\nDone:\nx\nFacts:\n- b\n`, 60);
+  for (const f of [A, B]) utimesSync(join(b, L + f), mt, mt);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: null }]);
+  assert.deepEqual(u.noise, []);
+});
+
+test('prep: stub with closed skips the live-transcript wait', () => {
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 10 * 60, tr = join(tmp(), 'live.jsonl');
+  writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n'); utimesSync(tr, mt, mt);
+  const body = `# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${tr}\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: triage\n`;
+  const S = '2026-01-01-0100-stub-cls1234.md', O = '2026-01-01-0200-stub-opn5678.md';
+  put(b, L + S, `---\nclosed: ${new Date(mt * 1000).toISOString()}\n---\n${body}`, 10 * 60);
+  put(b, L + O, body.replace('cls1234', 'opn5678'), 10 * 60); // no closed: live transcript, stays waiting
+  utimesSync(join(b, L + S), mt, mt);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.noise, [S]);
+  assert.deepEqual(u.units, []);
+});
+
+test('prep: ignores unknown flags like --units and runs normally', () => {
+  const r = run(prepBank(), 'curate', 'prep', '--units', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /--units was removed/);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
+});
+
+test('prep --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
+  const SID = 'skipsess-1234-5678', L = 'work/p/log/', SL = '2026-01-01-0800-own.md', SS = '2026-01-01-0801-stub-skipsess.md';
+  const b = prepBank(); put(b, L + SL, LOG(SID)); put(b, L + SS, stub(SID)); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'own');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session skipsess-1234: 2 files$/m);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
+  const d = runDir(b, 'p'), id = runId(r.stdout), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
+  assert.deepEqual(Object.keys(u.files).filter(f => [SL, SS].includes(f)), []);
+  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && '2026-01-01-0100-a.md' in u.files);
+  assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: false, ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
+  const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
+  for (const f of [SL, SS]) assert.doesNotMatch(readFileSync(join(b, L, f), 'utf8'), /^curated:/m);
+  assert.match(readFileSync(join(b, L, B), 'utf8'), /^curated:/m);
+});
+
+test('prep --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
+  const b = prepBank();
+  assert.doesNotMatch(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff');
+  assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
+});
+
+test('prep --skip-session: an own live log without a `session:` line is not skipped, only the stub is', () => {
+  const SID = 'ownsess-1234-5678', L = 'work/p/log/', NS = '2026-01-01-0800-nosession.md', SS = '2026-01-01-0801-stub-ownsess-.md';
+  const b = mkbank();
+  put(b, L + NS, '---\nbranch: main\n---\nDone:\nx\nFacts:\n- own fact\n');
+  put(b, L + SS, stub(SID) + 'signals:\n- own work\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^skip session ownsess-1234-5678: 1 files$/m);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: NS, stub: null }]);
+  assert.ok(!(SS in u.files));
+});
+
+test('prep --latest: keeps the newest N units, older stay uncurated, bad value exits 2', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /2 units in 1 batches, 1 noise/);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+  assert.ok(!Object.keys(u.files).includes('2026-01-01-0100-a.md'));
+  assert.match(run(prepBank(), 'curate', 'prep', '--project', 'p', '--latest', '9').stdout, /3 units/);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
+});
+
+test('prep --latest: orphan stubs keep time order, newest N by name kept (older orphan dropped, not paired log)', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');  // orphan, oldest
+  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));  // paired with 0100
+  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- new orphan work\n');  // orphan, newest
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+});
+
+test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\nsignals:\n- ran checks\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+});
+
+test('signals: old-format and new-format stubs both read as signals, not noise', () => {
+  const head = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: sess-f6\ntranscript: /tmp/x.jsonl\n';
+  const oldS = head + 'signals:\n- repeated 3x: `git status`\n- classifier outage: 0\n- denials: 0\n- tool errors: 1\n  - No such tool available: ExitPlanMode\n- interrupts: 0\n- longest tool wait: 5s\n';
+  const newS = head + 'signals:\n- tool errors: 1\n  - No such tool available: ExitPlanMode\n';
+  for (const c of [oldS, newS]) {
+    const s = extractSignals(c);
+    assert.notEqual(s, ''); assert.match(s, /tool errors: 1/); assert.match(s, /No such tool available: ExitPlanMode/);
+    assert.equal(stubNoise(c), false);
+  }
+});
+
+test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and inline log', async () => {
+  const { unitText } = await import('./lib.mjs');
+  const logWithAll = [
+    '---',
+    'session: sess-1',
+    '---',
+    'Done:',
+    '- done task 1',
+    'Failures:',
+    '- failed step A',
+    'Lessons:',
+    '- learned thing B',
+    'Facts:',
+    '- fact C',
+    'Open:',
+    '- open item D',
+  ].join('\n');
+  const pairedStub = [
+    '# Log stub (SessionEnd): session left no log',
+    '',
+    'session: sess-1',
+    'user turns: 2',
+    'user:',
+    '- L1: hello',
+    'bank writes:',
+    '- knowledge/p/x.md',
+    'signals:',
+    '- ran tests',
+    '- fixed bug',
+  ].join('\n');
+
+  const uPaired = { log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub.md' };
+  const textPaired = unitText(uPaired, logWithAll, pairedStub);
+
+  // Contains Lessons/Failures/Facts and signals with original 1-based line numbers
+  assert.match(textPaired, /^=== UNIT 2026-01-01-0100-log\.md ===\n/);
+  assert.match(textPaired, /--- log 2026-01-01-0100-log\.md \(line-numbered\) ---\n/);
+  assert.match(textPaired, /\n6: Failures:\n7: - failed step A\n8: Lessons:\n9: - learned thing B\n10: Facts:\n11: - fact C\n/);
+  assert.match(textPaired, /--- stub 2026-01-01-0101-stub\.md \(line-numbered\) ---\n9: signals:\n10: - ran tests\n11: - fixed bug\n$/);
+
+  // Contains no Done:, Open:, frontmatter, user:, or bank writes:
+  assert.doesNotMatch(textPaired, /Done:/);
+  assert.doesNotMatch(textPaired, /done task 1/);
+  assert.doesNotMatch(textPaired, /Open:/);
+  assert.doesNotMatch(textPaired, /open item D/);
+  assert.doesNotMatch(textPaired, /session: sess-1/);
+  assert.doesNotMatch(textPaired, /user turns:/);
+  assert.doesNotMatch(textPaired, /user:/);
+  assert.doesNotMatch(textPaired, /hello/);
+  assert.doesNotMatch(textPaired, /bank writes:/);
+
+  // Orphan unit: u.orphan === true, stub text passed as logText, u.stub null -> sliced with EXTRACT_SECTIONS.stub
+  const uOrphan = { log: '2026-01-01-0200-stub-orphan.md', stub: null, orphan: true };
+  const textOrphan = unitText(uOrphan, pairedStub, '');
+  assert.equal(
+    textOrphan,
+    '=== UNIT 2026-01-01-0200-stub-orphan.md ===\n' +
+    '--- log 2026-01-01-0200-stub-orphan.md (line-numbered) ---\n' +
+    '9: signals:\n' +
+    '10: - ran tests\n' +
+    '11: - fixed bug\n'
+  );
+
+  // Inline-style log: Done: x, Failures: none, Lessons: + bullet
+  const inlineLog = [
+    'Done: x',
+    'Failures: none',
+    'Lessons:',
+    '- lesson 1',
+  ].join('\n');
+  const uInline = { log: '2026-01-01-0300-inline.md', stub: null };
+  const textInline = unitText(uInline, inlineLog, '');
+  assert.equal(
+    textInline,
+    '=== UNIT 2026-01-01-0300-inline.md ===\n' +
+    '--- log 2026-01-01-0300-inline.md (line-numbered) ---\n' +
+    '2: Failures: none\n' +
+    '3: Lessons:\n' +
+    '4: - lesson 1\n'
+  );
+  assert.doesNotMatch(textInline, /Done: x/);
+});

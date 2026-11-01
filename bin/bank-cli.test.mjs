@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT } from './testkit.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context skills | context glossary | context protocol | context agent <role> | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | log-stub < hook.json | log-close <file> | context-guard < hook.json | git-guard < hook.json | check | backlog list|add|claim|release|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
@@ -62,7 +62,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const ctxBad = run(b, repo, 'context', 'bad');
   assert.equal(ctxBad.status, 0);
-  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role>>\n');
+  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role>>\n');
 
   const lcBad = run(b, repo, 'log-close');
   assert.equal(lcBad.status, 0);
@@ -85,7 +85,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const blBad = run(b, repo, 'backlog', 'invalid-verb');
   assert.equal(blBad.status, 2);
-  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|drop> [args]\n');
+  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"\n');
 
   const syncBad = run(b, repo, 'sync', '--msg');
   assert.equal(syncBad.status, 1);
@@ -95,31 +95,28 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(syncBg.status, 0);
 });
 
-test('bin/registry.mjs exports COMMANDS with 16 descriptors in exact USAGE order', async () => {
+test('bin/registry.mjs exports COMMANDS with 15 entries in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
-  assert.equal(mod.COMMANDS.length, 16);
+  assert.equal(mod.COMMANDS.length, 15);
+  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-close', 'context-guard', 'git-guard', 'check', 'backlog', 'recent', 'curate', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
-  assert.deepEqual(ctx && { name: ctx.name, help: ctx.help, needsBank: ctx.needsBank, stdin: ctx.stdin }, {
-    name: 'context',
-    help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>'],
-    needsBank: false,
-    stdin: false,
-  });
-  assert.equal(typeof ctx.run, 'function');
+  assert.deepEqual(ctx.help, ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>']);
+  assert.equal(typeof ctx.load, 'function');
 });
 
-test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS entry', async () => {
+test('bin/cmd/<name>.mjs default-exports a descriptor {needsBank, stdin, run}; name and help live only in the registry', async () => {
   const reg = await import('./registry.mjs');
   for (const entry of reg.COMMANDS) {
     const { name } = entry;
-    const mod = await import(`./cmd/${name}.mjs`).catch(() => null);
+    const mod = await entry.load();
     assert.ok(mod && mod.default, `bin/cmd/${name}.mjs must default-export descriptor`);
-    assert.equal(mod.default, entry, `bin/cmd/${name}.mjs default export equals COMMANDS entry`);
-    assert.deepEqual({ name: mod.default.name, help: mod.default.help, needsBank: mod.default.needsBank, stdin: mod.default.stdin },
-      { name: entry.name, help: entry.help, needsBank: entry.needsBank, stdin: entry.stdin }, `bin/cmd/${name}.mjs descriptor`);
+    assert.deepEqual(Object.keys(mod.default).sort(), ['needsBank', 'run', 'stdin'], `bin/cmd/${name}.mjs descriptor keys (name and help are owned by bin/registry.mjs)`);
+    assert.ok([false, 1, 2].includes(mod.default.needsBank), `bin/cmd/${name}.mjs needsBank`);
+    assert.equal(typeof mod.default.stdin, 'boolean', `bin/cmd/${name}.mjs stdin`);
     assert.equal(typeof mod.default.run, 'function', `bin/cmd/${name}.mjs run`);
   }
+  assert.equal(readdirSync(new URL('./cmd/', import.meta.url)).length, reg.COMMANDS.length, 'every bin/cmd file has a registry entry');
   for (const [cmd, target] of [['curate', 'curate\\.mjs'], ['search', 'search\\.mjs'], ['ui', '\\.\\./serve\\.mjs'], ['setup', '\\.\\./setup\\.mjs'], ['uninstall', '\\.\\./uninstall\\.mjs']]) {
     const src = readFileSync(new URL(`./cmd/${cmd}.mjs`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, new RegExp(`^import .*${target}`, 'm'));
@@ -132,11 +129,11 @@ test('bin/cmd/<name>.mjs default-exports the descriptor matching its COMMANDS en
   assert.equal(fresh.stdout.trim(), 'function');
 });
 
-test('bin/paths.mjs exports NO_BANK matching CLI missing-bank output and cmd files do not import registry.mjs', async () => {
+test('bin/infra/roots.mjs exports NO_BANK matching CLI missing-bank output and cmd files do not import registry.mjs', async () => {
   const missing = join(tmp(), 'no-such-bank');
-  const mod = await import('./paths.mjs');
+  const mod = await import('./infra/roots.mjs');
   assert.equal(typeof mod.NO_BANK, 'string');
-  const sub = spawnSync(process.execPath, ['-e', "import('./bin/paths.mjs').then(m=>process.stdout.write(m.NO_BANK + '\\n'))"], {
+  const sub = spawnSync(process.execPath, ['-e', "import('./bin/infra/roots.mjs').then(m=>process.stdout.write(m.NO_BANK + '\\n'))"], {
     cwd: REPO_ROOT,
     env: { ...process.env, MEMORY_BANK: missing },
     encoding: 'utf8',

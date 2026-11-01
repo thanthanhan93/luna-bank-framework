@@ -3,13 +3,20 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmp, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 
-// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index'|'skills').
+// Events recorded from a real pi run with BANK_DUMP_EVENTS (adapters/pi/fixtures/<event>.json: { name, event, ctx }); the system prompt body is cut.
+// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); tool_call with another tool or command swaps fields of the recorded bash event.
+const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, command } });
+const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
+const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
+
+// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
 async function setup(execImpl, bankImpl, usage) {
@@ -21,21 +28,12 @@ async function setup(execImpl, bankImpl, usage) {
   };
   register(pi, bankImpl);
   const ctx = (sid, file) => ({ sessionManager: { getSessionId: () => sid, getSessionFile: () => file }, getContextUsage: () => usage });
-  const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ systemPrompt }, ctx(sid));
+  const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ ...EV.before_agent_start, systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
 }
 
-// session_start spawns `log-sweep --bg`, which inherits process.env at spawn time: run the handler under a tmp HOME
-// (and tmp MEMORY_BANK) so the child never scans real transcripts or touches the real bank.
-async function withHome(home, f) {
-  const prev = process.env.HOME, prevBank = process.env.MEMORY_BANK;
-  process.env.HOME = home;
-  if (prevBank === undefined) process.env.MEMORY_BANK = tmp();
-  try { return await f(); } finally { process.env.HOME = prev; if (prevBank === undefined) delete process.env.MEMORY_BANK; }
-}
-
-const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:', skills: '# SKILLS:' };
-const cannedExec = () => (cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
+const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:' };
+const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
   const h = await setup();
@@ -43,13 +41,13 @@ test('default export registers the session handlers', { skip: !canTs }, async ()
   assert.ok('before_agent_start' in h.events);
 });
 
-test('first run appends glossary, protocol, rules, index, skills to the system prompt', { skip: !canTs }, async () => {
+test('first run appends glossary, protocol, rules, works, index, skills to the system prompt', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   const res = await h.run('s-order');
-  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# INDEX:', '# SKILLS:'].join('\n\n');
+  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'WORKS', '# INDEX:', '# SKILLS:'].join('\n\n');
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
-  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the five sections in order');
-  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'index', 'skills']);
+  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the six sections in order');
+  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'works', 'index', 'skills']);
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -60,8 +58,9 @@ test('second run re-appends the cached context without re-running the commands',
   const second = await h.run(sid);
   assert.equal(h.calls.length, n); // commands once per session: no re-read at compaction either
   assert.ok(second.systemPrompt.includes('# Memory bank protocol')); // pi resets the returned prompt per run: re-append
+  assert.ok(second.systemPrompt.includes('WORKS')); // works rides the cached text too
   assert.equal(second.systemPrompt, first.systemPrompt);
-  await withHome(tmp(), () => h.events.session_start({ reason: 'resume' }, h.ctx(sid))); // same session id resets the flag
+  await h.events.session_start({ ...EV.session_start, reason: 'resume' }, h.ctx(sid)); // same session id resets the flag
   await h.run(sid);
   assert.ok(h.calls.length > n);
 });
@@ -72,10 +71,40 @@ test('no bank: prompt returned unchanged', { skip: !canTs }, async () => {
   assert.equal(res.systemPrompt, 'BASE'); // no trailing whitespace, no empty headers
 });
 
+// Fake pi.exec that runs the real CLI, so the no-bank text is what `bank context` prints, not a hand-built string.
+const realExec = () => (cmd, args) => ({ stdout: spawnSync(cmd, args, { encoding: 'utf8' }).stdout });
+
+test('no bank: three turns leave the prompt unchanged (no NO_BANK text); with a bank all three turns carry context', { skip: !canTs }, async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    process.env.MEMORY_BANK = join(tmp(), 'missing');
+    const h = await setup(realExec());
+    for (let i = 0; i < 3; i++) assert.equal((await h.run('s-nobank')).systemPrompt, 'BASE', `turn ${i + 1}`);
+    const b = tmp(); mkdirSync(join(b, 'rules', 'global'), { recursive: true }); writeFileSync(join(b, 'rules', 'global', 'g.md'), 'GLOBAL RULE\n');
+    process.env.MEMORY_BANK = b;
+    const g = await setup(realExec());
+    for (let i = 0; i < 3; i++) assert.match((await g.run('s-bank')).systemPrompt, /GLOBAL RULE/, `turn ${i + 1}`);
+  } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
+});
+
+test('first run carries a 30000-char global rule whole', { skip: !canTs }, async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    const b = tmp(); mkdirSync(join(b, 'rules', 'global'), { recursive: true });
+    writeFileSync(join(b, 'rules', 'global', 'huge.md'), '---\nsource: x\ncreated: 2026-01-01\n---\n' + 'z'.repeat(30000) + '\nTAIL MARK\n');
+    process.env.MEMORY_BANK = b;
+    const h = await setup(realExec());
+    for (let i = 0; i < 2; i++) { // turn 2 uses the cached text
+      const { systemPrompt } = await h.run('s-huge');
+      assert.ok(systemPrompt.includes('TAIL MARK'), `turn ${i + 1}`); assert.doesNotMatch(systemPrompt, /not loaded/, `turn ${i + 1}`);
+    }
+  } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
+});
+
 test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
-  assert.equal(h.calls.length, 5);
+  assert.equal(h.calls.length, 6);
   for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
 });
 
@@ -88,7 +117,7 @@ test('bash tool_call denied by git-guard blocks with the reason', { skip: !canTs
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call(bashCall('git push origin main'));
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
@@ -100,7 +129,7 @@ test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => 
     payload = opts.input;
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no pushes to main' } });
   });
-  const res = await h.events.tool_call({ toolName: 'Bash', input: { command: 'git push origin main' } });
+  const res = await h.events.tool_call({ ...bashCall('git push origin main'), toolName: 'Bash' });
   assert.deepEqual(payload, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: process.cwd() });
   assert.deepEqual(res, { block: true, reason: 'no pushes to main' });
 });
@@ -108,25 +137,25 @@ test('git-guard fires regardless of tool casing', { skip: !canTs }, async () => 
 test('git-guard reads toolName, not the legacy tool field', { skip: !canTs }, async () => {
   let called = 0;
   const h = await setup(null, async () => { called++; return ''; });
-  await h.events.tool_call({ tool: 'bash', input: { command: 'git push origin main' } });
+  await h.events.tool_call({ tool: 'bash', input: EV.tool_call.input });
   assert.equal(called, 0); // pi 1.4 sends toolName; a payload without it is not bash
 });
 
 test('allowed command or guard failure does not block', { skip: !canTs }, async () => {
   // allow reply: no permissionDecision
   let h = await setup(null, async () => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse' } }));
-  let res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git status' } });
+  let res = await h.events.tool_call(bashCall('git status'));
   assert.equal(res, undefined);
   // guard failure: bank() resolves '' (spawn error, timeout, non-zero exit)
   h = await setup(null, async () => '');
-  res = await h.events.tool_call({ toolName: 'bash', input: { command: 'git push origin main' } });
+  res = await h.events.tool_call(bashCall('git push origin main'));
   assert.equal(res, undefined);
 });
 
 test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
   let called = 0;
   const h = await setup(null, async () => { called++; return ''; });
-  const res = await h.events.tool_call({ toolName: 'read', input: { path: 'notes/log.md' } });
+  const res = await h.events.tool_call({ ...EV.tool_call, toolName: 'read', input: { path: 'notes/log.md' } });
   assert.equal(res, undefined);
   assert.equal(called, 0);
   assert.equal(h.calls.length, 0); // nothing through pi.exec either
@@ -145,7 +174,7 @@ test('tokens at or above the guard threshold surface a warning in the next syste
   const guardCalls = [];
   const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
   await h.run('s-guard'); // first run injects bank context
-  await h.events.agent_settled({}, h.ctx('s-guard'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-guard'));
   assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', tokens: 160000 }]);
   const res = await h.run('s-guard'); // next before_agent_start rides the warning on the prompt
   assert.ok(res.systemPrompt.includes(GUARD_MSG));
@@ -156,7 +185,7 @@ test('below threshold or a second settled event adds nothing', { skip: !canTs },
   // below threshold: context-guard is not called at all
   let h = await setup(null, guardBankImpl(guardCalls), { tokens: 40000 });
   await h.run('s-low');
-  await h.events.agent_settled({}, h.ctx('s-low'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-low'));
   assert.equal(guardCalls.length, 0);
   const low = await h.run('s-low'); // bank context rides every run; no guard warning
   assert.ok(low.systemPrompt.includes('# Memory bank protocol') && !low.systemPrompt.includes(GUARD_MSG));
@@ -164,8 +193,8 @@ test('below threshold or a second settled event adds nothing', { skip: !canTs },
   const twice = [];
   h = await setup(null, guardBankImpl(twice), { tokens: 160000 });
   await h.run('s-twice');
-  await h.events.agent_settled({}, h.ctx('s-twice'));
-  await h.events.agent_settled({}, h.ctx('s-twice'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
   assert.equal(twice.length, 1);
 });
 
@@ -174,7 +203,7 @@ test('warning repeats in the prompt until compaction clears it', { skip: !canTs 
   const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
   if (!h.events.session_before_compact) return t.skip('pending Task 6 compaction handlers');
   await h.run('s-compact');
-  await h.events.agent_settled({}, h.ctx('s-compact'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-compact'));
   assert.ok((await h.run('s-compact')).systemPrompt.includes(GUARD_MSG));
   await h.events.session_before_compact({}, h.ctx('s-compact'));
   const res = await h.run('s-compact');
@@ -223,12 +252,12 @@ test('shutdown leaves one stub with session id, cwd and transcript path; repeat 
   const h = await setup();
   const sid = 'shutdown1234';
   await withCwd(env.repo, async () => {
-    h.events.session_shutdown({}, h.ctx(sid, env.file));
+    h.events.session_shutdown(EV.session_shutdown, h.ctx(sid, env.file));
     const [s] = await stubs(env.bank);
     assert.match(s, new RegExp(`session: ${sid}`));
     assert.ok(s.includes(`cwd: ${env.repo}`));
     assert.ok(s.includes(`transcript: ${env.file}`));
-    h.events.session_shutdown({}, h.ctx(sid, env.file)); // repeat: same session, one stub
+    h.events.session_shutdown(EV.session_shutdown, h.ctx(sid, env.file)); // repeat: same session, one stub
     await new Promise(r => setTimeout(r, 500));
     assert.equal((await stubs(env.bank)).length, 1);
   });
@@ -238,7 +267,7 @@ test('shutdown without a session file (ephemeral) spawns no log-stub', { skip: !
   const env = stubEnv();
   const h = await setup();
   await withCwd(env.repo, async () => {
-    h.events.session_shutdown({}, h.ctx('ephemeral123'));
+    h.events.session_shutdown(EV.session_shutdown, h.ctx('ephemeral123'));
     await new Promise(r => setTimeout(r, 600));
     assert.equal(anyStub(env.bank).length, 0);
   });
@@ -250,7 +279,7 @@ test("compaction leaves a 'pi compaction' stub and clears the guard warning", { 
   const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
   await withCwd(env.repo, async () => {
     await h.run('s-compaction'); // first run injects bank context
-    await h.events.agent_settled({}, h.ctx('s-compaction'));
+    await h.events.agent_settled(EV.agent_settled, h.ctx('s-compaction'));
     assert.ok((await h.run('s-compaction')).systemPrompt.includes(GUARD_MSG));
     h.events.session_before_compact({}, h.ctx('s-compaction', env.file));
     const [s] = await stubs(env.bank);
@@ -271,14 +300,14 @@ test('resources_discover returns the framework and bank skills dirs', { skip: !c
   process.env.MEMORY_BANK = bank;
   const h = await setup();
   assert.ok('resources_discover' in h.events);
-  const res = await h.events.resources_discover({}, h.ctx('s-skills'));
+  const res = await h.events.resources_discover(EV.resources_discover, h.ctx('s-skills'));
   assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), join(bank, 'skills', 'global')]);
 });
 
 test('skillPaths omits the bank skills dir when it does not exist', { skip: !canTs }, async () => {
   process.env.MEMORY_BANK = tmp(); // no skills/global inside
   const h = await setup();
-  const res = await h.events.resources_discover({}, h.ctx('s-noskills'));
+  const res = await h.events.resources_discover(EV.resources_discover, h.ctx('s-noskills'));
   assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills')]);
 });
 
@@ -286,9 +315,9 @@ test('skillPaths follows MEMORY_BANK changed between calls', { skip: !canTs }, a
   const [a, b] = [skillsBank(), skillsBank()];
   const h = await setup();
   process.env.MEMORY_BANK = a;
-  assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-a'))).skillPaths[1], join(a, 'skills', 'global'));
+  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-a'))).skillPaths[1], join(a, 'skills', 'global'));
   process.env.MEMORY_BANK = b;
-  assert.deepEqual((await h.events.resources_discover({}, h.ctx('s-b'))).skillPaths[1], join(b, 'skills', 'global'));
+  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-b'))).skillPaths[1], join(b, 'skills', 'global'));
 });
 
 test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMORY_BANK is unset', { skip: !canTs }, async () => {
@@ -298,41 +327,56 @@ test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMOR
     const home = tmp(); process.env.HOME = home;
     const h = await setup();
     mkdirSync(join(home, 'bank', 'skills', 'global'), { recursive: true });
-    assert.equal((await h.events.resources_discover({}, h.ctx('s-home'))).skillPaths[1], join(home, 'bank', 'skills', 'global'));
+    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-home'))).skillPaths[1], join(home, 'bank', 'skills', 'global'));
     const cfgBank = skillsBank();
     mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
     symlinkSync(cfgBank, join(home, '.config', 'luna-bank', 'bank'));
-    assert.equal((await h.events.resources_discover({}, h.ctx('s-cfg'))).skillPaths[1], join(realpathSync(cfgBank), 'skills', 'global'));
+    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-cfg'))).skillPaths[1], join(realpathSync(cfgBank), 'skills', 'global'));
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
 
 test('before_agent_start injects context skills output', { skip: !canTs }, async () => {
-  const h = await setup((cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
+  const h = await setup((_cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
   const res = await h.run('s-ctx-skills');
   assert.ok(h.calls.some(c => c.args[1] === 'context' && c.args[2] === 'skills'));
   assert.ok(res.systemPrompt.endsWith('IDX\n\nPROJECT SKILL INDEX'), 'skills output follows index');
 });
 
-// Episodic capture: session_start spawns `log-sweep --bg` (detached, never awaited); an idle pi session with no stub
-// gets one. HOME is a tmp dir holding the only pi session; the handler returns synchronously.
-test('session_start spawns log-sweep --bg', { skip: !canTs }, async () => {
-  const env = stubEnv();
-  const home = tmp(), dir = join(home, '.pi', 'agent', 'sessions', 'x');
-  mkdirSync(dir, { recursive: true });
-  const f = join(dir, 'idle-pi-session.jsonl');
-  writeFileSync(f, [
-    JSON.stringify({ type: 'session', version: 3, id: 'idlepi1234567890', cwd: env.repo }),
-    JSON.stringify({ type: 'message', timestamp: '2026-01-01T00:00:00Z', message: { role: 'user', content: 'hello from idle pi', timestamp: 1767225600000 } }),
-  ].join('\n') + '\n');
-  const at = new Date(Date.now() - 2 * 3600 * 1000); utimesSync(f, at, at); // idle > TRANSCRIPT_FRESH
-  const h = await setup();
-  await withCwd(env.repo, () => withHome(home, async () => {
-    const ret = h.events.session_start({ reason: 'startup' }, h.ctx('sweep-start'));
-    assert.equal(ret, undefined); // synchronous, void
-  }));
-  const [s] = await stubs(env.bank);
-  assert.ok(s, 'no stub from session_start log-sweep');
-  assert.match(s, /^user turns: 1$/m);
+test('recorded events: the real session lifecycle runs through the adapter', { skip: !canTs }, async () => {
+  const rec = fx('before_agent_start'), sid = rec.ctx.sessionId;
+  assert.match(sid, /^[\w-]{8,}$/); // a real pi session id passes the log-stub id guard
+  const guardCalls = [];
+  const settled = fx('agent_settled').ctx;
+  const h = await setup(null, guardBankImpl(guardCalls), settled.usage); // recorded usage is below the guard threshold
+  const ctx = h.ctx(sid, rec.ctx.sessionFile);
+  await h.events.session_start(EV.session_start, ctx);
+  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, ctx)).skillPaths.length >= 1, true);
+  const res = await h.events.before_agent_start({ ...rec.event, systemPrompt: 'BASE' }, ctx);
+  assert.ok(res.systemPrompt.startsWith('BASE\n\n') && res.systemPrompt.includes('# Memory bank protocol'));
+  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens < 150000
+  assert.equal(guardCalls.length, 0);
+});
+
+test('BANK_DUMP_EVENTS: dumpEvent writes <n>-<event>.json with the event and the ctx values the adapter reads', { skip: !canTs }, async () => {
+  const { dumpEvent } = await import('./bank.ts');
+  const dir = join(tmp('bank-pi-dump-'), 'd');
+  const rec = fx('agent_settled');
+  dumpEvent(dir, 'agent_settled', rec.event, { sessionManager: { getSessionId: () => rec.ctx.sessionId, getSessionFile: () => rec.ctx.sessionFile }, getContextUsage: () => rec.ctx.usage });
+  dumpEvent(dir, 'session_start', EV.session_start, undefined); // no ctx: still written
+  assert.deepEqual(readdirSync(dir), ['001-agent_settled.json', '002-session_start.json']);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '001-agent_settled.json'), 'utf8')), rec);
+  dumpEvent(join(dir, '001-agent_settled.json', 'x'), 'e', {}, undefined); // unwritable dir: never throws
+});
+
+test('BANK_DUMP_EVENTS set: every registered handler writes its event, then runs', { skip: !canTs }, async () => {
+  const dir = join(tmp('bank-pi-dump-'), 'd');
+  process.env.BANK_DUMP_EVENTS = dir;
+  try {
+    const h = await setup(cannedExec());
+    await h.events.session_start(EV.session_start, h.ctx('s-dump0001'));
+    await h.run('s-dump0001');
+  } finally { delete process.env.BANK_DUMP_EVENTS; }
+  assert.deepEqual(readdirSync(dir), ['001-session_start.json', '002-before_agent_start.json']);
 });

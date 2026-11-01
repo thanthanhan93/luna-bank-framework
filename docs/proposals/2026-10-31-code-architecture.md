@@ -38,7 +38,7 @@ The documented "leaf" list is a closed core set, not import-free.
 Computed layers: `frontmatter` L0, `paths` L1 (imports `frontmatter`), `logs` and `curate-lib` L2.
 `bin/registry.mjs:1-14` statically imports every command.
 `bin/cmd/backlog.mjs:2`, `check.mjs:1`, `recent.mjs:3`, `sync.mjs:3` import their domain modules statically; `bin/cmd/context.mjs:4` imports `curate-lib` (`buildRolePrompt`).
-`bin/map.test.mjs:74-139` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
+`bin/map.test.mjs:74-171` checks imports under `bin/` and `bin/cmd/` and 6 owner regexes.
 It does not scan `adapters/`, `hooks/` or `tools/`, cmd thinness, lazy imports, or any other duplicated literal.
 Adapter `execFile` timeout is 5 s (`adapters/opencode/bank.js:10`, `adapters/pi/bank.ts:15`).
 Timeouts that drop context already happened (backlog item `opencode-adapter-and-git-child-timeouts`; PR #194 raises pi to 15 s).
@@ -95,7 +95,7 @@ Rejected:
 ### 3B. Hot path derived from hooks and adapters
 
 Hot path = commands named in `hooks/hooks.json` plus commands spawned by `adapters/opencode/bank.js` and `adapters/pi/bank.ts`, derived by the test, never hand-listed.
-Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`.
+Today that is `context`, `log-stub`, `context-guard`, `git-guard`, `sync`, `skills-sync`.
 Rule: hot features import only entity and infra (plus `source/` for `log-stub`, see Open questions); the registry lazy-loads every cold command; `context` always exits 0.
 Why: hot commands run on every prompt and tool call; a slow or throwing import drops context.
 Blocks: a static import of a cold feature from a hot feature or from `registry.mjs`.
@@ -107,8 +107,9 @@ Rejected:
 
 ### 4B. One `LAYERS` table; episodic is not a layer
 
-One table for rules, knowledge, skills: `{name, dir, scopes, lint, context, curateInput}`.
-`check`, `context`, `curate-inputs`, `setup` loop over it.
+One table for rules, knowledge, skills: `{dir, context, lint}` (built in step 6; `dir` is the layer name, `lint` is absent for skills, which lint by folder).
+`check`, `context`, `setup`, `serve` loop over it.
+`curate-inputs` does not: `LAYERS` lives in `entity/` and cannot import the `feature/` builders of `rules.json`, `index.txt` and `skills.txt`, whose formats differ; its inputs stay hand-written (decided at step 6, 2026-10-31).
 Layer specifics stay outside the table: rules budget shedding, knowledge search DB, skills links and shadow warning.
 Episodic is not a layer: it extends the work layer's stub entity.
 Evidence: episodic shares 0 of 8 operations with skills; rules, knowledge and skills share 5.
@@ -127,7 +128,7 @@ Rejected:
 
 Structure tests in `bin/map.test.mjs`:
 1. Folder import direction (table in 1C); no cycles.
-2. Entity-owned regex and path literals appear only in their entity (replaces the 6-entry `OWNERS` list at `bin/map.test.mjs:122-129`, grown per entity).
+2. Entity-owned regex and path literals appear only in their entity (replaces `INVARIANTS` in `bin/map.test.mjs`: the strict test `design rules: one owner per invariant` iterates its entries that have an `owner`; grown per entity).
 3. Hot-path import rule (3B), hot set read from `hooks/hooks.json` and adapter sources.
 4. No hand-written layer-name array outside `LAYERS`.
 5. `adapters/` and `hooks/` never import `bin/`.
@@ -153,7 +154,7 @@ Rejected:
 bin/
   bank.mjs                  entry, stays
   registry.mjs              entry, stays; lazy loaders only
-  cmd/                      14 thin descriptors, stay; each calls one feature
+  cmd/                      15 thin descriptors, stay; each calls one feature
   feature/
     context.mjs             <- bin/context.mjs (rulesOutput, indexOutput, protocol, glossary)
     check.mjs               <- bin/check.mjs
@@ -221,7 +222,7 @@ Incremental, one PR per step, each step keeps `node --test --test-reporter=dot b
 8. **Spec edits.** Rewrite `CODING_STANDARDS.md` design rules and `docs/map.md` module list; the `map.md` tests (`bin/map.test.mjs`) follow the new folders.
 
 Risk: hooks run from the main checkout, so a bad move is live on merge.
-Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`) on real inputs.
+Before each merge run one live smoke of the hot commands (`context rules|index|glossary|protocol|skills`, `log-stub`, `context-guard`, `git-guard`, `sync --bg`, `skills-sync`) on real inputs.
 
 ## Not in scope
 
@@ -235,3 +236,8 @@ Before each merge run one live smoke of the hot commands (`context rules|index|g
 1. **`tools/` imports.** `tools/session-audit.mjs:6` already imports `bin/time.mjs`. May `tools/` import `bin/infra` only, or nothing?
 2. **`log-stub` and `source/`.** `log-stub` is hot and needs `source/` readers; 3B says hot features import only entity and infra. Allow `source/` for hot features, or move `SOURCES` selection into an entity?
 3. **`context agent` and `buildRolePrompt`.** `bin/cmd/context.mjs:4` imports it from `curate-lib` (a cold flow helper) on the hot `context` command. Place it in an entity (role prompt schema) or keep `context agent` as a lazy sub-branch?
+
+Decided in step 4 (features):
+1. **`tools/` imports.** Decided: `tools/` may import `bin/infra` only. Reason: `tools/session-audit.mjs` needs only `today()` from `infra/time`; entity and feature are bank internals. Encoded in `bin/map.test.mjs` `structure[tools]`.
+2. **`log-stub` and `source/`.** Decided: hot features may import `source/`; otherwise they import only entity and infra. Reason: `log-stub` is the only reader of transcripts, and `source/` imports only infra, so it adds no cold code. Encoded in `structure[hotpath]` (`HOT_LAYERS`).
+3. **`context agent` and `buildRolePrompt`.** Decided: `context agent` stays a lazy sub-branch: `bin/cmd/context.mjs` does `await import('../feature/curate/lib.mjs')` only inside the `agent` branch; `buildRolePrompt` stays in `feature/curate/lib.mjs`. Reason: the helper is a cold curate flow, not a file format, so an entity would be a thin wrapper.

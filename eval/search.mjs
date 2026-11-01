@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK } from '../bin/paths.mjs';
+import { BANK } from '../bin/infra/roots.mjs';
 
 export const defaultBank = () => BANK;
 
@@ -99,7 +99,7 @@ async function main() {
   const bank = flag('bank', BANK);
   const qfiles = queryFiles(argv);
   const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
-  const { search } = await import('../bin/search.mjs');
+  const { search } = await import('../bin/feature/search.mjs');
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);

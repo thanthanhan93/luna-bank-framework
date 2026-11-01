@@ -8,14 +8,14 @@ File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one du
 ---
 source: <file path, no line | url | commit | user <YYYY-MM-DD> "<quote>">
 created: YYYY-MM-DD
-summary: <one line, at most 80 chars; the session-start INDEX shows it>
+summary: <one line, at most 80 chars; the INDEX shows it>
 invalid_at: YYYY-MM-DD          # only once the note is no longer true
 ---
 <the fact, short>
 ```
 
 - `source` = where the fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked).
-- Invalidate (explicit user order, or /curate): add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
+- Invalidate: add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
 ## The knowledge test
@@ -25,7 +25,7 @@ A fact becomes a note iff all four hold:
 1. **External and stable.** Truth changes only by events outside our own activity — the external world or the user — and slowly enough to outlive the tasks that need it; no claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
 2. **Re-checkable.** The note carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
 3. **Atomic declarative fact.** One fact per note; it states what is true (a procedure is a skill; resident behaviour is a rule).
-4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers — a line saying where to open something, not what is true — are exempt.
+4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
 
 Cheap first check: still true next month. Dated past events ("on D, X scored Y") are fixed facts and pass; present-tense "X passing" is a state snapshot → log.
 
@@ -58,7 +58,7 @@ created: YYYY-MM-DD
 - **Repo path**: remote (host + `org/repo`, host stated for GHE) and local checkout path(s).
 - **Docs**: where its docs live: repo `docs/`, bank `work/<p>/docs/`, Confluence/Jira URL.
 - **Entry points**: one line per "problem or task -> file to open"; repo with `docs/map.md`: one line `-> docs/map.md`; an object family is one pattern line (`table <dataset>.<t> -> models/<dataset>/<t>.sql`), not one line per object.
-- **Related**: cross-project pointers (bank project name + repo/path + relation).
+- **Related**: cross-project pointers (bank project name + repo/path + relation), written in both projects' overviews.
 
 Rules:
 - Legacy `Label:` line (`Aliases:`, `Repo:`, `Entry points:`) counts as that section: add under it, never add a duplicate heading beside it.

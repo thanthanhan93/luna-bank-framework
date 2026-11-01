@@ -1,6 +1,6 @@
 # Proposal: episodic auto-capture through an always-kept, extended stub
 
-- **Status:** accepted by recommendation, user not consulted; spec edits pending.
+- **Status:** accepted by recommendation, user not consulted; spec edits pending; record content amended 2026-11-01 by the user (see "Update 2026-11-01").
 - **Date:** 2026-10-31
 - **Source:** goal in the user's words: "Every session leaves an episodic record (what happened, when, which files, why) without the agent having to remember, at zero cost to the main session's context."; open questions Q2 (store) and Q3 (LLM in write path) answered by recommendation, the user gave no answers this session; 4 critic rounds (sonnet reviewer + opus red-team), no dissent after round 4; builds on [episodic memory](2026-10-22-episodic-memory.md), [0032](../adr/0032-memory-bank.md), [0037](../adr/0037-layer-membership-definitions.md), proposal 2026-10-25 (stubs hold tool error text only).
 
@@ -30,12 +30,13 @@ Not taken: daemon, SQLite spool, LLM generator in the capture path.
    - `closed:` = last transcript record timestamp (not now, not sweep time).
    - `cwd:` = `h.cwd` verbatim (log-stamp `cwd:` at `stub.mjs:150` uses the resolved dir, item 7).
    - `branch:` = `branch(h.cwd)` if the dir exists, else CC transcript `gitBranch` (value `HEAD` skipped), else `?` (pi, opencode); never `process.cwd()`.
-   - `files modified:` one entry per Write/Edit with `t<k>` (user turn index) and `L<n>` (transcript line); best-effort intent = first text line (<=160 chars, redacted) of the assistant message with the same `message.id` (carried through the normalized record contract, `stub.mjs:13-16`), else the nearest preceding assistant text in the same user turn.
-   - Intent is absent for pi and opencode (no message id) and for subagent `_sub` writes; `_sub` writes are tagged and carry no `t<k>` (subagent records are appended after main records, `stub-claude.mjs:48`).
-   - "Why" is mostly the `t<k>` user turn; intent is a bonus.
+   - `files modified:` one entry per Write/Edit with `t<k>` (user turn index) and `L<n>` (transcript line); no intent line (dropped 2026-11-01: the "why" is the `t<k>` user turn, kept in `user:`).
+   - `_sub` writes are tagged and carry no `t<k>` (subagent records are appended after main records).
+   - `backlog:` the item claimed by the session's branch (the `.claim` file holds the branch name): its title plus the first paragraph of its `Intent:`, one line, capped at 300 chars; absent when the branch holds no claim.
    - `files read:` <=15 entries.
    - Cap: 4 KB total for the files sections; keep first and last N entries plus a `(+k omitted)` marker as at `stub.mjs:130`.
-   - Unchanged: `signals:` (tool-error lines only), user turns, tool uses, assistant final.
+   - Unchanged: `signals:` (tool-error lines only), `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`.
+   - Dropped: `assistant final:`.
    - No Bash commands stored: `bin/secrets.mjs:10` misses `PGPASSWORD=...`.
 4. **Always-keep and creation path.**
    Every session with user text gets a stub: the `if (!sig)` branch at `stub.mjs:156-157` drops the `rmSync` and the `wrote` return (a session with no log, no signals and no stub already gets one) and, for rewrite on every run, the `stub` return.
@@ -89,6 +90,15 @@ Not taken: daemon, SQLite spool, LLM generator in the capture path.
 ## Debate
 4 critic rounds (sonnet reviewer + opus red-team) on the design; both critics reported no further objections after round 4; no dissent to record.
 The user gave no answers to Q2 and Q3 this session; the recommendation was applied.
+
+## Update 2026-11-01
+User decisions, in the user's words or close to them:
+- Record content: drop `assistant final:`; keep `user turns:`, `tool uses:` and `user:`; add `started:`, `closed:`, `branch:`, `files modified:`, `files read:` and the claimed backlog's title plus first paragraph of its Intent; no intent per file.
+- Always-kept stub for every session, including sessions that wrote a log ("các session có log vẫn có stub").
+- Sweep stays in scope (phase b).
+- Out of scope: loading the last 10-15 sessions (log + stub) into context at SessionStart; it is a consumer of this format and a later item.
+Dissent risk recorded: without per-file intent, "why a file changed" rests on the `t<k>` user turn alone, so the `user:` section must stay (capped at `USER_MAX`) or the why is lost once the transcript is pruned (~30 days).
+Layout: `main` split the flat `bin/*.mjs` into `bin/entity|feature|infra|source|cmd` after this proposal; every `bin/<name>.mjs:<line>` citation above is the pre-refactor layout. The port map is in the plan (bank: `work/luna-bank-framework/docs/2026-11-01-episodic-auto-capture-port-plan.md`).
 
 ## Rejected
 - **Separate `episodes/` dir (B):** a second store with its own format, pairing and count logic beside logs and stubs; the stub already has `session:`, project dir, `recent` and curate pairing, so B duplicates them for no new capability.

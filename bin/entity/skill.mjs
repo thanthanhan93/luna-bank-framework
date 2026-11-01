@@ -1,0 +1,151 @@
+// Skill entity: the one owner of learned skills <bank>/skills/<scope>/<name>/SKILL.md and of the harness skills dirs (locations, lint, budget warnings, the ours rule, index rendering).
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { join, dirname, resolve, sep } from 'node:path';
+import { BANK, HOME, ROOT } from '../infra/roots.mjs';
+import { dirs, load, load2, clip, realOrSelf, underDir } from '../infra/fs.mjs';
+import { FM_RE } from '../infra/frontmatter.mjs';
+import { isUrlSource } from '../infra/util.mjs';
+
+export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/skills/<scope>/<name>/SKILL.md
+export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
+export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills');
+
+// Skills dir read by Claude Code and opencode: $CLAUDE_CONFIG_DIR/skills when set, else ~/.claude/skills.
+export const skillsHome = (env = process.env, home = HOME) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, 'skills') : join(home, '.claude', 'skills');
+
+export const skillsRoot = (bank = BANK) => join(bank, SKILLS_DIR); // <bank>/skills
+export const skillsDir = (scope, bank = BANK) => join(skillsRoot(bank), scope); // <bank>/skills/<scope>
+export const skillFile = (dir, name) => join(dir, name, 'SKILL.md'); // <dir>/<name>/SKILL.md
+export const skillRel = (scope, name) => join(SKILLS_DIR, scope, name, 'SKILL.md'); // bank-relative path of one skill
+
+const rp = p => { try { return realpathSync(p); } catch { return ''; } };
+const lst = p => { try { return lstatSync(p); } catch { return null; } };
+
+// Ours = symlink whose target lies under <bank>/skills/ (realpath, or resolved readlink when dangling).
+export const isOurs = (linkPath, bank = BANK) => {
+  if (!lst(linkPath)?.isSymbolicLink()) return false;
+  let t; try { t = realpathSync(linkPath); } catch { try { t = resolve(dirname(linkPath), readlinkSync(linkPath)); } catch { return false; } }
+  return [rp(bank), bank].some(b => b && (t + sep).startsWith(skillsRoot(b) + sep));
+};
+
+// Lint skills/<scope>/<name>/SKILL.md for each scope; error strings prefixed `skills/<scope>/<name>/SKILL.md: `. Name is compared with the folder only.
+export const lintSkills = (bank = BANK, scopes = ['global']) => {
+  const bad = [];
+  for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) {
+    const rel = skillRel(scope, n);
+    if (!existsSync(join(bank, rel))) { bad.push(`${rel}: missing SKILL.md`); continue; }
+    const p = load(join(bank, rel));
+    if (!p) { bad.push(`${rel}: unreadable SKILL.md`); continue; }
+    const { fm } = p;
+    if (!fm) { bad.push(`${rel}: missing frontmatter`); continue; }
+    for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
+    if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
+    const desc = fullDesc(p.raw); // block-scalar (`>`/`|`) text, not the marker
+    if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
+    if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
+  }
+  return bad;
+};
+
+// Chars the harness lists for skill descriptions: 1% of the context window; the docs give no chars-per-token ratio, so 4 is assumed.
+const WINDOW_TOKENS = 200000, CHARS_PER_TOKEN = 4, BUDGET_FRACTION = 0.01;
+export const skillBudgetChars = () => WINDOW_TOKENS * CHARS_PER_TOKEN * BUDGET_FRACTION;
+
+// `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
+export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
+  const cfg = env.CLAUDE_CONFIG_DIR || join(home, '.claude'), out = {};
+  for (const f of [join(cfg, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
+    try { Object.assign(out, JSON.parse(readFileSync(f, 'utf8')).skillOverrides); } catch {}
+  }
+  return out;
+};
+
+// Warning strings (never errors): description budget over the skills dir, and learned skills shadowing a system or framework skill.
+// overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
+export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
+  const w = [];
+  let total = 0;
+  try {
+    if (existsSync(dest)) for (const n of readdirSync(dest)) {
+      const text = load2(skillFile(dest, n));
+      if (hiddenFromModel(text) || overrides[n] === 'off') continue;
+      total += overrides[n] === 'name-only' ? 0 : fullDesc(text).length;
+    }
+  } catch {}
+  const budget = skillBudgetChars();
+  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
+  const taken = new Set([...dirs(system), ...dirs(framework)]);
+  for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
+  return w;
+};
+
+// One line of `context skills`: only the description is clipped; the absolute path stays whole.
+export const skillIndexLine = (name, description, file) => `- ${name}: ${clip(String(description), SKILL_DESC_MAX)} (${file})`;
+
+// Non-empty lines of a SKILL.md frontmatter `description:` (one line inline, or the lines of a `>`/`|` block); [] when absent.
+function descLines(skillMd) {
+  const m = skillMd.match(FM_RE);
+  if (!m) return [];
+  const ls = m[1].split(/\r?\n/), i = ls.findIndex(l => /^description:/.test(l));
+  if (i < 0) return [];
+  const inline = ls[i].replace(/^description:\s*/, '').trim();
+  if (inline && !/^[>|][+-]?$/.test(inline)) return [inline.replace(/^(["'])(.*)\1$/, '$2')];
+  const out = [];
+  for (let j = i + 1; j < ls.length && (/^\s/.test(ls[j]) || !ls[j].trim()); j++) if (ls[j].trim()) out.push(ls[j].trim());
+  return out;
+}
+
+// First line of a SKILL.md frontmatter `description:`; '' when absent.
+export const firstDescLine = skillMd => descLines(skillMd)[0] ?? '';
+
+// Whole description as the harness lists it (block lines folded with a space); '' when absent.
+export const fullDesc = skillMd => descLines(skillMd).join(' ');
+
+// True when the SKILL.md frontmatter sets `disable-model-invocation: true`: the model never sees the skill, so its description is not listed.
+export const hiddenFromModel = skillMd => /^disable-model-invocation:\s*true\s*$/m.test(skillMd.match(FM_RE)?.[1] ?? '');
+
+// Directories (at any depth under dir) holding a SKILL.md, as [name, dirPath]; symlinked dirs count (statSync follows).
+function skillDirs(dir) {
+  const out = [];
+  const walk = (d, depth) => {
+    if (depth > 5) return;
+    let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const p = join(d, e.name);
+      let isDir; try { isDir = statSync(p).isDirectory(); } catch { continue; }
+      if (!isDir) continue;
+      if (existsSync(join(p, 'SKILL.md'))) out.push([e.name, p]); else walk(p, depth + 1);
+    }
+  };
+  walk(dir, 0);
+  return out;
+}
+
+const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
+
+// skills.txt lines `<name> | <owner> | <path> | <first description line>`; owner `bank:<scope>`, `framework` or `system`.
+// sources = {skillsHome, systemDir, frameworkDir}; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md,
+// scope `global` and the run's project only (the scopes verify/apply accept via layerOf).
+// Order bank, framework, system (then name); deduped by realpath; the same name under two owners keeps both lines.
+export function skillLines(sources, bank, project) {
+  const seen = new Set(), rows = [];
+  const add = (owner, name, dir, path) => {
+    const real = realOrSelf(dir);
+    if (seen.has(real)) return;
+    seen.add(real);
+    rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
+  };
+  for (const scope of dirs(skillsRoot(bank)).filter(s => s === 'global' || s === project))
+    for (const name of dirs(skillsDir(scope, bank)))
+      if (existsSync(skillFile(skillsDir(scope, bank), name)))
+        add(`bank:${scope}`, name, join(skillsDir(scope, bank), name), skillRel(scope, name));
+  for (const [name, d] of skillDirs(sources.frameworkDir)) add('framework', name, d, join(d, 'SKILL.md'));
+  for (const [name, d] of skillDirs(sources.skillsHome)) {
+    if (isOurs(d, bank) || underDir(d, skillsRoot(bank))) continue; // learned skill: listed from the bank
+    add(underDir(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
+  }
+  for (const [name, d] of skillDirs(sources.systemDir)) add('system', name, d, join(d, 'SKILL.md'));
+  const rank = o => OWNER_RANK[o.split(':')[0]];
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return rows.sort((a, b) => rank(a.owner) - rank(b.owner) || cmp(a.name, b.name) || cmp(a.owner, b.owner)).map(r => r.line);
+}

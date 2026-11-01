@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Memory bank CLI; USAGE is built from COMMANDS in bin/registry.mjs. Spec: docs/spec/memory/{README,adapters}.md.
+// Memory bank CLI; USAGE is built from COMMANDS in bin/registry.mjs; the command's descriptor loads lazily after lookup. Spec: docs/spec/memory/{README,adapters}.md.
 import { readFileSync, existsSync } from 'node:fs';
-import { BANK, NO_BANK } from './paths.mjs';
+import { BANK, NO_BANK } from './infra/roots.mjs';
 import { COMMANDS } from './registry.mjs';
 
 const rawArgs = process.argv.slice(2);
@@ -14,11 +14,12 @@ if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
   process.exit(0);
 }
 const [cmd, ...args] = rawArgs;
-const entry = COMMANDS.find(c => c.name === cmd);
-if (!entry) {
+const listed = COMMANDS.find(c => c.name === cmd);
+if (!listed) {
   console.error(USAGE);
   process.exit(2);
 }
+const entry = { name: listed.name, ...(await listed.load()).default };
 if (entry.needsBank && !existsSync(BANK)) {
   console.error(NO_BANK);
   process.exit(entry.needsBank);

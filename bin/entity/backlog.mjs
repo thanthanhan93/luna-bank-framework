@@ -1,0 +1,76 @@
+// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/curate/lib.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BANK } from '../infra/roots.mjs';
+import { git, branch } from '../infra/git.mjs';
+import { isDir, load2, load, clip } from '../infra/fs.mjs';
+
+
+export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
+
+// Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
+// ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
+export const bdir = proj => join(BANK, 'work', proj, 'backlog');
+export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
+export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
+export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`; // bank-relative, '/' separators
+export const bdirRel = proj => `work/${proj}/backlog/`;
+export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
+export const doneChecker = proj => {
+  const d = join(bdir(proj), 'done');
+  const names = existsSync(d) ? readdirSync(d) : [];
+  return id => {
+    const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
+    return names.some(n => re.test(n));
+  };
+};
+// todo targets with no open backlog file that are closed under backlog/done/
+export const closedTargets = (p, todos) => {
+  const isDone = doneChecker(p);
+  return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
+};
+// id of the open item whose claim content equals owner, else '' (leftover claim without an open item = unclaimed)
+export const claimedBy = (proj, owner) => {
+  const d = bdir(proj);
+  let ents; try { ents = readdirSync(d); } catch { ents = []; }
+  const f = ents.find(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
+    && readFileSync(join(d, f), 'utf8').trim() === owner);
+  return f ? f.slice(0, -6) : '';
+};
+// bank-relative path -> { proj, done } when inside a project backlog (done = under done/), else null
+export const backlogOf = rel => {
+  const m = rel.match(/^work\/([^/]+)\/backlog\//);
+  return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
+};
+export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
+export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
+export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
+export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
+export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
+export function items(proj) {
+  const d = bdir(proj);
+  if (!existsSync(d)) return [];
+  const fs = readdirSync(d);
+  const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
+  return open.map(f => {
+    const id = f.slice(0, -3), p = load(join(d, f));
+    const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
+    const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
+    const cfile = claimPath(proj, id);
+    const owner = fs.includes(`${id}.claim`) ? (load2(cfile).trim() || '?') : '';
+    const blocked = todos.length > 0 && todos[0].includes('(blocked:');
+    const parked = todos.length > 0 && todos.every(t => / when /.test(t));
+    const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
+    return { id, title, todos, owner, blocked, parked, trigger, body: p?.body || '' };
+  });
+}
+export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)
+export const itemLine = x => {
+  const showTitle = slug(x.title) !== x.id;
+  const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
+  const head = `- ${x.id}`;
+  return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
+};
