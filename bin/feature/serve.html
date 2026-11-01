@@ -356,6 +356,12 @@ body {
   align-items: center;
 }
 
+#bar-toggles {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
+}
+
 select {
   font: inherit;
   font-size: 12px;
@@ -373,6 +379,14 @@ select {
   background-position: calc(100% - 8px) 50%;
   cursor: pointer;
   transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+select.on {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+  font-weight: 600;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>');
 }
 
 select:hover {
@@ -496,7 +510,7 @@ summary {
 }
 
 details.g-global > summary {
-  box-shadow: inset 3px 0 0 var(--primary);
+  box-shadow: inset -3px 0 0 var(--primary);
   background: var(--primary-light);
 }
 
@@ -789,11 +803,30 @@ details > .f {
   align-items: center;
 }
 
+.chip-t {
+  --h: 220;
+  background: color-mix(in srgb, hsl(var(--h) 75% 50%) 16%, var(--card-bg));
+  color: color-mix(in srgb, hsl(var(--h) 80% 42%) 70%, var(--text));
+  border-color: color-mix(in srgb, hsl(var(--h) 75% 50%) 35%, transparent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.chip-t-log { --h: 215; }
+.chip-t-stub { --h: 215; opacity: 0.65; }
+.chip-t-backlog { --h: 265; }
+.chip-t-handoff { --h: 28; }
+.chip-t-plan { --h: 150; }
+.chip-t-proposal { --h: 330; }
+.chip-t-spec { --h: 185; }
+.chip-t-report { --h: 48; }
+.chip-t-design { --h: 285; }
+.chip-t-eval { --h: 100; }
+.chip-t-audit { --h: 5; }
+.chip-t-doc { --h: 220; opacity: 0.65; }
 .chip-global { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
 .chip-taken { background: var(--state-taken); border-color: transparent; color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
-.chip-stub { background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
 .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
@@ -1392,10 +1425,12 @@ table.fm td:first-child {
         <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
       </div>
       <div id=bar-filters>
-        <select id=pj aria-label="Filter by project"><option value="">all projects</option></select>
+        <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
         <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
-        <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
-        <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+        <div id=bar-toggles>
+          <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
+          <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+        </div>
       </div>
     </div>
     <div id=warn role=status></div>
@@ -1488,10 +1523,11 @@ async function load() {
   }
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  pj.replaceChildren(el('option', 'all projects', ''));
+  pj.replaceChildren(el('option', '◎ all projects', ''));
   pj.firstChild.value = '';
-  for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', p); opt.value = p; pj.append(opt); }
+  for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (p === 'global' ? '🌐 ' : '📁 ') + p); opt.value = p; pj.append(opt); }
   if (projs.includes(prev)) pj.value = prev; else pj.value = '';
+  syncPj();
   draw();
   hashFile();
 }
@@ -1514,6 +1550,15 @@ function group(title, rows, key, filtering, head) {
   return d;
 }
 
+// work/<p>/<entity>/...: entity folder, docs split by the -<type> filename suffix
+function workType(p) {
+  const m = /^work\/[^/]+\/(log|backlog|handoff|docs)\//.exec(p);
+  if (!m) return '';
+  if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
+  if (m[1] !== 'docs') return m[1];
+  return /-(plan|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
+}
+
 function row(f, flat, pinned = false) {
   const isOv = /^knowledge\/[^/]+\/overview\.md$/.test(f.p);
   let cls = 'f' + (f.p === cur ? ' on' : '');
@@ -1532,12 +1577,13 @@ function row(f, flat, pinned = false) {
   const name = kind === 'skills' ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '') : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
+  const wt = workType(f.p);
+  if (wt) sub.append(chip(wt, 'chip-t chip-t-' + wt));
   sub.append(el('span', name, 'f-name'));
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
-  if (/^work\/[^/]+\/log\/[^/]*-stub-[^/]*\.md$/.test(f.p)) sub.append(chip('stub', 'chip-stub'));
   if (f.state) sub.append(chip(f.state, 'chip-' + f.state));
   else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
@@ -1871,7 +1917,8 @@ $('s').onchange = () => {
   draw();
 };
 
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { semHits = null; draw(); };
+function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); semHits = null; draw(); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
