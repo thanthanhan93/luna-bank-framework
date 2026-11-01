@@ -15,7 +15,7 @@
 - Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the situation prompts a lookup; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: the trigger cannot be stated as a skill description line that fires at the right moment, or the needed behaviour is the trigger itself.
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
-- Write: on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. Then run `node "${BANK_BIN}" check`; it warns `rules/<scope>: N chars, warn at 10000` or `context total (<scope>): ... warn at 20000`: tell the user.
+- Write: on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now. Then run `node "${BANK_BIN}" check`; it warns `rules/<scope>` or `context total`: tell the user.
 - Change: delete on user order: `rm <path>`.
 
 ## Knowledge
