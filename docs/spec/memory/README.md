@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
+bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
 agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
 bin/cmd/curate.mjs                        # curate command, loads the dispatcher bin/feature/curate/index.mjs + shared bin/feature/curate/lib.mjs + one module per subcommand in bin/feature/curate/<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs; bin/infra/util.mjs is the shared leaf (readJson/writeJson/one)
 agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
@@ -57,7 +57,7 @@ curate/decisions.jsonl                    # /curate decision ledger: user declin
 
 `recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
 Default 2 days, current project first.
-Session-start context prints one `recent (2d): ...` slug line.
+Session-start context prints one `recent (2d): ...` slug line (from `context works`).
 
 No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/feature/context.mjs` (`INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `RULES_WARN`, `SKILLS_DESC_WARN`, `CONTEXT_WARN`) and `bin/infra/roots.mjs` (`OUT_MAX`).
 
@@ -130,8 +130,8 @@ Status is derived, not a field:
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Claude Code loads `rules/global/*` through the `~/.claude/rules/bank` symlink, so `context rules` prints only `rules/<project>/*`; `context rules --global` adds `rules/global/*` (opencode adapter). `bank check` warns when `rules/global` or `rules/<project>` bodies pass 10000 chars (counted separately, frontmatter not counted) and warns when rule bodies + index + skills pass 20000 (never fails).
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. The item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
-4. A nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
+3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works (loaded at session start)`; order: claimed item, nudge, list, `recent` line): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
+4. Also from `context works`, a nudge line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. From `CURATE_AT` (5) logs, stubs not counted (curate waits 1h on them), it adds: ask the user "Run curate now? (y/n)" at a natural pause, never run unprompted.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).
 

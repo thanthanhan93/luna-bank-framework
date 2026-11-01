@@ -46,7 +46,7 @@ test('check: size info line per scope, exit 0', () => {
   put(bank, 'knowledge/p/a.md', note('ok'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  for (const re of [/^size global: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
+  for (const re of [/^size global: context rules \d+ chars, works \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m, /^size p: context rules \d+ chars, works \d+ chars, index \d+ chars \(\d+\/120 lines\), skills \d+ chars, total rules \+ index \+ skills \d+ chars$/m]) assert.match(r.stdout, re);
   assert.equal(r.stdout.match(/^size protocol: \d+ chars$/gm)?.length, 1, 'size protocol line printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });

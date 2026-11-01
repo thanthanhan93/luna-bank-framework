@@ -52,7 +52,7 @@ export function recentData(days, deep = true) {
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
 }
-// One-line recent summary for SessionStart (`context rules`), at most RECENT_MAX chars; '' when no logs in the window.
+// One-line recent summary for SessionStart (`context works`), at most RECENT_MAX chars; '' when no logs in the window.
 export function recentLine(days = 2) {
   const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
   for (const { proj, entries } of recentData(days, false)) {

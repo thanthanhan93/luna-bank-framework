@@ -30,7 +30,7 @@ test('curated log edited after commit is uncurated again (prep, nudge count); un
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
-  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
+  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
   assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);

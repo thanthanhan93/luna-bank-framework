@@ -80,17 +80,35 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   const r = run(none, cwd, 'context', 'rules'), i = run(none, cwd, 'context', 'index');
   assert.equal(r.status, 0); assert.match(r.stdout, /no bank at .*nobank/);
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
+  const w = run(none, cwd, 'context', 'works');
+  assert.equal(w.status, 0); assert.equal(w.stdout, '');
 });
 
-test('rules output: backlog, nudge, paths: rule loads like any rule', () => {
-  const bank = tmp(), repo = mkrepo('p1');
+test('rules and works split: rules carry rules only, works carry claimed item, nudge, list, recent', () => {
+  const bank = tmp(), repo = mkrepo('p1'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
-  put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x');
+  put(bank, 'work/p1/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/p1/backlog/mine.claim', `${br}\n`);
+  const day = new Date().toISOString().slice(0, 10);
+  put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x'); put(bank, `work/p1/log/${day}-0900-recent.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /PLAIN/); assert.match(o, /BACKLOG_ITEM/); assert.match(o, /CONDITIONAL/);
-  assert.match(o, /2 session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
+  assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
+  assert.doesNotMatch(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /session logs not curated/); assert.doesNotMatch(o, /Claimed by this branch/); assert.doesNotMatch(o, /^recent \(/m);
+  const w = run(bank, repo, 'context', 'works').stdout;
+  assert.equal(w.split('# Bank works').length, 2); assert.match(w, /BACKLOG_ITEM/);
+  assert.match(w, /\d+ session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
+  const [c, n, l, r] = ['Claimed by this branch', 'session logs not curated', 'Backlog (', 'recent (2d)'].map(s => w.indexOf(s));
+  assert.ok(c >= 0 && c < n && n < l && l < r, `order ${[c, n, l, r]}`);
+});
+
+test('works: non-git cwd prints the recent line only, exit 0', () => {
+  const bank = tmp(), day = new Date().toISOString().slice(0, 10);
+  put(bank, 'work/wp/backlog/item.md', '# ITEM\n');
+  put(bank, 'work/wp/log/2026-03-02-a.md', 'x'); put(bank, 'work/wp/log/2026-02-01-b.md', 'x'); put(bank, `work/wp/log/${day}-0900-recent.md`, 'x');
+  const r = run(bank, tmp(), 'context', 'works');
+  assert.equal(r.status, 0); assert.match(r.stdout, /^recent \(/m); assert.match(r.stdout, /# Bank works/);
+  assert.doesNotMatch(r.stdout, /Backlog \(/); assert.doesNotMatch(r.stdout, /session logs not curated/); assert.doesNotMatch(r.stdout, /Claimed by this branch/);
 });
 
 test('index: skips invalid_at, includes global + project only', () => {
@@ -238,14 +256,22 @@ test('curate-drafter: reads decisions= slice, not the ledger', () => {
   assert.ok(desc && !desc.includes('declined ledger'), 'description line drops the declined ledger');
 });
 
-test('output cap: context truncated, check flags it', () => {
+test('output cap: context works truncated', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));
   put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
-  const r = run(bank, repo, 'context', 'rules');
+  const r = run(bank, repo, 'context', 'works');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
-  put(bank, 'knowledge/p5/a.md', note('ok'));
-  assert.match(run(bank, repo, 'check').stdout, /context rules \(p5\): \d+ chars, limit 10000/);
+  assert.match(run(bank, repo, 'check').stdout, /context works \(p5\): \d+ chars, limit 10000/);
+});
+
+test('check: works output over OUT_WARN warns', () => {
+  const bank = tmp(), repo = mkrepo('p6'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/p6/backlog/big.md', 'x'.repeat(9500));
+  put(bank, 'work/p6/backlog/big.claim', `${br}\n`);
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /warn: context works \(p6\): \d+ chars, warn at 9000/);
 });
 
 test('project identity: bare repo and submodule', () => {
@@ -388,13 +414,18 @@ test('context rules loads all rules', () => {
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
-  const base = run(bank, repo, 'context', 'rules').stdout.length, each = Math.floor((9500 - base) / 4); // total ~9500: above the old 9000 budget, below the 10000 cap
+  const each = Math.floor(9500 / 4); // rules total ~9500: above the old 9000 budget, below the 10000 cap
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
-  for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D', 'CLAIMED-BODY', 'Backlog (work/pb', 'recent (']) assert.ok(o.includes(m), `missing ${m}`);
+  for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
   assert.doesNotMatch(o, /not loaded/);
+  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^recent \(|session logs not curated/m); // work state is in `context works`, never in rules
   assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
+  assert.equal(w.status, 0);
+  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb', 'recent (']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
+  assert.doesNotMatch(w.stdout, /RULE-|not loaded/);
 });
 
 test('context rules loads 340 one-line rules', () => {
@@ -405,8 +436,10 @@ test('context rules loads 340 one-line rules', () => {
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
   for (let i = 0; i < 340; i++) assert.ok(o.includes(`Rule number ${i} one line.`), `missing rule ${i}`);
-  assert.doesNotMatch(o, /not loaded/); assert.match(o, /CLAIMED-BODY/); assert.match(o, /Run curate now/);
-  assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/); // work state is in `context works`
+  assert.ok(o.length > 8000 && o.length < 10000, `length ${o.length}`);
+  const w = run(bank, repo, 'context', 'works').stdout;
+  assert.match(w, /CLAIMED-BODY/); assert.match(w, /Run curate now/);
 });
 
 test('context rules loads 125 plain rules', () => {
@@ -449,7 +482,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \| protocol \| agent <role>>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| works \| index \| skills \| glossary \| protocol \| agent <role>>/);
   }
 });
 

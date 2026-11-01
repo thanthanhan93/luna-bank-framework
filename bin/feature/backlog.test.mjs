@@ -192,7 +192,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   const unbank = tmp(), unrepo = mkrepo('unreadable');
   put(unbank, 'work/unreadable/backlog/item.md', '# Item\n');
   execFileSync('chmod', ['000', join(unbank, 'work/unreadable/backlog')]);
-  const rUn = run(unbank, unrepo, 'context', 'rules');
+  const rUn = run(unbank, unrepo, 'context', 'works');
   execFileSync('chmod', ['755', join(unbank, 'work/unreadable/backlog')]);
   assert.equal(rUn.status, 0); assert.match(rUn.stdout, /backlog: unavailable/);
 
@@ -206,7 +206,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   put(bank, 'work/bl2/backlog/parked-item.md', '# Parked Item\nTodo:\n- [ ] run deploy when CI is green\n');
   put(bank, 'work/bl2/backlog/open-item.md', '# Open Item\n');
 
-  const ctx = run(bank, repo, 'context', 'rules').stdout;
+  const ctx = run(bank, repo, 'context', 'works').stdout;
   assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\nTodo:\n- \[ \] do step 1/);
   assert.match(ctx, /\[taken: feat\/other\]/);
   assert.match(ctx, /\[blocked\]/);
@@ -223,7 +223,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   // cap: 35 items -> 30 lines + …5 more
   const capBank = tmp(), capRepo = mkrepo('blcap');
   for (let i = 0; i < 35; i++) put(capBank, `work/blcap/backlog/item-${String(i).padStart(2, '0')}.md`, `# Item ${i}\n`);
-  const capCtx = run(capBank, capRepo, 'context', 'rules').stdout;
+  const capCtx = run(capBank, capRepo, 'context', 'works').stdout;
   assert.match(capCtx, /…5 more \(backlog list\)/);
   const capLines = capCtx.split('\n').filter(l => l.startsWith('- item-'));
   assert.equal(capLines.length, 30);
@@ -233,7 +233,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   const dwt = join(tmp(), 'dwt'); g(dheadRepo, 'worktree', 'add', '-q', '--detach', dwt);
   run(bank, dheadRepo, 'backlog', 'add', 'feat', 'DHead Task', '--project', 'bldhead', '--intent', 'x done');
   assert.equal(run(bank, dwt, 'backlog', 'claim', 'feat-dhead-task', '--project', 'bldhead').status, 0);
-  const dheadCtx = run(bank, dwt, 'context', 'rules').stdout;
+  const dheadCtx = run(bank, dwt, 'context', 'works').stdout;
   assert.match(dheadCtx, /Claimed by this branch: work\/bldhead\/backlog\/feat-dhead-task\.md/);
   assert.doesNotMatch(dheadCtx, /\[taken: dir:/);
 });
@@ -243,7 +243,7 @@ test('context: claimed item filters out [x] lines', () => {
   const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/blfilter/backlog/task.md', '# Task\nTodo:\n- [x] done thing\n- [ ] next\n');
   put(bank, 'work/blfilter/backlog/task.claim', `${br}\n`);
-  const ctx = run(bank, repo, 'context', 'rules').stdout;
+  const ctx = run(bank, repo, 'context', 'works').stdout;
   assert.match(ctx, /next/);
   assert.doesNotMatch(ctx, /done thing/);
 });

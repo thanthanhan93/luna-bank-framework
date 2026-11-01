@@ -16,7 +16,7 @@ const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, 
 const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
 
-// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'index'|'skills').
+// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
 async function setup(execImpl, bankImpl, usage) {
@@ -32,7 +32,7 @@ async function setup(execImpl, bankImpl, usage) {
   return { events, calls, ctx, run };
 }
 
-const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', index: '# INDEX:', skills: '# SKILLS:' };
+const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:' };
 const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
@@ -41,13 +41,13 @@ test('default export registers the session handlers', { skip: !canTs }, async ()
   assert.ok('before_agent_start' in h.events);
 });
 
-test('first run appends glossary, protocol, rules, index, skills to the system prompt', { skip: !canTs }, async () => {
+test('first run appends glossary, protocol, rules, works, index, skills to the system prompt', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   const res = await h.run('s-order');
-  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# INDEX:', '# SKILLS:'].join('\n\n');
+  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'WORKS', '# INDEX:', '# SKILLS:'].join('\n\n');
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
-  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the five sections in order');
-  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'index', 'skills']);
+  assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the six sections in order');
+  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'works', 'index', 'skills']);
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -58,6 +58,7 @@ test('second run re-appends the cached context without re-running the commands',
   const second = await h.run(sid);
   assert.equal(h.calls.length, n); // commands once per session: no re-read at compaction either
   assert.ok(second.systemPrompt.includes('# Memory bank protocol')); // pi resets the returned prompt per run: re-append
+  assert.ok(second.systemPrompt.includes('WORKS')); // works rides the cached text too
   assert.equal(second.systemPrompt, first.systemPrompt);
   await h.events.session_start({ ...EV.session_start, reason: 'resume' }, h.ctx(sid)); // same session id resets the flag
   await h.run(sid);
@@ -103,7 +104,7 @@ test('first run carries a 30000-char global rule whole', { skip: !canTs }, async
 test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
-  assert.equal(h.calls.length, 5);
+  assert.equal(h.calls.length, 6);
   for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
 });
 
