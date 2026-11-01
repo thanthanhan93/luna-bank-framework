@@ -9,14 +9,14 @@ import { validateBatch } from './lib.mjs';
 
 export function validate(R, ctx) {
   const { has } = ctx;
-  const n = Math.ceil(R.units.length / R.batch);
+  const n = R.batches.length;
   const errs = [];
   const failed = [];
   const c = { fact: new Map(), lesson: [], drop: [] };
 
   for (let k = 1; k <= n; k++) {
     const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
-    const info = R.units.slice((k - 1) * R.batch, k * R.batch).map(u => ({
+    const info = R.batches[k - 1].map(i => R.units[i]).map(u => ({
       log: u.log,
       lines: nl(u.log),
       stub: u.stub || null,

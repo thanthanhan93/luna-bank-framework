@@ -15,7 +15,7 @@ Terms: `references/terms.md` (this skill's dir) and `<repo>/protocol/glossary.md
 Subagents are the agents `curate-extractor`, `curate-writer`, `curate-drafter`: Claude Code `Agent` tool with `subagent_type: <name>`, or opencode `task` with that agent name.
 Model and tools are in their definitions: pass no `model` override.
 Unknown agent type: run `bank setup` (links agent files), restart session.
-Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one after another); next wave only after every agent of previous wave returned.
+Cap: max 10 subagents running at once in this skill (incl. fallback respawns, not SendMessage retries; run ids one after another); next wave only after every agent of previous wave returned.
 
 ## Rules
 - **No single-context fallback.** Subagents unavailable: stop and report; never extract, write or draft in own context.
@@ -25,7 +25,7 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
 
 ## Steps
-1. **Prep**: `bank curate prep --skip-session <your session id>` (add `--all` for `/curate all`, `--batch 3` is the default).
+1. **Prep**: `bank curate prep --skip-session <your session id>` (add `--all` for `/curate all`; batches fill to a 40000-character budget by default, `--budget N` changes it, `--batch N` caps units per batch).
    Session id: `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); prefix >=8 chars works. Id unknown: omit flag.
    Prints `run <id> <project>: <n> units in <k> batches, <m> noise, dir <run dir>` and writes `<run dir>` = `$MEMORY_BANK/.cache/curate/<id>/` (`units.json`, `batch-<k>.prompt.md`).
    `--all` prints one such line per project; each is a separate run (steps 2-9 per run id).
@@ -36,8 +36,10 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    Task prompt lines: `bank=<bank dir: $MEMORY_BANK, else ~/.config/luna-bank/bank, else ~/bank>`, `repo=<framework checkout, ${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}>`, `project=<p>`, `out=<run dir>/batch-<k>.json`, `units=<run dir>/batch-<k>.prompt.md`.
    Never paste unit text: agent reads `units=` itself.
    Each writes only its `out=` file.
+   Note each agent's id from its spawn result so a retry can address it.
 3. **Validate**: `bank curate validate --run <id>`.
-   Last line `failed: 2,5`: respawn those batches once with same task prompt plus that batch's `batch-<k>:` error lines from validate appended, validate again.
+   Last line `failed: 2,5`: send each failed batch's `batch-<k>:` error lines from validate with `SendMessage` to that batch's extractor once, wait for its completion notice, validate again.
+   Fallback (no `SendMessage`, as in opencode `task`, or the agent cannot be resumed): spawn a fresh extractor with the same task prompt plus those error lines.
    Still failing: stop, report error lines.
    On success writes `claims-fact.json`, `claims-lesson.json`, `drops.json`.
 4. **Repo-grep**: `bank curate grep --run <id>`.
@@ -53,12 +55,14 @@ Cap: max 10 subagents running at once in this skill (incl. respawns; run ids one
    - **Draft rules and skills**: spawn ONE `curate-drafter`; it picks rule, learned skill or skip per group.
      Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `decisions_skill=<run dir>/decisions-skill.txt`, `out=<run dir>/drafts.json`.
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md`, staged skills under `<run dir>/skills/<scope>/<name>/SKILL.md` and `drafts.json`.
+   - Note the writer's and the drafter's agent ids from their spawn results so a retry can address them.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
 7. **Verify**: only after the writer and the drafter returned (wait for their completion notices; `drafts.json missing` while the drafter runs is a premature run, not a failure). `bank curate verify --run <id>`.
    Checks the writer manifest (`writer/manifest.json`) against note mtimes, the draft staged files, and prints summary lines.
    Keep its `<new|updated> <slug>: <summary> (src: <log>)` and `skip <reason>: <n>` lines for the step 8 report.
    Show the user every `warn:` line verify prints (e.g. `warn: skill edit <target> removes <n> of <m> lines`) before step 8; verify exits 0 on a warn.
-   On failure: respawn the writer or drafter once with the verify error lines appended to its task prompt, rerun verify.
+   On failure: send the verify error lines with `SendMessage` to the writer or drafter once, wait for its completion notice, rerun verify.
+   Fallback (no `SendMessage` or the agent cannot be resumed): spawn a fresh agent with the same task prompt plus the error lines.
    Still failing: stop, report errors.
 8. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.

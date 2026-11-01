@@ -174,6 +174,24 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.equal(run(b, 'curate', 'validate', '--run', 'nope').status, 2);
 });
 
+test('validate: size-packed batches of uneven size (2 units then 1) validate against their own units', () => {
+  const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  run(b, 'curate', 'prep', '--project', 'p', '--budget', '1');
+  const sz = [1, 2, 3].map(k => readFileSync(join(runDir(b, 'p'), `batch-${k}.prompt.md`), 'utf8').length);
+  const r0 = run(b, 'curate', 'prep', '--project', 'p', '--budget', String(sz[0] + sz[1]));
+  assert.match(r0.stdout, /3 units in 2 batches/);
+  const id = runId(r0.stdout), d = runDir(b, 'p');
+  assert.deepEqual(rj(d, 'units.json').batches, [[0, 1], [2]]);
+  const c = (log, o) => ({ log, line: 2, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)], [B]: [c(B)] }));
+  let r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 1); assert.match(r.stdout, /batch-2: .*b\.md: key is not a unit of this batch/); assert.match(r.stdout, /^failed: 2$/m);
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
+  r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 3 facts/);
+});
+
 test('validate: re-validate leaves no stale fact files (#11)', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { scope: 'global' })], [B]: [c(B, { keep: false })] }));

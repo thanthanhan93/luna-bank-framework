@@ -139,6 +139,8 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
+// Default max characters of unit text per extractor batch (about 10k tokens); `curate prep --budget N` overrides.
+export const BATCH_BUDGET = 40000;
 export const EXTRACT_SECTIONS = { log: ['Lessons', 'Failures', 'Facts'], stub: ['signals'] };
 
 const renderSliced = (text, sections) => {

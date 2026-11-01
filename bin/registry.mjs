@@ -12,7 +12,7 @@ export const COMMANDS = [
   {
     name: 'curate',
     help: [
-      'curate prep [--project p|--all] [--batch N] [--latest N] [--skip-session <id>]',
+      'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>]',
       'curate validate|verify|grep|inputs|apply|commit --run <id>',
     ],
     load: () => import('./cmd/curate.mjs'),
