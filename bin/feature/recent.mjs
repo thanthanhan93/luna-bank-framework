@@ -11,7 +11,7 @@ export function recent(days) {
   const L = [`recent (${days}d; ~ = approx time):`];
   for (const { proj, entries } of recentData(days)) {
     L.push(`${proj}:`);
-    const st = entries.filter(e => e.stub);
+    const st = entries.filter(e => e.stub && !e.noise);
     for (const e of entries.filter(e => !e.stub)) {
       L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
       if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);

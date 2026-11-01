@@ -7,15 +7,15 @@ import { git, project } from '../infra/git.mjs';
 import { dirs, mds, load2 } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { logDate, logSlug, isCuratedText, curatedTokens, closedMs, OUTCOME_RE } from './log.mjs';
-import { isStub } from './stub.mjs';
+import { isStub, stubNoise } from './stub.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000, TRANSCRIPT_FRESH = 60 * 60 * 1000;
 const CLOSED_TOLERANCE = 5000;
 
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
-  const all = mds(join(BANK, 'work', proj, 'log')).filter(f => !isCurated(join(BANK, 'work', proj, 'log', f)));
-  return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(isStub).length };
+  const dir = join(BANK, 'work', proj, 'log'), all = mds(dir).filter(f => !isCurated(join(dir, f)));
+  return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(f => isStub(f) && !stubNoise(load2(join(dir, f)))).length }; // noise stubs (nothing to curate) are not counted
 }
 
 // Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
@@ -42,7 +42,7 @@ export function recentData(days, deep = true) {
     if (!isStub(f)) t = closedMs(load2(file));
     if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
     const ft = load2(file), cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, f, stub: isStub(f), noise: isStub(f) && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
   }
   let outcomes = {};
   const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
@@ -56,7 +56,7 @@ export function recentData(days, deep = true) {
 export function recentLine(days = 2) {
   const head = `recent (${days}d): `; let stubs = 0, s = '', dropped = 0, full = true;
   for (const { proj, entries } of recentData(days, false)) {
-    stubs += entries.filter(e => e.stub).length;
+    stubs += entries.filter(e => e.stub && !e.noise).length;
     const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
     shown.forEach((x, i) => {
       const piece = `${i ? ', ' : (s ? '; ' : '') + proj + ': '}${x}`;

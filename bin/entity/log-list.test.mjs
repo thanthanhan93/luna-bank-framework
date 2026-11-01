@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { tmp, mkput } from '../testkit.mjs';
 import { logState } from './log-list.mjs';
 import { stubName } from './stub.mjs';
 
@@ -54,4 +57,15 @@ test('logState: open stub with an existing transcript uses the transcript mtime,
   const real = (dir, trAgeMs, now) => { const p = join(dir, 't.jsonl'), at = new Date(now - trAgeMs); writeFileSync(p, '{}\n'); utimesSync(p, at, at); return p; };
   assert.equal(stubState(real, 2 * 60 * MIN, 10 * MIN).liveTr, true);
   assert.equal(stubState(real, 10 * MIN, 2 * 60 * MIN).liveTr, false);
+});
+
+test('logs(): stubs counts only non-noise uncurated stubs', () => {
+  const b = tmp(), put = mkput(0), L = n => `work/p/log/2026-10-20-09${n}-stub-abcd12${n}.md`;
+  put(b, L('00'), '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: a\n');
+  put(b, L('01'), '# Log stub (SessionEnd): session left no log\n\nsession: b\nuser turns: 3\ntool uses: 2\n');
+  put(b, L('02'), '# Log stub (SessionEnd): session left no log\n\nsession: c\nsignals:\n- tool errors: 1\n');
+  put(b, L('03'), '---\ncurated: r1\n---\n# Log stub (SessionEnd): session left no log\n\nsession: d\nuser turns: 3\ntool uses: 2\n');
+  const mod = fileURLToPath(new URL('./log-list.mjs', import.meta.url));
+  const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(JSON.parse(r.stdout).stubs, 2);
 });

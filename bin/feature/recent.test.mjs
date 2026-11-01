@@ -17,7 +17,8 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   put(bank, 'work/cur/log/2026-01-01-0900-in-window.md', `---\nclosed: ${ago(0.5)}\n---\nx\n`);
   put(bank, 'work/cur/log/2026-10-20-0900-old-closed.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
   put(bank, 'work/cur/log/2026-10-21-0900-mtime-log.md', 'x\n');
-  put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', 'pointer\n');
+  put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: abcd1234\n');
+  put(bank, 'work/cur/log/2026-10-21-0906-stub-efgh5678.md', '# Log stub (SessionEnd): session left no log\n\nsession: efgh5678\nuser turns: 3\ntool uses: 2\n');
   put(bank, 'work/aaa/log/2026-10-21-0900-other-proj.md', 'x\n');
   gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
   const r = run(bank, repo, 'recent');
@@ -25,7 +26,8 @@ test('recent: window, closed vs mtime, stubs, current project first, read-only',
   assert.match(r.stdout, /^ {2}\d\d-\d\d \d\d:\d\d in-window {2}\[uncurated\]/m);
   assert.doesNotMatch(r.stdout, /old-closed/);
   assert.match(r.stdout, /^ {2}~\d\d-\d\d \d\d:\d\d mtime-log/m);
-  assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-abcd1234/);
+  assert.match(r.stdout, /stubs \(pointer\): 1, newest .*stub-efgh5678/);
+  assert.doesNotMatch(r.stdout, /stub-abcd1234/);
   assert.ok(r.stdout.indexOf('cur:') < r.stdout.indexOf('aaa:'));
   assert.match(r.stdout, /repo commits \(cur, last 2d\):\n {2}\w+ i/);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
