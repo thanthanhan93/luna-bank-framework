@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, run, mkrepo, stub } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, run, mkrepo } from '../testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -121,6 +121,36 @@ test('log-stub: mid-session user turns and bounded final-assistant excerpt; plai
   assert.doesNotMatch(s, /mid:|after interrupt:/);
   // plain noise stub still droppable by curate prep (guard test below): no signals keep it here
   assert.doesNotMatch(s, /signals:/);
+});
+
+test('log-stub: rewrite keeps curated: unless the signals: section changed (counts alone never drop it)', () => {
+  const bank = tmp(), repo = mkrepo('p10c'), dir = join(bank, 'work/p10c/log'), elsewhere = tmp(), tr = join(tmp(), 'tc.jsonl');
+  const stub = () => spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'cc112233-4455', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  const file = () => join(dir, readdirSync(dir).find(f => /-stub-cc112233\.md$/.test(f)));
+  const user = text => JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text }] } });
+  const use = (name, input, id) => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const res = (id, text) => JSON.stringify({ timestamp: '2026-01-01T00:01:00Z', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
+  const err = (id, text) => [use('Read', { file_path: `/nope-${id}` }, id), res(id, text)];
+  const write = lines => writeFileSync(tr, lines.join('\n') + '\n');
+  const mark = () => writeFileSync(file(), readFileSync(file(), 'utf8').replace(/^---\n/, '---\ncurated: 2026-11-01T00:00:00.000Z\n'));
+
+  write([user('one'), ...err('r1', 'boom A')]);
+  assert.equal(stub().status, 0);
+  mark(); assert.match(readFileSync(file(), 'utf8'), /^curated: /m);
+
+  // (a) only user-turn and tool-use counts change: signals identical, curated kept
+  write([user('one'), user('two'), ...err('r1', 'boom A'), use('Bash', { command: 'ls' }, 'b1')]);
+  assert.equal(stub().status, 0);
+  const a = readFileSync(file(), 'utf8');
+  assert.match(a, /user turns: 2/); assert.match(a, /signals:\n- tool errors: 1\n  - boom A\n/);
+  assert.match(a, /^curated: 2026-11-01T00:00:00\.000Z$/m);
+
+  // (b) signals changed: curated dropped
+  write([user('one'), user('two'), ...err('r1', 'boom A'), ...err('r2', 'boom B')]);
+  assert.equal(stub().status, 0);
+  const b = readFileSync(file(), 'utf8');
+  assert.match(b, /tool errors: 2/);
+  assert.doesNotMatch(b, /^curated:/m);
 });
 
 test('log-stub: transcript whose only user records are /clear markup writes no stub; /clear then a real turn still does', () => {
