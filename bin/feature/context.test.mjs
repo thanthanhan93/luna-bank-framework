@@ -262,6 +262,16 @@ test('output cap: context works truncated', () => {
   put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'context', 'works');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
+  assert.match(run(bank, repo, 'check').stdout, /context works \(p5\): \d+ chars, limit 10000/);
+});
+
+test('check: works output over OUT_WARN warns', () => {
+  const bank = tmp(), repo = mkrepo('p6'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/p6/backlog/big.md', 'x'.repeat(9500));
+  put(bank, 'work/p6/backlog/big.claim', `${br}\n`);
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /warn: context works \(p6\): \d+ chars, warn at 9000/);
 });
 
 test('project identity: bare repo and submodule', () => {
