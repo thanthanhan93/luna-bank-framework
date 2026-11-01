@@ -50,6 +50,21 @@ test('check: size info line per scope, exit 0, no opencode warn', () => {
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
 
+test('check: warns when the index collapses over the 120-line cap; 118 notes stay quiet', () => {
+  const mk = n => { const bank = tmp(), repo = mkrepo('p'); for (let i = 0; i < n; i++) put(bank, `knowledge/p/n${i}.md`, note('s')); return run(bank, repo, 'check'); };
+  const ok = mk(118);
+  assert.equal(ok.status, 0); assert.doesNotMatch(ok.stdout, /warn: context index/); assert.match(ok.stdout, /^size p: .*\(120\/120 lines\)/m);
+  for (const n of [119, 121]) {
+    const r = mk(n);
+    assert.equal(r.status, 0); assert.match(r.stdout, /^warn: context index \(p\): over the 120-line cap .*collapsed to one line per scope/m);
+  }
+});
+
+test('check: `size protocol` equals the chars `context protocol` prints for the same bank', () => {
+  const bank = tmp(), c = run(bank, tmp(), 'check'), p = run(bank, tmp(), 'context', 'protocol');
+  assert.equal(+c.stdout.match(/^size protocol: (\d+) chars$/m)[1], [...p.stdout].length); // chars, as OUT_MAX/OUT_WARN count; wc -c counts bytes (protocol has non-ASCII)
+});
+
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
   const fw = tmp(), bank = tmp(), binDir = new URL('..', import.meta.url).pathname;
   cpSync(binDir, join(fw, 'bin'), { recursive: true });

@@ -72,19 +72,26 @@ export function rulesOutput(proj, global = false) {
   return join_();
 }
 
-export function indexOutput(proj) {
+// Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.
+export function indexRows(proj) {
   const groups = [];
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
     const items = indexItems(scope);
     if (items.length) groups.push([scope, items]);
   }
-  let all = groups.flatMap(([s, i]) => [`## ${s}`, ...i]);
+  return { groups, all: groups.flatMap(([s, i]) => [`## ${s}`, ...i]) };
+}
+export const indexOver = proj => indexRows(proj).all.length > INDEX_MAX - 1; // true: indexOutput collapses to one line per scope
+
+export function indexOutput(proj) {
+  const { groups, all: rows } = indexRows(proj);
+  let all = rows;
   // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (all.length > INDEX_MAX) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
+  if (indexOver(proj)) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
-  return [head, ...all.slice(0, INDEX_MAX - 1)].join('\n') + '\n';
+  return [head, ...all].join('\n') + '\n';
 }
 
 // Project skills only (global skills are linked into the skills dir). Only the description is clipped; the absolute path stays whole.
