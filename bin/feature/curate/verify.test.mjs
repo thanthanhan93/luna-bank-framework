@@ -687,6 +687,23 @@ test('verify: valid new skill draft passes', () => {
   assert.doesNotMatch(r.stdout, /warn:/);
 });
 
+test('verify: skill draft missing summary fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  const dr = draft(t); delete dr.summary;
+  stage(t); wDrafts(d, [dr]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary missing`));
+});
+
+test('verify: skill draft summary over 80 chars fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t); wDrafts(d, [draft(t, { summary: 'a'.repeat(81) })]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary exceeds 80 chars`));
+});
+
 test('verify: bad skill drafts fail with skill draft / target message', () => {
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';

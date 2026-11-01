@@ -38,6 +38,13 @@ export function fromProblem(bank, from, target) {
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
+// Shared check: draft summary required, non-blank string, <= 80 chars. Rule and skill drafts both use it.
+function summaryProblem(d, out, prefix) {
+  const add = prefix ?? (m => out.push(`draft ${d.target}: ${m}`));
+  if (typeof d.summary !== 'string' || !d.summary.trim()) add('summary missing');
+  else if (d.summary.length > 80) add('summary exceeds 80 chars');
+}
+
 // Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
 function skillDraftProblems(R, d) {
   const problems = [];
@@ -48,6 +55,7 @@ function skillDraftProblems(R, d) {
   else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
   else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
   else if (!canQuoteDesc(desc)) problem('description has an apostrophe together with a double quote or backslash');
+  summaryProblem(d, problems, problem);
   if (d.from !== undefined) problem('from not allowed');
   const staged = join(R.dir, d.target);
   const existing = join(BANK, d.target);
@@ -245,10 +253,7 @@ export function verify(R, _ctx) {
                 bad.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
-            if (layer === LAYER.rule) {
-              if (typeof d.summary !== 'string' || !d.summary.trim()) bad.push(`draft ${d.target}: summary missing`);
-              else if (d.summary.length > 80) bad.push(`draft ${d.target}: summary exceeds 80 chars`);
-            }
+            if (layer === LAYER.rule) summaryProblem(d, bad);
             if (layer === LAYER.rule && d.from !== undefined) {
               const fp = fromProblem(BANK, d.from, d.target);
               if (fp) bad.push(`draft ${d.target}: ${fp}`);
