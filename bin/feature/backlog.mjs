@@ -8,6 +8,8 @@ import { isProjectName } from '../entity/project.mjs';
 import { claimKey, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, okNewId, ID_MAX, ID_TYPES } from '../entity/backlog.mjs';
 import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
+const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
+
 export function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const d = bdir(proj), p = id => itemPath(proj, id), c = id => claimPath(proj, id);
@@ -98,6 +100,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     rmSync(c(a), { force: true });
     const hasH = rmHandoff();
     console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
+    console.log(DONE_REMINDER);
     return 0;
   }
   return 2;
