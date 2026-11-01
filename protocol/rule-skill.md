@@ -7,7 +7,8 @@ Both:
 - Top line is the main order, phrased "when X, do Y", not a topic label like "# Pushback".
 - Each bullet opens with its condition and verb; a reason follows after `:`, one clause at most.
 - One instruction per bullet.
-- No incident story, run numbers, task or commit names, or inline `(source: ...)`: provenance lives in frontmatter `source:`. Keep an instance that defines the trigger itself (exact user wording, a literal token like `=word`), a reason that sets scope (when the order does not apply), and concrete values the reader acts on (env names, commands, paths).
+- No incident story, run numbers, task or commit names, or inline `(source: ...)`: provenance lives in frontmatter `source:`.
+- Keep an instance that defines the trigger itself (exact user wording, a literal token like `=word`), a reason that sets scope (when the order does not apply), and concrete values the reader acts on (env names, commands, paths).
 - A line another rule or skill already holds is removed from one of them: state each thing once.
 
 Rule only:
