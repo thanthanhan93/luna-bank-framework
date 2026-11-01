@@ -60,3 +60,19 @@ for (const [label, sample] of Object.entries(NEAR)) {
 test('secrets: assignment redacts the literal value, not a $VAR', () => {
   assert.equal(redact('password: $PASSWORD_VALUE_HERE'), 'password: $PASSWORD_VALUE_HERE');
 });
+
+const envRule = s => SECRETS.some(([l, re]) => l === 'env assignment' && re.test(s));
+
+test('secrets: env assignment flags env-style secret assignments', () => {
+  const pw = 'fakepw1', tok = 'faketok1';
+  for (const s of [`PGPASSWORD=${pw}`, `DB_PASSWORD=${pw}`, `GITHUB_TOKEN=${tok}`, `export API_KEY="${tok}"`])
+    assert.ok(envRule(s), s);
+  assert.equal(redact('x PGPASSWORD=fakepw1 y'), 'x [redacted] y');
+});
+
+test('secrets: env assignment leaves non-secrets alone', () => {
+  for (const s of ['ANTHROPIC_AUTH_TOKEN=$NINEROUTER_KEY', 'max_tokens=4096', 'key: true', 'TOKEN=<your-token>', 'KEY=${KEY}', 'MY_KEY=abc', 'password=hunter2']) {
+    assert.ok(!envRule(s), s);
+    assert.equal(redact(s), s);
+  }
+});
