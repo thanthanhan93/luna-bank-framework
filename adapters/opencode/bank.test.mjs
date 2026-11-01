@@ -61,7 +61,7 @@ test('system prompt: 30000-char global rule loads whole, no placeholder', async 
   assert.match(out, /TAIL MARK/); assert.doesNotMatch(out, /not loaded \(budget\): /); assert.doesNotMatch(out, /truncated to output cap/);
 });
 
-const count = (s, sub) =>s.split(sub).length - 1;
+const count = (s, sub) => s.split(sub).length - 1;
 
 test('system prompt: protocol heading once, before the rules part; again once after compaction; cached between', async () => {
   process.env.MEMORY_BANK = bank;
