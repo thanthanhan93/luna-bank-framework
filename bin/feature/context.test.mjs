@@ -113,6 +113,23 @@ test('index: collapses over 120 lines', () => {
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
+test('index: 118 notes + scope header + head fit the 120-line cap and show every row', () => {
+  const bank = tmp(), repo = mkrepo('p5');
+  for (let i = 0; i < 118; i++) put(bank, `knowledge/p5/n${String(i).padStart(3, '0')}.md`, note('s'));
+  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  assert.equal(o.length, 120); assert.equal(o.filter(l => l.startsWith('- n')).length, 118); assert.match(o[o.length - 1], /n117:/);
+});
+
+test('index: over the 120-line cap (header counts) collapses visibly, never drops a row silently', () => {
+  for (const n of [119, 121]) { // 119 notes + scope header + head = 121 lines
+    const bank = tmp(), repo = mkrepo('p6');
+    for (let i = 0; i < n; i++) put(bank, `knowledge/p6/n${String(i).padStart(3, '0')}.md`, note('s'));
+    const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+    assert.ok(o.length <= 120, `${n} notes: ${o.length} lines`);
+    assert.match(o.join('\n'), new RegExp(`knowledge/p6: ${n} notes`), `${n} notes: collapse line states the count`);
+  }
+});
+
 test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   const bank = tmp(), repo = mkrepo('p-ref');
   const o = run(bank, repo, 'context', 'protocol').stdout;
@@ -292,6 +309,14 @@ test('context skills keeps a 200-char description unclipped', () => {
   put(bank, 'skills/sk2/long/SKILL.md', skill('long', d));
   const r = run(bank, repo, 'context', 'skills');
   assert.ok(r.stdout.includes(`- long: ${d} (`), r.stdout);
+});
+
+test('context skills shows the real text of a block-scalar (>) description, not the marker', () => {
+  const bank = tmp(), repo = mkrepo('sk2b');
+  put(bank, 'skills/sk2b/blk/SKILL.md', skill('blk', '>\n  folded first.\n  folded second.'));
+  put(bank, 'skills/sk2b/one/SKILL.md', skill('one', 'single line'));
+  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
+  assert.deepEqual(o.slice(1), [`- blk: folded first. folded second. (${bank}/skills/sk2b/blk/SKILL.md)`, `- one: single line (${bank}/skills/sk2b/one/SKILL.md)`]);
 });
 
 test('context skills ignores global skills', () => {

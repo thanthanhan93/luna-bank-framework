@@ -423,6 +423,43 @@ test('verify: draft without staged file', () => {
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
+test('verify: rule draft summary required and <= 80 chars', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+  const draft = o => wDrafts(d, [{ target, quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid], ...o }]);
+  for (const summary of ['', '  ', undefined, 'x'.repeat(81)]) {
+    draft({ summary });
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: summary (missing|exceeds 80 chars)/);
+  }
+  draft({ summary: 'x'.repeat(80) });
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: malformed or non-array writer manifest is one clear error, not per-claim "missing"', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  for (const body of ['{not json', '{"target":"p/note-one"}']) {
+    writeFileSync(join(d, 'writer', 'manifest.json'), body);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /writer manifest: not a JSON array/);
+    assert.doesNotMatch(r.stdout, /missing from writer manifest/);
+  }
+});
+
+test('verify: malformed writer manifest fails even with no fact claims', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'claims-fact.json'), '[]');
+  writeFileSync(join(d, 'writer', 'manifest.json'), 'oops');
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /writer manifest: not a JSON array/);
+});
+
 test('verify: skip requires valid skip value and non-empty reason; skip declined is rejected', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
@@ -650,6 +687,23 @@ test('verify: valid new skill draft passes', () => {
   assert.doesNotMatch(r.stdout, /warn:/);
 });
 
+test('verify: skill draft missing summary fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  const dr = draft(t); delete dr.summary;
+  stage(t); wDrafts(d, [dr]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary missing`));
+});
+
+test('verify: skill draft summary over 80 chars fails', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t); wDrafts(d, [draft(t, { summary: 'a'.repeat(81) })]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary exceeds 80 chars`));
+});
+
 test('verify: bad skill drafts fail with skill draft / target message', () => {
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';
@@ -725,4 +779,22 @@ test('verify: skill edit removing over half the lines warns, exit unchanged', ()
   stage(t, lines(8));
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /warn:/);
+});
+
+test('verify: rule draft from must be a bank file under rules/ or skills/, not the target', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+  put(b, 'rules/p/old-rule.md', 'old\n');
+  const draft = from => [{ target, from, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid] }];
+  for (const from of ['../victim.txt', join(b, 'rules/p/old-rule.md'), target, 'rules/p/missing.md']) {
+    wDrafts(d, draft(from));
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: from /);
+  }
+  wDrafts(d, draft('rules/p/old-rule.md'));
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });

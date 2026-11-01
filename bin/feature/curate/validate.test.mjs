@@ -27,8 +27,8 @@ test('validateBatch: each error class', () => {
   for (const k of [null, undefined, 'true', 1, 0, 'false']) assert.match(val({ 'l1.md': [cand({ keep: k })] })[0], /keep must be a boolean/);
   assert.match(val({ 'l1.md': [cand({ label: 'drop' })] })[0], /label 'drop' not in fact\|lesson/);
   assert.deepEqual(val({ 'l1.md': [cand({ keep: false, scope: undefined })] }), []);
-  for (const s of ['Bad', 'p/x', null, undefined, '']) assert.match(val({ 'l1.md': [cand({ scope: s })] })[0], /fact scope .* must be <project>\|global/);
-  assert.match(val({ 'l1.md': [cand({ label: 'lesson', scope: 'Bad' })] })[0], /lesson scope/);
+  for (const s of ['has space', 'p/x', 'My_Repo/x', 'foo.js/x', null, undefined, '']) assert.match(val({ 'l1.md': [cand({ scope: s })] })[0], /fact scope .* must be <project>\|global/);
+  assert.match(val({ 'l1.md': [cand({ label: 'lesson', scope: 'has space' })] })[0], /lesson scope/);
   assert.deepEqual(val({ 'l1.md': [cand({ label: 'lesson', scope: 'global' })] }), []);
   assert.match(val({ 'l1.md': [cand({ label: 'todo', scope: 'p', intent: 'do it' })] })[0], /label 'todo' not in fact\|lesson/);
 });
@@ -84,6 +84,15 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
     assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, proj);
   }
   assert.equal(validateBatch({ 'l1.md': [cand({ scope: 'fooxjs' })] }, U, 'foo.js', () => false).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+});
+
+test('validateBatch: another project named with _, . or capitals is keep or drop, never a batch failure', () => {
+  for (const other of ['My_Repo', 'foo.js']) {
+    let r = validateBatch({ 'l1.md': [cand({ scope: other })] }, U, 'p', rel => rel === `knowledge/${other}`);
+    assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, other);
+    r = validateBatch({ 'l1.md': [cand({ label: 'lesson', scope: other })] }, U, 'p', () => false);
+    assert.deepEqual(r.errors, []); assert.deepEqual([r.cands[0].label, r.cands[0].reason], ['drop', `unknown-project:${other}`]);
+  }
 });
 
 test('validateReport: path with . or .. segment rejected', () => {

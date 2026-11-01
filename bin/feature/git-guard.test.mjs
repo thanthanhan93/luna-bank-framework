@@ -35,6 +35,28 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
 });
 
+test('git-guard: git global options before the verb do not bypass the deny', () => {
+  const repo = mkrepo('r-gopt', 'main');
+  const wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  const hook = (command, cwd) => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  const deny = /main checkout stays on main/;
+  const forms = [`git -C ${repo} checkout x`, 'git --no-pager checkout x', 'git -c k=v switch x', 'git --git-dir=.git --work-tree=. checkout x', 'git -C "a b" -p checkout x'];
+  for (const c of forms) {
+    const o = JSON.parse(hook(c, repo) || '{}');
+    assert.equal(o.hookSpecificOutput?.permissionDecision, 'deny', c);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, deny, c);
+    assert.equal(hook(c, wt), '', `worktree free: ${c}`);
+  }
+  assert.equal(hook('git -C x status', repo), '');
+  assert.equal(hook('git status -C x', repo), '');
+  assert.equal(hook('git --no-pager log --grep checkout', repo), '');
+});
+
 test('git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched', () => {
   const bank = tmp(), repo = mkrepo('wt-proj'), bd = join(bank, 'work', 'wt-proj', 'backlog');
   const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };

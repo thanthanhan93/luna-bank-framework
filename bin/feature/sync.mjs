@@ -39,9 +39,9 @@ export async function snapshotBank(msgFile = '') {
     return { code: 1, stop: true, committed: false, held: [], messages };
   }
 
-  const branchRes = await runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branchRes = await runGit(['symbolic-ref', '--short', '-q', 'HEAD']);
   const branch = branchRes.stdout.trim();
-  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+  if (branchRes.status !== 0 || !branch) {
     messages.push({ level: 'error', text: 'bank sync: detached HEAD' });
     return { code: 1, stop: true, committed: false, held: [], messages };
   }
@@ -91,9 +91,9 @@ export async function syncBank(msgFile = '') {
 
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branchRes = runGit(['symbolic-ref', '--short', '-q', 'HEAD']);
   const branch = branchRes.stdout.trim();
-  if (branchRes.status !== 0 || !branch || branch === 'HEAD') {
+  if (branchRes.status !== 0 || !branch) {
     console.error('bank sync: cannot determine current branch, push skipped');
     return 0;
   }
@@ -106,6 +106,16 @@ export async function syncBank(msgFile = '') {
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
   if (fetchRes.status !== 0) {
+    const heads = runGit(['ls-remote', '--heads', 'origin', branch]); // contact ok but no ref: fresh empty remote, first push creates the branch
+    if (heads.status === 0 && !heads.stdout.trim()) {
+      const firstRes = runGit(['push', '-u', 'origin', branch]);
+      if (firstRes.status !== 0) {
+        console.error(`bank sync: ${firstLine(firstRes)}`);
+        return 0;
+      }
+      console.log(`bank sync: pulled 0, pushed ${parseInt(runGit(['rev-list', '--count', 'HEAD']).stdout.trim(), 10) || 0}`);
+      return 0;
+    }
     const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
     console.error(`bank sync: ${errLine}`);
     return 0;

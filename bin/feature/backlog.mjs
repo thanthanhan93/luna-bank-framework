@@ -5,7 +5,7 @@ import { git, project } from '../infra/git.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, ID_TYPES } from '../entity/backlog.mjs';
+import { claimKey, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, okNewId, ID_MAX, ID_TYPES } from '../entity/backlog.mjs';
 import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
 export function backlogCmd(proj, [verb, ...args]) {
@@ -30,8 +30,8 @@ export function backlogCmd(proj, [verb, ...args]) {
     const title = positional.slice(1).join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
     if (!title) { console.error('bank: backlog add: missing <title> (an argument starting with -- is read as a flag)'); return 2; }
     if (slug(title).split('-').filter(Boolean).length > 5) { console.error('title too long: <=5 words; put the sentence in --intent'); return 2; }
-    const id = flag('--id') || `${a}-${slug(title)}`; // a = the type token
-    if (!okId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
+    const id = flag('--id') || `${a}-${slug(title, ID_MAX - a.length - 1)}`; // a = the type token; slug cut so the whole id fits ID_MAX
+    if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
     const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     const intent = (flag('--intent') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }

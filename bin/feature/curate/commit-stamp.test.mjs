@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isCuratedText } from '../../entity/log.mjs';
 import { unitHash } from './index.mjs';
-import { put, g, runT as run, stub, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
+import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
 
 test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
   const { b, id, d, A, B } = flow();
@@ -163,7 +163,7 @@ test('commit: outcome none and approved rules line', () => {
   const staged = join(d, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'apply.json'), JSON.stringify({

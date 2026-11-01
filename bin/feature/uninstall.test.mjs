@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../testkit.mjs';
@@ -150,4 +150,53 @@ test('uninstall still removes framework skill links under HOME/.claude/skills', 
   const r = run({ ...setupEnv, CLAUDE_CONFIG_DIR: cfg }, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
+});
+
+// Pi extension link: setup links ~/.pi/agent/extensions/bank.ts when ~/.pi exists (ADR 0038).
+const piSetup = () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
+  stubClaude(sd, log, 'other-plugin');
+  mkdirSync(join(home, '.pi'), { recursive: true });
+  return { home, env: mk(home, {}, `${sd}:${BASE}`), pi: join(home, '.pi/agent/extensions/bank.ts') };
+};
+
+test('uninstall removes the pi extension link created by setup', () => {
+  const { env, pi } = piSetup();
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(pi).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(pi));
+  assert.match(r.stdout, /removed .*\.pi\/agent\/extensions\/bank\.ts/);
+});
+
+test('uninstall keeps a regular file at the pi extension path', () => {
+  const { env, pi } = piSetup();
+  mkdirSync(join(pi, '..'), { recursive: true });
+  writeFileSync(pi, 'user file');
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(pi, 'utf8'), 'user file');
+  assert.match(r.stdout, /skip .*\.pi\/agent\/extensions\/bank\.ts/);
+});
+
+test('uninstall keeps a foreign symlink at the pi extension path', () => {
+  const { env, pi } = piSetup();
+  const foreign = join(tmp(), 'foreign.ts'); writeFileSync(foreign, 'x');
+  mkdirSync(join(pi, '..'), { recursive: true });
+  symlinkSync(foreign, pi);
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(pi).isSymbolicLink());
+  assert.equal(readlinkSync(pi), foreign);
+  assert.match(r.stdout, /skip .*\.pi\/agent\/extensions\/bank\.ts/);
+});
+
+test('--dry previews the pi extension removal and leaves the link', () => {
+  const { env, pi } = piSetup();
+  assert.equal(run(env, 'setup').status, 0);
+  const r = run(env, 'uninstall', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /would remove .*\.pi\/agent\/extensions\/bank\.ts/);
+  assert.ok(lstatSync(pi).isSymbolicLink());
 });

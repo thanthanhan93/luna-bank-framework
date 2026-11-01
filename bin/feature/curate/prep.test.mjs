@@ -47,6 +47,26 @@ test('prep: unit whose extract sections slice blank routes to noise (signals-les
   assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
 });
 
+test('prep: log whose sections are all `- none` routes to noise, not a batch', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- None.\nFacts:\n- NONE\nOpen:\n- next\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, []);
+  assert.deepEqual(u.noise, [A]);
+  assert.match(r.stdout, /0 units in 0 batches, 1 noise/);
+});
+
+test('prep: log with one real fact line among `- none` sections stays a unit', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0200-a.md';
+  put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nFailures:\n- none\nLessons:\n- none\nFacts:\n- real fact (source: x:1)\nOpen:\n- none\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: null }]);
+  assert.deepEqual(u.noise, []);
+  assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+});
+
 test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');

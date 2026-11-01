@@ -14,6 +14,8 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
 const TIMEOUT_MS = 5000;
+// `context rules` prints bin/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
+const NO_BANK_PREFIX = 'bank: no bank at ';
 
 // mirrors bin/infra/roots.mjs BANK (process boundary: no import): $MEMORY_BANK > realpath ~/.config/luna-bank/bank > ~/bank.
 // A function, read per call: MEMORY_BANK may change between calls (tests).
@@ -99,7 +101,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
         bankFn(['context', 'rules', '--global']), bankFn(['context', 'index']),
         bankFn(['context', 'skills']),
       ]);
-      cached = [glossary, protocol, rules, index, skills].filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
+      cached = [glossary, protocol, rules, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');
