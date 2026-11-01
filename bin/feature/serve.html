@@ -1772,7 +1772,7 @@ function dashItem(f, extra) {
 }
 
 const fmt = n => n.toLocaleString('en-US');
-const CTX_LIMIT = 20000, CTX_SUB = { rules: 'global + project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
 function checkCard(c) {
@@ -1791,7 +1791,7 @@ function checkCard(c) {
     num.append(` / ${fmt(CTX_LIMIT)}`);
     row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
   }
-  card.append(bars, el('div', `shared by every scope: glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
+  card.append(bars, el('div', `always loaded, no switch: global rules ${fmt(c.shared.globalRules)} \u00b7 global skills ${fmt(c.shared.globalSkills)} \u00b7 glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
   if (msgs.length) {
     const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);
@@ -1807,7 +1807,7 @@ function contextCard(x, onChange) {
   badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
   head.append(el('div', 'Session context', 'dash-card-label'), badges);
   card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
-  let total = x.shared.glossary + x.shared.protocol, saved = 0;
+  let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
   for (const n of x.switchable) {
     const off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
     t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', n);
@@ -1816,8 +1816,8 @@ function contextCard(x, onChange) {
     row.append(t, info, el('div', fmt(x.chars[n]), 'sw-chars')); card.append(row);
     if (off) saved += x.chars[n]; else total += x.chars[n];
   }
-  for (const n of ['glossary', 'protocol']) {
-    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', n, 'sw-name'), el('div', 'no switch', 'sw-sub'));
+  for (const [n, label, sub] of [['globalRules', 'global rules', 'no switch: loaded from ~/.claude/rules/bank'], ['globalSkills', 'global skills', 'no switch: descriptions linked into ~/.claude/skills'], ['glossary', 'glossary', 'no switch'], ['protocol', 'protocol', 'no switch']]) {
+    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', label, 'sw-name'), el('div', sub, 'sw-sub'));
     row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
   }
   const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');

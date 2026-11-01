@@ -453,12 +453,15 @@ test('check warns, never fails, when rules + index + skills pass 20000', () => {
   assert.doesNotMatch(u.stdout, /context total/);
 });
 
-test('check total skips blocks switched off with `context off`', () => {
-  const bank = tmp();
+test('check total skips the project rules switched off, keeps global rules', () => {
+  const bank = tmp(), repo = mkrepo('p');
   put(bank, 'rules/global/big.md', FM + 'x'.repeat(20001));
-  assert.match(checkIn(bank, tmp()).stdout, /context total \(global\)/);
+  put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
+  const total = out => +out.match(/context total \(p\): rules \+ index \+ skills (\d+) chars/)[1];
+  const on = total(checkIn(bank, repo).stdout);
   put(bank, '.cache/context-off', 'rules\n');
-  assert.doesNotMatch(checkIn(bank, tmp()).stdout, /context total/);
+  const off = total(checkIn(bank, repo).stdout);
+  assert.equal(on - off, 500); // the project rule bodies only; global rules have no switch
 });
 
 test('check total is rule bodies + index + skills only', () => {
