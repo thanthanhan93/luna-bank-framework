@@ -305,6 +305,17 @@ test('backlog add: type token required, unknown type, <=5 word title, --id overr
   assert.equal(existsSync(join(bank, 'work/bl14/backlog/custom-id.md')), true);
 });
 
+test('backlog add: --id over 60 chars exits 2 and writes no file; 60 chars works', () => {
+  const bank = tmp(), repo = mkrepo('bl15');
+  const long = 'a'.repeat(61);
+  const r = run(bank, repo, 'backlog', 'add', 'fix', 'Long', '--id', long);
+  assert.equal(r.status, 2); assert.match(r.stderr, /bad id/);
+  assert.equal(existsSync(join(bank, `work/bl15/backlog/${long}.md`)), false);
+  const ok = 'b'.repeat(60);
+  const k = run(bank, repo, 'backlog', 'add', 'fix', 'Ok', '--id', ok);
+  assert.equal(k.status, 0); assert.equal(k.stdout.trim(), ok);
+});
+
 
 test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
   const bank = tmp();
