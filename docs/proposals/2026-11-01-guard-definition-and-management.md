@@ -1,6 +1,6 @@
 # Guard: definition and management
 
-Status: spec edits pending (approved proposal first; glossary, protocol and spec files are written only after approval).
+Status: approved by the user 2026-11-01; glossary entry, protocol `## Guards` and `docs/spec/memory/guards.md` written.
 Date: 2026-11-01.
 Amends: [ADR 0032](../adr/0032-memory-bank.md) (`docs/adr/0032-memory-bank.md`): a fifth bank layer `guards/<scope>/<id>/` beside rules, knowledge, work, skills.
 Backlog: `define-guard-hooks-that-enforce-rule-or-skill-instructions`.
