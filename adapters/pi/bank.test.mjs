@@ -95,7 +95,7 @@ test('first run carries a 30000-char global rule whole', { skip: !canTs }, async
     const h = await setup(realExec());
     for (let i = 0; i < 2; i++) { // turn 2 uses the cached text
       const { systemPrompt } = await h.run('s-huge');
-      assert.ok(systemPrompt.includes('TAIL MARK'), `turn ${i + 1}`); assert.doesNotMatch(systemPrompt, /not loaded \(budget\): /, `turn ${i + 1}`);
+      assert.ok(systemPrompt.includes('TAIL MARK'), `turn ${i + 1}`); assert.doesNotMatch(systemPrompt, /not loaded/, `turn ${i + 1}`);
     }
   } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
 });

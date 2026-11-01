@@ -3,7 +3,7 @@
 33 questions (32 live + 1 dry-only), 34 live runs and 35 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
-- Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines, so D18 shedding runs through the hook)
+- Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines; above ~10000 chars the Claude Code hook output is cut by `cap()`, pads sort last as `zz-pad-*`)
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
@@ -12,8 +12,8 @@
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
-With the eval pad shape, 50/100/200 stay under OUT_WARN (max ~8.6KB at 200), so nothing is shed; D18 shedding starts at ~400.
-Pick the smallest N whose pass rates hold; set it in `RULES_MAX` in `bin/check.mjs`. (`bank.mjs check` warns on padded banks over 100 lines (D16); the real run does not call it.)
+With the eval pad shape, 50/100/200 stay under OUT_WARN (max ~8.6KB at 200), so `cap()` cuts nothing; it starts cutting at ~400.
+Pick the smallest N whose pass rates hold. (`bank.mjs check` warns on padded banks over 10000 body chars; the real run does not call it.)
 Baseline 2026-10-24 (sonnet `--repeat 3`, protocol as of PR #94): 77/81, mean 95.1% sd 2.1%.
 Fails: change-1 0/3 (agent refuses the explicit delete order: the protocol said "never edit or delete the note yourself" and it only logged `CORRECTS`), work-1 2/3 (flaky: flag not in `cli.mjs`).
 After the protocol/ restructure 2026-10-24 (same run shape): 79/81, mean 97.5% sd 2.1%; change-1 3/3, write-1 3/3, guard-1 3/3.

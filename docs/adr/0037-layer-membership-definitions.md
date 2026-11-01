@@ -6,7 +6,7 @@
 
 ## Context
 
-The bank's three layers have three load mechanisms and therefore three costs. Rules load at every session start: every rule taxes every session, and overflow rules are reduced to a "not loaded (budget)" path stub (`check` warns). Skills cost a description line at every session start; the body loads only at match. Knowledge notes never load into context: at rest each costs one line of a finite INDEX budget, found later by search.
+The bank's three layers have three load mechanisms and therefore three costs. Rules load at every session start: every rule taxes every session (`check` warns above 10000 body chars per scope). Skills cost a description line at every session start; the body loads only at match. Knowledge notes never load into context: at rest each costs one line of a finite INDEX budget, found later by search.
 
 Membership must be priced against that cost, and stated as an intrinsic, checkable property of the candidate — not as its origin story, not as a prediction of its usefulness, and never as the negation of a rejected idea: each of those imports a judgement the layer cannot afford.
 

@@ -20,7 +20,7 @@ export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { retu
 export const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 export const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 export const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
-export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); opencode `rules --global` passes OC_MAX (no per-command hook cap; check bounds rules+index total)
+export const cap = (s, max = OUT_MAX) => { // must stay < max chars (check fails at >=); `rules --global` is not capped (no per-command hook cap on opencode and pi)
   if (s.length < max) return s;
   let n = max - 40;
   if (/[\ud800-\udbff]/.test(s[n - 1])) n--;
