@@ -1,12 +1,12 @@
 // Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLine()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
 import { statSync, existsSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
-import { git, project } from '../infra/git.mjs';
+import { project } from '../infra/git.mjs';
 import { dirs, mds, load2 } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { logDate, logSlug, isCuratedText, curatedTokens, closedMs, startedMs, OUTCOME_RE } from './log.mjs';
+import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000;
@@ -34,29 +34,25 @@ export function logState(fullPath, f, p, now = Date.now()) {
 }
 
 const DAY = 864e5, RECENT_MAX = 400;
-// Per project, the logs and stubs touched in the last `days` days, newest first (the current project first). deep: also read curate commit outcomes from git.
-export function recentData(days, deep = true) {
+// Per project, the logs and stubs touched in the last `days` days, newest first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).
+export function recentData(days) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
     const file = join(BANK, 'work', p, 'log', f);
-    const ft = load2(file);
-    let t = isStub(f) ? closedMs(ft) || startedMs(ft) : closedMs(ft), approx = false; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
-    if (!t) { try { t = statSync(file).mtimeMs; } catch { continue; } approx = true; }
+    const ft = load2(file), stub = isStub(f), closed = closedMs(ft);
+    let t = stub ? closed || startedMs(ft) : closed, approx = false, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
+    try { mtimeMs = statSync(file).mtimeMs; } catch { continue; }
+    if (!t) { t = mtimeMs; approx = true; }
     const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, approx, f, stub: isStub(f), noise: isStub(f) && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur });
+    if (t >= since) add(p, { t, approx, f, stub, noise: stub && stubNoise(ft), state: cur ? 'curated' : 'uncurated', open: file, run: cur, openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
   }
-  let outcomes = {};
-  const anyCur = Object.values(byProj).some(es => es.some(e => e.run));
-  if (deep && anyCur) for (const b of git('-C', BANK, 'log', `--since=${new Date(since).toISOString()}`, '--grep=^curate:', '--format=%x01%B').split('\x01').reverse())
-    for (const l of b.split('\n')) { const m = l.match(OUTCOME_RE); if (m) outcomes[basename(m[1])] = m[2].trim(); }
-  for (const es of Object.values(byProj)) for (const e of es) if (e.run) e.outcome = outcomes[e.f] || `run ${e.run}`;
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.t - a.t) }));
 }
 // One-line recent summary for SessionStart (`context works`), at most RECENT_MAX chars; '' when no logs in the window.
 export function recentLine(days = 2) {
-  const head = `Recent session logs (last ${days}d, newest first; \`bank recent\` shows paths and curate state): `; let stubs = 0, s = '', dropped = 0, full = true;
-  for (const { proj, entries } of recentData(days, false)) {
+  const head = `Recent session logs (last ${days}d, newest first; \`bank recent\` shows times and open or closed state): `; let stubs = 0, s = '', dropped = 0, full = true;
+  for (const { proj, entries } of recentData(days)) {
     stubs += entries.filter(e => e.stub && !e.noise).length;
     const sl = entries.filter(e => !e.stub).map(e => logSlug(e.f)), shown = sl.slice(0, 5);
     shown.forEach((x, i) => {

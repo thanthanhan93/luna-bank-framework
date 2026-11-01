@@ -39,13 +39,24 @@ export const claimedBy = (proj, owner) => {
     && readFileSync(join(d, f), 'utf8').trim() === owner);
   return f ? f.slice(0, -6) : '';
 };
+const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
 // { id, title, intent } of the open item claimed by branch b, else null. No item for a missing branch: '', '?' and 'HEAD' are placeholders, not branch names.
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;
   const id = claimedBy(proj, b);
   if (!id) return null;
   const body = load(itemPath(proj, id))?.body || '';
-  return { id, title: body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id, intent: body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '' };
+  return { id, title: body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id, intent: intentOf(body) };
+};
+// Intent of item id, open or closed (newest done/ file); '' when the item is gone.
+export const itemIntent = (proj, id) => {
+  let p = isOpen(proj, id) ? load(itemPath(proj, id)) : null; // isOpen first: load() warns on a missing file
+  if (!p) {
+    const d = join(bdir(proj), 'done'), re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
+    const n = (existsSync(d) ? readdirSync(d) : []).filter(x => re.test(x)).sort().pop();
+    p = n ? load(join(d, n)) : null;
+  }
+  return p ? intentOf(p.body) : '';
 };
 // bank-relative path -> { proj, done } when inside a project backlog (done = under done/), else null
 export const backlogOf = rel => {

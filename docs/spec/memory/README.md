@@ -55,7 +55,7 @@ knowledge/<project>/<slug>.md             # facts, decisions for one project (ex
 curate/decisions.jsonl                    # /curate decision ledger: user declines + drafter/writer skips; committed, never loaded, not indexed
 ```
 
-`recent [--days N]`: read-only timeline of sessions across projects (uncurated and curated logs on disk, curated ones with their curate outcome from `curate:` commits, stubs as pointer, project git log).
+`recent [--days N]`: read-only timeline of session logs across projects, newest open time first: open time, close time (`curated, no close time` for a curated log without `closed:`, else `open <age since last edit>`), slug, and the Intent of the backlog item the log names; stubs, curate state and git commits are not listed.
 Default 2 days, current project first.
 Session-start context prints one `Recent session logs (last 2d, ...): ...` slug line, with `+N more` for hidden logs and `+N stubs (auto-written placeholders)` (from `context works`).
 

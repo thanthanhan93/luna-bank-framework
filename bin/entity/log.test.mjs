@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unitHash, parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs, OUTCOME_RE, curatedTokens, isCuratedText, stampCurated } from './log.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs, curatedTokens, isCuratedText, stampCurated } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -33,10 +33,6 @@ test('setClosedFrontmatter / closedMs: closed stamp round trip', () => {
   assert.equal(parse(setClosedFrontmatter(t, '2026-10-25T00:00:00.000Z')).fm.closed, '2026-10-25T00:00:00.000Z');
 });
 
-test('OUTCOME_RE: plain, dash-prefixed and arrow forms', () => {
-  for (const l of ['a.md -> x', '- a.md -> x', 'a.md → x']) assert.equal(l.match(OUTCOME_RE)?.[2], 'x', l);
-  assert.equal('a.md x'.match(OUTCOME_RE), null);
-});
 
 test('curatedTokens: split the curated: value, tolerate missing frontmatter', () => {
   assert.deepEqual(curatedTokens({ curated: 'run1 0123456789ab' }), ['run1', '0123456789ab']);

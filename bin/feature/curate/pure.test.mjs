@@ -85,7 +85,7 @@ test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps r
   assert.doesNotMatch(out[0], /rules:SKILL|rules:x/);
 });
 
-test('logs() count and recent skip curated; check lint skips curated logs; stubRun drops curated on changed signals', () => {
+test('logs() count skips curated, recent lists both (curated one is not open); check lint skips curated logs; stubRun drops curated on changed signals', () => {
   const b = mkbank(), repo = mkrepo('cur');
   put(b, 'work/cur/log/2026-10-20-0900-new.md', 'x\n', 60); put(b, 'work/cur/log/2026-10-20-0901-old.md', '---\ncurated: r1\n---\nx\n', 60);
   put(b, 'work/cur/log/2026-10-20-0902-stub-abcd1234.md', '---\ncurated: r1\n---\n# stub\n', 60);
@@ -94,7 +94,7 @@ test('logs() count and recent skip curated; check lint skips curated logs; stubR
   const ck = spawnSync('node', [SCRIPT, 'check'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
   assert.match(ck, /warn: work\/cur\/log\/2026-10-20-0900-new\.md headings/); assert.doesNotMatch(ck, /0901-old/);
   const rc = spawnSync('node', [SCRIPT, 'recent', '--days', '30'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
-  assert.match(rc, /old {2}\[curated\]/); assert.match(rc, /curated: run r1/); assert.match(rc, /new {2}\[uncurated\]/);
+  assert.match(rc, /curated, no close time {2}old$/m); assert.match(rc, /open \d+m {2}new$/m); assert.doesNotMatch(rc, /\[curated\]|curated: run/); // both listed; curated one is not called open
   // stubRun: rewrite with changed signals drops the marker (new content to curate; unchanged case in its own test)
   const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
   const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
