@@ -82,6 +82,7 @@ Current: layers are folders under `bin/` (`cmd` → `feature` → `entity` → `
 `bin/map.test.mjs` derives each file's layer from its folder: `structure[imports]` (direction, no cycles), `structure[root]`, `structure[tools]` (`tools/` imports `bin/infra` only), `structure[hotpath]` (hot features reach only entity, infra, source), `structure[hotpath-registry]` (`bin/registry.mjs` imports no cmd statically), `structure[cmd-thin]` (cmd descriptors import only `bin/feature/`), `structure[boundary]` (adapters and hooks never import `bin/`), `structure[owners]`.
 `structure[layers]` fails on a hand-written layer-name array outside `bin/entity/layers.mjs`.
 Rules for new code are in `rules/CODING_STANDARDS.md`.
+Dependency diagram (layers, import counts per layer pair, process boundary): `docs/overview/08-code-dependencies.html`.
 Decisions, target tree, migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
 
 ## Entry points and external dependencies
