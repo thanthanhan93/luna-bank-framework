@@ -17,7 +17,7 @@ test('pull-main: gh pr merge in a worktree fast-forwards the main checkout', () 
   const { main, wt } = fixture();
   const n = note(hook('gh pr merge 12 --squash', wt));
   assert.equal(n.hookEventName, 'PostToolUse');
-  assert.match(n.additionalContext, /pulled main checkout/);
+  assert.match(n.additionalContext, /pulled main in the main checkout/);
   assert.equal(log(main), 'merged pr');
 });
 
@@ -32,6 +32,8 @@ test('pull-main: gh-axi pr merge and a chained command also pull', () => {
 test('pull-main: other commands, other tools and bad JSON do nothing', () => {
   const { main, wt } = fixture();
   assert.equal(hook('gh pr view 12', wt), '');
+  assert.equal(hook('echo "run gh pr merge later"', wt), '', 'text that only mentions the command');
+  assert.equal(hook('grep -n "gh pr merge" README.md', wt), '');
   assert.equal(hook('gh pr merge 12', wt, 'Edit'), '');
   assert.equal(spawnSync('node', [SCRIPT, 'pull-main'], { input: '{bad', encoding: 'utf8' }).stdout, '');
   assert.notEqual(log(main), 'merged pr');
@@ -46,10 +48,24 @@ test('pull-main: a dirty main checkout is left alone with a one-line note', () =
   assert.equal(readFileSync(join(main, 'f.txt'), 'utf8'), 'dirty');
 });
 
-test('pull-main: a main that cannot fast-forward is reported, not merged', () => {
+test('pull-main: a main that cannot fast-forward is reported with git\'s error, not merged', () => {
   const { main, wt } = fixture();
   g(main, 'commit', '-q', '--allow-empty', '-m', 'diverged');
   const n = note(hook('gh pr merge 12', wt));
-  assert.match(n.additionalContext, /not updated/);
+  assert.match(n.additionalContext, /not updated after the merge \(.*fast-forward/);
   assert.equal(log(main), 'diverged');
+});
+
+test('pull-main: a detached main checkout is reported, not pulled', () => {
+  const { main, wt } = fixture();
+  g(main, 'checkout', '-q', '--detach');
+  const n = note(hook('gh pr merge 12', wt));
+  assert.match(n.additionalContext, /not updated after the merge \(detached HEAD\)/);
+});
+
+test('pull-main: a main checkout on another branch says which branch it pulled', () => {
+  const { main, wt } = fixture();
+  g(main, 'checkout', '-q', '-b', 'side', '--track', 'origin/main');
+  const n = note(hook('gh pr merge 12', wt));
+  assert.match(n.additionalContext, /pulled side in the main checkout/);
 });
