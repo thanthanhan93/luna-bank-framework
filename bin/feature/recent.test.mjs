@@ -67,27 +67,66 @@ test('recent: deleted log in a logs: snapshot commit is not listed (no branch sc
   assert.doesNotMatch(c, /snap-gone/); assert.doesNotMatch(c, /^Recent session logs \(/m);
 });
 
-test('recent: context line format, stubs only counted, omitted when empty, bad --days', () => {
+const HEAD = 'Recent session logs (last 2d, newest open time first, max 10; run `bank recent` for the full list, open/closed state and each task\'s Intent):';
+const block = out => out.split('\n\n').find(x => x.startsWith('Recent session logs ('))?.trimEnd() ?? ''; // the block ends at the next blank line
+const stubText = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: aaaa1111\n';
+
+test('recent: context block has the header, per-project per-log lines, no stub count; omitted when empty; bad --days', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /^Recent session logs \(/m);
-  put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'x\n'); put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
-  put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', 'x\n');
-  const c = run(bank, repo, 'context', 'works').stdout;
-  assert.match(c, /^Recent session logs \(last 2d, newest first; `bank recent` shows times and open or closed state\): cur: (alpha, beta|beta, alpha); zzz: gamma; \+1 stubs \(auto-written placeholders\)$/m);
-  assert.doesNotMatch(c, /stub-aaaa1111/);
-  for (let i = 0; i < 40; i++) put(bank, `work/cur/log/2026-10-21-1100-${'long'.repeat(8)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
-  assert.ok(l.length < 420); assert.match(l, /zzz: gamma/); assert.match(l, /, \+\d+ more; /);
-  for (const x of l.match(/(long)+\d*/g) || []) assert.match(x, /^(long){8}\d\d?$/);
+  assert.equal(block(run(bank, repo, 'context', 'works').stdout), '');
+  put(bank, 'work/cur/backlog/item-open.md', '# t\nIntent: finish the thing\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'Done:\n- x (backlog item-open)\n');
+  put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
+  put(bank, 'work/cur/log/2026-10-21-1100-gone.md', 'Done:\n- x (backlog item-gone)\n');
+  put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', stubText);
+  const c = run(bank, repo, 'context', 'works').stdout, b = block(c).split('\n');
+  assert.equal(b[0], HEAD);
+  assert.deepEqual(b.slice(1).map(l => l.replace(/ open \d+[mhd]\w*/, ' open AGE')), [
+    'cur:',
+    '  10-21 11:00 -> open AGE  gone',
+    '  10-21 10:00 -> open AGE  beta',
+    '  10-21 09:00 -> open AGE  alpha',
+    '      intent: finish the thing (backlog item-open)',
+    'zzz:',
+    '  10-21 10:00 -> open AGE  gamma',
+  ]);
+  assert.doesNotMatch(c, /stub/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
   assert.equal(run(bank, repo, 'recent', '--days').status, 2);
 });
 
-test('recent: line caps with +N more across projects', () => {
+test('recent: context block shows at most 10 logs across projects, `…N more (bank recent)` only when logs are hidden', () => {
+  const bank = mkbank(), repo = mkrepo('cur'), count = o => o.split('\n').filter(l => /^ {2}\d\d-\d\d /.test(l)).length;
+  for (let i = 0; i < 10; i++) put(bank, `work/cur/log/2026-10-21-10${String(i).padStart(2, '0')}-log${i}.md`, 'x\n');
+  let o = run(bank, repo, 'context', 'works').stdout;
+  assert.equal(count(block(o)), 10); assert.doesNotMatch(block(o), /more/);
+  for (let p = 0; p < 2; p++) put(bank, `work/p${p}/log/2026-10-21-1100-other${p}.md`, 'x\n');
+  o = run(bank, repo, 'context', 'works').stdout;
+  assert.equal(count(block(o)), 10); assert.equal(block(o).split('\n').pop(), '…2 more (bank recent)');
+  assert.match(block(o), /^cur:$/m); assert.doesNotMatch(block(o), /^p\d:$/m); // the current project fills the 10, later projects get no header
+  assert.equal(count(run(bank, repo, 'recent').stdout), 12);
+});
+
+test('recent: the context block shows the same log text as `bank recent`', () => {
   const bank = mkbank(), repo = mkrepo('cur');
-  for (let p = 0; p < 12; p++) for (let i = 0; i < 3; i++) put(bank, `work/p${String(p).padStart(2, '0')}/log/2026-10-21-1100-${'slug'.repeat(6)}${i}.md`, 'x\n');
-  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
-  assert.ok(l.length < 420); assert.match(l, /; \+\d+ more logs$/);
+  put(bank, 'work/cur/backlog/item-open.md', '# t\nIntent: same text\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-a-tagged.md', `---\nclosed: ${ago(0.2)}\n---\nDone:\n- x (backlog item-open)\n`);
+  put(bank, 'work/cur/log/2026-10-21-0901-b-plain.md', 'x\n');
+  put(bank, 'work/aaa/log/2026-10-21-0902-c-other.md', '---\ncurated: r1\n---\nx\n');
+  const lines = s => s.split('\n').filter(l => /^ {2,}\S|^\S+:$/.test(l) && !/^(recent|Recent session logs) \(/.test(l));
+  const r = lines(run(bank, repo, 'recent').stdout), c = lines(block(run(bank, repo, 'context', 'works').stdout));
+  assert.ok(r.length >= 6); assert.deepEqual(c, r);
+});
+
+test('recent: a log opened earlier but closed later sorts below a log opened later; an item only in backlog/done prints its Intent, in recent and the context block', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  put(bank, 'work/cur/backlog/done/item-done-2026-10-01.md', '# t\nIntent: shipped thing\nTodo:\n');
+  put(bank, 'work/cur/log/2026-10-21-0900-early-closed-late.md', `---\nclosed: ${new Date().toISOString()}\n---\nDone:\n- x (backlog item-done)\n`);
+  put(bank, 'work/cur/log/2026-10-21-1000-later-open.md', 'x\n');
+  for (const s of [run(bank, repo, 'recent').stdout, block(run(bank, repo, 'context', 'works').stdout)]) {
+    assert.ok(s.indexOf('later-open') >= 0 && s.indexOf('later-open') < s.indexOf('early-closed-late'), s);
+    assert.match(s, /^ {2}10-21 09:00 -> (\d\d-\d\d )?\d\d:\d\d closed {2}early-closed-late\n {6}intent: shipped thing \(backlog item-done\)$/m);
+  }
 });
 
 test('recent: order is open time desc, same minute by name desc, in both recent and the context works line', () => {
@@ -101,6 +140,6 @@ test('recent: order is open time desc, same minute by name desc, in both recent 
   const r = run(bank, repo, 'recent', '--days', '30');
   assert.equal(r.status, 0);
   assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
-  const l = run(bank, repo, 'context', 'works').stdout.match(/^Recent session logs \(.*$/m)[0];
+  const l = block(run(bank, repo, 'context', 'works').stdout);
   assert.ok(ordered(l), `context order: ${l}`);
 });
