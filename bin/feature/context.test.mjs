@@ -94,11 +94,11 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x'); put(bank, `work/p1/log/${day}-0900-recent.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
-  assert.doesNotMatch(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /session logs not curated/); assert.doesNotMatch(o, /Claimed by this branch/); assert.doesNotMatch(o, /^recent \(/m);
+  assert.doesNotMatch(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /session logs not curated/); assert.doesNotMatch(o, /Claimed by this branch/); assert.doesNotMatch(o, /^Recent session logs \(/m);
   const w = run(bank, repo, 'context', 'works').stdout;
   assert.equal(w.split('# Bank works').length, 2); assert.match(w, /BACKLOG_ITEM/);
   assert.match(w, /\d+ session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
-  const [c, n, l, r] = ['Claimed by this branch', 'session logs not curated', 'Backlog (', 'recent (2d)'].map(s => w.indexOf(s));
+  const [c, n, l, r] = ['Claimed by this branch', 'session logs not curated', 'Backlog (', 'Recent session logs'].map(s => w.indexOf(s));
   assert.ok(c >= 0 && c < n && n < l && l < r, `order ${[c, n, l, r]}`);
 });
 
@@ -107,7 +107,7 @@ test('works: non-git cwd prints the recent line only, exit 0', () => {
   put(bank, 'work/wp/backlog/item.md', '# ITEM\n');
   put(bank, 'work/wp/log/2026-03-02-a.md', 'x'); put(bank, 'work/wp/log/2026-02-01-b.md', 'x'); put(bank, `work/wp/log/${day}-0900-recent.md`, 'x');
   const r = run(bank, tmp(), 'context', 'works');
-  assert.equal(r.status, 0); assert.match(r.stdout, /^recent \(/m); assert.match(r.stdout, /# Bank works/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /^Recent session logs \(/m); assert.match(r.stdout, /# Bank works/);
   assert.doesNotMatch(r.stdout, /Backlog \(/); assert.doesNotMatch(r.stdout, /session logs not curated/); assert.doesNotMatch(r.stdout, /Claimed by this branch/);
 });
 
@@ -420,11 +420,11 @@ test('context rules loads all rules', () => {
   assert.equal(r.status, 0);
   for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
   assert.doesNotMatch(o, /not loaded/);
-  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^recent \(|session logs not curated/m); // work state is in `context works`, never in rules
+  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^Recent session logs \(|session logs not curated/m); // work state is in `context works`, never in rules
   assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
   assert.equal(w.status, 0);
-  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb', 'recent (']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
+  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb', 'Recent session logs (']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
   assert.doesNotMatch(w.stdout, /RULE-|not loaded/);
 });
 
@@ -439,7 +439,7 @@ test('context rules loads 340 one-line rules', () => {
   assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/); // work state is in `context works`
   assert.ok(o.length > 8000 && o.length < 10000, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works').stdout;
-  assert.match(w, /CLAIMED-BODY/); assert.match(w, /Run curate now/);
+  assert.match(w, /CLAIMED-BODY/); assert.doesNotMatch(w, /Run curate now/);
 });
 
 test('context rules loads 125 plain rules', () => {

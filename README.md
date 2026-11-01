@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, open items list, curate nudge, recent line), and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, open items list, uncurated count, recent line), and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -16,7 +16,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session start: load memory** | | | |
 | `context protocol` | the protocol (`protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills), own 10k cap | SessionStart hook | `context` hook |
 | `context rules` | global + project rules only, every rule in full (nothing is shed; `check` warns when bodies pass 10000 chars) | SessionStart hook | `context` hook |
-| `context works` | claimed item in full, curate nudge, backlog list, `recent` slug line; own 10k cap, no shed | SessionStart hook | `context` hook |
+| `context works` | claimed item in full, uncurated count, backlog list, `recent` slug line; own 10k cap, no shed | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
@@ -32,7 +32,6 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
-| curate nudge | ≥5 uncurated logs (stubs not counted) → agent asks "Run curate now? (y/n)" | yes | yes |
 | `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |

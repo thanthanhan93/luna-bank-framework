@@ -1,6 +1,6 @@
 ---
 name: curate
-description: Curate session logs into memory bank entries. Run only on /curate, an explicit request to curate, or yes to "Run curate now?"; the session-start nudge alone is not a trigger.
+description: Curate session logs into memory bank entries. Run only on /curate, or an explicit request to curate; the session-start count line alone is not a trigger.
 disable-model-invocation: true
 ---
 
