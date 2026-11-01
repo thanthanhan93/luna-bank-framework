@@ -564,9 +564,9 @@ test('context off/on/status: switch gates rules, works, index, skills; glossary 
   put(bank, 'knowledge/swp/n.md', note('a note'));
   const out = sub => run(bank, repo, 'context', sub).stdout, ctl = (...a) => run(bank, repo, 'context', ...a);
   assert.match(out('index'), /a note/);
-  assert.match(ctl('status').stdout, /off: none; on: rules, works, index, skills/);
+  assert.match(ctl('status').stdout, /off: none; on: rules, index, skills, works/);
   const r = ctl('off', 'index', 'works');
-  assert.equal(r.status, 0); assert.match(r.stdout, /off: works, index; on: rules, skills; applies at the next/);
+  assert.equal(r.status, 0); assert.match(r.stdout, /off: index, works; on: rules, skills; applies at the next/);
   assert.equal(out('index'), ''); assert.equal(out('works'), '');
   assert.match(out('rules'), /PROJECT RULE/); // rules still on
   assert.match(out('glossary'), /# Bank glossary/); assert.match(out('protocol'), /# Memory bank protocol/);
