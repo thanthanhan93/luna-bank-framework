@@ -1,8 +1,7 @@
 // Session-start context output (rules, works, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, NO_BANK, ROOT, OUT_MAX } from '../infra/roots.mjs';
+import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
@@ -12,8 +11,8 @@ import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
 
-// Context budgets: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_MAX (check-only) lives in bin/feature/check.mjs.
-export const INDEX_MAX = 120, SKILLS_MAX = 40, OUT_WARN = 9000, OC_MAX = 28000;
+// Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
+export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
 const ITEM_WARN = 20, BACKLOG_MAX = 30, CURATE_AT = 5; // internal to worksOutput
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
@@ -28,25 +27,10 @@ export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 export function rulesOutput(proj, global = false) {
   const out = [];
-  if (global) for (const [rel, p] of rulesOf('global')) out.push({ t: p.body.trim(), rel });
-  if (proj) for (const [rel, p] of rulesOf(proj)) out.push({ t: p.body.trim(), rel });
-  const HEAD = '# Bank rules (loaded at session start)';
-  const join_ = () => { const b = out.filter(x => x.t).map(x => x.t).join('\n\n'); return b ? `${HEAD}\n\n${b}\n` : '\n'; };
-  // D18 budget: CC hook OUT_WARN (protocol and works have their own hooks); opencode OC_MAX minus the index, skills, protocol, glossary and works outputs (each capped at OUT_MAX), so glossary + protocol + rules --global + works + index + skills stays under OC_MAX (check fails there)
-  const budget = global ? OC_MAX - Math.min(indexOutput(proj).length, OUT_MAX) - Math.min(skillsOutput(proj).length, OUT_MAX) - Math.min(protocolOutput().length, OUT_MAX) - Math.min(glossaryOutput().length, OUT_MAX) - Math.min(worksOutput(proj).length, OUT_MAX) : OUT_WARN;
-  if (join_().length < budget) return join_();
-  const rules = out;
-  for (const x of rules) { x.body = x.t; x.ph = `not loaded (budget): ${join(BANK, x.rel)} - Read it when relevant`; }
-  // one pass in rule order: body if it fits, else its placeholder, else collapsed to one line per dir; later rules stay collapsed (reserved room) until decided
-  const st = rules.map(() => 'col');
-  const apply = () => {
-    const by = new Map();
-    rules.forEach((x, i) => { x.t = st[i] === 'body' ? x.body : st[i] === 'ph' ? x.ph : ''; if (st[i] === 'col') { const d = dirname(join(BANK, x.rel)); by.set(d, [...(by.get(d) || []), x]); } });
-    for (const [d, xs] of by) xs[0].t = `${xs.length} rules not loaded (budget): ${d}/ - Read the ones relevant`;
-  };
-  for (let i = 0; i < rules.length; i++) for (const k of ['body', 'ph']) { st[i] = k; apply(); if (join_().length < budget) break; st[i] = 'col'; }
-  apply();
-  return join_();
+  if (global) for (const [, p] of rulesOf('global')) out.push(p.body.trim());
+  if (proj) for (const [, p] of rulesOf(proj)) out.push(p.body.trim());
+  const b = out.filter(Boolean).join('\n\n');
+  return b ? `# Bank rules (loaded at session start)\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
 // Work state at session start (own hook, own cap, no shed): claimed item(s), curate nudge, backlog list, recent line. Falsy proj: the recent line only.
@@ -142,7 +126,7 @@ export async function contextMain([sub, ...rest]) {
   try {
     const p = project();
     if (sub === 'rules') {
-      process.stdout.write((rest.includes('--global') ? cap(rulesOutput(p, true), OC_MAX) : cap(rulesOutput(p))));
+      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : cap(rulesOutput(p)));
     } else if (sub === 'works') process.stdout.write(cap(worksOutput(p)));
     else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));

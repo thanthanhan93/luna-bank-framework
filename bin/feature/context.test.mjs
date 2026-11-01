@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note } from '../testkit.mjs';
 import * as ctx from './context.mjs';
-const { OC_MAX } = ctx, SKILLS_MAX = ctx.SKILLS_MAX;
+const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -304,32 +304,15 @@ test('bad file is skipped, rest still printed', () => {
   assert.equal(run(bank, repo, 'context', 'index').status, 0);
 });
 
-test('budget: --global rules above 10k not truncated; CC and opencode rules shed to `not loaded` instead of failing; no opencode warn', () => {
-  assert.equal(OC_MAX, 28000);
+test('rules --global loads every rule uncapped', () => {
   const bank = tmp(), repo = mkrepo('p6');
-  const base = run(bank, repo, 'context', 'rules', '--global').stdout.length;
-  const chk = () => run(bank, repo, 'check').stdout;
-  put(bank, 'knowledge/p6/a.md', note('ok'));
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(11000 - base) + '\n'); // global-only: plain `rules` stays small
-  const g = run(bank, repo, 'context', 'rules', '--global').stdout;
-  assert.ok(g.length > 10000 && g.length < OC_MAX); assert.doesNotMatch(g, /truncated/);
-  assert.doesNotMatch(chk(), /^(warn: )?context rules|^opencode context/m);
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(16000 - base) + '\n');
-  assert.doesNotMatch(chk(), /opencode context/); // OC_WARN removed: no warn below OC_MAX
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(OC_MAX - base) + '\n');
-  const r = run(bank, repo, 'check'); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, new RegExp(`limit ${OC_MAX}`)); // D18: rules shed to a `not loaded` line, total stays under OC_MAX
-  const gs = run(bank, repo, 'context', 'rules', '--global').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
-  assert.ok(gs.includes(`not loaded (budget): ${join(bank, 'rules/global/big.md')} - Read it when relevant`)); assert.ok(gs.length + ix.length + pr.length < OC_MAX); assert.doesNotMatch(gs, /truncated/); // glossary + protocol + rules --global + index
-  // opencode budget counts the glossary and protocol: a rule that fits only if they were free is shed; one that fits with them stays loaded
-  const room = OC_MAX - ix.length - pr.length;
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(room - 100) + '\n');
-  const fit = run(bank, repo, 'context', 'rules', '--global').stdout; assert.doesNotMatch(fit, /not loaded/); assert.ok(fit.length + ix.length + pr.length < OC_MAX);
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(room + 100) + '\n');
-  const over = run(bank, repo, 'context', 'rules', '--global').stdout; assert.match(over, /not loaded \(budget\)/); assert.ok(over.length + ix.length + pr.length < OC_MAX);
-  put(bank, 'rules/global/big.md', 'ok\n');
-  const pb = run(bank, repo, 'context', 'rules').stdout.length;
-  put(bank, 'rules/p6/w.md', 'x'.repeat(9100 - pb) + '\n');
-  const w = run(bank, repo, 'context', 'rules').stdout; assert.ok(w.length < 9000); assert.ok(w.includes(`not loaded (budget): ${join(bank, 'rules/p6/w.md')}`)); // D18: sheds instead of passing OUT_WARN
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(30000) + '\nTAIL MARK\n');
+  put(bank, 'rules/global/small.md', FM + 'SMALL RULE BODY\n');
+  const r = run(bank, repo, 'context', 'rules', '--global'), o = r.stdout;
+  assert.equal(r.status, 0);
+  assert.match(o, /TAIL MARK/); assert.match(o, /SMALL RULE BODY/);
+  assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /truncated/);
+  assert.ok(o.length > 30000, `length ${o.length}`);
 });
 
 const skill = (d, desc = 'does a thing') => `---\nname: ${d}\ndescription: ${desc}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`;
@@ -387,6 +370,7 @@ test('context skills exits 0 on an unreadable skill file', () => {
 
 test('context skills caps at SKILLS_MAX lines', () => {
   assert.equal(SKILLS_MAX, 40);
+  assert.ok(!('OC_MAX' in ctx) && !('CONTEXT_MAX' in ctx));
   const bank = tmp(), repo = mkrepo('sk5');
   for (let i = 0; i < 60; i++) put(bank, `skills/sk5/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
   const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
@@ -425,100 +409,63 @@ test('context skills keeps the whole absolute path for a long description', () =
   assert.equal(l, `- ${name}: ${'d'.repeat(249)}… (${path})`);
 });
 
-test('rules --global leaves room for the skills section', () => {
-  const bank = tmp(), repo = mkrepo('sk7');
-  for (let i = 0; i < 60; i++) put(bank, `skills/sk7/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'x'.repeat(200)));
-  put(bank, 'knowledge/sk7/a.md', note('ok'));
-  const sk = run(bank, repo, 'context', 'skills').stdout, ix = run(bank, repo, 'context', 'index').stdout, pr = run(bank, repo, 'context', 'protocol').stdout + run(bank, repo, 'context', 'glossary').stdout;
-  assert.ok(sk.length > 3000, `skills output ${sk.length}`);
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(OC_MAX) + '\n');
-  const gs = run(bank, repo, 'context', 'rules', '--global').stdout;
-  assert.match(gs, /not loaded \(budget\)/);
-  assert.ok(gs.length + ix.length + pr.length + sk.length <= OC_MAX, `total ${gs.length + ix.length + pr.length + sk.length}`);
-});
-
-const pbFixture = () => { // project pb: claimed item, an unclaimed item, one log, rules sized to overflow OUT_WARN
+test('context rules loads all rules', () => {
   const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
-  return { bank, repo };
-};
-
-test('rules --global leaves room for works', () => {
-  const bank = tmp(), repo = mkrepo('sk8'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  for (let i = 0; i < 60; i++) put(bank, `skills/sk8/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'x'.repeat(200)));
-  put(bank, 'knowledge/sk8/a.md', note('ok'));
-  put(bank, 'work/sk8/backlog/mine.md', `---\ntitle: mine\n---\n${'w'.repeat(3000)}\n`); put(bank, 'work/sk8/backlog/mine.claim', `${br}\n`);
-  const out = (...a) => run(bank, repo, 'context', ...a).stdout;
-  const wk = out('works'), sk = out('skills'), ix = out('index'), pr = out('protocol') + out('glossary');
-  assert.ok(wk.length > 3000, `works output ${wk.length}`);
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(OC_MAX) + '\n');
-  const gs = out('rules', '--global');
-  assert.match(gs, /not loaded \(budget\)/);
-  const total = gs.length + wk.length + ix.length + pr.length + sk.length;
-  assert.ok(total <= OC_MAX, `total ${total}`);
-});
-
-test('D18: context rules sheds rules in order; backlog parts never appear in rules', () => {
-  const { bank, repo } = pbFixture(), base0 = run(bank, repo, 'context', 'rules').stdout.trim();
-  assert.equal(base0, ''); // no rules yet: protocol and works are not in rules
-  const each = Math.floor(9000 / 2);
-  put(bank, 'rules/pb/a.md', 'RULE-A\n' + 'x'.repeat(each - 500) + '\n');
-  const small = run(bank, repo, 'context', 'rules').stdout;
-  assert.doesNotMatch(small, /^(?:\d+ rules )?not loaded \(budget\)/m); assert.match(small, /RULE-A/);
-  put(bank, 'rules/pb/b.md', 'RULE-B\n' + 'y'.repeat(each) + '\n');
-  put(bank, 'rules/pb/c.md', 'RULE-C\n' + 'z'.repeat(each) + '\n');
-  put(bank, 'rules/pb/d.md', 'RULE-D\n' + 'w'.repeat(each) + '\n');
-  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
-  assert.equal(r.status, 0); assert.ok(o.length < 9000);
-  assert.doesNotMatch(o, /# Memory bank protocol/);
-  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/')}`));
-  assert.match(o, /RULE-A/); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pb/a.md')}`)); // rules kept in order while they fit: first loaded
-  assert.ok(o.includes(`not loaded (budget): ${join(bank, 'rules/pb/d.md')} - Read it when relevant`)); assert.doesNotMatch(o, /RULE-D/); // later rule replaced
-  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^recent \(|session logs not curated/m); // backlog parts never in rules
-});
-
-test('works are independent of rules pressure', () => {
-  const { bank, repo } = pbFixture(), each = Math.floor(9000 / 2);
+  const each = Math.floor(9500 / 4); // rules total ~9500: above the old 9000 budget, below the 10000 cap
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
-  assert.match(run(bank, repo, 'context', 'rules').stdout, /not loaded \(budget\)/);
-  const w = run(bank, repo, 'context', 'works');
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0);
+  for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
+  assert.doesNotMatch(o, /not loaded/);
+  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^recent \(|session logs not curated/m); // work state is in `context works`, never in rules
+  assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
   assert.equal(w.status, 0);
-  assert.match(w.stdout, /CLAIMED-BODY/); assert.match(w.stdout, /Backlog \(work\/pb\/backlog/); assert.match(w.stdout, /^recent \(2d\): pb: alpha/m);
-  assert.doesNotMatch(w.stdout, /not loaded/);
+  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb', 'recent (']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
+  assert.doesNotMatch(w.stdout, /RULE-|not loaded/);
 });
 
-test('D18: 140 plain project rules load first bodies in order, rest placeholder/collapsed, under OUT_WARN', () => {
+test('context rules loads 340 one-line rules', () => {
+  const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
+  for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
+  for (let i = 0; i < 340; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0);
+  for (let i = 0; i < 340; i++) assert.ok(o.includes(`Rule number ${i} one line.`), `missing rule ${i}`);
+  assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/); // work state is in `context works`
+  assert.ok(o.length > 8000 && o.length < 10000, `length ${o.length}`);
+  const w = run(bank, repo, 'context', 'works').stdout;
+  assert.match(w, /CLAIMED-BODY/); assert.match(w, /Run curate now/);
+});
+
+test('context rules loads 125 plain rules', () => {
   const bank = tmp(), repo = mkrepo('pd');
-  for (let i = 0; i < 140; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
+  for (let i = 0; i < 125; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
-  assert.equal(r.status, 0); assert.ok(o.length < 9000);
-  assert.match(o, /LESSON-0 /); assert.ok(!o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r000.md')}`)); // first rule keeps its body
-  const loaded = (o.match(/LESSON-\d+ /g) || []).length; assert.ok(loaded > 1 && loaded < 140);
-  assert.ok(o.indexOf(`LESSON-${loaded - 1} `) > 0 && !o.includes(`LESSON-${loaded} `)); // loaded rules are a prefix in order
-  assert.ok(o.includes(`rules not loaded (budget): ${join(bank, 'rules/pd')}/`) || o.includes(`not loaded (budget): ${join(bank, 'rules/pd/r0')}`)); // shed rules referenced
-  const shed = (o.match(/^not loaded \(budget\)/gm) || []).length + Number(o.match(/^(\d+) rules not loaded \(budget\)/m)?.[1] || 0);
-  assert.equal(loaded + shed, 140); // every rule loaded or referenced
+  assert.equal(r.status, 0);
+  assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  let at = -1;
+  for (let i = 0; i < 125; i++) { const x = o.indexOf(`LESSON-${i} `); assert.ok(x > at, `LESSON-${i} missing or out of order`); at = x; }
+  assert.doesNotMatch(o, /not loaded/);
 });
 
-test('D18: 360 one-line rules collapse to one line; check warns', () => {
-  const bank = tmp(), repo = mkrepo('pc'), proto = run(bank, repo, 'context', 'protocol').stdout.trim();
-  for (let i = 0; i < 361; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
-  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
-  assert.equal(r.status, 0); assert.ok(o.length < 9000); assert.doesNotMatch(o, /\[truncated/);
-  assert.doesNotMatch(o, /# Memory bank protocol/); assert.ok(proto.length > 500);
-  assert.match(o, /\d+ rules not loaded \(budget\): .*\/rules\/pc\/ - Read the ones relevant/);
-  const c = run(bank, repo, 'check');
-  assert.match(c.stdout, /warn: context rules \(pc\): \d+ rules not loaded \(budget\)/);
-});
-
-test('cap: under 10000 chars, no split surrogate', () => {
+test('cap: under 10000 chars, marker, no split surrogate', () => {
   const bank = tmp(), repo = mkrepo('p9');
-  put(bank, 'rules/p9/cap.md', 'x'.repeat(9959) + '😀'.repeat(50));
+  put(bank, 'rules/p9/cap.md', 'x'.repeat(9912) + '😀'.repeat(50));
   const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /not loaded \(budget\): .*cap\.md/); // 9959+ chars rule sheds to a placeholder
-  assert.ok(o.length < 10000); assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
+  assert.ok(o.length < 10000); assert.match(o, /\[truncated to output cap\]/);
+  assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/); assert.doesNotMatch(o, /not loaded/);
+});
+
+test('a rule with an empty body prints no blank block', () => {
+  const bank = tmp(), repo = mkrepo('pe');
+  put(bank, 'rules/pe/e.md', FM); put(bank, 'rules/pe/g.md', FM + 'GOOD\n');
+  const o = run(bank, repo, 'context', 'rules').stdout;
+  assert.match(o, /GOOD/); assert.ok(!o.includes('\n\n\n'), JSON.stringify(o));
 });
 
 test('opencode: --global adds global rules; old --no-mirror flag ignored; context paths removed', () => {

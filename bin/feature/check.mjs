@@ -9,16 +9,17 @@ import { git, project } from '../infra/git.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, OC_MAX } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides } from '../entity/skill.mjs';
+import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
-const RULES_MAX = 100; // check-only rules-line budget (D16)
+const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
+const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -110,20 +111,21 @@ export function checkData() {
   };
   bound('context glossary', gl);
   bound('context protocol', pr);
+  const gn = ruleChars('global');
+  if (gn > RULES_WARN) warn.push(`warn: rules/global: ${gn} chars, warn at ${RULES_WARN}`); // once, not per scope
+  const gd = descChars('global');
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const n = [...rulesOf('global'), ...(p ? rulesOf(p) : [])].reduce((a, [, x]) => a + lines(x.body.trim()), 0);
-    if (n > RULES_MAX) warn.push(`warn: rules/${tag}: ${n}/${RULES_MAX} lines`);
-    const r = rulesOutput(p), g = rulesOutput(p, true), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode runs `glossary` + `protocol` + `rules --global` + `works` + `index` + `skills`
+    const sd = gd + (p ? descChars(p) : 0);
+    if (sd > SKILLS_DESC_WARN && (!p || gd <= SKILLS_DESC_WARN)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${SKILLS_DESC_WARN}`); // a global overflow is reported once, not per project
+    const pn = p ? ruleChars(p) : 0;
+    if (pn > RULES_WARN) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${RULES_WARN}`);
+    const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
     for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
-    for (const [name, o] of [['rules', r], ['rules --global', g]]) {
-      const n = [...o.matchAll(/^(?:(\d+) rules )?not loaded \(budget\)/gm)].reduce((a, m) => a + (m[1] ? +m[1] : 1), 0);
-      if (n) warn.push(`warn: context ${name} (${tag}): ${n} rules not loaded (budget)`);
-    }
-    const oc = gl.length + pr.length + g.length + w.length + i.length + k.length;
-    if (oc >= OC_MAX) bad.push(`opencode context (${tag}): glossary + protocol + rules --global + works + index + skills ${oc} chars, limit ${OC_MAX}`);
-    info.push(`size ${tag}: context rules ${r.length} chars, works ${w.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, opencode glossary + protocol + rules --global + works + index + skills ${oc} chars`);
+    const total = gn + pn + i.length + k.length; // rule bodies + index + skills; works (own bound), glossary and protocol stay out
+    if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
+    info.push(`size ${tag}: context rules ${r.length} chars, works ${w.length} chars, index ${i.length} chars (${lines(i)}/${INDEX_MAX} lines), skills ${k.length} chars, total rules + index + skills ${total} chars`);
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }

@@ -15,7 +15,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 |---|---|---|---|
 | **Session start: load memory** | | | |
 | `context protocol` | the protocol (`protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills), own 10k cap | SessionStart hook | `context` hook |
-| `context rules` | global + project rules only; over budget sheds rules in order (body, placeholder, one collapsed line per dir) | SessionStart hook | `context` hook |
+| `context rules` | global + project rules only, every rule in full (nothing is shed; `check` warns when bodies pass 10000 chars) | SessionStart hook | `context` hook |
 | `context works` | claimed item in full, curate nudge, backlog list, `recent` slug line; own 10k cap, no shed | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |

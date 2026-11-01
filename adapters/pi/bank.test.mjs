@@ -33,7 +33,7 @@ async function setup(execImpl, bankImpl, usage) {
 }
 
 const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:' };
-const cannedExec = () => (cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
+const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
   const h = await setup();
@@ -84,6 +84,20 @@ test('no bank: three turns leave the prompt unchanged (no NO_BANK text); with a 
     process.env.MEMORY_BANK = b;
     const g = await setup(realExec());
     for (let i = 0; i < 3; i++) assert.match((await g.run('s-bank')).systemPrompt, /GLOBAL RULE/, `turn ${i + 1}`);
+  } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
+});
+
+test('first run carries a 30000-char global rule whole', { skip: !canTs }, async () => {
+  const prev = process.env.MEMORY_BANK;
+  try {
+    const b = tmp(); mkdirSync(join(b, 'rules', 'global'), { recursive: true });
+    writeFileSync(join(b, 'rules', 'global', 'huge.md'), '---\nsource: x\ncreated: 2026-01-01\n---\n' + 'z'.repeat(30000) + '\nTAIL MARK\n');
+    process.env.MEMORY_BANK = b;
+    const h = await setup(realExec());
+    for (let i = 0; i < 2; i++) { // turn 2 uses the cached text
+      const { systemPrompt } = await h.run('s-huge');
+      assert.ok(systemPrompt.includes('TAIL MARK'), `turn ${i + 1}`); assert.doesNotMatch(systemPrompt, /not loaded/, `turn ${i + 1}`);
+    }
   } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
 });
 
@@ -324,7 +338,7 @@ test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMOR
 });
 
 test('before_agent_start injects context skills output', { skip: !canTs }, async () => {
-  const h = await setup((cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
+  const h = await setup((_cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
   const res = await h.run('s-ctx-skills');
   assert.ok(h.calls.some(c => c.args[1] === 'context' && c.args[2] === 'skills'));
   assert.ok(res.systemPrompt.endsWith('IDX\n\nPROJECT SKILL INDEX'), 'skills output follows index');
