@@ -86,7 +86,7 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. Open work: title, Intent, Todo.
+`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it.
 
 #### Item id
 
