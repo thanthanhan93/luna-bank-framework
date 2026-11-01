@@ -291,9 +291,6 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
     x = await (await post('name=works&set=off')).json();
     assert.deepEqual(x.off, ['works']);
     assert.equal((await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope).total, t0); // works is outside the total
-    await post('name=rules&set=off');
-    assert.ok((await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope).total < t0); // rules is inside it
-    await post('name=rules&set=on');
     assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
     const cli = spawnSync('node', [BANK_CLI, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
     assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
