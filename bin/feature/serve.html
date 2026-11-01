@@ -338,9 +338,9 @@ body {
 }
 
 .tab-btn.active, .tab-btn[aria-selected="true"] {
-  background: var(--card-bg);
-  color: var(--text);
-  font-weight: 600;
+  background: var(--primary-hover);
+  color: #fff;
+  font-weight: 700;
   box-shadow: var(--shadow-xs);
 }
 
@@ -386,26 +386,42 @@ select:focus {
 }
 
 .hide-dead {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--text-muted);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  transition: color 0.15s var(--ease);
+  transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.hide-dead input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hide-dead:hover {
   color: var(--text);
+  border-color: var(--text-muted);
 }
 
-#hd {
-  accent-color: var(--primary);
-  cursor: pointer;
-  margin: 0;
+.hide-dead:has(input:checked) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+  font-weight: 600;
+}
+
+.hide-dead:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 #warn {
@@ -477,6 +493,11 @@ summary {
   background: var(--side-bg);
   z-index: 1;
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+details.g-global > summary {
+  box-shadow: inset 3px 0 0 var(--primary);
+  background: var(--primary-light);
 }
 
 summary::-webkit-details-marker {
@@ -768,7 +789,7 @@ details > .f {
   align-items: center;
 }
 
-.chip-global { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border-subtle); }
+.chip-global { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
 .chip-taken { background: var(--state-taken); border-color: transparent; color: #fff; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
@@ -1469,7 +1490,7 @@ async function load() {
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   pj.replaceChildren(el('option', 'all projects', ''));
   pj.firstChild.value = '';
-  for (const p of projs) { const opt = el('option', p); opt.value = p; pj.append(opt); }
+  for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', p); opt.value = p; pj.append(opt); }
   if (projs.includes(prev)) pj.value = prev; else pj.value = '';
   draw();
   hashFile();
@@ -1483,7 +1504,7 @@ function group(title, rows, key, filtering, head) {
   d.ontoggle = () => { if (!filtering) d.open ? opened.add(key) : opened.delete(key); };
   const sum = el('summary');
   if (head) {
-    d.className = 'g-' + head.kind + ($('k').value ? ' hide-g-kind' : '');
+    d.className = 'g-' + head.kind + ($('k').value ? ' hide-g-kind' : '') + (head.scope === 'global' ? ' g-global' : '');
     sum.append(el('span', head.kind, 'g-kind'), chip(head.scope, head.scope === 'global' ? 'chip-global' : ''), el('span', head.rest, 'g-title g-rest'));
   } else {
     sum.append(el('span', title, 'g-title'));
