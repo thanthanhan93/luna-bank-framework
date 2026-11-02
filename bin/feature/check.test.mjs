@@ -361,6 +361,15 @@ test('check: valid curate/decisions.jsonl passes', () => {
   assert.doesNotMatch(r.stdout, /curate\/decisions\.jsonl/);
 });
 
+test('check: covered drafter skip in curate/decisions.jsonl passes', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'curate/decisions.jsonl', ledLine({ kind: 'skip', skip: 'covered', summary: '', reason: 'covered by rules/p/y.md', claims: [] }) + '\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /curate\/decisions\.jsonl/);
+});
+
 test('check: bad ledger lines are reported with line numbers', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));

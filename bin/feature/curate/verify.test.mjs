@@ -474,7 +474,7 @@ test('verify: skip requires valid skip value and non-empty reason; skip declined
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: bad skip reason 'declined'/);
 
-  for (const skip of ['no-evidence', 'not-rule', 'user-ordered']) {
+  for (const skip of ['no-evidence', 'not-rule', 'user-ordered', 'covered']) {
     wDrafts(d, [{ target, skip, decline_hint: 'h', claims: [lid] }]);
     r = verify(b, id); assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, new RegExp(`draft rules/p/my-rule\\.md: skip ${skip} needs reason`));
@@ -760,6 +760,8 @@ test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer ta
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /bad skip reason 'in-repo'/);
   wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  assert.equal(verify(b, id).status, 0);
+  wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'covered', 'covered by implementer-brief')]);
   assert.equal(verify(b, id).status, 0);
   wDrafts(d, [skillSkipDraft('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
