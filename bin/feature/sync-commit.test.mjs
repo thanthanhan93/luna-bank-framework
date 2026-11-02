@@ -5,6 +5,7 @@ import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
+import { MOMENT_OF } from '../entity/guard.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -249,26 +250,53 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
 // spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.
 const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
 const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
+const claudeRun = m => `guard run ${m} --cli claude`;
 
-test('hooks.json: PreCompact runs log-stub then context-guard', () => {
+test('hooks.json: PreCompact runs log-stub then context-check, then the guard dispatcher', () => {
   const groups = hooksOf('PreCompact');
-  assert.equal(groups.length, 1);
-  assert.deepEqual(hookNames(groups[0]), ['log-stub', 'context-guard']);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(hookNames(groups[0]), ['log-stub', 'context-check']);
+  assert.deepEqual(hookNames(groups[1]), [claudeRun('pre-compact')]);
 });
 
-test('hooks.json: UserPromptSubmit and Stop each run context-guard', () => {
-  for (const ev of ['UserPromptSubmit', 'Stop']) {
+test('hooks.json: UserPromptSubmit and Stop run context-check, then the guard dispatcher', () => {
+  for (const [ev, moment] of [['UserPromptSubmit', 'prompt-submit'], ['Stop', 'turn-end']]) {
     const groups = hooksOf(ev);
-    assert.equal(groups.length, 1, ev);
-    assert.deepEqual(hookNames(groups[0]), ['context-guard'], ev);
+    assert.equal(groups.length, 2, ev);
+    assert.deepEqual(hookNames(groups[0]), ['context-check'], ev);
+    assert.deepEqual(hookNames(groups[1]), [claudeRun(moment)], ev);
   }
 });
 
-test('hooks.json: PreToolUse matcher Bash runs git-guard', () => {
+test('hooks.json: PreToolUse runs git-guard on Bash, then the dispatcher on every tool', () => {
   const groups = hooksOf('PreToolUse');
-  assert.equal(groups.length, 1);
+  assert.equal(groups.length, 2);
   assert.equal(groups[0].matcher, 'Bash');
   assert.deepEqual(hookNames(groups[0]), ['git-guard']);
+  assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[1]), [claudeRun('before-tool')]);
+});
+
+test('hooks.json: PostToolUse runs pull-main on Bash, then the dispatcher on every tool', () => {
+  const groups = hooksOf('PostToolUse');
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].matcher, 'Bash');
+  assert.deepEqual(hookNames(groups[0]), ['pull-main']);
+  assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[1]), [claudeRun('after-tool')]);
+});
+
+test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {
+  const all = readJson(new URL('../../hooks/hooks.json', import.meta.url));
+  assert.doesNotMatch(JSON.stringify(all), /onFailure/);
+  for (const [ev, moment] of Object.entries(MOMENT_OF)) {
+    const groups = hooksOf(ev);
+    assert.equal(groups.filter(g => g.hooks.some(h => / guard run /.test(h.command))).length, 1, `${ev}: one dispatcher group`);
+    const last = groups.at(-1);
+    assert.equal(last.hooks.length, 1, ev);
+    assert.equal(last.hooks[0].command.split('bank.mjs" ')[1], claudeRun(moment), ev);
+    assert.equal(last.hooks[0].timeout, 5, ev);
+  }
 });
 
 const runNode = (bank, code) => {

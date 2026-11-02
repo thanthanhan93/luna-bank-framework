@@ -1,4 +1,4 @@
-// Context-size guard run as a hook (UserPromptSubmit, Stop, PreCompact). Used by: bin/bank.mjs `context-guard` (hooks/hooks.json).
+// Context-size check run as a hook (UserPromptSubmit, Stop, PreCompact). Used by: bin/cmd/context-check.mjs (registry command `context-check`, hooks/hooks.json).
 import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, closeSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,7 +24,7 @@ function turnNudge(h, san, out) {
   if (!logged) out.push(`bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
 // One invocation prints at most one envelope: the nudge and the token warning are joined in one additionalContext.
-function contextGuard(input) {
+function contextCheck(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   const out = [];
   try { collect(h, out); } finally { if (out.length) say(h.hook_event_name, out.join('\n')); }
@@ -42,7 +42,7 @@ function collect(h, out) {
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
-    const msg = (h.hook_event_name === 'opencode' ? 'context-guard: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
+    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
     out.push(msg);
   };
   if (hasTok) return warn(h.tokens);
@@ -60,4 +60,4 @@ function collect(h, out) {
   }
 }
 
-export { contextGuard };
+export { contextCheck };

@@ -20,7 +20,7 @@ description: Update CHANGELOG.md (and the README Features table if present) from
 
 - One section per merge to `main`; heading = merge date + 2-4 word name. Direct commits on `main` (no merge): group by date, one section per day.
 - Drop empty `###` groups. Order: Added, Changed, Fixed, Removed.
-- Line: `area: <behaviour a user sees>` + short commit(s) in parens. Areas: short tags for the parts of the project; use the project's own list if its CHANGELOG.md or AGENTS.md defines one (example from luna-bank-framework: `bank`, `context`, `context-guard`, `log-stub`, `curate`, `check`, `opencode`, `plugin`, `agents`, `adapters`, `eval`, `search`, `spec`, `docs`, `repo`).
+- Line: `area: <behaviour a user sees>` + short commit(s) in parens. Areas: short tags for the parts of the project; use the project's own list if its CHANGELOG.md or AGENTS.md defines one (example from luna-bank-framework: `bank`, `context`, `context-check`, `guard`, `log-stub`, `curate`, `check`, `opencode`, `plugin`, `agents`, `adapters`, `eval`, `search`, `spec`, `docs`, `repo`).
 - Say what the tool does now, not what code moved. "opencode: log-stub fires on `session.deleted`", not "refactor bank.js handlers".
 - Skip: refactor, tests, typo/wording fixes, internal spec edits with no behaviour change, `CHANGELOG:` commits.
 

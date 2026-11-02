@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "d8487684b7c6bf801f44a32381824a0f74396bc3"
+      "revision": "7279d4f1335a8913028d371afe188db7fd1b4a9c"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "17 command descriptors",
+      "label": "18 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -93,10 +93,10 @@
       ]
     },
     {
-      "id": "bin_feature_context_guard_mjs",
+      "id": "bin_feature_context_check_mjs",
       "type": "backend",
-      "label": "context-guard.mjs",
-      "sublabel": "Context-size guard run as a hook…",
+      "label": "context-check.mjs",
+      "sublabel": "Context-size check run as a hook…",
       "pos": [
         492,
         154
@@ -107,7 +107,7 @@
       ],
       "sources": [
         {
-          "path": "bin/feature/context-guard.mjs"
+          "path": "bin/feature/context-check.mjs"
         }
       ]
     },
@@ -150,13 +150,241 @@
       ]
     },
     {
+      "id": "bin_feature_guard_add_mjs",
+      "type": "backend",
+      "label": "guard-add.mjs",
+      "sublabel": "Feature: bank guard add: validates…",
+      "pos": [
+        40,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-add.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_check_mjs",
+      "type": "backend",
+      "label": "guard-check.mjs",
+      "sublabel": "Guard check decision: match…",
+      "pos": [
+        266,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-check.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_dispatch_mjs",
+      "type": "backend",
+      "label": "guard-dispatch.mjs",
+      "sublabel": "Guard dispatcher: runs the guards…",
+      "pos": [
+        492,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-dispatch.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_edit_mjs",
+      "type": "backend",
+      "label": "guard-edit.mjs",
+      "sublabel": "Feature: bank guard edit: rewrites…",
+      "pos": [
+        718,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-edit.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_effect_fix_mjs",
+      "type": "backend",
+      "label": "guard-effect-fix.mjs",
+      "sublabel": "Guard fix effect: runs a guard's…",
+      "pos": [
+        944,
+        204
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-effect-fix.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_effect_relay_mjs",
+      "type": "backend",
+      "label": "guard-effect-relay.mjs",
+      "sublabel": "Guard relay effect: holds a guard…",
+      "pos": [
+        40,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-effect-relay.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_effect_snapshot_mjs",
+      "type": "backend",
+      "label": "guard-effect-snapshot.mjs",
+      "sublabel": "Guard snapshot effect: copies…",
+      "pos": [
+        266,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-effect-snapshot.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_limits_mjs",
+      "type": "backend",
+      "label": "guard-limits.mjs",
+      "sublabel": "Guard dispatcher limits: continue…",
+      "pos": [
+        492,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-limits.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_list_mjs",
+      "type": "backend",
+      "label": "guard-list.mjs",
+      "sublabel": "Guard list: prints one row per…",
+      "pos": [
+        718,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-list.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_remove_mjs",
+      "type": "backend",
+      "label": "guard-remove.mjs",
+      "sublabel": "Guard remove command: warns of…",
+      "pos": [
+        944,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-remove.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_reply_mjs",
+      "type": "backend",
+      "label": "guard-reply.mjs",
+      "sublabel": "Reply composer: turns the fires of…",
+      "pos": [
+        40,
+        304
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-reply.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_guard_show_mjs",
+      "type": "backend",
+      "label": "guard-show.mjs",
+      "sublabel": "Guard show: prints the full block…",
+      "pos": [
+        266,
+        304
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/guard-show.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_log_close_mjs",
       "type": "backend",
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        40,
-        204
+        492,
+        304
       ],
       "size": [
         214,
@@ -174,8 +402,8 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        266,
-        204
+        718,
+        304
       ],
       "size": [
         214,
@@ -193,8 +421,8 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        492,
-        204
+        944,
+        304
       ],
       "size": [
         214,
@@ -212,8 +440,8 @@
       "label": "pull-main.mjs",
       "sublabel": "Pull main after a PR merge, run as…",
       "pos": [
-        718,
-        204
+        40,
+        354
       ],
       "size": [
         214,
@@ -231,8 +459,8 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        944,
-        204
+        266,
+        354
       ],
       "size": [
         214,
@@ -250,8 +478,8 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        40,
-        254
+        492,
+        354
       ],
       "size": [
         214,
@@ -269,8 +497,8 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        266,
-        254
+        718,
+        354
       ],
       "size": [
         214,
@@ -288,8 +516,8 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        492,
-        254
+        944,
+        354
       ],
       "size": [
         214,
@@ -307,8 +535,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        718,
-        254
+        40,
+        404
       ],
       "size": [
         214,
@@ -326,8 +554,8 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        944,
-        254
+        266,
+        404
       ],
       "size": [
         214,
@@ -345,8 +573,8 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        40,
-        304
+        492,
+        404
       ],
       "size": [
         214,
@@ -365,7 +593,7 @@
       "sublabel": "curate apply: inspect and apply…",
       "pos": [
         40,
-        390
+        490
       ],
       "size": [
         214,
@@ -384,7 +612,7 @@
       "sublabel": "curate commit: stamps logs, runs…",
       "pos": [
         266,
-        390
+        490
       ],
       "size": [
         214,
@@ -403,7 +631,7 @@
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
         492,
-        390
+        490
       ],
       "size": [
         214,
@@ -422,7 +650,7 @@
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
         718,
-        390
+        490
       ],
       "size": [
         214,
@@ -441,7 +669,7 @@
       "sublabel": "curate prep: group fresh session…",
       "pos": [
         944,
-        390
+        490
       ],
       "size": [
         214,
@@ -460,7 +688,7 @@
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
         40,
-        440
+        540
       ],
       "size": [
         214,
@@ -479,7 +707,7 @@
       "sublabel": "Curate run reports, group…",
       "pos": [
         266,
-        440
+        540
       ],
       "size": [
         214,
@@ -498,7 +726,7 @@
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
         492,
-        440
+        540
       ],
       "size": [
         214,
@@ -517,7 +745,7 @@
       "sublabel": "Curate batch and report schemas…",
       "pos": [
         718,
-        440
+        540
       ],
       "size": [
         214,
@@ -536,7 +764,7 @@
       "sublabel": "Log and markdown section slicing…",
       "pos": [
         944,
-        440
+        540
       ],
       "size": [
         214,
@@ -555,7 +783,7 @@
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
         40,
-        490
+        590
       ],
       "size": [
         214,
@@ -574,7 +802,7 @@
       "sublabel": "curate validate: checks batch…",
       "pos": [
         266,
-        490
+        590
       ],
       "size": [
         214,
@@ -593,7 +821,7 @@
       "sublabel": "curate verify: check writer…",
       "pos": [
         492,
-        490
+        590
       ],
       "size": [
         214,
@@ -612,7 +840,7 @@
       "sublabel": "owns backlog file layout (ADR…",
       "pos": [
         40,
-        590
+        690
       ],
       "size": [
         214,
@@ -631,7 +859,7 @@
       "sublabel": "owns bank's .cache root…",
       "pos": [
         266,
-        590
+        690
       ],
       "size": [
         214,
@@ -650,7 +878,7 @@
       "sublabel": "Context switch entity: the one…",
       "pos": [
         492,
-        590
+        690
       ],
       "size": [
         214,
@@ -663,13 +891,146 @@
       ]
     },
     {
+      "id": "bin_entity_guard_lint_mjs",
+      "type": "cloud",
+      "label": "guard-lint.mjs",
+      "sublabel": "Guard lint: the one owner of the…",
+      "pos": [
+        718,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-lint.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_match_mjs",
+      "type": "cloud",
+      "label": "guard-match.mjs",
+      "sublabel": "Guard match prefilter: owns the…",
+      "pos": [
+        944,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-match.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_removed_mjs",
+      "type": "cloud",
+      "label": "guard-removed.mjs",
+      "sublabel": "Guard removal-record entity: the…",
+      "pos": [
+        40,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-removed.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_signal_mjs",
+      "type": "cloud",
+      "label": "guard-signal.mjs",
+      "sublabel": "Guard signal entity: the one owner…",
+      "pos": [
+        266,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-signal.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_view_mjs",
+      "type": "cloud",
+      "label": "guard-view.mjs",
+      "sublabel": "Guard view entity: the one owner…",
+      "pos": [
+        492,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-view.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_write_mjs",
+      "type": "cloud",
+      "label": "guard-write.mjs",
+      "sublabel": "Owns how a guard folder is written…",
+      "pos": [
+        718,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard-write.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_entity_guard_mjs",
+      "type": "cloud",
+      "label": "guard.mjs",
+      "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
+      "pos": [
+        944,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/guard.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_handoff_mjs",
       "type": "cloud",
       "label": "handoff.mjs",
       "sublabel": "owns handoff doc path…",
       "pos": [
-        718,
-        590
+        40,
+        790
       ],
       "size": [
         214,
@@ -687,8 +1048,8 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        944,
-        590
+        266,
+        790
       ],
       "size": [
         214,
@@ -706,8 +1067,8 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        40,
-        640
+        492,
+        790
       ],
       "size": [
         214,
@@ -725,8 +1086,8 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        266,
-        640
+        718,
+        790
       ],
       "size": [
         214,
@@ -744,8 +1105,8 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        492,
-        640
+        944,
+        790
       ],
       "size": [
         214,
@@ -763,8 +1124,8 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        718,
-        640
+        40,
+        840
       ],
       "size": [
         214,
@@ -782,8 +1143,8 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        944,
-        640
+        266,
+        840
       ],
       "size": [
         214,
@@ -801,8 +1162,8 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        40,
-        690
+        492,
+        840
       ],
       "size": [
         214,
@@ -820,8 +1181,8 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        266,
-        690
+        718,
+        840
       ],
       "size": [
         214,
@@ -839,8 +1200,8 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
-        690
+        944,
+        840
       ],
       "size": [
         214,
@@ -858,8 +1219,8 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
-        690
+        40,
+        890
       ],
       "size": [
         214,
@@ -878,7 +1239,7 @@
       "sublabel": "Env-driven numeric settings: one…",
       "pos": [
         40,
-        790
+        990
       ],
       "size": [
         214,
@@ -897,7 +1258,7 @@
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
         266,
-        790
+        990
       ],
       "size": [
         214,
@@ -916,7 +1277,7 @@
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
         492,
-        790
+        990
       ],
       "size": [
         214,
@@ -935,7 +1296,7 @@
       "sublabel": "Infra: git wrappers and…",
       "pos": [
         718,
-        790
+        990
       ],
       "size": [
         214,
@@ -954,7 +1315,7 @@
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
         40,
-        840
+        1040
       ],
       "size": [
         214,
@@ -973,7 +1334,7 @@
       "sublabel": "Infra: bank and framework…",
       "pos": [
         266,
-        840
+        1040
       ],
       "size": [
         214,
@@ -992,7 +1353,7 @@
       "sublabel": "secret-scan regexes",
       "pos": [
         492,
-        840
+        1040
       ],
       "size": [
         214,
@@ -1011,7 +1372,7 @@
       "sublabel": "Local date formatting helpers",
       "pos": [
         718,
-        840
+        1040
       ],
       "size": [
         214,
@@ -1030,7 +1391,7 @@
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
         40,
-        890
+        1090
       ],
       "size": [
         214,
@@ -1049,7 +1410,7 @@
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        790
+        990
       ],
       "size": [
         214,
@@ -1068,7 +1429,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        840
+        1040
       ],
       "size": [
         214,
@@ -1087,7 +1448,7 @@
       "sublabel": "pi session source for the log…",
       "pos": [
         968,
-        890
+        1090
       ],
       "size": [
         214,
@@ -1115,7 +1476,7 @@
       "wraps": [
         "bin_feature_backlog_mjs",
         "bin_feature_check_mjs",
-        "bin_feature_context_guard_mjs",
+        "bin_feature_context_check_mjs",
         "bin_feature_context_mjs",
         "bin_feature_curate_apply_mjs",
         "bin_feature_curate_commit_mjs",
@@ -1131,6 +1492,18 @@
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
         "bin_feature_git_guard_mjs",
+        "bin_feature_guard_add_mjs",
+        "bin_feature_guard_check_mjs",
+        "bin_feature_guard_dispatch_mjs",
+        "bin_feature_guard_edit_mjs",
+        "bin_feature_guard_effect_fix_mjs",
+        "bin_feature_guard_effect_relay_mjs",
+        "bin_feature_guard_effect_snapshot_mjs",
+        "bin_feature_guard_limits_mjs",
+        "bin_feature_guard_list_mjs",
+        "bin_feature_guard_remove_mjs",
+        "bin_feature_guard_reply_mjs",
+        "bin_feature_guard_show_mjs",
         "bin_feature_log_close_mjs",
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
@@ -1172,6 +1545,13 @@
         "bin_entity_backlog_mjs",
         "bin_entity_cache_mjs",
         "bin_entity_context_switch_mjs",
+        "bin_entity_guard_lint_mjs",
+        "bin_entity_guard_match_mjs",
+        "bin_entity_guard_removed_mjs",
+        "bin_entity_guard_signal_mjs",
+        "bin_entity_guard_view_mjs",
+        "bin_entity_guard_write_mjs",
+        "bin_entity_guard_mjs",
         "bin_entity_handoff_mjs",
         "bin_entity_layers_mjs",
         "bin_entity_ledger_mjs",

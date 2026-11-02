@@ -3,12 +3,14 @@ import { SKILLS_DIR } from './skill.mjs';
 import { ruleProblems } from './rule.mjs';
 import { noteProblems } from './note.mjs';
 
-// dir: bank folder (the layer name); context: `bank context <sub>` that serves it; lint: (rel, frontmatter) -> problems, for layers of <dir>/<scope>/<slug>.md files (skills lint by folder, see lintSkills).
+// dir: bank folder (the layer name); a layer with neither context nor lint lints by folder in check.mjs (guards); context: `bank context <sub>` that serves it (optional: a layer may omit it); lint: (rel, frontmatter) -> problems, for layers of <dir>/<scope>/<slug>.md files (skills lint by folder, see lintSkills).
 export const LAYERS = [
   { dir: 'rules', context: 'rules', lint: ruleProblems },
   { dir: 'knowledge', context: 'index', lint: noteProblems },
   { dir: SKILLS_DIR, context: 'skills' },
+  { dir: 'guards' }, // no context, no lint: guards lint by folder in check.mjs
 ];
+export const CONTEXT_LAYERS = LAYERS.filter(l => l.context); // layers that serve a bank context <sub>; a layer without one (guards) is in LAYERS only
 
 export const WORK_DIR = 'work'; // bank folder of task state; not a layer, but every scan of the bank walks it
 export const KINDS = ['rules', 'knowledge', WORK_DIR, SKILLS_DIR]; // bank top-level folders in UI order (serve tabs)

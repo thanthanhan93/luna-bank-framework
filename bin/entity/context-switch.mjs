@@ -2,9 +2,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cacheRoot, ensureCache } from './cache.mjs';
-import { LAYERS } from './layers.mjs';
+import { CONTEXT_LAYERS } from './layers.mjs';
 
-export const SWITCHABLE = [...LAYERS.map(l => l.context), 'works']; // rules, index, skills, works; glossary and protocol stay always on
+export const SWITCHABLE = [...CONTEXT_LAYERS.map(l => l.context), 'works']; // rules, index, skills, works; glossary and protocol stay always on
 const file = bank => join(cacheRoot(bank), 'context-off');
 
 export function offSet(bank) {

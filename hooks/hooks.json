@@ -69,7 +69,16 @@
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run pre-compact --cli claude",
+            "timeout": 5
           }
         ]
       }
@@ -79,7 +88,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run prompt-submit --cli claude",
+            "timeout": 5
           }
         ]
       }
@@ -89,7 +107,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-guard"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run turn-end --cli claude",
+            "timeout": 5
           }
         ]
       }
@@ -105,6 +132,16 @@
           }
         ]
       }
+    ,
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run after-tool --cli claude",
+            "timeout": 5
+          }
+        ]
+      }
     ],
     "PreToolUse": [
       {
@@ -113,6 +150,15 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" git-guard"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run before-tool --cli claude",
+            "timeout": 5
           }
         ]
       }

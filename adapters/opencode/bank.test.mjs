@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo, mergeFixture, g } from '../../bin/testkit.mjs';
 
@@ -32,10 +33,10 @@ const repo = mkrepo('p4');
 async function load(opt = { getFails: false }) {
   const { default: plugin } = await import('./bank.js');
   const hooks = {};
-  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [], tools = {};
-  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, event: { subscribe: async function* () {} } });
+  const hook = (n, f) => { hooks[n] = f; }, toolHooks = [], tools = {}, perms = {};
+  await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
-  return { hooks, toolHooks, tools, system, opt };
+  return { hooks, toolHooks, tools, perms, system, opt };
 }
 
 test('v2 default export: id + setup only', async () => {
@@ -128,6 +129,7 @@ test('no read hook: the only tool hooks are the git-guard on execute.before and 
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
   assert.deepEqual(p.toolHooks, ['execute.before', 'execute.after']);
+  assert.deepEqual(Object.keys(p.perms), ['evaluate']);
 });
 
 // git-guard (PAR-01): tool.hook('execute.before', e) with e = { tool, sessionID, input }; throwing blocks the call.
@@ -190,7 +192,7 @@ async function stubEnv() {
   const { default: plugin } = await import('./bank.js');
   const hooks = {}, q = [], children = new Set(); let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => !x.startsWith('.') && x.endsWith('.md') && x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
@@ -236,26 +238,26 @@ test('child session: end events and compaction leave no stub', async () => {
   assert.equal((await p.stubs(0)).length, 0);
 });
 
-test('context-guard: checked at turn end from the last step tokens; >= 150k warns in later context calls, cleared by compaction', async () => {
+test('context-check: checked at turn end from the last step tokens; >= 150k warns in later context calls, cleared by compaction', async () => {
   const p = await stubEnv();
   // below threshold: nothing
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await new Promise(f => setTimeout(f, 200));
-  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
-  // at or above threshold: next context call contains context-guard
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
+  // at or above threshold: next context call contains context-check
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 100000, cache: { read: 60000 } } }));
-  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/); // not per step
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check/); // not per step
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
   for (const end = Date.now() + 15000; Date.now() < end;) {
-    if ((await p.system('ses_main1')).includes('context-guard')) break;
+    if ((await p.system('ses_main1')).includes('context-check')) break;
     await new Promise(f => setTimeout(f, 25));
   }
-  assert.match(await p.system('ses_main1'), /context-guard/);
+  assert.match(await p.system('ses_main1'), /context-check/);
   // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
-  assert.doesNotMatch(await p.system('ses_main1'), /context-guard/);
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
 });
 
 const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
@@ -294,14 +296,14 @@ test('recorded turn end: session.step.ended then session.execution.succeeded lea
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
-  assert.doesNotMatch(await p.system(end.data.sessionID), /context-guard/);
+  assert.doesNotMatch(await p.system(end.data.sessionID), /context-check/);
 });
 
 test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are written as <n>-<kind>.json', async () => {
   const dir = join(t(), 'd');
   const code = `import p from ${JSON.stringify(new URL('./bank.js', import.meta.url).href)};
     const q = [{ type: 'session.execution.failed', data: { sessionID: 'ses_dump0001' } }], hooks = {};
-    await p.setup({ location: { directory: process.cwd() }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: process.cwd() } }) }, tool: { hook() {} }, event: { subscribe: async function* () { yield* q; } } });
+    await p.setup({ location: { directory: process.cwd() }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: process.cwd() } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () { yield* q; } } });
     await hooks.context({ sessionID: 'ses_dump0001', system: [] });
     await new Promise(f => setTimeout(f, 300));`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_DUMP_EVENTS: dir }, encoding: 'utf8' });
@@ -319,7 +321,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
   process.env.MEMORY_BANK = b; process.env.HOME = home;
   try {
     const { default: plugin } = await import('./bank.js');
-    await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, event: { subscribe: async function* () {} } });
+    await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
   } finally { process.env.HOME = prevHome; }
   const d = join(b, 'work/px/log');
   for (let i = 0; i < 200 && !(existsSync(d) && readdirSync(d).some(f => f.includes('-stub-sweep123'))); i++) await new Promise(f => setTimeout(f, 50));
@@ -328,12 +330,168 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
   assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
 });
 
+// Guard engine, before-tool moment (task 15). Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
+// NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet (task 24's live run dumps them with BANK_DUMP_EVENTS), so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
+// NOT ROUTED on opencode (no verified payload or reply channel, no recorded fixture; docs/spec/memory/guards.md "Verify live"): session.hook('prompt') (block UNVERIFIED),
+// tool.hook('execute.after') (fix UNVERIFIED), session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
+// A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
+// Ask without a UI: opencode's own headless auto-reject (probe C) is not testable here; the adapter only emits effect 'ask'. An ask whose evaluate resource differs from the hook key is never asked (fail open).
+// The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
+const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
+const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+if (a[0] === 'guard') {
+  appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
+  const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
+  const out = { deny: { hookSpecificOutput: { ...h, permissionDecision: 'deny', permissionDecisionReason: 'g-one: no rm here' } },
+    ask: { hookSpecificOutput: { ...h, permissionDecision: 'ask', permissionDecisionReason: 'g-one: sure?' } },
+    system_msg: { systemMessage: 'guard g-broken: error occurred', hookSpecificOutput: {} },
+    allow: {}, noreason: { hookSpecificOutput: { ...h, permissionDecision: 'deny' } } }[m];
+  if (m === 'garbage') process.stdout.write('not json {');
+  else if (m === 'array') process.stdout.write('[1]');
+  else if (m === 'nohso') process.stdout.write('{"hookSpecificOutput":null}');
+  else if (m === 'crash') process.exit(2);
+  else if (m === 'hang') setInterval(() => {}, 1000);
+  else if (out) process.stdout.write(JSON.stringify(out));
+}
+`;
+
+// Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
+async function stubPlugin() {
+  const root = t();
+  mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+  copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
+  writeFileSync(join(root, 'bin/bank.mjs'), STUB);
+  const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
+  const log = process.env.STUB_LOG, tools = {}, perms = {};
+  await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+  const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  return { tools, perms, calls };
+}
+async function withMode(mode, fn) {
+  const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
+  process.env.STUB_MODE = mode; process.env.STUB_LOG = join(t(), 'log');
+  try { return await fn(await stubPlugin()); }
+  finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+}
+const exec = (p, tool, input, sid = REC_SID) => p.tools['execute.before']({ tool, sessionID: sid, input });
+const evalPerm = async (p, action, resource, sid = REC_SID) => { const e = { sessionID: sid, action, resources: [resource], effect: 'allow' }; await p.perms.evaluate(e); return e; };
+
+test('guard run before-tool: shell call sends the canonical payload with tool_name Bash', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' });
+  const [c, ...rest] = p.calls();
+  assert.equal(rest.length, 0);
+  assert.deepEqual(c.a, ['guard', 'run', 'before-tool', '--cli', 'opencode']);
+  assert.deepEqual(JSON.parse(c.input), { hook_event_name: 'PreToolUse', session_id: REC_SID, cwd: repo, tool_name: 'Bash', tool_input: { command: 'ls' } });
+}));
+
+test('guard block: execute.before throws the reply reason verbatim', () => withMode('deny', async p => {
+  await assert.rejects(exec(p, 'shell', { command: 'rm x' }), e => e.message === 'g-one: no rm here');
+}));
+
+test('guard block without a reason: throws the fixed fallback', () => withMode('noreason', async p => {
+  await assert.rejects(exec(p, 'shell', { command: 'rm x' }), e => e.message === 'guard: blocked (no reason given)');
+}));
+
+test('guard block covers every tool, not only shell', () => withMode('deny', async p => {
+  await assert.rejects(exec(p, 'edit', { filePath: '/x/a.txt' }), e => e.message === 'g-one: no rm here');
+  const [c] = p.calls(), i = JSON.parse(c.input);
+  assert.equal(i.tool_name, 'Edit'); assert.deepEqual(i.tool_input, { file_path: '/x/a.txt' });
+}));
+
+test('tool name normalisation table', () => withMode('allow', async p => {
+  const rows = [['shell', 'Bash'], ['Shell', 'Bash'], ['bash', 'Bash'], ['BASH', 'Bash'], ['read', 'Read'], ['write', 'Write'], ['grep', 'Grep']];
+  for (const [name] of rows) await exec(p, name, { command: 'ls', filePath: '/x' });
+  assert.deepEqual(p.calls().map(c => JSON.parse(c.input).tool_name), rows.map(r => r[1]));
+}));
+
+test('guard ask: execute.before does not throw; permission.evaluate sets effect ask with the message', () => withMode('ask', async p => {
+  await exec(p, 'shell', { command: 'rm x' });
+  const e = await evalPerm(p, 'shell', 'rm x');
+  assert.equal(e.effect, 'ask'); assert.equal(e.message, 'g-one: sure?');
+}));
+
+test('guard deny path: permission.evaluate sets deny for the matching call when the throw was swallowed', () => withMode('deny', async p => {
+  await exec(p, 'shell', { command: 'rm x' }).catch(() => {});
+  const e = await evalPerm(p, 'shell', 'rm x');
+  assert.equal(e.effect, 'deny'); assert.equal(e.message, 'g-one: no rm here');
+}));
+
+test('permission.evaluate leaves an unmatched call alone', () => withMode('deny', async p => {
+  const before = await evalPerm(p, 'shell', 'rm x');
+  assert.equal(before.effect, 'allow'); assert.equal(p.calls().length, 0); // no cached verdict, no spawn
+  await exec(p, 'shell', { command: 'rm x' }).catch(() => {});
+  const e = await evalPerm(p, 'shell', 'ls');
+  assert.equal(e.effect, 'allow'); assert.equal(e.message, undefined);
+}));
+
+test('permission.evaluate consumes the verdict: a second evaluate for the same call is not denied', () => withMode('deny', async p => {
+  await exec(p, 'shell', { command: 'rm x' }).catch(() => {});
+  assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'deny');
+  assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
+}));
+
+test('a later execute.before replaces the stale verdict', async () => {
+  let p;
+  await withMode('ask', async q => { p = q; await exec(p, 'shell', { command: 'rm x' }); });
+  // same plugin instance, next call answered by the stub in allow mode (the stub reads STUB_MODE per spawn)
+  const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
+  process.env.STUB_MODE = 'allow'; process.env.STUB_LOG = join(t(), 'log2');
+  try { await exec(p, 'shell', { command: 'ls' }); } finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
+});
+
+test('guard failure modes all let the call through', async () => {
+  for (const mode of ['garbage', 'array', 'nohso', 'empty', 'crash', 'allow']) {
+    await withMode(mode, async p => {
+      await exec(p, 'shell', { command: 'rm x' });
+      assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow', mode);
+    });
+  }
+});
+
+test('guard dispatcher timeout: a hanging bank lets the call through', async () => {
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+  try {
+    await withMode('hang', async p => {
+      await exec(p, 'shell', { command: 'rm x' });
+      assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
+    });
+  } finally { if (prev === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
+});
+
+test('tool input with quotes, newlines and unicode reaches the guard intact', () => withMode('allow', async p => {
+  const command = 'echo "a b" \'c\'\n\u00e9cho \u00fc';
+  await exec(p, 'shell', { command });
+  assert.equal(JSON.parse(p.calls()[0].input).tool_input.command, command);
+}));
+
+test('guard systemMessage is logged to stderr via console.error and fails open', () => withMode('system_msg', async p => {
+  const errs = [];
+  const orig = console.error;
+  console.error = (...args) => errs.push(args.join(' '));
+  try {
+    await exec(p, 'shell', { command: 'ls' });
+    assert.ok(errs.some(e => e.includes('guard g-broken: error occurred')), `expected log in ${errs.join('\n')}`);
+    assert.equal((await evalPerm(p, 'shell', 'ls')).effect, 'allow');
+  } finally {
+    console.error = orig;
+  }
+}));
+
+test('shell call with a missing or empty command spawns no guard; a non-shell tool still does', () => withMode('allow', async p => {
+  await exec(p, 'shell', {}); await exec(p, 'shell', { command: '' });
+  assert.equal(p.calls().length, 0);
+  await exec(p, 'read', { filePath: '/x' });
+  assert.equal(p.calls().length, 1);
+}));
+
 // pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
 // opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.
 async function loadIn(dir) {
   const { default: plugin } = await import('./bank.js');
   const tools = {};
-  await plugin.setup({ location: { directory: dir }, session: { hook() {}, get: async () => ({ location: { directory: dir } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, event: { subscribe: async function* () {} } });
+  await plugin.setup({ location: { directory: dir }, session: { hook() {}, get: async () => ({ location: { directory: dir } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
   return tools['execute.after'];
 }
 const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();

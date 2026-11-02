@@ -1,22 +1,26 @@
 // Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bin/cmd/check.mjs, bin/feature/setup.mjs, bin/feature/curate/commit.mjs (checkData)
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
+import { mds, mdsDeep, dirs, load2, load, lines, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { isCuratedText } from '../entity/log.mjs';
+import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
+import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
+import { DATE_RE } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
-import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { readGuards } from '../entity/guard.mjs';
+import { guardProblems } from '../entity/guard-lint.mjs';
+import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
-import { SECRETS } from '../infra/secrets.mjs';
+import { redact, SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
@@ -69,6 +73,71 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
+// Guards that target every CLI and fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (guards.md:64). CLI and event of a session are unknown, so other guards are not asked about.
+export function dispatcherAbsence(bank, guards, projects) {
+  const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
+  for (const g of guards) {
+    const created = String(g.fm?.created ?? '');
+    if (g.fm?.cli !== undefined || ![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
+    let missing = 0, latest = '', latestName = '';
+    for (const p of projects) {
+      if (g.scope !== 'global' && g.scope !== p) continue;
+      const have = [...names(signalDir(bank, p)), ...names(signalDir(bank, 'global'))];
+      for (const f of mds(join(bank, 'work', p, 'log'))) {
+        const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
+        if (!id || logDate(f) < created) continue;
+        const sid8 = sidSafe(id).slice(0, 8);
+        if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
+        missing++;
+        if (f > latestName) { latestName = f; latest = sid8; }
+      }
+    }
+    if (missing) out.push(`guards/${g.scope}/${g.id}: no dispatcher record in ${missing} session(s) since ${created} (latest ${latest})`);
+  }
+  return out;
+}
+
+// Claude Code settings files the bank knows: the claude home one plus the current repo's .claude/settings*.json (opencode and pi hooks live in adapter files the bank installs).
+export function hookFiles(claudeHome, root) {
+  const home = homedir(), files = [], f = join(claudeHome, 'settings.json');
+  files.push({ name: f.startsWith(home + '/') ? `~/${f.slice(home.length + 1)}` : f, path: f });
+  if (root) {
+    let names = []; try { names = readdirSync(join(root, '.claude')).filter(n => /^settings.*\.json$/.test(n)).sort(); } catch {}
+    for (const n of names) if (!files.some(x => x.path === join(root, '.claude', n))) files.push({ name: relative(root, join(root, '.claude', n)), path: join(root, '.claude', n) });
+  }
+  return files;
+}
+// Commands of the framework's own hooks/hooks.json; an unreadable file gives an empty set (every settings hook is then listed).
+export function ownedHooks() {
+  const owned = new Set();
+  try {
+    for (const entries of Object.values(JSON.parse(readFileSync(join(FRAMEWORK_DIR, 'hooks', 'hooks.json'), 'utf8')).hooks)) for (const e of entries) for (const h of e.hooks) if (typeof h?.command === 'string') owned.add(h.command.trim());
+  } catch {}
+  return owned;
+}
+// Hook registrations in settings files that the framework does not own, plus a permission rule count per file (rule text is never printed; files are never written).
+export function unownedHooks(files, owned) {
+  const out = [];
+  for (const { name, path } of files) {
+    let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
+    let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, hooks not checked`); continue; }
+    const hooks = j?.hooks;
+    if (hooks && typeof hooks === 'object' && !Array.isArray(hooks)) for (const [event, entries] of Object.entries(hooks)) {
+      if (!Array.isArray(entries)) continue;
+      for (const e of entries) {
+        if (!e || !Array.isArray(e.hooks)) continue;
+        for (const h of e.hooks) {
+          const cmd = typeof h?.command === 'string' ? h.command.trim() : null;
+          if (cmd !== null && owned.has(cmd)) continue;
+          out.push(`${name} hook ${event} (${e.matcher || '*'}): ${cmd === null ? '(non-command hook)' : clip(redact(cmd), 100)}`);
+        }
+      }
+    }
+    const perms = j?.permissions, n = perms && typeof perms === 'object' ? ['allow', 'deny', 'ask'].reduce((a, k) => a + (Array.isArray(perms[k]) ? perms[k].length : 0), 0) : 0;
+    if (n > 0) out.push(`${name}: ${n} permission rules (count only)`);
+  }
+  return out;
+}
 export function checkData() {
   const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
@@ -88,6 +157,12 @@ export function checkData() {
   }
   const skillScopes = ['global', ...projects];
   bad.push(...lintSkills(BANK, skillScopes));
+  for (const g of readGuards(BANK)) if (skillScopes.includes(g.scope)) { // same scope filter as skills: global plus the current project
+    const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
+    bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
+  }
+  warn.push(...dispatcherAbsence(BANK, readGuards(BANK).filter(g => skillScopes.includes(g.scope)), projects).map(w => `warn: ${w}`));
+  warn.push(...unownedHooks(hookFiles(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), git('rev-parse', '--show-toplevel')), ownedHooks()).map(w => `warn: ${w}`));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
@@ -125,7 +200,7 @@ export function checkData() {
     const pn = p ? ruleChars(p) : 0;
     if (pn > RULES_WARN) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${RULES_WARN}`);
     const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
-    for (const { context: name } of LAYERS) bound(`context ${name} (${tag})`, out[name]);
+    for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), total = gn + gd + (off.has('rules') ? 0 : pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // global rule bodies and global skill descriptions (always loaded, no switch) + project rule bodies, index and skills that `context off` left on; works (own bound), glossary and protocol stay out
     if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);

@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkrepo } from '../testkit.mjs';
-// Same sanitize rule as context-guard.mjs (session id -> marker name).
+// Same sanitize rule as context-check.mjs (session id -> marker name).
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
-test('context-guard: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
+test('context-check: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
-  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input, encoding: 'utf8' });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-check'], { input, encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
   assert.match(JSON.parse(guard([a(40000), a(160000)])).hookSpecificOutput.additionalContext, /Context 160k tokens/);
   assert.equal(guard([a(160000), a(40000)]), '');
@@ -27,11 +27,11 @@ test('context-guard: warns at 150k on main thread only, Stop only in a hook loop
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
 
-test('context-guard: stops at compact boundary, PreCompact resets Stop-loop marker', () => {
+test('context-check: stops at compact boundary, PreCompact resets Stop-loop marker', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = tok => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
   const cb = postTokens => JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens } });
-  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-check'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
   assert.equal(guard([a(160000), cb(10000)]), '');
   assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/);
@@ -48,10 +48,10 @@ test('context-guard: stops at compact boundary, PreCompact resets Stop-loop mark
   assert.equal(existsSync(mark), false, 'cleanup hits the sanitized marker path');
 });
 
-test('context-guard: assistant usage older than the last PreCompact is stale, a newer one warns', () => {
+test('context-check: assistant usage older than the last PreCompact is stale, a newer one warns', () => {
   const f = join(tmp(), 't.jsonl'), sid = `stale${process.pid}`;
   const at = (tok, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(ms).toISOString(), message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
-  const cg = input => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(input), encoding: 'utf8' });
+  const cg = input => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(input), encoding: 'utf8' });
   const guard = lines => { writeFileSync(f, lines.join('\n') + '\n'); return cg({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: sid }).stdout; };
   const stamp = join(tmpdir(), `bank-ctx-compact-${sid}`);
   rmSync(stamp, { force: true });
@@ -64,9 +64,9 @@ test('context-guard: assistant usage older than the last PreCompact is stale, a 
   } finally { rmSync(stamp, { force: true }); }
 });
 
-test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log newer than session start exists', () => {
+test('context-check: bank log nudge at turn 10/20 with no log, silent when a log newer than session start exists', () => {
   const bank = tmp(), repo = mkrepo('nudge-proj'), logdir = join(bank, 'work', 'nudge-proj', 'log');
-  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   const turn = sid => { const r = cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo }); assert.equal(r.status, 0); return r.stdout; };
   const sid = `nudge${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
@@ -100,10 +100,10 @@ test('context-guard: bank log nudge at turn 10/20 with no log, silent when a log
   } finally { rmSync(tf3, { force: true }); }
 });
 
-test('context-guard: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {
+test('context-check: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {
   const sid = `stopsid${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
-  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), encoding: 'utf8' });
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), encoding: 'utf8' });
   try {
     for (let i = 0; i < 12; i++) cg({ hook_event_name: 'Stop', stop_hook_active: true, session_id: sid, tokens: 1000 });
     cg({ hook_event_name: 'PreCompact', session_id: sid });
@@ -112,10 +112,10 @@ test('context-guard: turn counter only on UserPromptSubmit; token warn path unch
   } finally { rmSync(tf, { force: true }); }
 });
 
-test('context-guard: turn 10 nudge plus 150k token warning print one JSON envelope with both texts', () => {
+test('context-check: turn 10 nudge plus 150k token warning print one JSON envelope with both texts', () => {
   const bank = tmp(), repo = mkrepo('both-proj'), f = join(tmp(), 't.jsonl');
   writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 159990, cache_creation_input_tokens: 0 } } }) + '\n');
-  const cg = payload => spawnSync('node', [SCRIPT, 'context-guard'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   const sid = `both${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
   try {
@@ -126,4 +126,20 @@ test('context-guard: turn 10 nudge plus 150k token warning print one JSON envelo
     assert.match(ctx, /10 user turns this session, no bank log written yet/);
     assert.match(ctx, /Context 160k tokens/);
   } finally { rmSync(tf, { force: true }); }
+});
+
+test('context-check: opencode tokens message carries the context-check: prefix, pi and Claude messages carry none', () => {
+  const cc = h => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ session_id: `pfx${process.pid}`, tokens: 160000, ...h }), encoding: 'utf8' });
+  const ctx = r => JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(ctx(cc({ hook_event_name: 'opencode' })), /^context-check: Context 160k tokens\. Write bank log/);
+  assert.match(ctx(cc({ hook_event_name: 'pi' })), /^Context 160k tokens\./);
+  assert.match(ctx(cc({ hook_event_name: 'UserPromptSubmit' })), /^Context 160k tokens\./);
+});
+
+test('context-check: empty, malformed and non-object stdin print nothing and exit 0', () => {
+  for (const input of ['', '{bad', 'null', '"é\n"', '[]']) {
+    const r = spawnSync('node', [SCRIPT, 'context-check'], { input, encoding: 'utf8' });
+    assert.equal(r.status, 0, JSON.stringify(input));
+    assert.equal(r.stdout, '', JSON.stringify(input));
+  }
 });

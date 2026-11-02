@@ -554,6 +554,11 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   }
 });
 
+test('context: guards is not a context sub', () => {
+  const r = run(tmp(), mkrepo('p'), 'context', 'guards');
+  assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context </);
+});
+
 test('decision ledger: no stale rules/declined.jsonl references', () => {
   const bank = tmp(), repo = mkrepo('p-ledger');
   const gl = run(bank, repo, 'context', 'glossary').stdout;

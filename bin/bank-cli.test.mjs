@@ -1,13 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkbank, mkrepo, run, runT } from './testkit.mjs';
+import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
+import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-guard < hook.json | git-guard < hook.json | pull-main < hook.json | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | guard add --file <decl.json> [--restore] [--import] | guard edit <id> --file <decl.json> | guard remove <id> --class <not-expected|check-wrong|noisy> --reason <text> | pull-main < hook.json | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
+const signals = b => existsSync(join(b, 'work')) ? readdirSync(join(b, 'work'), { recursive: true }).filter(f => String(f).endsWith('.jsonl')) : [];
+const blockBank = () => { const b = mkbank(); const d = 'guards/global/no-rm/'; put(b, d + 'GUARD.md', `---\nid: no-rm\nbehaviour: never rm -rf\nfact: the shell command\nparent: user order\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nKhông chạy rm -rf "x"\nthứ hai é\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
+const PRE = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-0001', cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'rm -rf x' } });
+const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id> | add --file <decl.json> [--restore] [--import] | edit <id> --file <decl.json> | remove <id> --class <c> --reason <t>\n';
+const silent = r => { assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, ''); };
 
 test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
   for (const flag of ['--help', '-h']) {
@@ -95,14 +103,101 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(syncBg.status, 0);
 });
 
-test('bin/registry.mjs exports COMMANDS with 17 entries in exact USAGE order', async () => {
+const assertDeny = r => {
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, '');
+  assert.ok(r.stdout.endsWith('\n') && !r.stdout.slice(0, -1).includes('\n'));
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  assert.ok(out.permissionDecisionReason.includes('no-rm'));
+  assert.ok(out.permissionDecisionReason.includes('Không chạy'));
+};
+
+test('bank guard run before-tool prints the block reply with the guard id, exits 0 and records a signal', () => {
+  const b = blockBank();
+  assertDeny(guardRun(b, ['before-tool', '--cli', 'claude'], PRE));
+  assert.ok(signals(b).length >= 1);
+});
+
+test('bank guard run: argument order is free', () => {
+  assertDeny(guardRun(blockBank(), ['--cli', 'claude', 'before-tool'], PRE));
+});
+
+test('bank guard run: no guard declared prints nothing and writes nothing', () => {
+  const b = mkbank();
+  silent(guardRun(b, ['before-tool', '--cli', 'claude'], PRE));
+  assert.equal(existsSync(join(b, 'work')), false);
+});
+
+test('bank guard run: a moment no guard targets prints nothing', () => {
+  silent(guardRun(blockBank(), ['prompt-submit', '--cli', 'claude'], PRE));
+});
+
+test('bank guard run: empty, blank or bad stdin is silent exit 0', () => {
+  for (const input of ['', '   \n', 'not json', '{"a":', '{"command":"é\\n"']) {
+    const b = blockBank();
+    silent(guardRun(b, ['before-tool', '--cli', 'claude'], input));
+    assert.deepEqual(signals(b), [], JSON.stringify(input));
+  }
+});
+
+test('bank guard run: JSON that is not an object is silent exit 0', () => {
+  for (const input of ['null', '[]', '"x"', '42']) {
+    const b = blockBank();
+    silent(guardRun(b, ['before-tool', '--cli', 'claude'], input));
+    assert.deepEqual(signals(b), [], input);
+  }
+});
+
+test('bank guard run: unknown or missing moment or cli is silent exit 0', () => {
+  for (const args of [['nope', '--cli', 'claude'], ['before-tool', '--cli', 'bogus'], ['before-tool'], ['before-tool', '--cli'], ['before-tool', '--cli', '--x'], []]) {
+    const b = blockBank();
+    silent(guardRun(b, args, PRE));
+    assert.deepEqual(signals(b), [], JSON.stringify(args));
+  }
+});
+
+test('bank guard run: missing bank is silent exit 0', () => {
+  silent(guardRun(join(tmp(), 'no-such-bank'), ['before-tool', '--cli', 'claude'], PRE));
+});
+
+test('bank guard: no sub or an unknown sub prints router usage to stderr and exits 2', () => {
+  for (const args of [['guard'], ['guard', 'bogus']]) {
+    const r = run(mkbank(), tmp(), ...args);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.equal(r.stderr, GUARD_USAGE);
+  }
+});
+
+test('bin/cmd/guard.mjs imports nothing relative statically', () => {
+  const src = readFileSync(new URL('./cmd/guard.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /^import .*['"]\./m);
+  assert.match(src, /await import\('\.\.\/feature\/guard-dispatch\.mjs'\)/);
+});
+
+test('bin/registry.mjs exports COMMANDS with 18 entries in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
-  assert.equal(mod.COMMANDS.length, 17);
-  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-guard', 'git-guard', 'pull-main', 'check', 'backlog', 'recent', 'curate', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
+  assert.equal(mod.COMMANDS.length, 18);
+  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'guard', 'pull-main', 'check', 'backlog', 'recent', 'curate', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx.help, ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [rules|works|index|skills ...]', 'context status']);
   assert.equal(typeof ctx.load, 'function');
+});
+
+test('bank.mjs context-check runs the context hook; the alias context-guard runs the same descriptor, exits 0 and is not in USAGE', async () => {
+  const { ALIASES } = await import('./registry.mjs'); // dynamic: a static import of a missing export would fail the whole file, not this test
+  assert.equal(ALIASES?.['context-guard'], 'context-check');
+  const b = mkbank();
+  const ok = spawnSync('node', [SCRIPT, 'context-check'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), input: '', encoding: 'utf8' });
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout, '');
+  const old = spawnSync('node', [SCRIPT, 'context-guard'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), input: '', encoding: 'utf8' });
+  assert.equal(old.status, 0);
+  assert.equal(old.stdout, '');
+  assert.ok(!EXPECTED_USAGE.includes('context-guard'));
+  assert.ok(existsSync(new URL('./cmd/context-check.mjs', import.meta.url)));
 });
 
 test('bin/cmd/<name>.mjs default-exports a descriptor {needsBank, stdin, run}; name and help live only in the registry', async () => {

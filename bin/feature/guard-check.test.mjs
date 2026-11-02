@@ -1,0 +1,232 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tmp } from '../testkit.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
+
+// Guard folder with a spaced, accented name; fixtures values are JSON, a string value is written raw.
+const mk = (fm, check, fixtures = {}) => {
+  const dir = join(tmp(), 'g dé');
+  mkdirSync(dir, { recursive: true });
+  if (typeof check === 'string') writeFileSync(join(dir, 'check.mjs'), check);
+  for (const [name, value] of Object.entries(fixtures)) {
+    mkdirSync(join(dir, 'fixtures'), { recursive: true });
+    writeFileSync(join(dir, 'fixtures', name), typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return { id: 'g', scope: 'global', dir, fm };
+};
+const BASH = command => ({ session_id: 's1', cwd: '/r', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+const T = { timeoutMs: 20000 };
+const SECRET = 'AKIA' + 'A'.repeat(16);
+
+test('checkTimeoutMs: env override wins, default 2000', () => {
+  const old = process.env.BANK_GUARD_CHECK_TIMEOUT_MS;
+  try {
+    delete process.env.BANK_GUARD_CHECK_TIMEOUT_MS;
+    assert.equal(checkTimeoutMs(), 2000);
+    process.env.BANK_GUARD_CHECK_TIMEOUT_MS = '250';
+    assert.equal(checkTimeoutMs(), 250);
+    process.env.BANK_GUARD_CHECK_TIMEOUT_MS = 'x';
+    assert.equal(checkTimeoutMs(), 2000);
+  } finally {
+    if (old === undefined) delete process.env.BANK_GUARD_CHECK_TIMEOUT_MS; else process.env.BANK_GUARD_CHECK_TIMEOUT_MS = old;
+  }
+});
+
+test('decide: match only, hit fires, miss does not, check.mjs not run on a miss', async () => {
+  const g = mk({ 'match-command': '^git push' });
+  assert.deepEqual(await decide(g, BASH('git push origin'), T), { fire: true });
+  const miss = await decide(g, BASH('ls'), T);
+  assert.equal(miss.fire, false);
+  assert.ok(!('error' in miss));
+  const thrower = mk({ 'match-tool': 'Edit' }, 'export default () => { throw new Error("ran"); };');
+  const r = await decide(thrower, BASH('ls'), T);
+  assert.equal(r.fire, false);
+  assert.ok(!('error' in r));
+});
+
+test('decide: no match key and no check.mjs -> error no-fact-reading', async () => {
+  assert.deepEqual(await decide(mk({}), BASH('ls'), T), { fire: false, error: 'no-fact-reading' });
+});
+
+test('decide: bad regex in match -> error bad-regex:match-command, fire false', async () => {
+  assert.deepEqual(await decide(mk({ 'match-command': '(' }), BASH('ls'), T), { fire: false, error: 'bad-regex:match-command' });
+});
+
+test('decide: check.mjs returning true, false, and {fire, detail}', async () => {
+  for (const [body, want] of [
+    ['true', { fire: true }],
+    ['false', { fire: false }],
+    ['({fire: true, detail: "3 turns"})', { fire: true, detail: '3 turns' }],
+  ]) assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('ls'), T), want, body);
+});
+
+test('decide: check.mjs result with rewrite is forwarded', async () => {
+  const g = mk({}, "export default () => ({fire: true, rewrite: {command: 'ls'}});");
+  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, rewrite: { command: 'ls' } });
+});
+
+test('decide: async check and sync check behave the same', async () => {
+  const a = mk({}, 'export default async e => e.n > 2;');
+  const s = mk({}, 'export default e => e.n > 2;');
+  for (const n of [1, 3]) assert.deepEqual(await decide(a, { n }, T), await decide(s, { n }, T));
+});
+
+test('decide: check.mjs sees the event', async () => {
+  const g = mk({}, 'export default e => e.n > 2;');
+  assert.deepEqual(await decide(g, { n: 3 }, T), { fire: true });
+  assert.deepEqual(await decide(g, { n: 1 }, T), { fire: false });
+});
+
+test('decide: match and check.mjs both must pass', async () => {
+  const g = mk({ 'match-command': '^git push' }, 'export default () => false;');
+  assert.deepEqual(await decide(g, BASH('git push'), T), { fire: false });
+});
+
+test('decide: check.mjs that throws -> fire false, error starts with "throw: "', async () => {
+  const r = await decide(mk({}, "export default () => { throw new Error('boom é') }"), BASH('x'), T);
+  assert.equal(r.fire, false);
+  assert.equal(r.error, 'throw: boom é');
+});
+
+test('decide: check.mjs that rejects -> error starts with "throw: "', async () => {
+  const r = await decide(mk({}, "export default async () => { throw new Error('no') }"), BASH('x'), T);
+  assert.equal(r.fire, false);
+  assert.equal(r.error, 'throw: no');
+});
+
+test('decide: syntax error in check.mjs -> error starts with "load: "', async () => {
+  const r = await decide(mk({}, 'export default ((;'), BASH('x'), T);
+  assert.equal(r.fire, false);
+  assert.match(r.error, /^load: /);
+});
+
+test('decide: no default export -> error no-export', async () => {
+  assert.deepEqual(await decide(mk({}, 'export const x = 1;'), BASH('x'), T), { fire: false, error: 'no-export' });
+});
+
+test('decide: bad return shapes -> error bad-return', async () => {
+  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})', "({fire: true, rewrite: 'x'})"]) {
+    assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('x'), T), { fire: false, error: 'bad-return' }, body);
+  }
+});
+
+test('decide: timeout -> fire false, error timeout, group killed', async () => {
+  const g = mk({}, 'export default () => new Promise(() => setInterval(() => {}, 1000));');
+  assert.deepEqual(await decide(g, BASH('x'), { timeoutMs: 300 }), { fire: false, error: 'timeout' });
+});
+
+test('decide: sync infinite loop -> timeout', async () => {
+  const g = mk({}, 'export default () => { for (;;); };');
+  assert.deepEqual(await decide(g, BASH('x'), { timeoutMs: 300 }), { fire: false, error: 'timeout' });
+});
+
+test('decide: process.exit(0) inside check -> error no-result; process.exit(3) -> exit:3', async () => {
+  assert.deepEqual(await decide(mk({}, 'export default () => { process.exit(0); };'), BASH('x'), T), { fire: false, error: 'no-result' });
+  assert.deepEqual(await decide(mk({}, 'export default () => { process.exit(3); };'), BASH('x'), T), { fire: false, error: 'exit:3' });
+});
+
+test('decide: noise on stdout and stderr cannot change the result or leak', async () => {
+  const g = mk({}, "export default () => { console.log('sk-TESTSECRET'); console.error('sk-TESTSECRET'); return true; };");
+  const r = await decide(g, BASH('x'), T);
+  assert.deepEqual(r, { fire: true });
+  assert.ok(!JSON.stringify(r).includes('sk-TESTSECRET'));
+});
+
+test('decide: detail and error are redacted, one line and cut at 200 chars', async () => {
+  const g = mk({}, `export default () => ({fire: true, detail: 'line1\\nline2 ${SECRET}'});`);
+  const r = await decide(g, BASH('x'), T);
+  assert.equal(r.fire, true);
+  assert.ok(!r.detail.includes(SECRET));
+  assert.ok(!r.detail.includes('\n'));
+  assert.ok(r.detail.startsWith('line1 line2'));
+  const long = await decide(mk({}, "export default () => ({fire: true, detail: 'x'.repeat(500)});"), BASH('x'), T);
+  assert.equal(long.detail.length, 200);
+  const err = await decide(mk({}, `export default () => { throw new Error('a\\nb ${SECRET} ' + 'y'.repeat(500)); };`), BASH('x'), T);
+  assert.ok(!err.error.includes(SECRET));
+  assert.ok(!err.error.includes('\n'));
+  assert.equal(err.error.length, 200);
+});
+
+test('decide: event with quotes, newlines and unicode round-trips', async () => {
+  const cmd = "echo 'é' \"x\"\nnext";
+  const g = mk({}, `export default e => e.tool_input.command === ${JSON.stringify(cmd)};`);
+  assert.deepEqual(await decide(g, BASH(cmd), T), { fire: true });
+});
+
+test('decide: empty event {} and a check reading a missing field -> throw error, not a crash', async () => {
+  const r = await decide(mk({}, 'export default e => e.tool_input.command.length > 0;'), {}, T);
+  assert.equal(r.fire, false);
+  assert.match(r.error, /^throw: /);
+});
+
+test('decide: unreadable check path (guard.dir does not exist) -> error', async () => {
+  const g = mk({}, 'export default () => true;');
+  g.dir = join(g.dir, 'missing');
+  const r = await decide(g, BASH('x'), T);
+  assert.equal(r.fire, false);
+  assert.match(r.error, /^(spawn|load: )/);
+});
+
+test('decide: never rejects', async () => {
+  await assert.doesNotReject(decide(null, {}));
+  const r = await decide(null, {});
+  assert.equal(r.fire, false);
+  assert.equal(typeof r.error, 'string');
+});
+
+const FIRE = { expect: 'fire', event: BASH('git push') };
+const OK = { expect: 'pass', event: BASH('ls') };
+
+test('runFixtures: passing guard', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, { 'fire.json': FIRE, 'ok.json': OK });
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+});
+
+test('runFixtures: wrong outcome lists the fixture name', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, {
+    'fire.json': { ...FIRE, expect: 'pass' },
+    'ok.json': { ...OK, expect: 'fire' },
+  });
+  assert.deepEqual(await runFixtures(g), { pass: false, failed: ['fire', 'ok'] });
+});
+
+test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {
+  const fm = { 'match-command': '^git push' };
+  assert.deepEqual(await runFixtures(mk(fm)), { pass: false, failed: ['no-fixtures'] });
+  assert.deepEqual(await runFixtures(mk(fm, undefined, { 'fire.json': FIRE })), { pass: false, failed: ['missing-pass'] });
+  assert.deepEqual(await runFixtures(mk(fm, undefined, { 'ok.json': OK })), { pass: false, failed: ['missing-fire'] });
+});
+
+test('runFixtures: unparsable json, bad expect, missing event are named', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, {
+    'fire.json': FIRE, 'ok.json': OK,
+    'bad.json': '{',
+    'worse.json': { expect: 'maybe', event: {} },
+    'noevent.json': { expect: 'fire' },
+  });
+  const r = await runFixtures(g);
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.failed, ['bad', 'noevent', 'worse']);
+});
+
+test('runFixtures: a check error fails the fixture', async () => {
+  const g = mk({}, "export default () => { throw new Error('x'); };", { 'fire.json': FIRE, 'ok.json': OK });
+  const r = await runFixtures(g);
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.failed, ['fire', 'ok']);
+});
+
+test('runFixtures: non-json files are ignored', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, { 'fire.json': FIRE, 'ok.json': OK, 'notes.txt': 'hello' });
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+});
+
+test('runFixtures: a check.mjs guard with a count rule', async () => {
+  const g = mk({}, 'export default e => e.n > 2;', {
+    'fire.json': { expect: 'fire', event: { n: 3 } },
+    'ok.json': { expect: 'pass', event: { n: 1 } },
+  });
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+});

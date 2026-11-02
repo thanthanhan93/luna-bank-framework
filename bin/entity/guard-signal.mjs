@@ -1,0 +1,60 @@
+// Guard signal entity: the one owner of guard signal records, their folder and their read. Used by: the guard dispatcher and `guard list`.
+import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { BANK } from '../infra/roots.mjs';
+import { today } from '../infra/time.mjs';
+import { dirs } from '../infra/fs.mjs';
+import { isProjectName } from './project.mjs';
+import { WORK_DIR } from './layers.mjs';
+
+export const SIGNAL_KINDS = ['run', 'fire', 'error', 'cap', 'pending', 'delivered', 'dispatcher'];
+export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
+export const DETAIL_MAX = 200;
+export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
+export const signalDir = (bank, project) => join(bank, WORK_DIR, typeof project === 'string' && isProjectName(project) ? project : 'global', 'guards');
+
+const clip = s => { const c = String(s).slice(0, DETAIL_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
+
+const shape = rec => {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  if (typeof rec.guard !== 'string' || !rec.guard) return null;
+  if (!SIGNAL_KINDS.includes(rec.kind)) return null;
+  if (rec.result !== undefined && !SIGNAL_RESULTS.includes(rec.result)) return null;
+  const r = { guard: rec.guard, version: String(rec.version ?? ''), kind: rec.kind };
+  if (rec.effect !== undefined) r.effect = String(rec.effect);
+  if (rec.result !== undefined) r.result = rec.result;
+  if (rec.agent_id !== undefined) r.agent_id = String(rec.agent_id);
+  if (rec.detail !== undefined) r.detail = clip(rec.detail);
+  return r;
+};
+
+export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() } = {}) {
+  const r = shape(rec);
+  if (!r || !existsSync(bank)) return false;
+  const dir = signalDir(bank, project);
+  const file = join(dir, `${today(now)}-${sidSafe(sid).slice(0, 8) || 'nosid'}.jsonl`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(file, JSON.stringify({ ts: now.toISOString(), ...r }) + '\n');
+    return true;
+  } catch { return false; }
+}
+
+export function readSignals(bank = BANK) {
+  const out = [];
+  for (const p of dirs(join(bank, WORK_DIR)).sort()) {
+    const dir = join(bank, WORK_DIR, p, 'guards');
+    let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { continue; }
+    for (const f of files) {
+      let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+      for (const line of text.split('\n')) {
+        if (!line) continue;
+        try {
+          const obj = JSON.parse(line);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(obj);
+        } catch {}
+      }
+    }
+  }
+  return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+}
