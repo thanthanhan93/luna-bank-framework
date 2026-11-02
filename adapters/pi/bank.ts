@@ -13,7 +13,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 // dirnames up is the checkout root, home of bin/bank.mjs.
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
-const TIMEOUT_MS = 5000;
+function timeoutMs(): number { return Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000; }
 // `context rules` prints bin/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
 const NO_BANK_PREFIX = 'bank: no bank at ';
 
@@ -54,13 +54,13 @@ let hostExec: PiExec | null = null;
 export async function bank(args: string[], opts?: { input?: object; cwd?: string }): Promise<string> {
   if (hostExec && opts?.input === undefined) {
     try {
-      const r = await hostExec('node', [SCRIPT, ...args], { timeout: TIMEOUT_MS, ...(opts?.cwd ? { cwd: opts.cwd } : {}) });
+      const r = await hostExec('node', [SCRIPT, ...args], { timeout: timeoutMs(), ...(opts?.cwd ? { cwd: opts.cwd } : {}) });
       if (r.code !== undefined && r.code !== 0) throw new Error(`exit ${r.code}`);
       return (r.stdout ?? '').trim();
     } catch (e) { console.error('bank:', e instanceof Error ? e.message : e); return ''; }
   }
   return new Promise(ok => {
-    const c = execFile('node', [SCRIPT, ...args], { cwd: opts?.cwd, encoding: 'utf8', timeout: TIMEOUT_MS }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
+    const c = execFile('node', [SCRIPT, ...args], { cwd: opts?.cwd, encoding: 'utf8', timeout: timeoutMs() }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
     c.stdin.on('error', () => {});
     c.stdin.end(opts?.input === undefined ? '' : JSON.stringify(opts.input));
   });

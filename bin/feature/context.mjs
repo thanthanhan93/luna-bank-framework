@@ -124,7 +124,7 @@ export async function contextMain([sub, ...rest]) {
     }
     if (!existsSync(BANK)) return 0;
     try {
-      const { buildRolePrompt } = await import('./curate/lib.mjs'); // cold flow helper: only the `agent` branch loads it, the hot `context` path imports no cold module
+      const { buildRolePrompt } = await import('./curate/role-prompt.mjs'); // cold flow helper: only the `agent` branch loads it, the hot `context` path imports no cold module
       process.stdout.write(cap(buildRolePrompt(role, ROOT)));
     } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
     return 0;

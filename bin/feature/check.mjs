@@ -17,7 +17,8 @@ import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, f
 import { LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
-import { ROLE_SECTIONS, sliceMarkdownSections } from './curate/lib.mjs';
+import { sliceMarkdownSections } from './curate/sections.mjs';
+import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
 const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown

@@ -6,7 +6,8 @@ import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, writeJson, one } from '../../infra/util.mjs';
 import { fromProblem } from './verify.mjs';
-import { lessonGroups, groupSrc, layerOf, skillName } from './lib.mjs';
+import { lessonGroups, groupSrc } from './reports.mjs';
+import { layerOf, skillName } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 

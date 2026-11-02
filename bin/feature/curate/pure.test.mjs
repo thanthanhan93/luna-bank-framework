@@ -6,8 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { isCuratedText, setClosedFrontmatter } from '../../entity/log.mjs';
 import { setFm } from '../../infra/frontmatter.mjs';
 import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './index.mjs';
-import { sliceSections, sliceMarkdownSections, ROLE_SECTIONS, buildRolePrompt, validateReport } from './lib.mjs';
-import * as lib from './lib.mjs';
+import { sliceSections, sliceMarkdownSections } from './sections.mjs';
+import { ROLE_SECTIONS, buildRolePrompt } from './role-prompt.mjs';
+import { validateReport } from './schema.mjs';
+import { layerOf, skillName } from './target.mjs';
 import { tmp, put, mkrepo, mkbank, LOG, stub, SCRIPT } from '../../testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -53,26 +55,26 @@ test('layerOf: rules/ and learned-skill targets resolve to their layer, everythi
     ['skills/global/.hid/SKILL.md', null], ['skills/global/X_y/SKILL.md', null], ['skills/other/x/SKILL.md', null],
     ['agent-skills/x/SKILL.md', null], ['rules/../x.md', null], ['notes/a.md', null], ['skills/proj/x/SKILL.md', null],
   ];
-  for (const [t, want] of table) assert.equal(lib.layerOf(t), want, t);
-  assert.equal(lib.layerOf('skills/proj/x/SKILL.md', 'proj'), 'skill');
-  assert.equal(lib.layerOf('skills/global/x/SKILL.md', 'proj'), 'skill');
-  assert.equal(lib.layerOf('skills/other/x/SKILL.md', 'proj'), null);
-  assert.equal(lib.layerOf('skills/p.j/x/SKILL.md', 'p.j'), 'skill');
-  assert.equal(lib.layerOf('skills/pxj/x/SKILL.md', 'p.j'), null);
-  assert.equal(lib.layerOf('skills/global/a-b1/SKILL.md'), 'skill');
+  for (const [t, want] of table) assert.equal(layerOf(t), want, t);
+  assert.equal(layerOf('skills/proj/x/SKILL.md', 'proj'), 'skill');
+  assert.equal(layerOf('skills/global/x/SKILL.md', 'proj'), 'skill');
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj'), null);
+  assert.equal(layerOf('skills/p.j/x/SKILL.md', 'p.j'), 'skill');
+  assert.equal(layerOf('skills/pxj/x/SKILL.md', 'p.j'), null);
+  assert.equal(layerOf('skills/global/a-b1/SKILL.md'), 'skill');
   for (const bad of ['skills/global/A/SKILL.md', 'skills/global/a--b/SKILL.md', 'skills/global/-a/SKILL.md', 'skills/global/../SKILL.md'])
-    assert.equal(lib.layerOf(bad), null, bad);
+    assert.equal(layerOf(bad), null, bad);
 });
 
 test('skillName: folder name of a skill target, null otherwise', () => {
-  assert.equal(lib.skillName('skills/global/implementer-brief/SKILL.md'), 'implementer-brief');
-  assert.equal(lib.skillName('rules/a.md'), null);
+  assert.equal(skillName('skills/global/implementer-brief/SKILL.md'), 'implementer-brief');
+  assert.equal(skillName('rules/a.md'), null);
 });
 
 test('skillName agrees with layerOf for any project scope layerOf accepts (uppercase repo basename)', () => {
   const t = 'skills/MyRepo/a/SKILL.md';
-  assert.equal(lib.layerOf(t, 'MyRepo'), 'skill');
-  assert.equal(lib.skillName(t), 'a');
+  assert.equal(layerOf(t, 'MyRepo'), 'skill');
+  assert.equal(skillName(t), 'a');
 });
 
 test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps rules:<basename>(outcome)', () => {

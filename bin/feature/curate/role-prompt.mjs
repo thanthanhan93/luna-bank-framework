@@ -1,0 +1,37 @@
+// Role prompt slicing for curate extractor, writer and drafter.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { sliceMarkdownSections } from './sections.mjs';
+
+export const ROLE_SECTIONS = {
+  extractor: [
+    { file: 'protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
+    { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
+  ],
+  writer: [
+    { file: 'protocol/knowledge.md', headings: ['Note format', 'The knowledge test'] },
+    { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
+  ],
+  drafter: [
+    { file: 'protocol/protocol.md', headings: ['Rules'] },
+    { file: 'protocol/rule-skill.md', headings: ['Body'] },
+    { file: 'protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
+  ]
+};
+
+export function buildRolePrompt(role, frameworkDir) {
+  const entries = ROLE_SECTIONS[role];
+  if (!entries) {
+    throw new Error(`unknown role: ${role}`);
+  }
+
+  const parts = [];
+  for (const entry of entries) {
+    const filePath = join(frameworkDir, entry.file);
+    const content = readFileSync(filePath, 'utf8');
+    const sliced = sliceMarkdownSections(content, entry.headings);
+    parts.push(`<!-- ${entry.file} -->\n${sliced}`);
+  }
+
+  return parts.join('\n\n');
+}

@@ -3,6 +3,7 @@ import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { envMs } from '../infra/env.mjs';
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; read→Read, write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
 // Export goes to a file: piped, it is cut at ~300-450KB. null when opencode is missing or the export fails.
@@ -11,7 +12,7 @@ function opencodeRecords(sid) {
   const tmp = join(tmpdir(), `bank-export-${process.pid}-${sid}.json`), out = [];
   let j; try {
     const fd = openSync(tmp, 'w');
-    try { execFileSync('opencode', ['session', 'export', sid], { stdio: ['ignore', fd, 'ignore'], timeout: 10000 }); } finally { closeSync(fd); }
+    try { execFileSync('opencode', ['session', 'export', sid], { stdio: ['ignore', fd, 'ignore'], timeout: envMs('BANK_OPENCODE_TIMEOUT_MS', 10000) }); } finally { closeSync(fd); }
     j = JSON.parse(readFileSync(tmp, 'utf8'));
   } catch { return null; } finally { rmSync(tmp, { force: true }); }
   const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });

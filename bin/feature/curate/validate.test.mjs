@@ -3,7 +3,7 @@ import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateBatch, validateReport } from './lib.mjs';
+import { validateBatch, validateReport } from './schema.mjs';
 import { runT as run, runDir, runId, prepBank } from '../../testkit.mjs';
 
 const U = [{ log: 'l1.md', lines: 10 }];

@@ -103,11 +103,19 @@ test('first run carries a 30000-char global rule whole', { skip: !canTs }, async
   } finally { if (prev === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prev; }
 });
 
-test('every awaited spawn is bounded at 5000 ms', { skip: !canTs }, async () => {
+test('every awaited spawn is bounded at BANK_ADAPTER_TIMEOUT_MS', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   await h.run('s-timeout');
   assert.equal(h.calls.length, 6);
-  for (const c of h.calls) assert.equal(c.opts.timeout, 5000);
+  for (const c of h.calls) assert.equal(c.opts.timeout, Number(process.env.BANK_ADAPTER_TIMEOUT_MS));
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  try {
+    process.env.BANK_ADAPTER_TIMEOUT_MS = '1234';
+    await h.run('s-timeout-custom');
+    for (const c of h.calls.slice(6)) assert.equal(c.opts.timeout, 1234);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = prev;
+  }
 });
 
 // ADR 0038 bullet 2: tool_call on bash pipes the git-guard JSON to `bank.mjs git-guard`;
@@ -232,7 +240,8 @@ const stubs = async (bank, n = 1) => {
   for (let i = 0; i < 400; i++) {
     const d = join(bank, 'work', 'px', 'log');
     const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
-    if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
+    const bodies = f.map(x => readFileSync(join(d, x), 'utf8')).filter(b => b.length > 0);
+    if (bodies.length >= n) return bodies;
     await new Promise(r => setTimeout(r, 50));
   }
   return [];

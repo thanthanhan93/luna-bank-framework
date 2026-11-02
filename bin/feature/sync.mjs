@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawnSync, execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
+import { project, gitLongMs } from '../infra/git.mjs';
 import { isDir } from '../infra/fs.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
@@ -28,7 +28,7 @@ export async function snapshotBank(msgFile = '') {
   // async sibling of syncBank's spawnSync helper: feature/serve.mjs /api/commit runs on the event loop, git must not block it
   const runGit = async args => {
     try {
-      const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1024 * 1024 * 64 });
+      const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env, encoding: 'utf8', timeout: gitLongMs(), maxBuffer: 1024 * 1024 * 64 });
       return { status: 0, stdout, stderr };
     } catch (e) { return { status: typeof e.code === 'number' ? e.code : 1, stdout: e.stdout || '', stderr: e.stderr || e.message }; }
   };

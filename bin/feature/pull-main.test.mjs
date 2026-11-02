@@ -69,3 +69,11 @@ test('pull-main: a main checkout on another branch says which branch it pulled',
   const n = note(hook('gh pr merge 12', wt));
   assert.match(n.additionalContext, /pulled side in the main checkout/);
 });
+
+test('pull-main: local probes use gitMs (BANK_GIT_TIMEOUT_MS)', () => {
+  const { wt } = fixture();
+  const src = readFileSync(new URL('./pull-main.mjs', import.meta.url).pathname, 'utf8');
+  assert.ok(/LOCAL_MS\s*=\s*(?:gitMs\b|\(\)\s*=>\s*gitMs\(\))/.test(src), 'LOCAL_MS must delegate to gitMs');
+  assert.doesNotMatch(src, /LOCAL_MS\s*=\s*\(\)\s*=>\s*Number\(process\.env\.BANK_GIT_TIMEOUT_MS\)\s*\|\|\s*5000/);
+});
+
