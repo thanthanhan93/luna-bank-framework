@@ -240,7 +240,8 @@ const stubs = async (bank, n = 1) => {
   for (let i = 0; i < 400; i++) {
     const d = join(bank, 'work', 'px', 'log');
     const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
-    if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8'));
+    const bodies = f.map(x => readFileSync(join(d, x), 'utf8')).filter(b => b.length > 0);
+    if (bodies.length >= n) return bodies;
     await new Promise(r => setTimeout(r, 50));
   }
   return [];
