@@ -53,10 +53,13 @@ Mechanisms, strongest first:
 | compaction | `PreCompact`: block compaction | `hook session.compaction`: rewrite request | `session_before_compact`: cancel |
 | session-end | `SessionEnd`: observe | `event session.deleted`: observe | `session_shutdown`: observe |
 
+Superseded by wayfinder ticket 03 (`research/03-opencode-before-tool-block.md`): opencode 2.1.0 before-tool block is verified live (throw in `execute.before`, or `deny` with `message` in `permission.evaluate`; both reach the model verbatim).
+
 Facts that shape the definition:
 - Claude Code `PreToolUse` `additionalContext` reaches the model with the tool result, not before the call ([hooks docs](https://code.claude.com/docs/en/hooks)).
   A pre-tool reminder therefore arrives after the first offending call has run; only block can make the agent read it first.
 - opencode cannot keep the agent going at turn end; pi has no native ask.
+  Superseded by wayfinder ticket 03 (`research/03-opencode-before-tool-block.md`): pi 1.4.0 has an ask (`ctx.ui.confirm` / `select` / `input` inside the `tool_call` handler), documented but not live-probed.
 - Claude Code has 33 events in total; the rest (subagent, task, worktree, config, model switch, MCP elicitation) are outside the bank's needs today.
 
 ## Evidence: text alone fails

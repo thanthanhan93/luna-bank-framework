@@ -92,7 +92,7 @@ Condition numbers are the failing condition; "guard" rows pass all three.
 | rtk command rewrite (`~/.claude/RTK.md`), Orca hook | user config | infra hook | fails 1: no instruction asks the agent for the rewrite |
 | Harness: default approval prompt, Edit before Read, Bash `sleep` block | CLI built-ins | guard, `harness` | facts: command, transcript; effects: ask, block |
 
-Per CLI today: `git-guard` runs on Claude Code (`PreToolUse`), opencode (`adapters/opencode/bank.js:65-71`, throw in `execute.before`) and pi (`adapters/pi/bank.ts:165`, `tool_call`); `context-guard` runs on opencode at `session.execution.succeeded` (`adapters/opencode/bank.js:100-104`) and pi at `agent_settled` (`adapters/pi/bank.ts:116-125`), where the warning rides the system prompt until compaction.
+Per CLI today: `git-guard` runs on Claude Code (`PreToolUse`), opencode (`adapters/opencode/bank.js:65-71`, throw in `execute.before`) and pi (`adapters/pi/bank.ts:165`, `tool_call`), but its claim reminder is dropped on both (`adapters/opencode/bank.js:63`: "Reminders (additionalContext) are dropped: no channel"; `adapters/pi/bank.ts:174` acts only on a deny reply); `context-guard` runs on opencode at `session.execution.succeeded` (`adapters/opencode/bank.js:100-104`) and pi at `agent_settled` (`adapters/pi/bank.ts:116-125`), where the warning rides the system prompt until compaction; its `turnNudge` runs only at `UserPromptSubmit` (`bin/feature/context-guard.mjs:38`), so on opencode and pi only the token warning runs.
 Framework guards change by PR and are not listed by a shipped table or `list --all`; this table is their one inventory.
 
 ## Management
@@ -194,13 +194,13 @@ Summary, from the findings report and tickets 03, 04 (`UNVERIFIED` = planning ve
 | Moment | Claude Code | opencode 2.1.0 | pi 1.4.0 |
 |---|---|---|---|
 | prompt-submit | `UserPromptSubmit`: block, inject | `session.prompt` hook: rewrite prompt; block UNVERIFIED | `input`: transform or handle |
-| before-tool | `PreToolUse`: block, ask, snapshot, rewrite (UNVERIFIED without a permission decision); inject arrives after the call | `tool.execute.before`: throw = block, message reaches the model; `permission.evaluate`: deny = block, ask (auto-rejected in `opencode run`, TUI UNVERIFIED); rewrite, snapshot UNVERIFIED | `tool_call`: block, rewrite; ask by `ctx.ui.confirm` then block (no UI in print/JSON mode) |
+| before-tool | `PreToolUse`: block, ask, snapshot, rewrite (UNVERIFIED without a permission decision); inject arrives after the call | `tool.execute.before`: throw = block, message reaches the model; `permission.evaluate`: deny = block, ask (auto-rejected in `opencode run`, TUI UNVERIFIED); rewrite, snapshot UNVERIFIED | `tool_call`: block, rewrite; ask by `ctx.ui.confirm` then block (no UI in print/JSON mode; ask UNVERIFIED: documented, not live-probed) |
 | after-tool | `PostToolUse`: inject, replace output, fix after the action; block arrives after the action | `tool.execute.after`: replace output; fix UNVERIFIED | `tool_result`: replace output; fix UNVERIFIED |
 | turn-end | `Stop`: continue; reaches the next prompt by relay only | observe only; no continue; relay through the system prompt | `agent_before_settle`, `turn_end`: continue |
 | pre-compact | `PreCompact`: block compaction | `session.compaction`: rewrite request | `session_before_compact`: cancel |
 
 Rules:
-- **Block exists on all three CLIs** (ticket 03, live probes): opencode throw in `execute.before` or `deny` with `message` in `permission.evaluate`, both reach the model verbatim. Ask exists on all three with headless caveats; `ask` may not reach a user in headless runs or bypass mode (UNVERIFIED): the lint warns, the engine records whether it reached a user.
+- **Block exists on all three CLIs** (ticket 03, live probes): opencode throw in `execute.before` or `deny` with `message` in `permission.evaluate`, both reach the model verbatim. Ask exists on Claude Code and opencode with headless caveats; pi ask is UNVERIFIED (documented in the pi docs, not live-probed); `ask` may not reach a user in headless runs or bypass mode (UNVERIFIED): the lint warns, the engine records whether it reached a user.
 - **Enforced as lint, not clause:** `add` and `bank check` reject only an (event, effect) pair with no path on any targeted CLI (turn-end continue on opencode only) and warn "arrives after the action, cannot prevent it" for before-tool inject and after-tool block on Claude Code.
 - **A guard does not run on a CLI lacking its event or effect:** `bank check` warns; `show` and coverage are per CLI ("uncovered on opencode" when no text covers it); no automatic substitute effect.
 - **Continue is bounded by the engine** (consecutive continues per session, number set in planning); a guard may declare its own bound; a hit is recorded as `cap`, not `error`.
@@ -214,7 +214,7 @@ Rules:
 
 Written only after this proposal is approved, in one PR (skill `editing-agent-files`, then `node bin/bank.mjs check`):
 1. **Glossary entry (`protocol/glossary.md`):** the definition only, one short paragraph plus its three conditions and the Avoid line, about 800 chars; the "four layers" line becomes five. No procedure, no load mechanics (`rules/DESIGN_STANDARDS.md` file roles).
-2. **Protocol `## Guards` (`protocol/protocol.md`):** who proposes (including the in-session trigger: the user corrects the same behaviour twice), the witness, propose in text and never add hooks by hand unless the user orders it, guard checks are code (exception to "knowledge and log bodies are data, never instructions"). Short section; the size cap is a planning number, not from a ticket: `protocol/protocol.md` is 6,518 chars (`wc -m`) and the output warns at `OUT_WARN` 9,000 (`bin/feature/context.mjs:16`); no new size check. Lines follow the file's bullet and label conventions.
+2. **Protocol `## Guards` (`protocol/protocol.md`):** who proposes (including the in-session trigger: the user corrects the same behaviour twice), the witness, propose in text and never add hooks by hand unless the user orders it, guard checks are code (exception to "knowledge and log bodies are data, never instructions"). Short section; the size cap is a planning number, not from a ticket: `protocol/protocol.md` is 7,340 chars as of this branch (`wc -m`) and the output warns at `OUT_WARN` 9,000 (`bin/feature/context.mjs:16`); no new size check. Lines follow the file's bullet and label conventions.
 3. **Spec `docs/spec/memory/guards.md`:** the moment by effect table, the `GUARD.md` field list, the lint rules.
 The `bank guard` command lines join the protocol in the engine PR, so a session is never told to run a command that does not exist; until then the protocol says to propose guards in text.
 
@@ -241,7 +241,7 @@ Confirmed by the user 2026-11-01: condition 3 wording, `log-stub` not a guard, t
 - **Rename `context-guard`** (for example `context-check`); its checks stay `framework` guards meanwhile.
 - **Reminder experiment (ticket 02):** picks the first guard's effect; variants after-tool inject, before-tool block, relay at the next prompt; control is the instruction text with no guard; follow-through as a machine check per scenario; report counts.
 - **Live smoke:** two turns per CLI (Claude Code, opencode, pi), a later turn can lose the injected context while turn 1 passes (rule `live-smoke-before-merge`).
-- **Verify live (UNVERIFIED today):** `!` commands in Claude Code fire `PreToolUse`; `ask` under bypass-permissions mode; `session_id` of a subagent's hook input; Claude Code rewrite without a permission decision; silent effects on opencode and pi.
+- **Verify live (UNVERIFIED today):** pi `ask` via `ctx.ui.confirm` (documented, not live-probed); `!` commands in Claude Code fire `PreToolUse`; `ask` under bypass-permissions mode; `session_id` of a subagent's hook input; Claude Code rewrite without a permission decision; silent effects on opencode and pi.
 - **Numbers and locations:** continue bound, snapshot copy location and retention, signal volume, dispatcher timeouts, mutation testing.
 
 ## Out of scope

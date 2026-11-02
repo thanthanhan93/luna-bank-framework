@@ -76,14 +76,14 @@ Per cell: the harness event and the effects it supports. Reply form is canonical
 | Moment | Claude Code | opencode 2.1.0 | pi 1.4.0 |
 |---|---|---|---|
 | prompt-submit | `UserPromptSubmit`: block, inject | `session.prompt` hook: rewrite prompt; block UNVERIFIED | `input`: transform or handle |
-| before-tool | `PreToolUse`: block, ask, snapshot, rewrite (UNVERIFIED without a permission decision); inject arrives after the call | `tool.execute.before`: throw = block, message reaches the model; `permission.evaluate`: deny = block, ask (auto-rejected in `opencode run`, TUI UNVERIFIED); rewrite, snapshot UNVERIFIED | `tool_call`: block, rewrite; ask by `ctx.ui.confirm` then block (no UI in print/JSON mode) |
+| before-tool | `PreToolUse`: block, ask, snapshot, rewrite (UNVERIFIED without a permission decision); inject arrives after the call | `tool.execute.before`: throw = block, message reaches the model; `permission.evaluate`: deny = block, ask (auto-rejected in `opencode run`, TUI UNVERIFIED); rewrite, snapshot UNVERIFIED | `tool_call`: block, rewrite; ask by `ctx.ui.confirm` then block (no UI in print/JSON mode; ask UNVERIFIED: documented, not live-probed) |
 | after-tool | `PostToolUse`: inject, replace output, fix after the action; block arrives after the action | `tool.execute.after`: replace output; fix UNVERIFIED | `tool_result`: replace output; fix UNVERIFIED |
 | turn-end | `Stop`: continue; reaches the next prompt by relay only | observe only; no continue; relay through the system prompt | `agent_before_settle`, `turn_end`: continue |
 | pre-compact | `PreCompact`: block compaction | `session.compaction`: rewrite request | `session_before_compact`: cancel |
 
 ### Rules
 
-- **Block exists on all three CLIs** (live probes): opencode throw in `execute.before` or `deny` with `message` in `permission.evaluate`, both reach the model verbatim. Ask exists on all three with headless caveats; `ask` may not reach a user in headless runs or bypass mode (UNVERIFIED): the lint warns, the engine records whether it reached a user.
+- **Block exists on all three CLIs** (live probes): opencode throw in `execute.before` or `deny` with `message` in `permission.evaluate`, both reach the model verbatim. Ask exists on Claude Code and opencode with headless caveats; pi ask is UNVERIFIED (documented in the pi docs, not live-probed); `ask` may not reach a user in headless runs or bypass mode (UNVERIFIED): the lint warns, the engine records whether it reached a user.
 - **Lint, not clause:** `add` and `bank check` reject only an (event, effect) pair with no path on any targeted CLI (turn-end continue on opencode only). They warn "arrives after the action, cannot prevent it" for before-tool inject and after-tool block on Claude Code.
 - **A CLI lacking the event or effect:** the guard does not run there; `bank check` warns; `show` and coverage are per CLI ("uncovered on opencode" when no text covers it); no automatic substitute effect.
 - **Continue is bounded by the engine** (consecutive continues per session; number set in planning). A guard may declare its own bound. A hit is recorded as `cap`, not `error`.
@@ -134,6 +134,6 @@ Not built; each item is engine-PR work.
 - `bank guard list|show|add|edit|remove` and `add --import`; `bank check` lint and unowned-hook report; `work/` walkers tolerate `guards/*.jsonl`.
 - Layer plumbing: `bin/entity/layers.mjs` (`LAYERS` `:7`, `KINDS` `:14`: a guards entry has no `context` subcommand), serve tabs, `bank check` lint of `GUARD.md`, README layout.
 - `check.mjs` signature and return shape.
-- Verify live (`UNVERIFIED` cells; `!` commands fire `PreToolUse`; `ask` under bypass mode; subagent `session_id`; Claude Code rewrite without a permission decision; silent effects on opencode and pi).
+- Verify live (`UNVERIFIED` cells; pi `ask` via `ctx.ui.confirm`; `!` commands fire `PreToolUse`; `ask` under bypass mode; subagent `session_id`; Claude Code rewrite without a permission decision; silent effects on opencode and pi).
 - Numbers and locations: continue bound, snapshot copy location and retention, signal volume, dispatcher timeouts, mutation testing of `match` and `check.mjs`.
 - /curate: drafter "guard" outcome, removal-record reading, decision-ledger layer for declined drafts.
