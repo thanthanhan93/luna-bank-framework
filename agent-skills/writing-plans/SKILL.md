@@ -23,6 +23,14 @@ You may be far from the code. Verify every structural claim about existing files
 
 If the spec covers multiple independent subsystems, propose separate plans: one per subsystem, each producing working, testable software on its own.
 
+## Large plans
+
+A plan of more than 8 tasks is written as a level-1 plan, then one level-2 plan per slice. A plan of 8 tasks or fewer stays flat.
+
+- **Level 1:** at most 160 lines. A slice list of at most 6 slices, each with a one-line checkable "true after merge". A seam table of only the contracts that cross a slice boundary: name, exact signature or shape, producing slice, consuming slices.
+- **Level 2:** one plan per slice, at most 6 tasks, in the format below. Each task's Produces and Consumes for a seam copy the seam-table text verbatim.
+- **Write:** one task per write call, never the whole plan in one write (output cap 32000 tokens).
+
 ## File structure
 
 Before defining tasks, map out which files will be created or modified and what each one is responsible for. This is where decomposition decisions get locked in.
