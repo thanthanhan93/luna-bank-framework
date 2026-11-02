@@ -2,7 +2,7 @@
 name: curate-drafter
 description: Curate drafter. Reads all lesson claims (claims-lesson.json) plus rules list, INDEX rows, skill owners and the decisions= and decisions_skill= decision slices, groups lessons across batches, picks rule, learned skill or skip per group, and writes draft rule and skill files to staging plus drafts.json. Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, lessons=, index=, rules=, skills=, decisions=, decisions_skill= lines.
 disallowedTools: Edit, NotebookEdit
-model: haiku
+model: sonnet
 mode: subagent
 ---
 Judge lesson claims against existing rules, protocol and skills; write staged draft rule and skill files. Never touch `<bank>`.
