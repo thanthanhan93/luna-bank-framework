@@ -119,6 +119,8 @@ A check that keeps one expected behaviour holding without relying on the agent t
 2. **Reads the fact the behaviour is about.** It runs as a side effect of an event of the agent's work, and fires only when a fact of that event or of the agent's state, one the behaviour is about, shows the behaviour may apply.
 3. **Acts before the next step.** On firing, before the agent's next step, its effect either reaches the agent or its user, or itself produces the outcome of that behaviour.
 
+Witness: `Lessons:` or `Failures:` lines with a user quote (`CORRECTS` lines are not witnesses), or a user order.
+
 Avoid: script, trigger, enforcement hook, hard/soft.
 
 ## Shared fields
