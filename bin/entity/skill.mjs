@@ -4,7 +4,7 @@ import { join, dirname, resolve, sep } from 'node:path';
 import { BANK, HOME, ROOT } from '../infra/roots.mjs';
 import { dirs, load, load2, clip, realOrSelf, underDir } from '../infra/fs.mjs';
 import { FM_RE } from '../infra/frontmatter.mjs';
-import { isUrlSource } from '../infra/util.mjs';
+import { isUrlSource, readJson } from '../infra/util.mjs';
 
 export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/skills/<scope>/<name>/SKILL.md
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
@@ -55,7 +55,8 @@ export const skillBudgetChars = () => WINDOW_TOKENS * CHARS_PER_TOKEN * BUDGET_F
 export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
   const cfg = env.CLAUDE_CONFIG_DIR || join(home, '.claude'), out = {};
   for (const f of [join(cfg, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
-    try { Object.assign(out, JSON.parse(readFileSync(f, 'utf8')).skillOverrides); } catch {}
+    try { Object.assign(out, readJson(f).skillOverrides); }
+    catch (err) { if (err.code !== 'ENOENT') process.stderr.write(`bank: skill settings ${f}: ${err.message}\n`); }
   }
   return out;
 };

@@ -205,6 +205,19 @@ test('readSkillOverrides ignores missing or invalid settings', () => {
   assert.deepEqual(readSkillOverrides({}, home, cwd), {});
 });
 
+test('readSkillOverrides reports a malformed settings file on stderr and skips it', () => {
+  const home = tmp(), cwd = tmp(), file = join(cwd, '.claude', 'settings.json');
+  mkdirSync(join(cwd, '.claude'), { recursive: true });
+  writeFileSync(file, '{not json');
+  const orig = process.stderr.write;
+  let captured = '';
+  process.stderr.write = (s, ...r) => { captured += String(s); return true; };
+  let out;
+  try { out = readSkillOverrides({}, home, cwd); } finally { process.stderr.write = orig; }
+  assert.deepEqual(out, {});
+  assert.ok(captured.includes(file), captured);
+});
+
 test('skillsWarnings flags a learned skill named like a system skill', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(system, 'dup'));
