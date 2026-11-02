@@ -57,17 +57,35 @@ export function outcomeLines(R, reports, drafts = []) {
   return outs;
 }
 
-export function readReportFiles(R) {
+function readManifest(R) {
   const mf = join(R.dir, 'writer', 'manifest.json');
-  const d = join(R.dir, 'writer');
-  if (existsSync(mf)) {
-    try {
-      const parsed = readJson(mf);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
+  if (!existsSync(mf)) return null;
+  try {
+    const parsed = readJson(mf);
+    if (!Array.isArray(parsed)) {
+      console.error('bank: curate: writer/manifest.json malformed: not a JSON array');
       return [];
     }
+    return parsed;
+  } catch (e) {
+    console.error(`bank: curate: writer/manifest.json malformed: ${e.message}`);
+    return [];
   }
+}
+
+function mergeGroups(list, m = new Map()) {
+  for (const g of list) {
+    if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
+      m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
+    }
+  }
+  return m;
+}
+
+export function readReportFiles(R) {
+  const parsed = readManifest(R);
+  if (parsed !== null) return parsed;
+  const d = join(R.dir, 'writer');
   if (!existsSync(d)) return [];
   return readdirSync(d)
     .filter(f => f.endsWith('.json') && f !== 'manifest.json')
@@ -79,11 +97,7 @@ export function readReportFiles(R) {
 export function factGroups(R) {
   const f = join(R.dir, 'dedup-fact.json'), m = new Map();
   if (existsSync(f)) {
-    for (const g of readJson(f)) {
-      if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
-        m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
-      }
-    }
+    mergeGroups(readJson(f), m);
   }
   return m;
 }
@@ -93,12 +107,14 @@ export function lessonGroups(R) {
   const f = join(R.dir, 'drafts.json'), m = new Map();
   if (existsSync(f)) {
     try {
-      for (const g of readJson(f)) {
-        if (g && typeof g.target === 'string' && Array.isArray(g.claims)) {
-          m.set(g.target, [...(m.get(g.target) || []), ...g.claims]);
-        }
+      const parsed = readJson(f);
+      if (!Array.isArray(parsed)) {
+        console.error('bank: curate: drafts.json malformed: not a JSON array');
+        return m;
       }
-    } catch {
+      mergeGroups(parsed, m);
+    } catch (e) {
+      console.error(`bank: curate: drafts.json malformed: ${e.message}`);
       return new Map();
     }
   }
@@ -119,15 +135,8 @@ export function manifestProblem(R) {
 // writer reports with `claims` attached (from manifest or dedup-fact.json);
 // a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
 export function readReports(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
-  if (existsSync(mf)) {
-    try {
-      const parsed = readJson(mf);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
+  const parsed = readManifest(R);
+  if (parsed !== null) return parsed;
   const gs = factGroups(R);
   const raw = readReportFiles(R).flat();
   const rs = raw.map(r => {
