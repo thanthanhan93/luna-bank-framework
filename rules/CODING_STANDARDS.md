@@ -5,7 +5,7 @@ Reviewers and implementers check code against this file.
 - Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, no npm deps in this repo's code; external tools the bank uses are an ADR decision.
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery).
 - An environment assumption is an invariant: a value that depends on the machine or load (timeout, cap, size limit, host, path) is a named constant with one owner, overridable by env. A literal scattered in code is a private copy.
-- A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. An error is either given a defined fallback or reported; never an empty `catch {}`.
+- A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported.
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
 - A module has one reason to change: a new function joins a module only if it shares the flow or format of its exports (placement test). Size is a signal to re-run the test, not a rule.
 - Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`; a rule it cannot check is named as a review item.
