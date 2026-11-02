@@ -192,10 +192,18 @@ async function stubEnv() {
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
   await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
-  const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
+  const stubs = async (n = 1) => { for (let i = 0; i < 400; i++) { const d = join(b, 'work/px/log'); const f = existsSync(d) ? readdirSync(d).filter(x => !x.startsWith('.') && x.endsWith('.md') && x.includes('-stub-')) : []; if (f.length >= n) return f.map(x => readFileSync(join(d, x), 'utf8')); await new Promise(f => setTimeout(f, 50)); } return []; };
   const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
   return { hooks, emit, stubs, r, children, system };
 }
+
+test('stubs ignores in-flight dotfile temp entries', async () => {
+  const p = await stubEnv();
+  const d = join(process.env.MEMORY_BANK, 'work/px/log');
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, '.2026-11-02-1830-stub-bcdef123.md.66687.tmp'), 'temp');
+  assert.equal((await p.stubs(0)).length, 0);
+});
 
 test('compaction leaves one stub with session id and cwd; repeat does not duplicate', async () => {
   const p = await stubEnv();
