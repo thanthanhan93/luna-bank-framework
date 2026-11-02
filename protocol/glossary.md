@@ -26,7 +26,7 @@ The CLI's own full record of a session (Claude Code JSONL, opencode session reco
 
 ## Layers
 
-The bank has four layers, one top-level folder each: Rules, Knowledge, Work, Skills.
+The bank has five layers, one top-level folder each: Rules, Knowledge, Work, Skills, Guards.
 
 ### Rules: `rules/<scope>/`
 
@@ -109,6 +109,19 @@ Derived from files. Taken: an item claim exists. Done: the item sits in `backlog
 ### Skill: outside the bank
 
 Content plus a trigger `description` naming the moment it applies. Outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder). Bank writes never edit them.
+
+### Guards: `guards/<scope>/`
+
+#### Guard
+
+A check that keeps one expected behaviour holding without relying on the agent to recall it. A guard iff all hold:
+1. **One behaviour.** It serves one behaviour the agent is expected to do or avoid; its message may list the steps that serve it.
+2. **Reads the fact the behaviour is about.** It runs as a side effect of an event of the agent's work, and fires only when a fact of that event or of the agent's state, one the behaviour is about, shows the behaviour may apply.
+3. **Acts before the next step.** On firing, before the agent's next step, its effect either reaches the agent or its user, or itself produces the outcome of that behaviour.
+
+Witness: `Lessons:` or `Failures:` lines with a user quote (`CORRECTS` lines are not witnesses), or a user order.
+
+Avoid: script, trigger, enforcement hook, hard/soft.
 
 ## Shared fields
 
