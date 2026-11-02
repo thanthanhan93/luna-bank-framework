@@ -49,7 +49,7 @@ Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps
 
 ### Rule and skill drafting
 - Scope: the drafter points to the Scope definition (see `protocol/protocol.md` Scope) instead of restating it.
-- Evidence check: each draft `quote` is a user quote, `commit <sha>`, or `<path>:<line>` whose path is not a session log; a `work/<p>/log/<f>:<n>` quote counts only when that log line carries its own `(source: ...)`, a plain log-line citation never does (skip `no-evidence`, non-empty `reason`).
+- Evidence check: each draft `quote` is a user quote (the claim's `quote`, or the `(user <date> "<quote>", ...)` tag of its log line), `commit <sha>`, or `<path>:<line>` whose path is not a session log, including the file:line or user quote a `Failures:` line cites (no `(source: ...)` tag needed); a `work/<p>/log/<f>:<n>` quote counts only when that log line carries its own `(source: ...)`, a plain log-line citation never does (skip `no-evidence`, non-empty `reason`).
 - User-ordered edits (a `(bank: <target>)` log line with `<bank>/<target>` on disk) skip as `user-ordered` with a `reason`, no staged file.
 - Every draft (skips included) carries a non-empty `decline_hint`: the nearest covering rule/protocol/skill path or the near-skip rationale. Display-only: the user confirms or edits it into the declined reason at apply.
 - Decision ledger: the drafter weighs the rule-layer slice of `curate/decisions.jsonl` (the run's `decisions-rule.txt`, last 90 days) and, when a lesson matches a declined entry's root cause or repeats the same edit to the same target, still stages the draft and attaches `declined_before: {summary, src, run, date}` (no `declined` skip).

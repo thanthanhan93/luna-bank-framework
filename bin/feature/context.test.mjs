@@ -251,6 +251,19 @@ test('curate agents: extractor emits an optional quote; drafter lessons= line do
   assert.match(l, /quote/, 'lessons= line documents quote');
 });
 
+test('curate-drafter: evidence takes a user quote from the claim and an untagged Failures line; curator.md matches', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const ev = dr.split('\n').find(l => l.startsWith('   - Evidence:'));
+  assert.ok(ev, 'Evidence bullet exists');
+  assert.match(ev, /claim's `quote`/);
+  assert.match(ev, /`Failures:` line that cites a file:line or a user quote/);
+  assert.match(ev, /no `\(source:/);
+  const cur = readFileSync(join(root, 'docs/spec/memory/curator.md'), 'utf8').split('\n').find(l => l.startsWith('- Evidence check:'));
+  assert.match(cur, /claim's `quote`/);
+  assert.match(cur, /`Failures:` line/);
+});
+
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
