@@ -70,6 +70,22 @@ async function setup(ctx) {
     let d; try { d = JSON.parse(await bank(undefined, { tool_name: 'Bash', tool_input: { command }, cwd: await dir(e.sessionID) }, 'git-guard'))?.hookSpecificOutput; } catch { return; }
     if (d?.permissionDecision === 'deny') throw new Error(d.permissionDecisionReason ?? 'git-guard: denied');
   });
+  // Pull main after a PR merge (same as Claude Code PostToolUse and pi tool_result): on the bash tool, `bank pull-main` fast-forwards the main checkout; it filters for `gh pr merge` itself.
+  // Detached, never awaited: a git pull must not be killed by the adapter timeout and the model needs no reply (no channel for its note). Event shape { tool, sessionID, input, status, result, agent, messageID, id } recorded in adapters/opencode/fixtures/hook.tool.execute.after.json.
+  await ctx.tool.hook('execute.after', async e => {
+    if (String(e.tool).toLowerCase() !== 'bash' && String(e.tool).toLowerCase() !== 'shell') return;
+    const command = e.input?.command;
+    if (typeof command !== 'string' || !command) return;
+    dump('hook.tool.execute.after', e);
+    if (!/\bpr\s+merge\b/.test(command)) return;
+    try {
+      const c = spawn('node', [SCRIPT, 'pull-main'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      c.on('error', err => console.error('bank: pull-main:', err.message));
+      c.stdin.on('error', () => {});
+      c.stdin.end(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: await dir(e.sessionID) }));
+      c.unref();
+    } catch (err) { console.error('bank: pull-main:', err.message); }
+  });
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {

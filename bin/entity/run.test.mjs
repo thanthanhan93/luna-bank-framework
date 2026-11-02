@@ -35,13 +35,13 @@ test('newRunId: <stamp>-<project>; a taken id gets -2, then -3', () => {
 
 test('units.json: write then read round trip; exact field order and 1-space JSON', () => {
   const b = tmp(), run = '20261031-120000-p';
-  const u = { project: 'p', run, batch: 3, units: [{ log: 'a.md', stub: null }], noise: ['n.md'], files: { 'a.md': 'h' }, started: 1700000000000, startCommit: 'abc' };
+  const u = { project: 'p', run, batch: 3, budget: 40000, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: ['n.md'], files: { 'a.md': 'h' }, started: 1700000000000, startCommit: 'abc' };
   assert.ok(!runExists(b, run));
-  writeUnits(b, run, { startCommit: 'abc', started: 1700000000000, files: { 'a.md': 'h' }, noise: ['n.md'], units: [{ log: 'a.md', stub: null }], batch: 3, project: 'p' });
+  writeUnits(b, run, { startCommit: 'abc', started: 1700000000000, files: { 'a.md': 'h' }, noise: ['n.md'], units: [{ log: 'a.md', stub: null }], batch: 3, budget: 40000, batches: [[0]], project: 'p' });
   assert.ok(runExists(b, run));
   assert.deepEqual(readUnits(b, run), u);
   assert.equal(readFileSync(unitsPath(b, run), 'utf8'), JSON.stringify(u, null, 1) + '\n');
-  assert.deepEqual(Object.keys(readUnits(b, run)), ['project', 'run', 'batch', 'units', 'noise', 'files', 'started', 'startCommit']);
+  assert.deepEqual(Object.keys(readUnits(b, run)), ['project', 'run', 'batch', 'budget', 'batches', 'units', 'noise', 'files', 'started', 'startCommit']);
 });
 
 test('runExists: needs a well-formed id and a units.json', () => {

@@ -3,7 +3,7 @@ export default {
   stdin: false,
   async run([sub, ...rest]) {
     if (!['prep', 'validate', 'verify', 'grep', 'inputs', 'apply', 'commit'].includes(sub)) {
-      console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--latest N] [--skip-session <id>] | validate|verify|grep|inputs|apply|commit --run <id>');
+      console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | validate|verify|grep|inputs|apply|commit --run <id>');
       return 2;
     }
     const { curateCmd } = await import('../feature/curate/index.mjs'); // script layer, lazy

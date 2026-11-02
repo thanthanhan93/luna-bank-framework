@@ -42,6 +42,31 @@ test('backlog done: prints one log reminder after the done line', () => {
   }
 });
 
+test('backlog rename: moves item and claim, rejects bad or taken new id, other owner needs --force', () => {
+  const bank = tmp(), repo = mkrepo('blren'), bd = join(bank, 'work/blren/backlog');
+  put(bank, 'work/blren/backlog/old-topic.md', '# Old topic\nIntent: x done\nTodo:\n');
+  put(bank, 'work/blren/backlog/feat-taken.md', '# Taken\n');
+  for (const bad of ['topic', 'feat-', '../feat-x', 'feat-Upper', 'feat-taken']) {
+    assert.equal(run(bank, repo, 'backlog', 'rename', 'old-topic', bad).status, 2, bad);
+  }
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'missing', 'feat-x').status, 2);
+  assert.equal(existsSync(join(bd, 'old-topic.md')), true);
+  // claim by another branch: refused without --force, claim file moves with --force
+  put(bank, 'work/blren/backlog/old-topic.claim', 'other-branch\n');
+  const refused = run(bank, repo, 'backlog', 'rename', 'old-topic', 'feat-topic');
+  assert.equal(refused.status, 1); assert.match(refused.stdout, /old-topic taken by other-branch/);
+  assert.equal(existsSync(join(bd, 'feat-topic.md')), false);
+  const forced = run(bank, repo, 'backlog', 'rename', 'old-topic', 'feat-topic', '--force');
+  assert.equal(forced.status, 0); assert.match(forced.stdout, /^renamed old-topic -> feat-topic \(other-branch\)/);
+  assert.equal(existsSync(join(bd, 'old-topic.md')), false); assert.equal(existsSync(join(bd, 'old-topic.claim')), false);
+  assert.equal(readFileSync(join(bd, 'feat-topic.claim'), 'utf8').trim(), 'other-branch');
+  assert.match(readFileSync(join(bd, 'feat-topic.md'), 'utf8'), /^Intent: x done$/m);
+  // unclaimed item: no claim file appears
+  put(bank, 'work/blren/backlog/old-two.md', '# Two\n');
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'old-two', 'chore-two').status, 0);
+  assert.equal(existsSync(join(bd, 'chore-two.claim')), false);
+});
+
 test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () => {
   const bank = tmp(), repo = mkrepo('bl1');
   // bad id exit 2 before any path use
@@ -181,7 +206,7 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   for (const args of [['clean'], ['clean', '--apply']]) {
     const r = run(bank, repo, 'backlog', ...args);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: bank backlog <list\|add\|claim\|done\|release\|drop>/);
+    assert.match(r.stderr, /usage: bank backlog <list\|add\|claim\|done\|release\|rename\|drop>/);
     assert.equal(r.stdout, '');
   }
   assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);

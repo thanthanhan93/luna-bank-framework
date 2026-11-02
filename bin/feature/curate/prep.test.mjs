@@ -13,7 +13,7 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-stub-cccc3333.md', stub: null, orphan: true }]);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
-  assert.equal(u.batch, 3); assert.equal(u.project, 'p');
+  assert.equal(u.batch, null); assert.equal(u.budget, 40000); assert.equal(u.project, 'p');
   const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n9: - a fact\n/);
   assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n/);
@@ -91,6 +91,47 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
   assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '2').stdout, /3 units in 2 batches/);
   assert.match(run(b, 'curate', 'prep', '--project', 'nope').stdout, /nothing to curate/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
+});
+
+const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-stub-cccc3333.md';
+const batchText = (d, k) => readFileSync(join(d, `batch-${k}.prompt.md`), 'utf8');
+
+test('prep --budget: packs units in time order, splits when the next unit would exceed the budget', () => {
+  const b = prepBank();
+  // --budget 1: every unit is oversize, so one per batch; the prompt lengths give each unit's text size
+  const r1 = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1'); assert.equal(r1.status, 0, r1.stderr);
+  assert.match(r1.stdout, /3 units in 3 batches/);
+  const d1 = runDir(b, 'p'), len = [1, 2, 3].map(k => batchText(d1, k).length);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', String(len[0] + len[1])); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /3 units in 2 batches/);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.equal(u.budget, len[0] + len[1]); assert.equal(u.batch, null);
+  const b1 = batchText(d, 1), b2 = batchText(d, 2);
+  assert.match(b1, new RegExp(`=== UNIT ${A0}`)); assert.match(b1, new RegExp(`=== UNIT ${B0}`)); assert.doesNotMatch(b1, /cccc3333/);
+  assert.match(b2, new RegExp(`=== UNIT ${C0}`)); assert.doesNotMatch(b2, /0100-a|0200-b/);
+});
+
+test('prep --budget: a unit larger than the budget goes alone in its own batch', () => {
+  const b = mkbank(), L = 'work/p/log/', big = 'x'.repeat(300);
+  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2').replace('- a fact', `- ${big}`));
+  put(b, L + '2026-01-01-0300-c.md', LOG('sess-c3'));
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '250'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /3 units in 3 batches/);
+  const d = runDir(b, 'p');
+  assert.match(batchText(d, 1), /UNIT 2026-01-01-0100-a/);
+  assert.match(batchText(d, 2), /UNIT 2026-01-01-0200-b/); assert.match(batchText(d, 2), /xxx/); assert.doesNotMatch(batchText(d, 2), /UNIT 2026-01-01-0[13]00/);
+  assert.match(batchText(d, 3), /UNIT 2026-01-01-0300-c/);
+});
+
+test('prep --batch with --budget caps units per batch; bad --budget exits 2', () => {
+  const b = prepBank();
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--batch', '1').stdout, /3 units in 3 batches/);
+  assert.equal(JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8')).batch, 1);
+  for (const v of ['0', 'x', '1.5']) {
+    const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', v);
+    assert.equal(r.status, 2); assert.match(r.stderr, /--budget needs an integer >= 1/);
+  }
 });
 
 test('prep --all: runs every project dir under work/ in name order, ignoring --project', () => {

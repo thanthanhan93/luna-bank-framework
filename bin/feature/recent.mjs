@@ -1,29 +1,11 @@
-// `bank recent`: session timeline across projects (read model: bin/entity/log-list.mjs `recentData()`). Used by: bin/bank.mjs `recent`.
+// `bank recent`: session timeline across projects (lines: bin/entity/log-list.mjs `recentLines()`). Used by: bin/bank.mjs `recent`.
 import { existsSync } from 'node:fs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { git, project } from '../infra/git.mjs';
-import { clip, cap } from '../infra/fs.mjs';
-import { logSlug } from '../entity/log.mjs';
-import { recentData } from '../entity/log-list.mjs';
-const RECENT_GIT = 15;
-const hhmm = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+import { cap } from '../infra/fs.mjs';
+import { recentLines } from '../entity/log-list.mjs';
 export function recent(days) {
-  const L = [`recent (${days}d; ~ = approx time):`];
-  for (const { proj, entries } of recentData(days)) {
-    L.push(`${proj}:`);
-    const st = entries.filter(e => e.stub && !e.noise);
-    for (const e of entries.filter(e => !e.stub)) {
-      L.push(`  ${e.approx ? '~' : ''}${hhmm(e.t)} ${logSlug(e.f)}  [${e.state}]  ${e.open}`);
-      if (e.outcome) L.push(`    curated: ${clip(e.outcome, 200)}`);
-    }
-    if (st.length) L.push(`  stubs (pointer): ${st.length}, newest ${st[0].open}`);
-  }
-  if (L.length === 1) L.push('no sessions logged');
-  if (git('rev-parse', '--git-dir')) {
-    const c = git('log', `--since=${days} days ago`, `-n${RECENT_GIT}`, '--format=%h %s').split('\n').filter(Boolean);
-    if (c.length) L.push(`repo commits (${project()}, last ${days}d):`, ...c.map(x => '  ' + clip(x, 100)));
-  }
-  console.log(cap(L.join('\n')));
+  const { lines } = recentLines(days);
+  console.log(cap([`recent (${days}d; newest open time first; local times; "open" = no closed: and not curated, age since last edit):`, ...(lines.length ? lines : ['no sessions logged'])].join('\n')));
 }
 
 // `bank recent [--days N]`: argument check, bank check and error mapping (moved from bin/cmd/recent.mjs). Returns the exit code.

@@ -139,6 +139,8 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
+// Default max characters of unit text per extractor batch (about 10k tokens); `curate prep --budget N` overrides.
+export const BATCH_BUDGET = 40000;
 export const EXTRACT_SECTIONS = { log: ['Lessons', 'Failures', 'Facts'], stub: ['signals'] };
 
 const renderSliced = (text, sections) => {
@@ -262,7 +264,7 @@ export function appendTodo(content, line) {
   return ls.join('\n');
 }
 
-// Commit body outcome lines: one per unit log (OUTCOME_RE format) + noise stubs.
+// Commit body outcome lines: one per unit log (`<file>.md -> <outcome>`) + noise stubs.
 // Reports attribute by claim log; rule and skill decisions by their src log.
 export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;

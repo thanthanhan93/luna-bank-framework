@@ -102,6 +102,21 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   assert.ok(c >= 0 && c < n && n < l && l < r, `order ${[c, n, l, r]}`);
 });
 
+test('works: backlog list shows each item\'s Intent on its own line, clipped; no line for an empty Intent; backlog list CLI stays one line per item', () => {
+  const bank = tmp(), repo = mkrepo('pi');
+  const long = 'L'.repeat(150), exact = 'E'.repeat(100);
+  put(bank, 'work/pi/backlog/feat-long.md', `# Long item\n\nIntent: ${long}\n`);
+  put(bank, 'work/pi/backlog/feat-empty.md', '# Empty item\n\nIntent:\n');
+  put(bank, 'work/pi/backlog/feat-exact.md', `# Exact item\n\nIntent: ${exact}   \n`);
+  const w = run(bank, repo, 'context', 'works').stdout;
+  assert.match(w, new RegExp(`- feat-long: Long item\\n    intent: ${'L'.repeat(99)}…\\n`));
+  assert.match(w, new RegExp(`- feat-exact: Exact item\\n    intent: ${exact}\\n`));
+  assert.doesNotMatch(w, /- feat-exact: Exact item\n    intent: .*…/);
+  assert.doesNotMatch(w, /- feat-empty: Empty item\n    intent:/);
+  const cli = run(bank, repo, 'backlog', 'list').stdout;
+  assert.doesNotMatch(cli, /intent:/);
+});
+
 test('works: nudge counts non-noise stubs only', () => {
   const bank = tmp(), repo = mkrepo('pn');
   put(bank, 'work/pn/log/2026-10-20-0900-stub-aaaa1111.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: a\n');

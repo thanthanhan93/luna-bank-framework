@@ -21,4 +21,4 @@ Plan: <path>                    # optional
 - `bank backlog add` requires a non-empty `--intent`, which states the finish line.
 - `Plan:` names the plan's bank path, relative to `$MEMORY_BANK`. writing-plans writes it after saving the plan; orchestrate reads it to find the plan.
 - Update the Todo: mark finished lines `[x]` and keep them; remaining `- [ ]` lines go first, in order.
-- Change status through the backlog commands only: `claim`, `release` (frees the item claim), `done`, `drop` (deletes the item), `list`. Never create, rename or move an item claim or item file by hand.
+- Change status through the backlog commands only: `claim`, `release` (frees the item claim), `rename <id> <new-id>` (moves the item and its claim; for an id without a type token), `done`, `drop` (deletes the item), `list`. Never create, rename or move an item claim or item file by hand.

@@ -9,7 +9,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 | `protocol/protocol.md` | what a session does with each bank entity; the Rules block (membership conditions) | term definitions, file formats, curate internals |
 | `protocol/{knowledge,log,backlog,handoff}.md` | the format of one bank file type | when to write that file (`protocol.md` owns it) |
 | `agent-skills/<skill>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
-| `agent-skills/<skill>/references/` | terms and formats only that skill uses | bank terms (the glossary owns them) |
+| `agent-skills/<skill>/references/` | terms and formats only that skill uses; the procedure of one conditional path | bank terms (the glossary owns them) |
 | `agent-skills/curate/agents/*.md`, `agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout

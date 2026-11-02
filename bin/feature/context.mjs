@@ -46,7 +46,7 @@ export function worksOutput(proj) {
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
-          const ls = other.slice(0, BACKLOG_MAX).map(itemLine);
+          const ls = other.slice(0, BACKLOG_MAX).map(x => itemLine(x) + (x.intent ? `\n    intent: ${clip(x.intent, 100)}` : ''));
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
           list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
         }

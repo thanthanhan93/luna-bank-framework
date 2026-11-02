@@ -11,13 +11,18 @@ import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { logState } from '../../entity/log-list.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
-import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from './lib.mjs';
+import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './lib.mjs';
 
 export function prep(ctx) {
   const { o } = ctx;
-  const all = !!o.all, batch = o.batch === undefined ? 3 : Number(o.batch);
-  if (!Number.isInteger(batch) || batch < 1) {
+  const all = !!o.all, batch = o.batch === undefined ? null : Number(o.batch);
+  if (batch !== null && (!Number.isInteger(batch) || batch < 1)) {
     console.error('bank: curate prep: --batch needs an integer >= 1');
+    return 2;
+  }
+  const budget = o.budget === undefined ? BATCH_BUDGET : Number(o.budget);
+  if (!Number.isInteger(budget) || budget < 1) {
+    console.error('bank: curate prep: --budget needs an integer >= 1');
     return 2;
   }
   const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
@@ -82,20 +87,23 @@ export function prep(ctx) {
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
     if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
     const started = Date.now(), run = newRunId(BANK, stamp, p);
-    const rdir = runDir(BANK, run), nb = Math.ceil(keep.length / batch);
+    const rdir = runDir(BANK, run), texts = keep.map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : ''));
+    // pack greedily in time order: a new batch starts when the next unit would pass the budget or the unit cap; an oversize unit is alone
+    const batches = [];
+    let size = 0;
+    texts.forEach((t, i) => {
+      const last = batches[batches.length - 1];
+      if (!last || size + t.length > budget || (batch && last.length >= batch)) { batches.push([i]); size = t.length; }
+      else { last.push(i); size += t.length; }
+    });
     mkdirSync(rdir, { recursive: true });
     const files = Object.fromEntries(
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-    writeUnits(BANK, run, { project: p, batch, units: keep, noise, files, started, startCommit });
-    for (let k = 0; k < nb; k++) {
-      writeFileSync(
-        join(rdir, `batch-${k + 1}.prompt.md`),
-        keep.slice(k * batch, (k + 1) * batch).map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : '')).join('\n')
-      );
-    }
-    console.log(`run ${run} ${p}: ${keep.length} units in ${nb} batches, ${noise.length} noise, dir ${rdir}`);
+    writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, files, started, startCommit });
+    batches.forEach((idx, k) => writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), idx.map(i => texts[i]).join('\n')));
+    console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
   }
   return 0;
 }
