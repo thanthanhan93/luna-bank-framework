@@ -321,7 +321,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 });
 
 // pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
-// opencode 2.1.0 names the bash tool `shell`; a recorded payload of execute.after is not in fixtures/ yet.
+// opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.
 async function loadIn(dir) {
   const { default: plugin } = await import('./bank.js');
   const tools = {};
@@ -334,10 +334,11 @@ const until = async f => { for (let i = 0; i < 400 && !f(); i++) await new Promi
 test('pull-main: gh pr merge on shell pulls the main checkout; other commands and tools do not', async () => {
   const { main, wt } = mergeFixture();
   const after = await loadIn(wt);
-  await after({ tool: 'shell', sessionID: 'ses_pm0', input: { command: 'gh pr view 3' } });
-  await after({ tool: 'read', sessionID: 'ses_pm0', input: { command: 'gh pr merge 3' } });
+  const rec = (command, over = {}) => ({ ...fx('hook.tool.execute.after'), sessionID: 'ses_pm0', input: { command }, ...over });
+  await after(rec('gh pr view 3'));
+  await after(rec('gh pr merge 3', { tool: 'read' }));
   await new Promise(r => setTimeout(r, 500));
   assert.notEqual(head(main), 'merged pr');
-  await after({ tool: 'shell', sessionID: 'ses_pm1', input: { command: 'gh pr merge 3 --squash' } });
+  await after(rec('gh pr merge 3 --squash', { sessionID: 'ses_pm1' }));
   assert.ok(await until(() => head(main) === 'merged pr'), 'main checkout fast-forwarded');
 });
