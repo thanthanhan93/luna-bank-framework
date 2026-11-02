@@ -1,4 +1,4 @@
-// backlogCmd: the `backlog list|add|claim|release|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs; handoff paths in bin/entity/handoff.mjs.
+// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs; handoff paths in bin/entity/handoff.mjs.
 import { existsSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, project } from '../infra/git.mjs';
@@ -69,6 +69,18 @@ export function backlogCmd(proj, [verb, ...args]) {
       try { unlinkSync(t); } catch {}
     }
   }
+  if (verb === 'rename') {
+    const b = positional[1];
+    if (!b || !okNewId(b) || !ID_TYPES.some(t => b.length > t.length + 1 && b.startsWith(t + '-'))) { console.error(`bank: backlog rename: <new-id> must start with ${ID_TYPES.join('|')}- and use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
+    if (existsSync(p(b))) { console.error(`${b} exists; pick another <new-id>`); return 2; }
+    const owner = load2(c(a)).trim(); // the claim file holds the branch, not the id: it moves with the item
+    if (owner && owner !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${owner}; --force only if that session has no use of the old id`); return 1; }
+    rmSync(c(b), { force: true }); // leftover claim of a finished item
+    renameSync(p(a), p(b));
+    if (owner) renameSync(c(a), c(b));
+    console.log(`renamed ${a} -> ${b}${owner ? ` (${owner})` : ''}`);
+    return 0;
+  }
   const prev = load2(c(a)).trim();
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
   const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
@@ -111,8 +123,8 @@ export function backlogMain([sub, ...rest]) {
   const allRest = [sub, ...rest].filter(Boolean);
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
-  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'drop'].includes(verb)) {
-    console.error('usage: bank backlog <list|add|claim|done|release|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"');
+  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop'].includes(verb)) {
+    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"');
     return 2;
   }
   try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
