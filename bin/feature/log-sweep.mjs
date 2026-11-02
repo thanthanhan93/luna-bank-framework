@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, statSync, unlinkSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
+import { envMs } from '../infra/env.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
 import { TRANSCRIPT_FRESH, CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs } from '../entity/log.mjs';
@@ -20,7 +21,6 @@ export function eligible(mtimeMs, lastRecordTs, rec, now) {
 
 export const SWEEP_DAYS = 7, SWEEP_CAP = 20, SEEN_MAX = 2000, LOCK_STALE_MS = 10 * 60 * 1000;
 // Env overrides (tests and tuning): BANK_SWEEP_DAYS, BANK_SWEEP_CAP, BANK_SWEEP_LOCK_STALE_MS.
-const num = (name, dflt) => Number(process.env[name]) || dflt;
 
 // stub id -> { closedMs } over every work/<p>/log stub; same id in two projects: larger closedMs wins (0 when the stub has no closed:).
 export function indexStubs(bank = BANK) {
@@ -66,7 +66,7 @@ export function markSeen(entries, bank = BANK) {
 
 // Takes the lock file (flag wx); a lock older than the stale limit is replaced. Returns the lock path, or '' when held or unwritable.
 function takeLock(bank, now) {
-  const lock = lockFile(bank), stale = num('BANK_SWEEP_LOCK_STALE_MS', LOCK_STALE_MS);
+  const lock = lockFile(bank), stale = envMs('BANK_SWEEP_LOCK_STALE_MS', LOCK_STALE_MS);
   try { ensureCache(bank); } catch { return ''; }
   for (let i = 0; i < 2; i++) {
     try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); return lock; } catch (e) {
@@ -87,12 +87,12 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!isDir(bank)) return res;
     lock = takeLock(bank, now);
     if (!lock) return res;
-    const since = now - num('BANK_SWEEP_DAYS', SWEEP_DAYS) * 864e5, seen = readSeen(bank), index = indexStubs(bank);
+    const since = now - envMs('BANK_SWEEP_DAYS', SWEEP_DAYS) * 864e5, seen = readSeen(bank), index = indexStubs(bank);
     const todo = sources
       .flatMap(src => src.list(since).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.src.idOf(c.session_id)) ?? null, now))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
-      .slice(0, num('BANK_SWEEP_CAP', SWEEP_CAP));
+      .slice(0, envMs('BANK_SWEEP_CAP', SWEEP_CAP));
     const noRecord = [];
     for (const c of todo) {
       res.scanned++;

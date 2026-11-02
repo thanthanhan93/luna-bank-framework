@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "b2370dfdac2f828a059e6c4f94ef7a2a54e361bb"
+      "revision": "24765c4c4f4369bb0d595c8a468c8fff670d0199"
     },
     "legend": {
       "entries": {
@@ -796,12 +796,31 @@
       ]
     },
     {
+      "id": "bin_infra_env_mjs",
+      "type": "security",
+      "label": "env.mjs",
+      "sublabel": "Env-driven numeric settings: one…",
+      "pos": [
+        40,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/env.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_frontmatter_mjs",
       "type": "security",
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
-        40,
+        266,
         740
       ],
       "size": [
@@ -820,7 +839,7 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        266,
+        492,
         740
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        492,
+        718,
         740
       ],
       "size": [
@@ -858,8 +877,8 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        718,
-        740
+        40,
+        790
       ],
       "size": [
         214,
@@ -877,7 +896,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        40,
+        266,
         790
       ],
       "size": [
@@ -896,7 +915,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        266,
+        492,
         790
       ],
       "size": [
@@ -915,7 +934,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        492,
+        718,
         790
       ],
       "size": [
@@ -934,8 +953,8 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        718,
-        790
+        40,
+        840
       ],
       "size": [
         214,
@@ -1087,6 +1106,7 @@
       "kind": "region",
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
+        "bin_infra_env_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",
         "bin_infra_git_mjs",
