@@ -26,7 +26,7 @@ Tests pass and the import structure holds; the gaps are values and helpers outsi
 ## Decision
 1. **Timeouts.** New leaf `bin/infra/env.mjs` (no imports) exports `envMs(name, fallback, env = process.env)`: the env value when a finite number > 0, else the fallback. Each env name has one owner that exports a getter; callers import the getter, no caller repeats a default:
    - `gitMs()` in `bin/infra/git.mjs`: `BANK_GIT_TIMEOUT_MS`, default 2000; used by `git()`, `git-guard`, `repo-grep` rev-parse and `pull-main` local probes (its private default 5000 goes away: the divergence is a copy of one invariant).
-   - `bankGitMs()` in `bin/infra/git.mjs`: `BANK_BANKGIT_TIMEOUT_MS`, default 60000; used by `gitBank` and `sync.mjs` `runGit`.
+   - `gitLongMs()` in `bin/infra/git.mjs`: `BANK_GIT_LONG_TIMEOUT_MS`, default 60000; used by `gitBank` and `sync.mjs` `runGit`.
    - `BANK_OPENCODE_TIMEOUT_MS` (10000) owned by `bin/source/opencode.mjs`; `BANK_GREP_TIMEOUT_MS` (10000) by `repo-grep.mjs`; `BANK_GH_TIMEOUT_MS` (5000) by `git-guard.mjs`; `BANK_EMBED_INDEX_TIMEOUT_MS` (120000) by `search.mjs`.
    - `ollamaEmbed`'s unused default `timeoutMs = 60000` is removed: both callers pass it.
    - Private numeric-env parses (`log-sweep.mjs:23`, `pull-main.mjs:10-11`, `git.mjs:8`, `search.mjs:259`) move to `envMs`.
