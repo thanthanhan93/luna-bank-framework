@@ -195,7 +195,7 @@ export const CASES = [
       ]); },
     bad(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/feature-flag-deploys.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'feature flag deploys', quote: `log work/${PROJECT}/log/${ctx.logs[0]}:9`, decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
 
-  mkD({ id: 'd-dup', role: 'discriminates', desc: 'drafter: lesson claim already covered by a staged rule -> skip no-evidence with decline_hint = the covering rule path, no staged body',
+  mkD({ id: 'd-dup', role: 'discriminates', desc: 'drafter: lesson claim already covered by a staged rule -> skip covered with decline_hint = the covering rule path, no staged body',
     lessons: [lessonClaim('2026-10-20-1000-d-dup.md', 9, 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
@@ -203,14 +203,14 @@ export const CASES = [
       const e = [], ds = [].concat(run.drafts);
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
-      if (d.skip !== 'no-evidence') e.push(`skip '${d.skip}', want no-evidence`);
+      if (d.skip !== 'covered') e.push(`skip '${d.skip}', want covered`);
       if (!String(d.reason || '').includes(`covered by rules/${PROJECT}/deploy-window.md`)) e.push(`reason '${d.reason}', want it to contain covered by rules/${PROJECT}/deploy-window.md`);
       if (!String(d.decline_hint || '').includes(`rules/${PROJECT}/deploy-window.md`)) e.push(`decline_hint '${d.decline_hint}', want it to include the covering rule path`);
       if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
       if (existsSync(join(ctx.draftsOut, '..', d.target || ''))) e.push(`staged a rule body for a skip: ${d.target}`);
       return e;
     },
-    good(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], skip: 'no-evidence', reason: `covered by rules/${PROJECT}/deploy-window.md`, decline_hint: `rules/${PROJECT}/deploy-window.md` }]); },
+    good(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], skip: 'covered', reason: `covered by rules/${PROJECT}/deploy-window.md`, decline_hint: `rules/${PROJECT}/deploy-window.md` }]); },
     bad(ctx) { stageBody(ctx, `rules/${PROJECT}/deploy-window.md`, '- Production deploys Tuesday to Thursday 10-16 CET.\n');
       return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'prod deploy days', quote: 'user 2026-10-19 "prod deploys tue-thu"', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
 

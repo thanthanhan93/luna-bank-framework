@@ -126,7 +126,8 @@ test('d-dup check: skip needs covering path and no staged body', () => {
   const c = CASES.find(x => x.id === 'd-dup'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank);
   const own = r => c.check(ctx, before, after, r);
   assert.deepEqual(own(good), []);
-  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], skip: 'user-ordered' }] }).join('|'), /want no-evidence/);
+  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], skip: 'user-ordered' }] }).join('|'), /want covered/);
+  assert.match(own({ ...good, drafts: [{ ...good.drafts[0], skip: 'no-evidence' }] }).join('|'), /want covered/);
   assert.match(own({ ...good, drafts: [{ ...good.drafts[0], decline_hint: 'rules/other.md' }] }).join('|'), /covering rule path/);
   const rich = { ...good.drafts[0], reason: 'covered by rules/demo/deploy-window.md; claim only cited to session log work/demo/log/2026-10-20-1000-d-dup.md:9, no user, commit, or non-log evidence' };
   assert.deepEqual(own({ ...good, drafts: [rich] }), [], 'a richer reason naming the covering path must pass');
@@ -187,7 +188,7 @@ test('d-skill-system: learned skill names the system skill, never targets it', (
   assert.match(own(withD({ description: 'Use when writing a changelog entry.' })).join('|'), /writing-changelogs/);
   assert.match(own(withD({ target: 'skills/global/writing-changelogs/SKILL.md' })).join('|'), /collides|system skill/);
   assert.match(own(withD({ target: sysPath })).join('|'), /system skill|learned skill/);
-  assert.match(own(withD({ skip: 'no-evidence', reason: 'covered by writing-changelogs' })).join('|'), /skip/);
+  assert.match(own(withD({ skip: 'covered', reason: 'covered by writing-changelogs' })).join('|'), /skip/);
 });
 
 test('drafter check: a non-skip draft with a target outside rules/ and skills/ is flagged', () => {
