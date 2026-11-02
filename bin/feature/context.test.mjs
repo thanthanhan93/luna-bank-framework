@@ -276,13 +276,13 @@ test('curate-drafter: an already-covered lesson skips as covered, never no-evide
   assert.match(dr, /\{"target": "rules\/<scope>\/<slug>\.md", "claims": \[[^\]]*\], "skip": "covered", "reason": "covered by <path>"/, 'Output example has a covered entry');
 });
 
-test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination and Membership)', () => {
+test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination)', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
-  for (const n of ['Destination', 'Membership']) {
-    const b = dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
-    assert.match(b, /recurs by (its|the) nature[^.]*one witness/, `${n} bullet carries the recurrence reading`);
-  }
+  const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
+  assert.match(dest, /recurs by (its|the) nature[^.]*one witness/, 'Destination bullet carries the recurrence reading');
+  const mem = dr.split('\n').find(l => l.startsWith('   - Membership:'));
+  assert.doesNotMatch(mem, /recurs by its nature/, 'Membership bullet does not repeat the recurrence sentence');
 });
 
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
