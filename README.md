@@ -23,7 +23,8 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
-| `context-guard` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
+| `context-check` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
+| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show\|add\|edit\|remove` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, Stop, PreCompact | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
@@ -44,7 +45,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
 | `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/define-concept`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, concept definition and taxonomy, changelog update | skill | same skill dir |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
-| pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-guard, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
+| pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-check, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
 | eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
@@ -63,7 +64,7 @@ Setup is idempotent and never overwrites.
 It prints `ok|created|conflict <path> -> <target>` per item and exits 1 on a conflict or a failed `check`.
 It does these steps:
 
-1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `work`, `git init`) if none exists.
+1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `guards/global`, `work`, `git init`) if none exists.
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).

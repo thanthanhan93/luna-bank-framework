@@ -19,7 +19,7 @@ const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, im
 const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
 
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
-// bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-guard); register(pi, bankImpl).
+// bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-check); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
 async function setup(execImpl, bankImpl, usage) {
   const { default: register } = await import('./bank.ts');
@@ -172,11 +172,11 @@ test('non-bash tools never call git-guard', { skip: !canTs }, async () => {
 });
 
 // ADR 0038 bullet 2: agent_settled reads ctx.getContextUsage() and pipes { hook_event_name: 'pi', session_id, tokens }
-// to `bank.mjs context-guard` (guards.mjs answers hookSpecificOutput.additionalContext; the 'context-guard: ' prefix
+// to `bank.mjs context-check` (guards.mjs answers hookSpecificOutput.additionalContext; the 'context-guard: ' prefix
 // is opencode-only, so the pi reply is unprefixed).
 const GUARD_MSG = 'Context 160k tokens. Write bank log, then ask user to run /handoff and /clear.';
 const guardBankImpl = (guardCalls, reply = GUARD_MSG) => async (args, opts) => {
-  if (opts?.input) { guardCalls.push(opts.input); return JSON.stringify({ hookSpecificOutput: { hookEventName: 'pi', additionalContext: reply } }); }
+  if (args[0] === 'context-check') { guardCalls.push(opts.input); return JSON.stringify({ hookSpecificOutput: { hookEventName: 'pi', additionalContext: reply } }); }
   return CANNED[args[1]] ?? ''; // context commands still flow through the faked spawn layer
 };
 
@@ -192,14 +192,14 @@ test('tokens at or above the guard threshold surface a warning in the next syste
 
 test('below threshold or a second settled event adds nothing', { skip: !canTs }, async () => {
   const guardCalls = [];
-  // below threshold: context-guard is not called at all
+  // below threshold: context-check is not called at all
   let h = await setup(null, guardBankImpl(guardCalls), { tokens: 40000 });
   await h.run('s-low');
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-low'));
   assert.equal(guardCalls.length, 0);
   const low = await h.run('s-low'); // bank context rides every run; no guard warning
   assert.ok(low.systemPrompt.includes('# Memory bank protocol') && !low.systemPrompt.includes(GUARD_MSG));
-  // two settled events in a row call context-guard once
+  // two settled events in a row call context-check once
   const twice = [];
   h = await setup(null, guardBankImpl(twice), { tokens: 160000 });
   await h.run('s-twice');
@@ -411,6 +411,332 @@ test('session_start spawns log-sweep --bg: an idle pi session under HOME gets a 
   assert.match(s, /^session: pi-sweep-1234$/m);
 });
 
+// Task 16a: tool_call routes to `bank guard run before-tool --cli pi` next to git-guard (block, ask).
+// Not recorded from a real pi run, still hand-built: tool_call of a non-bash tool (names `edit`, `read`, `write`, `grep` and the
+// `path` to `file_path` key rename are a hand-built table), tool_call with ctx.ui / ctx.hasUI, and a stub reply per verdict.
+// Only the bash tool_call is recorded (fixtures/tool_call.json). The stub replies are the canonical hook JSON pinned by bin/feature/guard-reply.test.mjs.
+const pre = (decision, reason) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, ...(reason ? { permissionDecisionReason: reason } : {}) } });
+const REPLY = {
+  deny: pre('deny', 'g-one: no rm here'), ask: pre('ask', 'g-one: sure?'), noreason: pre('deny'), allow: '{}', empty: '',
+  garbage: 'not json {', array: '[1]', nohso: '{"hookSpecificOutput":null}',
+};
+const guardImpl = (mode, calls) => async (args, opts) => {
+  if (args[0] !== 'guard') return '';
+  calls.push({ args, input: opts.input });
+  return REPLY[mode];
+};
+const ctxUi = (h, sid, { hasUI, confirm }) => ({ ...h.ctx(sid), hasUI, ui: { confirm } });
+
+test('guard before-tool: recorded bash call sends the canonical payload', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls));
+  await h.events.tool_call(bashCall('ls'), h.ctx('s-g1'));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, ['guard', 'run', 'before-tool', '--cli', 'pi']);
+  assert.deepEqual(calls[0].input, { hook_event_name: 'PreToolUse', session_id: 's-g1', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: 'ls' } });
+});
+
+test('guard block: returns { block, reason } with the reply reason verbatim', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('deny', []));
+  assert.deepEqual(await h.events.tool_call(bashCall('rm -rf x'), h.ctx('s-g2')), { block: true, reason: 'g-one: no rm here' });
+});
+
+test('guard block without a reason: fixed fallback reason', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('noreason', []));
+  assert.deepEqual(await h.events.tool_call(bashCall('rm -rf x'), h.ctx('s-g3')), { block: true, reason: 'guard: blocked (no reason given)' });
+});
+
+test('guard block covers a non-bash tool and renames path to file_path', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('deny', calls));
+  const ev = { type: 'tool_call', toolName: 'edit', toolCallId: 't1', input: { path: '/x/a.txt', oldText: 'a', newText: 'b' } };
+  assert.deepEqual(await h.events.tool_call(ev, h.ctx('s-g4')), { block: true, reason: 'g-one: no rm here' });
+  assert.equal(calls[0].input.tool_name, 'Edit');
+  assert.deepEqual(calls[0].input.tool_input, { file_path: '/x/a.txt', oldText: 'a', newText: 'b' });
+});
+
+test('tool name normalisation table', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls));
+  const want = { bash: 'Bash', BASH: 'Bash', Bash: 'Bash', read: 'Read', write: 'Write', grep: 'Grep' };
+  for (const name of Object.keys(want)) await h.events.tool_call({ type: 'tool_call', toolName: name, toolCallId: 't', input: { command: 'ls' } }, h.ctx('s-g5'));
+  assert.deepEqual(calls.map(c => c.input.tool_name), Object.values(want));
+});
+
+test('guard ask with UI: confirm true lets the call through, false blocks', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('ask', []));
+  const seen = [];
+  const mk = ok => ctxUi(h, 's-g6', { hasUI: true, confirm: async (title, message) => { seen.push([title, message]); return ok; } });
+  assert.equal(await h.events.tool_call(bashCall('ls'), mk(true)), undefined);
+  assert.deepEqual(await h.events.tool_call(bashCall('ls'), mk(false)), { block: true, reason: 'g-one: sure?' });
+  assert.deepEqual(seen, [['Guard', 'g-one: sure?'], ['Guard', 'g-one: sure?']]);
+});
+
+test('guard ask without UI blocks with the no-UI note', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('ask', []));
+  let asked = 0;
+  const confirm = async () => { asked++; return true; };
+  const want = { block: true, reason: 'g-one: sure? (no UI to confirm)' };
+  assert.deepEqual(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g7', { hasUI: false, confirm })), want);
+  assert.deepEqual(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g7', { hasUI: undefined, confirm })), want);
+  assert.equal(asked, 0);
+});
+
+test('guard ask: a throwing confirm blocks', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('ask', []));
+  const res = await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g8', { hasUI: true, confirm: async () => { throw new Error('ui gone'); } }));
+  assert.deepEqual(res, { block: true, reason: 'g-one: sure?' });
+});
+
+test('guard failure modes all let the call through', { skip: !canTs }, async () => {
+  for (const mode of ['empty', 'garbage', 'array', 'nohso', 'allow']) {
+    const h = await setup(null, guardImpl(mode, []));
+    assert.equal(await h.events.tool_call(bashCall('ls'), h.ctx('s-g9')), undefined, mode);
+  }
+  const h = await setup(null, async args => { if (args[0] === 'guard') throw new Error('spawn blew up'); return ''; });
+  assert.equal(await h.events.tool_call(bashCall('ls'), h.ctx('s-g9')), undefined); // a throw would block the call in pi
+});
+
+test('guard dispatcher timeout: a hanging bank lets the call through', { skip: !canTs }, async () => {
+  const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  try {
+    process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+    const root = tmp();
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
+    writeFileSync(join(root, 'bin', 'bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
+    const events = {};
+    register({ on: (e, f) => { events[e] = f; } });
+    const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
+    assert.equal(await events.tool_call(bashCall('ls'), ctx), undefined);
+  } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
+});
+
+test('tool input with quotes, newlines and unicode reaches the guard intact', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls));
+  const command = `echo "a" 'b'\nline2 é ü`;
+  await h.events.tool_call(bashCall(command), h.ctx('s-g10'));
+  assert.equal(calls[0].input.tool_input.command, command);
+});
+
+test('no session id: only git-guard runs', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('deny', calls));
+  assert.equal(await h.events.tool_call(bashCall('ls')), undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('git-guard deny wins over the guard reply', { skip: !canTs }, async () => {
+  const h = await setup(null, async args => args[0] === 'git-guard' ? pre('deny', 'git-guard: x') : pre('deny', 'g-one'));
+  assert.deepEqual(await h.events.tool_call(bashCall('git push'), h.ctx('s-g11')), { block: true, reason: 'git-guard: x' });
+});
+
+test('non-string toolName spawns nothing', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, async (args, opts) => { calls.push(args); return ''; });
+  assert.equal(await h.events.tool_call({ tool: 'bash', input: EV.tool_call.input }, h.ctx('s-g12')), undefined);
+  assert.equal(calls.length, 0);
+  assert.equal(h.calls.length, 0);
+});
+
+// Task 16b: input, tool_result, agent_before_settle and session_before_compact route to `bank guard run <moment> --cli pi`.
+// Not recorded from a real pi run, still hand-built: input, tool_result, agent_before_settle, session_before_compact (and session_compact).
+// Each test builds its event by swapping fields of a recorded envelope (`{ ...EV.tool_call, type: 'tool_result', content: [...], isError: false }`
+// and so on; the field set follows pi's types.d.ts). The live check is task 24 (two-turn smoke per CLI).
+REPLY.inject = JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'g-one: remember X' } });
+REPLY.topblock = JSON.stringify({ decision: 'block', reason: 'g-one: keep going' });
+const uiCtx = (h, sid, hasUI, file) => { const notes = []; return { ...h.ctx(sid, file), hasUI, ui: { confirm: async () => false, notify: m => notes.push(m) }, notes }; };
+const has = (h, name) => assert.equal(typeof h.events[name], 'function', `handler ${name} is registered`);
+const FAIL = ['empty', 'garbage', 'array', 'nohso', 'allow', 'ask'];
+const failTable = async (name, ev, ctxOf) => {
+  for (const mode of FAIL) {
+    const h = await setup(null, guardImpl(mode, [])); has(h, name);
+    assert.equal(await h.events[name](ev, ctxOf(h)), undefined, mode);
+  }
+  const h = await setup(null, async args => { if (args[0] === 'guard') throw new Error('spawn blew up'); return ''; }); has(h, name);
+  assert.equal(await h.events[name](ev, ctxOf(h)), undefined, 'rejecting bankFn');
+};
+const inputEv = (text, source = 'interactive', extra = {}) => ({ type: 'input', text, source, ...extra });
+
+test('input: payload carries the prompt and the session; a block returns handled and notifies the user', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('deny', calls)); has(h, 'input');
+  const ctx = uiCtx(h, 's-i1', true);
+  assert.deepEqual(await h.events.input(inputEv('rm all'), ctx), { action: 'handled' });
+  assert.deepEqual(calls[0].args, ['guard', 'run', 'prompt-submit', '--cli', 'pi']);
+  assert.deepEqual(calls[0].input, { hook_event_name: 'UserPromptSubmit', session_id: 's-i1', cwd: process.cwd(), prompt: 'rm all' });
+  assert.deepEqual(ctx.notes, ['g-one: no rm here']);
+});
+
+test('input: block without UI is still handled, no notify call, no throw', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('deny', [])); has(h, 'input');
+  const ctx = uiCtx(h, 's-i2', false);
+  assert.deepEqual(await h.events.input(inputEv('rm all', 'rpc'), ctx), { action: 'handled' });
+  assert.deepEqual(ctx.notes, []);
+  assert.deepEqual(await h.events.input(inputEv('rm all'), h.ctx('s-i2')), { action: 'handled' }); // ctx without ui at all
+});
+
+test('input: additionalContext transforms the text and keeps images', { skip: !canTs }, async () => {
+  const h = await setup(null, guardImpl('inject', [])); has(h, 'input');
+  assert.deepEqual(await h.events.input(inputEv('hello'), h.ctx('s-i3')), { action: 'transform', text: 'hello\n\ng-one: remember X', images: undefined });
+  const images = [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }];
+  assert.deepEqual(await h.events.input(inputEv('hello', 'interactive', { images }), h.ctx('s-i3')), { action: 'transform', text: 'hello\n\ng-one: remember X', images });
+});
+
+test('input: an extension-sourced prompt spawns nothing', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('deny', calls)); has(h, 'input');
+  assert.equal(await h.events.input(inputEv('continue', 'extension'), h.ctx('s-i4')), undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('input: prompt with quotes, newlines and unicode reaches the guard intact', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls)); has(h, 'input');
+  const prompt = `say "a" 'b'\nline2 é ü 日本`;
+  await h.events.input(inputEv(prompt), h.ctx('s-i5'));
+  assert.equal(calls[0].input.prompt, prompt);
+});
+
+test('input: empty text and failure modes pass', { skip: !canTs }, async () => {
+  await failTable('input', inputEv('hi'), h => h.ctx('s-i6'));
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls)); has(h, 'input');
+  assert.equal(await h.events.input(inputEv(''), h.ctx('s-i6')), undefined);
+  assert.equal(calls.length, 1); // empty text still spawns once
+  assert.equal(await h.events.input(inputEv('hi'), undefined), undefined); // no ctx: no session id, no spawn
+  assert.equal(calls.length, 1);
+});
+
+const resultEv = (over = {}) => ({ ...EV.tool_call, type: 'tool_result', toolName: 'bash', content: [{ type: 'text', text: 'a' }, { type: 'image', data: 'AAAA' }, { type: 'text', text: 'b' }], isError: false, ...over });
+
+test('tool_result: text blocks are joined into tool_response, tool name normalised', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('allow', calls)); has(h, 'tool_result');
+  await h.events.tool_result(resultEv(), h.ctx('s-r1'));
+  assert.deepEqual(calls[0].args, ['guard', 'run', 'after-tool', '--cli', 'pi']);
+  assert.deepEqual(calls[0].input, { hook_event_name: 'PostToolUse', session_id: 's-r1', cwd: process.cwd(), tool_name: 'Bash', tool_input: EV.tool_call.input, tool_response: 'a\nb' });
+});
+
+test('tool_result: inject or block appends one text block, never replaces content, never sets isError', { skip: !canTs }, async () => {
+  for (const [mode, text] of [['inject', 'g-one: remember X'], ['topblock', 'g-one: keep going']]) {
+    const h = await setup(null, guardImpl(mode, [])); has(h, 'tool_result');
+    const ev = resultEv();
+    const res = await h.events.tool_result(ev, h.ctx('s-r2'));
+    assert.equal(res.content.length, ev.content.length + 1, mode);
+    assert.deepEqual(res.content.slice(0, ev.content.length), ev.content, mode);
+    assert.deepEqual(res.content.at(-1), { type: 'text', text }, mode);
+    assert.ok(!('isError' in res), mode);
+  }
+});
+
+test('tool_result: failure modes and a missing session id return undefined', { skip: !canTs }, async () => {
+  await failTable('tool_result', resultEv(), h => h.ctx('s-r3'));
+  const calls = [];
+  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'tool_result');
+  assert.equal(await h.events.tool_result(resultEv(), undefined), undefined);
+  assert.equal(calls.length, 0);
+});
+
+const settleEv = (outcome = 'completed') => ({ type: 'agent_before_settle', outcome, entries: [], continue: false });
+
+test('agent_before_settle: block returns continue with one custom_message entry', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'agent_before_settle');
+  assert.deepEqual(await h.events.agent_before_settle(settleEv(), h.ctx('s-s1')),
+    { continue: true, entries: [{ type: 'custom_message', customType: 'bank-guard', content: 'g-one: keep going', display: true }] });
+  assert.deepEqual(calls[0].args, ['guard', 'run', 'turn-end', '--cli', 'pi']);
+  assert.deepEqual(calls[0].input, { hook_event_name: 'Stop', session_id: 's-s1', cwd: process.cwd(), stop_hook_active: false });
+});
+
+test('agent_before_settle: an aborted or errored run spawns nothing', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'agent_before_settle');
+  for (const outcome of ['aborted', 'error']) assert.equal(await h.events.agent_before_settle(settleEv(outcome), h.ctx('s-s2')), undefined, outcome);
+  assert.equal(calls.length, 0);
+});
+
+test('agent_before_settle: no reply (cap reached) or failure returns undefined', { skip: !canTs }, async () => {
+  await failTable('agent_before_settle', settleEv(), h => h.ctx('s-s3'));
+  const h = await setup(null, guardImpl('topblock', [])); has(h, 'agent_before_settle');
+  assert.equal(await h.events.agent_before_settle(settleEv(), undefined), undefined); // no session id
+});
+
+test('session_before_compact: block returns cancel, still writes the pi compaction stub and clears the context warning', { skip: !canTs }, async () => {
+  const env = stubEnv(), calls = [];
+  const impl = async (args, opts) => args[0] === 'guard' ? guardImpl('topblock', calls)(args, opts) : guardBankImpl([])(args, opts);
+  const h = await setup(null, impl, { tokens: 160000 });
+  has(h, 'session_before_compact');
+  await withCwd(env.repo, async () => {
+    await h.run('s-compact-blk');
+    await h.events.agent_settled(EV.agent_settled, h.ctx('s-compact-blk'));
+    assert.ok((await h.run('s-compact-blk')).systemPrompt.includes(GUARD_MSG));
+    const ctx = uiCtx(h, 's-compact-blk', true, env.file);
+    assert.deepEqual(await h.events.session_before_compact({ type: 'session_before_compact', reason: 'threshold' }, ctx), { cancel: true });
+    assert.deepEqual(ctx.notes, ['g-one: keep going']);
+    const [s] = await stubs(env.bank);
+    assert.match(s, /# Log stub \(pi compaction\)/);
+    assert.ok(!(await h.run('s-compact-blk')).systemPrompt.includes(GUARD_MSG));
+    assert.deepEqual(calls[0].args, ['guard', 'run', 'pre-compact', '--cli', 'pi']);
+    assert.deepEqual(calls[0].input, { hook_event_name: 'PreCompact', session_id: 's-compact-blk', cwd: process.cwd(), trigger: 'auto' });
+  });
+});
+
+test('session_before_compact: manual maps to trigger manual; overflow is never cancelled', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'session_before_compact');
+  assert.deepEqual(await h.events.session_before_compact({ type: 'session_before_compact', reason: 'manual' }, h.ctx('s-c2')), { cancel: true });
+  assert.equal(calls[0].input.trigger, 'manual');
+  assert.equal(await h.events.session_before_compact({ type: 'session_before_compact', reason: 'overflow' }, h.ctx('s-c2')), undefined);
+});
+
+test('session_before_compact: a missing reason is treated as auto and passes on failure', { skip: !canTs }, async () => {
+  const calls = [];
+  let h = await setup(null, guardImpl('allow', calls)); has(h, 'session_before_compact');
+  assert.equal(await h.events.session_before_compact({}, h.ctx('s-c3')), undefined);
+  assert.equal(calls[0].input.trigger, 'auto');
+  await failTable('session_before_compact', {}, h => h.ctx('s-c3'));
+});
+
+test('session_compact still only writes the stub', { skip: !canTs }, async () => {
+  const calls = [];
+  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'session_before_compact');
+  assert.equal(await h.events.session_compact({}, h.ctx('s-c4')), undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('guard dispatcher timeout: all four events fail open', { skip: !canTs }, async () => {
+  const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  try {
+    process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+    const root = tmp();
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
+    writeFileSync(join(root, 'bin', 'bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
+    const events = {};
+    register({ on: (e, f) => { events[e] = f; } });
+    const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
+    for (const n of ['input', 'tool_result', 'agent_before_settle', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
+    assert.equal(await events.input(inputEv('hi'), ctx), undefined);
+    assert.equal(await events.tool_result(resultEv(), ctx), undefined);
+    assert.equal(await events.agent_before_settle(settleEv(), ctx), undefined);
+    assert.equal(await events.session_before_compact({ reason: 'threshold' }, ctx), undefined);
+  } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
+});
+
+test('systemMessage in guard reply is forwarded to the user via notify across moments', { skip: !canTs }, async () => {
+  const replyWithSystemMsg = JSON.stringify({
+    systemMessage: 'guard g-broken: check crashed (failed open; later errors are recorded only)',
+  });
+  const h = await setup(null, async () => replyWithSystemMsg);
+  const ctx = uiCtx(h, 's-sys1', true);
+  await h.events.tool_call(bashCall('ls'), ctx);
+  assert.deepEqual(ctx.notes, ['guard g-broken: check crashed (failed open; later errors are recorded only)']);
+});
+
 // pull-main: tool_result on bash spawns `bank.mjs pull-main` detached with the process cwd; it fast-forwards the main checkout after `gh pr merge`.
 // tool_result is not recorded in fixtures/ yet; the event reuses the recorded tool_call envelope (toolName, input).
 test('bash tool_result with gh pr merge pulls the main checkout; other commands do not', { skip: !canTs }, async () => {
@@ -420,11 +746,11 @@ test('bash tool_result with gh pr merge pulls the main checkout; other commands 
   const prev = process.cwd();
   process.chdir(wt);
   try {
-    assert.equal(h.events.tool_result(bashCall('gh pr view 3')), undefined);
-    assert.equal(h.events.tool_result({ ...bashCall('gh pr merge 3'), toolName: 'read' }), undefined);
+    assert.equal(await h.events.tool_result(bashCall('gh pr view 3')), undefined);
+    assert.equal(await h.events.tool_result({ ...bashCall('gh pr merge 3'), toolName: 'read' }), undefined);
     await new Promise(r => setTimeout(r, 500));
     assert.notEqual(head(main), 'merged pr');
-    assert.equal(h.events.tool_result(bashCall('gh pr merge 3 --squash')), undefined);
+    assert.equal(await h.events.tool_result(bashCall('gh pr merge 3 --squash')), undefined);
     for (let i = 0; i < 400 && head(main) !== 'merged pr'; i++) await new Promise(r => setTimeout(r, 50));
     assert.equal(head(main), 'merged pr');
   } finally { process.chdir(prev); }

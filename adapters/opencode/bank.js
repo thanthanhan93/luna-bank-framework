@@ -20,6 +20,16 @@ const dump = (kind, data) => {
   try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
 };
 
+// Guard engine helpers (before-tool moment). verdictOf is duplicated in adapters/pi/bank.ts on purpose (process boundary: no shared import between single-file adapters); keep them identical.
+const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
+const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
+const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);
+// reply text -> {kind:'block'|'ask'|'none', text, systemMessage}
+const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { kind: 'none' }; } const h = r?.hookSpecificOutput;
+  const sys = typeof r?.systemMessage === 'string' && r.systemMessage ? r.systemMessage : undefined;
+  const d = h?.permissionDecision ?? (r?.decision === 'block' ? 'deny' : undefined), text = h?.permissionDecisionReason ?? r?.reason ?? 'guard: blocked (no reason given)';
+  return { kind: d === 'deny' ? 'block' : d === 'ask' ? 'ask' : 'none', text, ...(sys ? { systemMessage: sys } : {}) }; };
+
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
   // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are not swept: its source has no list().)
@@ -31,7 +41,7 @@ async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -58,17 +68,40 @@ async function setup(ctx) {
     const g = guards.get(e.sessionID);
     if (g) e.system.push({ type: 'text', text: g });
   });
-  // Git guard (ADR 0038, same as Claude Code PreToolUse and pi tool_call): on the bash tool (`shell` in opencode 2.1.0), pipe the guard JSON to `bank git-guard`;
-  // a deny reply throws, which blocks the call and shows the reason to the model. Allow reply, empty output (bank() maps spawn error and timeout to ''),
-  // bad JSON: return, the tool proceeds. Child sessions are guarded too (a subagent can switch the main checkout as well). Reminders (additionalContext) are dropped: no channel.
-  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`).
+  // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
+  // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
+  // ask: never throw (a throw turns a question into a block); the cached verdict makes permission.evaluate set effect 'ask'. Allow, empty, bad JSON, timeout, crash: the call proceeds.
+  // Only before-tool is routed: prompt, execute.after, compaction and turn end have no verified payload or reply channel on opencode (see the test header). Child sessions are guarded too. Reminders (additionalContext) are dropped: no channel.
+  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
-    if (String(e.tool).toLowerCase() !== 'bash' && String(e.tool).toLowerCase() !== 'shell') return;
-    const command = e.input?.command;
-    if (typeof command !== 'string' || !command) return;
-    dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
-    let d; try { d = JSON.parse(await bank(undefined, { tool_name: 'Bash', tool_input: { command }, cwd: await dir(e.sessionID) }, 'git-guard'))?.hookSpecificOutput; } catch { return; }
-    if (d?.permissionDecision === 'deny') throw new Error(d.permissionDecisionReason ?? 'git-guard: denied');
+    let blocked;
+    try {
+      const tool = canonTool(e.tool), input = e.input ?? {};
+      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
+      dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
+      const cwd = await dir(e.sessionID);
+      verdicts.delete(e.sessionID);
+      const [gitOut, guardOut] = await Promise.all([
+        tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
+        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
+      ]);
+      let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
+      if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
+      const v = verdictOf(guardOut);
+      if (v.systemMessage) console.error(v.systemMessage);
+      if (v.kind === 'none') return;
+      verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
+      if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
+    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+  });
+  // Deny path and ask path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
+  await ctx.permission.hook('evaluate', async e => {
+    dump('hook.permission.evaluate', { sessionID: e.sessionID, action: e.action, resources: e.resources, effect: e.effect });
+    const v = verdicts.get(e.sessionID);
+    if (!v || canonTool(e.action) !== v.tool || !(e.resources ?? []).includes(v.resource)) return;
+    verdicts.delete(e.sessionID);
+    e.effect = v.kind === 'block' ? 'deny' : 'ask';
+    e.message = v.text;
   });
   // Pull main after a PR merge (same as Claude Code PostToolUse and pi tool_result): on the bash tool, `bank pull-main` fast-forwards the main checkout; it filters for `gh pr merge` itself.
   // Detached, never awaited: a git pull must not be killed by the adapter timeout and the model needs no reply (no channel for its note). Event shape { tool, sessionID, input, status, result, agent, messageID, id } recorded in adapters/opencode/fixtures/hook.tool.execute.after.json.
@@ -110,12 +143,12 @@ async function setup(ctx) {
     if (!sid) continue;
     dump('event.' + e.type, e);
     // Context guard: keep the last step's context size; check once per turn (like Claude's UserPromptSubmit), not per step.
-    // CTX_WARN in bin/feature/context-guard.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
+    // CTX_WARN in bin/feature/context-check.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;
     if (lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
-      let res; try { res = JSON.parse(await bank(undefined, { hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-guard')); } catch {}
+      let res; try { res = JSON.parse(await bank(undefined, { hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) guards.set(sid, extra);
     }

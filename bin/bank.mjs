@@ -2,7 +2,7 @@
 // Memory bank CLI; USAGE is built from COMMANDS in bin/registry.mjs; the command's descriptor loads lazily after lookup. Spec: docs/spec/memory/{README,adapters}.md.
 import { readFileSync, existsSync } from 'node:fs';
 import { BANK, NO_BANK } from './infra/roots.mjs';
-import { COMMANDS } from './registry.mjs';
+import { COMMANDS, ALIASES } from './registry.mjs';
 
 const rawArgs = process.argv.slice(2);
 const USAGE = 'usage: bank.mjs ' + COMMANDS.flatMap(c => c.help).join(' | ');
@@ -14,7 +14,7 @@ if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
   process.exit(0);
 }
 const [cmd, ...args] = rawArgs;
-const listed = COMMANDS.find(c => c.name === cmd);
+const listed = COMMANDS.find(c => c.name === (ALIASES[cmd] ?? cmd));
 if (!listed) {
   console.error(USAGE);
   process.exit(2);

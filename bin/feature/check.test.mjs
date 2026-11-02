@@ -8,7 +8,10 @@ import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './ch
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
 import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+import { today } from '../infra/time.mjs';
 
+// `check` now reads settings files under the home, so every `run` test needs an empty one.
+process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
 
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -515,4 +518,263 @@ test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
   assert.equal(globalOver.status, 0);
   assert.equal(globalOver.stdout.match(/warn: skills \(global\)/g).length, 1);
   assert.doesNotMatch(globalOver.stdout, /warn: skills \(p\)/);
+});
+
+// GUARD.md lint (guards layer: in LAYERS, not in CONTEXT_LAYERS)
+const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
+const WARN_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
+const guard = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+
+test('check: a valid guard passes and the context size loop ignores the guards layer', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL());
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^bank check: (ok|0 error)/);
+  assert.doesNotMatch(r.stdout, /undefined/);
+});
+
+test('check: GUARD.md without frontmatter is a bad line under guards/<scope>/<id>, exit 1', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', 'no fm\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: /m);
+});
+
+test('check: a guard missing a field is named by id, other guards stay clean', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1'));
+  guard(bank, 'global', 'g2', DECL('g2').replace('fact: push command\n', ''));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g2: /m);
+  assert.doesNotMatch(r.stdout, /guards\/global\/g1:/);
+});
+
+test('check: message with quotes, newline and unicode in the body lints clean', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1', 'Ne pas "écraser" ce fichier\nsecond ligne é\n'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+});
+
+test('check: empty GUARD.md is reported, no crash', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', '');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: /m);
+});
+
+test('check: a lint warning prints as a warn line and keeps exit 0', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', WARN_DECL);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: guards\/global\/g1: /m);
+});
+
+test('check: .removed folders are not linted', () => {
+  const bank = tmp();
+  put(bank, 'guards/global/.removed/g1/abc1234/GUARD.md', 'no fm\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /\.removed/);
+});
+
+test('check: lints guards of the current project and global only', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  guard(bank, 'p', 'x', 'no fm\n');
+  guard(bank, 'q', 'y', 'no fm\n');
+  const r = run(bank, repo, 'check');
+  assert.match(r.stdout, /guards\/p\/x/);
+  assert.doesNotMatch(r.stdout, /guards\/q\//);
+});
+
+test('check: flags a secret in GUARD.md without echoing it', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  guard(bank, 'global', 'g1', DECL('g1', `${key}\n`));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /guards\/global\/g1\/GUARD\.md:\d+: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
+test('check ok with no guards dir', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /guards\//);
+});
+
+// Dispatcher absence (guards.md:64) and unowned hooks (guards.md:121)
+const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', 'effect: inject', ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
+const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
+const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
+const inHome = (bank, home, cwd) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(home, { MEMORY_BANK: bank }), cwd, encoding: 'utf8' });
+const settings = (home, rel, obj) => put(home, rel, JSON.stringify(obj));
+const ABSENT = /^warn: guards\/global\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m;
+
+test('check: missing dispatcher line is reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
+});
+
+test('check: a session with a signal file is not reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  sig(bank, 'p', '2026-11-02', 'abcd1234');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: a signal file under work/global counts for a session of a project', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  sig(bank, 'global', '2026-11-02', 'abcd1234');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: two sessions, one with a record, count one missing', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-1');
+  sess(bank, 'p', '2026-11-02-1000-b', 'ffff0000-2');
+  sig(bank, 'p', '2026-11-02', 'abcd1234');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, /no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest ffff0000\)/);
+});
+
+test('check: a guard with a cli list or without before-tool is not asked for a record', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ cli: 'claude' }));
+  guard(bank, 'global', 'g2', gtext({ event: 'prompt-submit' }).replace('id: g1', 'id: g2'));
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: a session older than the guard is not reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-10-30-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: a log without a session id is skipped and a stub counts', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  put(bank, 'work/p/log/2026-11-02-0800-plain.md', '---\ncwd: /x\n---\nDone: x\n');
+  sess(bank, 'p', '2026-11-02-0900-stub-x', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, ABSENT);
+});
+
+test("check: a project guard is checked only against its own project's sessions", () => {
+  const bank = tmp();
+  guard(bank, 'p', 'g1', gtext());
+  sess(bank, 'q', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: no guards means no dispatcher report', () => {
+  const bank = tmp();
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /dispatcher/);
+});
+
+const HOOK = (command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
+
+test('check: unowned hook in ~/.claude/settings.json is listed', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', HOOK('echo mine'));
+  const r = inHome(bank, h, tmp());
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
+});
+
+test('check: a framework hook command is not listed', () => {
+  const bank = tmp(), h = tmp();
+  const fw = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
+  const command = fw.hooks.SessionStart[0].hooks[0].command;
+  settings(h, '.claude/settings.json', HOOK(command, '*', 'SessionStart'));
+  const r = inHome(bank, h, tmp());
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, / hook SessionStart/);
+});
+
+test('check: project settings files are listed, relative to the repo', () => {
+  const bank = tmp(), h = tmp(), repo = mkrepo('p');
+  settings(repo, '.claude/settings.json', HOOK('echo one'));
+  settings(repo, '.claude/settings.local.json', HOOK('echo two'));
+  const r = inHome(bank, h, repo);
+  assert.match(r.stdout, /^warn: \.claude\/settings\.json hook /m);
+  assert.match(r.stdout, /^warn: \.claude\/settings\.local\.json hook /m);
+});
+
+test('check: permission rules are counted, never printed', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { permissions: { allow: ['Bash(secret-tool:*)', 'Read'], deny: ['Bash(secret-tool:rm)'], ask: [] } });
+  const r = inHome(bank, h, tmp());
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json: 3 permission rules \(count only\)$/m);
+  assert.doesNotMatch(r.stdout, /secret-tool/);
+});
+
+test('check: a command with a secret is redacted', () => {
+  const bank = tmp(), h = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  settings(h, '.claude/settings.json', HOOK(`echo ${key}`));
+  const r = inHome(bank, h, tmp());
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+  assert.match(r.stdout, /\[redacted\]/);
+});
+
+test('check: invalid JSON is a warn line, no crash', () => {
+  const bank = tmp(), h = tmp();
+  put(h, '.claude/settings.json', '{not json');
+  const r = inHome(bank, h, tmp());
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json: unreadable JSON, hooks not checked$/m);
+});
+
+test('check: malformed hook shapes are skipped', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { hooks: { PreToolUse: 'x', Stop: [{}], Other: [{ hooks: 'y' }] } });
+  const r = inHome(bank, h, tmp());
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, / hook /);
+});
+
+test('check: a hook without a command string is listed as non-command', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { hooks: { Stop: [{ hooks: [{ type: 'prompt' }] }] } });
+  const r = inHome(bank, h, tmp());
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook Stop \(\*\): \(non-command hook\)$/m);
+});
+
+test('check: settings files are never written', () => {
+  const bank = tmp(), h = tmp(), f = join(h, '.claude/settings.json');
+  settings(h, '.claude/settings.json', HOOK('echo mine'));
+  const before = readFileSync(f);
+  inHome(bank, h, tmp());
+  assert.deepEqual(readFileSync(f), before);
+});
+
+test('check: no settings files gives no hook lines', () => {
+  const bank = tmp();
+  const r = inHome(bank, tmp(), tmp());
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, / hook /);
 });

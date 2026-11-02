@@ -6,7 +6,7 @@ import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
-import { LAYERS } from '../entity/layers.mjs';
+import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
@@ -130,7 +130,7 @@ export async function contextMain([sub, ...rest]) {
     return 0;
   }
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
-  if (![...LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
+  if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
     console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | off|on [name...] | status>');
     return 0;
   }

@@ -4,8 +4,20 @@ export const COMMANDS = [
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
   { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
-  { name: 'context-guard', help: ['context-guard < hook.json'], load: () => import('./cmd/context-guard.mjs') },
+  { name: 'context-check', help: ['context-check < hook.json'], load: () => import('./cmd/context-check.mjs') },
   { name: 'git-guard', help: ['git-guard < hook.json'], load: () => import('./cmd/git-guard.mjs') },
+  {
+    name: 'guard',
+    help: [
+      'guard run <moment> --cli <claude|opencode|pi> < hook.json',
+      'guard list',
+      'guard show <id>',
+      'guard add --file <decl.json> [--restore] [--import]',
+      'guard edit <id> --file <decl.json>',
+      'guard remove <id> --class <not-expected|check-wrong|noisy> --reason <text>',
+    ],
+    load: () => import('./cmd/guard.mjs'),
+  },
   { name: 'pull-main', help: ['pull-main < hook.json'], load: () => import('./cmd/pull-main.mjs') },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|add|claim|release|rename|drop|done [--project p]'], load: () => import('./cmd/backlog.mjs') },
@@ -32,3 +44,5 @@ export const COMMANDS = [
   { name: 'setup', help: ['setup [--dry]'], load: () => import('./cmd/setup.mjs') },
   { name: 'uninstall', help: ['uninstall [--dry]'], load: () => import('./cmd/uninstall.mjs') },
 ];
+// Old command names still accepted until the plugin cache hooks.json runs the new name; resolved in bin/bank.mjs, left out of USAGE.
+export const ALIASES = { 'context-guard': 'context-check' };

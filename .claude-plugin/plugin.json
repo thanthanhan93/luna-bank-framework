@@ -1,5 +1,5 @@
 {
   "name": "luna-bank",
-  "description": "Memory bank hooks (context glossary/protocol/rules/index/skills, skills-sync, log-stub, context-guard, git-guard, sync); the curate skill is installed separately. Spec: docs/spec/memory/.",
+  "description": "Memory bank hooks (context glossary/protocol/rules/index/skills, skills-sync, log-stub, context-check, git-guard, sync); the curate skill is installed separately. Spec: docs/spec/memory/.",
   "author": { "name": "Than An" }
 }

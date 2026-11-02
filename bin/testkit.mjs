@@ -5,12 +5,15 @@ import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
+import { today } from './infra/time.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
 process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
+// Same for guard check.mjs child runs (default 2s): node start under load must not read as a timeout.
+process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
@@ -43,6 +46,22 @@ export function mergeFixture() {
 }
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
+// guard fixtures: guardMd renders a GUARD.md; putGuard writes guards/<scope>/<id>/ by hand; putSignals (async) appends through the real signal writer.
+export const guardMd = (fm = {}, body = 'msg') => '---\n' + Object.entries(fm).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}\n`).join('') + '---\n' + body + '\n';
+export const putGuard = (bank, scope, id, { fm = {}, body = 'msg', check, fixtures = {} } = {}) => {
+  const dir = join(bank, 'guards', scope, id);
+  mkdirSync(dir, { recursive: true });
+  const decl = { id, behaviour: 'b of ' + id, effect: 'block', event: 'before-tool', source: 'user order', created: today(), 'match-tool': 'Bash', ...fm };
+  writeFileSync(join(dir, 'GUARD.md'), guardMd(decl, body));
+  if (check !== undefined) writeFileSync(join(dir, 'check.mjs'), check);
+  for (const [name, obj] of Object.entries(fixtures)) {
+    mkdirSync(join(dir, 'fixtures'), { recursive: true });
+    writeFileSync(join(dir, 'fixtures', `${name}.json`), JSON.stringify(obj));
+  }
+  return dir;
+};
+// Loads the writer lazily: entity/guard-signal.mjs imports infra/roots.mjs, which pins BANK from MEMORY_BANK at first import, and tests set that env after importing testkit.
+export const putSignals = async (bank, project, recs, { sid = 'abcdef12', now = new Date() } = {}) => { const { appendSignal } = await import('./entity/guard-signal.mjs'); for (const r of recs) appendSignal(r, { bank, project, sid, now }); };
 
 export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
 export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
