@@ -1,6 +1,6 @@
 ---
 label: wayfinder:map
-status: open
+status: closed
 ---
 # Map: guard definition and management
 
