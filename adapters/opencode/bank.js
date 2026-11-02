@@ -71,11 +71,13 @@ async function setup(ctx) {
     if (d?.permissionDecision === 'deny') throw new Error(d.permissionDecisionReason ?? 'git-guard: denied');
   });
   // Pull main after a PR merge (same as Claude Code PostToolUse and pi tool_result): on the bash tool, `bank pull-main` fast-forwards the main checkout; it filters for `gh pr merge` itself.
-  // Detached, never awaited: a git pull must not be killed by the adapter timeout and the model needs no reply (no channel for its note). Event shape { tool, sessionID, input, status, result } (bank knowledge opencode-v2); not recorded in fixtures/ yet.
+  // Detached, never awaited: a git pull must not be killed by the adapter timeout and the model needs no reply (no channel for its note). Event shape { tool, sessionID, input, status, result, agent, messageID, id } recorded in adapters/opencode/fixtures/hook.tool.execute.after.json.
   await ctx.tool.hook('execute.after', async e => {
     if (String(e.tool).toLowerCase() !== 'bash' && String(e.tool).toLowerCase() !== 'shell') return;
     const command = e.input?.command;
-    if (typeof command !== 'string' || !/\bpr\s+merge\b/.test(command)) return;
+    if (typeof command !== 'string' || !command) return;
+    dump('hook.tool.execute.after', e);
+    if (!/\bpr\s+merge\b/.test(command)) return;
     try {
       const c = spawn('node', [SCRIPT, 'pull-main'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
       c.on('error', err => console.error('bank: pull-main:', err.message));
