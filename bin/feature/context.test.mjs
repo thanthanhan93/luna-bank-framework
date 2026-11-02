@@ -264,6 +264,18 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
   assert.match(cur, /`Failures:` line/);
 });
 
+test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const bullet = n => dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
+  assert.match(bullet('Worth'), /"skip": "covered"/);
+  assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
+  assert.match(bullet('Which skill'), /"skip": "covered"/);
+  assert.doesNotMatch(dr, /"skip": "no-evidence", "reason": "covered/);
+  assert.doesNotMatch(bullet('Worth'), /no-evidence/);
+  assert.match(dr, /\{"target": "rules\/<scope>\/<slug>\.md", "claims": \[[^\]]*\], "skip": "covered", "reason": "covered by <path>"/, 'Output example has a covered entry');
+});
+
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
