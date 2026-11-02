@@ -18,6 +18,25 @@ test('git() timeout follows BANK_GIT_TIMEOUT_MS', () => {
   assert.equal(spawnSync('node', ['-e', code], { env: env2, encoding: 'utf8' }).stdout, 'trunk');
 });
 
+test('gitMs and gitLongMs read their env, else 2000 and 60000', async () => {
+  const { gitMs, gitLongMs } = await import('./git.mjs');
+  const prevShort = process.env.BANK_GIT_TIMEOUT_MS;
+  const prevLong = process.env.BANK_GIT_LONG_TIMEOUT_MS;
+  try {
+    delete process.env.BANK_GIT_TIMEOUT_MS;
+    delete process.env.BANK_GIT_LONG_TIMEOUT_MS;
+    assert.equal(gitMs(), 2000);
+    assert.equal(gitLongMs(), 60000);
+    process.env.BANK_GIT_TIMEOUT_MS = '1500';
+    process.env.BANK_GIT_LONG_TIMEOUT_MS = '30000';
+    assert.equal(gitMs(), 1500);
+    assert.equal(gitLongMs(), 30000);
+  } finally {
+    if (prevShort === undefined) delete process.env.BANK_GIT_TIMEOUT_MS; else process.env.BANK_GIT_TIMEOUT_MS = prevShort;
+    if (prevLong === undefined) delete process.env.BANK_GIT_LONG_TIMEOUT_MS; else process.env.BANK_GIT_LONG_TIMEOUT_MS = prevLong;
+  }
+});
+
 test('mdsDeep: missing dir is [] (default and soft)', () => {
   const d = join(tmp(), 'nope');
   assert.deepEqual(mdsDeep(d), []);

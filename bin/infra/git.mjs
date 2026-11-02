@@ -2,10 +2,14 @@
 import { basename, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BANK } from './roots.mjs';
+import { envMs } from './env.mjs';
+
+export const gitMs = () => envMs('BANK_GIT_TIMEOUT_MS', 2000);
+export const gitLongMs = () => envMs('BANK_GIT_LONG_TIMEOUT_MS', 60000);
 
 export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};
-  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 2000 }).trim(); } catch { return ''; }
+  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: gitMs() }).trim(); } catch { return ''; }
 };
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
 export const project = cwd => {
@@ -14,4 +18,4 @@ export const project = cwd => {
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
 // `git -C BANK` wrapper; throws; output untrimmed (porcelain).
-export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 1 << 26 });
+export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: gitLongMs(), maxBuffer: 1 << 26 });
