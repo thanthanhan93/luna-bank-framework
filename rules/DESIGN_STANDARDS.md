@@ -26,3 +26,24 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
 - Adding to `protocol/protocol.md` or `protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context total` line stays absent (rules + index + skills under `CONTEXT_WARN` in `bin/feature/context.mjs`).
+
+## Testing prompt changes
+Applies to any edit of text an agent reads (`protocol/`, `agent-skills/`, `agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
+
+Pick the cheapest rung that can catch the change; climb only when it cannot.
+
+| Rung | Checks | Model | Run |
+|-|-|-|-|
+| Dry self-check | fixtures and harness load, batch plan | no | `node eval/run.mjs --dry` |
+| Unit tests, bank check | code logic, bank format, context budget | no | `node --test --test-reporter=dot bin/ adapters/ tools/`; `node bin/bank.mjs check` |
+| Search eval | ranking of fts, sem, hybrid vs rg | no | `node eval/search.mjs` |
+| Session eval | bank changes agent behaviour (recall, rules, leakage, writes) | yes | `node eval/run.mjs --only <ids> --repeat 3` |
+| Curate roles | extractor, writer, drafter on fixture cases | yes | `eval/curate-roles/README.md` |
+| Pilot | a pipeline step finds the audited points | yes | `eval/curate-pilot/README.md` |
+| Smoke | a real flow runs end to end in a sandbox bank | yes | `eval/curate-pilot/setup.sh`, then `/curate` |
+
+- Write the question first and see it fail on the old text: a test that never failed proves nothing.
+- Check final state and tool calls, never the agent's words. Script before judge.
+- Compare old against new: same questions, harness, model; only the text differs; old = `origin/main`; `--repeat 3`.
+- Classify every fail before editing again: definition (text wrong), check (question wrong), infra (timeout, model error: rerun), flaky.
+- Isolation: the harness sets `MEMORY_BANK` and `CLAUDE_CONFIG_DIR`; run smoke only on a sandbox bank, never on the real one.
