@@ -6,6 +6,7 @@ export const COMMANDS = [
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
   { name: 'context-guard', help: ['context-guard < hook.json'], load: () => import('./cmd/context-guard.mjs') },
   { name: 'git-guard', help: ['git-guard < hook.json'], load: () => import('./cmd/git-guard.mjs') },
+  { name: 'pull-main', help: ['pull-main < hook.json'], load: () => import('./cmd/pull-main.mjs') },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|add|claim|release|drop|done [--project p]'], load: () => import('./cmd/backlog.mjs') },
   { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },

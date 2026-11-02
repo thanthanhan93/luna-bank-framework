@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { tmp, mkput, mkrepo, mergeFixture, g } from '../../bin/testkit.mjs';
 
 const t = () => tmp('bank-oc-');
 // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -124,10 +124,10 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: the only tool hook is the git-guard on execute.before, so reading a file triggers no context call', async () => {
+test('no read hook: the only tool hooks are the git-guard on execute.before and pull-main on execute.after, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
-  assert.deepEqual(p.toolHooks, ['execute.before']);
+  assert.deepEqual(p.toolHooks, ['execute.before', 'execute.after']);
 });
 
 // git-guard (PAR-01): tool.hook('execute.before', e) with e = { tool, sessionID, input }; throwing blocks the call.
@@ -318,4 +318,26 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
   const f = readdirSync(d).find(x => x.includes('-stub-sweep123'));
   assert.ok(f, 'sweep wrote the stub');
   assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
+});
+
+// pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
+// opencode 2.1.0 names the bash tool `shell`; a recorded payload of execute.after is not in fixtures/ yet.
+async function loadIn(dir) {
+  const { default: plugin } = await import('./bank.js');
+  const tools = {};
+  await plugin.setup({ location: { directory: dir }, session: { hook() {}, get: async () => ({ location: { directory: dir } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, event: { subscribe: async function* () {} } });
+  return tools['execute.after'];
+}
+const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();
+const until = async f => { for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 50)); return f(); };
+
+test('pull-main: gh pr merge on shell pulls the main checkout; other commands and tools do not', async () => {
+  const { main, wt } = mergeFixture();
+  const after = await loadIn(wt);
+  await after({ tool: 'shell', sessionID: 'ses_pm0', input: { command: 'gh pr view 3' } });
+  await after({ tool: 'read', sessionID: 'ses_pm0', input: { command: 'gh pr merge 3' } });
+  await new Promise(r => setTimeout(r, 500));
+  assert.notEqual(head(main), 'merged pr');
+  await after({ tool: 'shell', sessionID: 'ses_pm1', input: { command: 'gh pr merge 3 --squash' } });
+  assert.ok(await until(() => head(main) === 'merged pr'), 'main checkout fast-forwarded');
 });
