@@ -383,6 +383,22 @@ test('commit: drafter skip with no apply.json is recorded', () => {
   assert.equal(w.skip, 'no-evidence');
 });
 
+test('commit: drafter covered skip is recorded', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    { target: 'rules/p/r1.md', skip: 'covered', reason: 'covered by rules/p/other.md', decline_hint: 'h', claims: ids },
+  ]));
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const w = rows.find(x => x.target === 'rules/p/r1.md');
+  assert.equal(w.layer, 'rule');
+  assert.equal(w.kind, 'skip');
+  assert.equal(w.skip, 'covered');
+});
+
 test('commit: rerun after a failed sync does not duplicate ledger lines', () => {
   const { b } = flow();
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];

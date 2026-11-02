@@ -1,7 +1,7 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
+import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
@@ -353,4 +353,12 @@ test('sliceFor: skill rows only, within 90 days, skip line in the rule shape', (
   assert.ok(!out.includes('rules/p/rule-x.md'));
   assert.equal(dataLines(out).length, 2);
   assert.ok(out.includes('2026-10-30 skip:not-rule skills/global/x/SKILL.md | lesson text\n'));
+});
+
+test('DRAFT_SKIPS has covered: rule and skill skips accept it, note skips reject it, old no-evidence stays valid', () => {
+  assert.ok(DRAFT_SKIPS.includes('covered'));
+  assert.deepEqual(validateDecision(ruleSkip({ skip: 'covered', reason: 'covered by rules/p/x.md' })), []);
+  assert.deepEqual(validateDecision(ruleSkip({ layer: 'skill', target: 'skills/p/s/SKILL.md', skip: 'covered' })), []);
+  assert.ok(problem(noteSkip({ skip: 'covered' }), /covered/));
+  assert.deepEqual(validateDecision(ruleSkip({ skip: 'no-evidence' })), []);
 });
