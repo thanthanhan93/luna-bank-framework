@@ -1,13 +1,13 @@
 # curate-roles eval
 
-Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 11 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, x-pointer, d-good, d-dup, d-bad, d-skill-new, d-skill-edit, d-skill-system) (fixtures + checks + good/bad self-test).
+Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 13 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, x-pointer, d-good, d-dup, d-bad, d-skill-new, d-skill-edit, d-skill-system, d-quote, d-recur) (fixtures + checks + good/bad self-test).
 `x-pointer` (extractor): a project-pointer claim also readable in the repo stays `fact`; a pure in-repo constant claim is also kept as a durable fact (`keep: true`) - rejecting it is the writer's job, via the repo-grep hits attached to the claim. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
 `d-skill-*` (drafter): `d-skill-new` two lessons on an unowned moment -> one new learned skill; `d-skill-edit` a lesson on a moment owned by a staged `bank:global` skill -> edit of that skill keeping its body; `d-skill-system` a lesson on a moment owned by a staged `system` skill lacking it -> a learned skill naming the system skill. Every skill a case cites is staged (bank skills committed in the case bank, system skills under `.cache/`).
 Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, task prompt and output reader.
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 11 cases x 2 models x 2 repeats = 44 planned calls).
+- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 13 cases x 2 models x 2 repeats = 52 planned calls).
 - Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 
 ## Isolation

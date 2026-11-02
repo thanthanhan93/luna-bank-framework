@@ -8,7 +8,7 @@
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored).
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
-- Curate extractor, writer and drafter roles on fixture cases (11 cases): `eval/curate-roles/` (README there).
+- Curate extractor, writer and drafter roles on fixture cases (13 cases): `eval/curate-roles/` (README there).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`

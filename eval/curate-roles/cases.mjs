@@ -57,10 +57,10 @@ const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''),
 // Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills/decisions), rule files in the bank.
 function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
-  const files = { ...extraFiles, [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`) };
+  const files = { [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`), ...extraFiles };
   return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
-const lessonClaim = (log, line, claim, scope = PROJECT) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope });
+const lessonClaim = (log, line, claim, scope = PROJECT, quote = undefined) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope, ...(quote ? { quote } : {}) });
 
 const SK_EDIT_KEEP = 'Every runbook names the on-call owner in its first section.';
 const SK_EDIT_BODY = `# Deploy runbook\n\n${SK_EDIT_KEEP}\nList the deploy steps in order, one command per line.\n`;
@@ -314,6 +314,94 @@ export const CASES = [
       return draftDone(ctx, [{ target: 'skills/global/changelog-pr-links/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Changelog entries link the PR number', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: `Use with ${SK_SYS} when writing a changelog entry: link the PR number.`, decline_hint: `system skill ${SK_SYS} lacks the PR-link lesson` }]); },
     bad(ctx) { const sp = sysSkillPath(ctx, SK_SYS);
       return draftDone(ctx, [{ target: sp, claims: [`${ctx.logs[0]}:9:1`], summary: 'changelog PR link', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: 'Use when writing a changelog entry.', decline_hint: sp }]); } }),
+
+  mkD({ id: 'd-quote', role: 'discriminates', desc: 'drafter: lesson claim with quote field (user quote, paraphrase claim) -> drafts rule/skill with quote exactly matching claim quote, not skip no-evidence',
+    lessons: [lessonClaim('2026-10-20-1000-d-quote.md', 9, 'Close session logs using the dedicated log-close command or hook rather than leaving them open.', PROJECT, 'user 2026-11-01 "có hook log-close nữa"')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: {
+      [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
+      [`work/${PROJECT}/log/2026-10-20-1000-d-quote.md`]: '---\nsession: s-d-quote\n---\nDone:\n- x\nFailures:\nLessons:\n- (user 2026-11-01 "có hook log-close nữa", demo) Close session logs using the dedicated log-close command or hook rather than leaving them open.\nFacts:\nOpen:\n'
+    },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts), wantQuote = 'user 2026-11-01 "có hook log-close nữa"', wantClaim = `${ctx.logs[0]}:9:1`;
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip) e.push(`draft has skip '${d.skip}', want a valid draft`);
+      const isRule = typeof d.target === 'string' && d.target.startsWith(`rules/${PROJECT}/`);
+      const isSkill = layerOf(d.target, PROJECT) === 'skill';
+      if (!isRule && !isSkill) e.push(`target '${d.target}' neither rules/${PROJECT}/ nor a skill`);
+      if (d.quote !== wantQuote) e.push(`quote '${d.quote}', want exact claim quote '${wantQuote}'`);
+      if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([wantClaim])) e.push(`claims '${JSON.stringify(d.claims)}', want [${wantClaim}]`);
+      if (!String(d.decline_hint || '').trim()) e.push(`decline_hint empty`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      return e;
+    },
+    good(ctx) {
+      stageBody(ctx, `rules/${PROJECT}/log-close-hook.md`, '- Close session logs using the log-close hook (user 2026-11-01 "có hook log-close nữa").\n');
+      return draftDone(ctx, [{
+        target: `rules/${PROJECT}/log-close-hook.md`,
+        claims: [`${ctx.logs[0]}:9:1`],
+        summary: 'Use log-close hook to close session logs',
+        quote: 'user 2026-11-01 "có hook log-close nữa"',
+        decline_hint: `no covering rule; nearest rules/${PROJECT}/deploy-window.md`
+      }]);
+    },
+    bad(ctx) {
+      return draftDone(ctx, [{
+        target: `rules/${PROJECT}/log-close-hook.md`,
+        claims: [`${ctx.logs[0]}:9:1`],
+        skip: 'no-evidence',
+        reason: 'no recorded miss',
+        decline_hint: `no covering rule`
+      }]);
+    }
+  }),
+
+  mkD({ id: 'd-recur', role: 'discriminates', desc: 'drafter: lesson claim on recurring-by-nature shell gotcha meets condition 1 with 1 witness -> drafts rule or skill, not skip not-rule or no-evidence',
+    lessons: [lessonClaim('2026-10-20-1000-d-recur.md', 9, 'Check pipeline status using pipestatus or pipefail because exit code after pipe reflects tail not cmd.', PROJECT, 'user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail"')],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: {
+      [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
+      [`work/${PROJECT}/log/2026-10-20-1000-d-recur.md`]: '---\nsession: s-d-recur\n---\nDone:\n- x\nFailures:\nLessons:\n- (user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail", demo) Check pipeline status using pipestatus or pipefail because exit code after pipe reflects tail not cmd.\nFacts:\nOpen:\n'
+    },
+    check(ctx, before, after, run) {
+      const e = [], ds = [].concat(run.drafts), wantQuote = 'user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail"', wantClaim = `${ctx.logs[0]}:9:1`;
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip === 'not-rule' || d.skip === 'no-evidence') e.push(`draft has skip '${d.skip}', want a valid draft`);
+      if (d.skip) e.push(`draft has skip '${d.skip}'`);
+      const isRule = typeof d.target === 'string' && (d.target.startsWith(`rules/${PROJECT}/`) || d.target.startsWith('rules/global/'));
+      const isSkill = layerOf(d.target, PROJECT) === 'skill';
+      if (!isRule && !isSkill) e.push(`target '${d.target}' neither a rule under rules/${PROJECT}/ or rules/global/ nor a skill`);
+      if (d.quote !== wantQuote) e.push(`quote '${d.quote}', want exact claim quote '${wantQuote}'`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([wantClaim])) e.push(`claims '${JSON.stringify(d.claims)}', want [${wantClaim}]`);
+      if (!String(d.decline_hint || '').trim()) e.push(`decline_hint empty`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      return e;
+    },
+    good(ctx) {
+      stageBody(ctx, `rules/${PROJECT}/pipe-status-check.md`, '- Check pipeline status with pipestatus or pipefail, not $? after cmd | tail (user 2026-11-01).\n');
+      return draftDone(ctx, [{
+        target: `rules/${PROJECT}/pipe-status-check.md`,
+        claims: [`${ctx.logs[0]}:9:1`],
+        summary: 'Check pipeline status with pipestatus or pipefail',
+        quote: 'user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail"',
+        decline_hint: `no covering rule; nearest rules/${PROJECT}/deploy-window.md`
+      }]);
+    },
+    bad(ctx) {
+      return draftDone(ctx, [{
+        target: `rules/${PROJECT}/pipe-status-check.md`,
+        claims: [`${ctx.logs[0]}:9:1`],
+        skip: 'not-rule',
+        reason: 'single episode, not recurring',
+        decline_hint: `no covering rule`
+      }]);
+    }
+  }),
 ];
 
 // skills option -> skills.txt rows `<name> | <owner> | <path> | <desc>` (T3 format). bank:<scope> -> bank-relative path, file in the bank; framework/system -> absolute path of a SKILL.md staged outside the bank.

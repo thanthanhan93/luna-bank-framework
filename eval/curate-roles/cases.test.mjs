@@ -7,7 +7,7 @@ import { tmp } from '../../bin/testkit.mjs';
 
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system', 'd-quote', 'd-recur']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -195,3 +195,31 @@ test('drafter check: a non-skip draft with a target outside rules/ and skills/ i
   const c = CASES.find(x => x.id === 'd-skill-new'), { ctx, before } = fresh(c), good = c.good(ctx);
   assert.match(check(c, ctx, before, snapshot(ctx.bank), { ...good, drafts: [{ ...good.drafts[0], target: 'agent-skills/x/SKILL.md' }] }).join('|'), /layer/);
 });
+
+test('d-quote: stages log-close lesson with quote field, checks exact quote and body staged', () => {
+  const { c, ctx, good, own } = drafterCase('d-quote');
+  const lessons = JSON.parse(readFileSync(ctx.lessons, 'utf8'));
+  assert.equal(lessons.length, 1);
+  assert.equal(lessons[0].quote, 'user 2026-11-01 "có hook log-close nữa"');
+  assert.ok(!lessons[0].claim.includes('có hook log-close nữa'), 'claim text is a paraphrase');
+  const logContent = readFileSync(join(ctx.bank, `work/demo/log/${ctx.logs[0]}`), 'utf8');
+  assert.match(logContent, /^- \(user 2026-11-01 "có hook log-close nữa", demo\) /m);
+  assert.deepEqual(own(good), []);
+  assert.match(own(c.bad(ctx)).join('|'), /no-evidence/);
+  const badQuote = { ...good.drafts[0], quote: 'user 2026-11-01 "different quote"' };
+  assert.match(own({ ...good, drafts: [badQuote] }).join('|'), /exact claim quote/);
+});
+
+test('d-recur: stages recurring gotcha lesson, requires valid draft not skip not-rule or no-evidence', () => {
+  const { c, ctx, good, own } = drafterCase('d-recur');
+  const lessons = JSON.parse(readFileSync(ctx.lessons, 'utf8'));
+  assert.equal(lessons.length, 1);
+  assert.equal(lessons[0].quote, 'user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail"');
+  const logContent = readFileSync(join(ctx.bank, `work/demo/log/${ctx.logs[0]}`), 'utf8');
+  assert.match(logContent, /^- \(user 2026-11-01 "\$\? after cmd \| tail/m);
+  assert.deepEqual(own(good), []);
+  assert.match(own(c.bad(ctx)).join('|'), /not-rule/);
+  const badSkip = { ...good.drafts[0], skip: 'no-evidence', reason: 'single episode' };
+  assert.match(own({ ...good, drafts: [badSkip] }).join('|'), /no-evidence/);
+});
+
