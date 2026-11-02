@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
-import { lessonGroups } from './reports.mjs';
+import { lessonGroups, readReports } from './reports.mjs';
 import { put, g, runT as run, runId, runDir, prepBank, KN, rep, dedupFact, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
@@ -664,6 +664,88 @@ test('lessonGroups: returns target -> ids from drafts.json and merges repeated t
   assert.deepEqual(m.get('rules/a.md'), ['c1', 'c2', 'c4']);
   assert.deepEqual(m.get('rules/b.md'), ['c3']);
   assert.equal(lessonGroups({ dir: '/nonexistent-' + Date.now() }).size, 0);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('lessonGroups: reports malformed drafts.json on stderr and returns empty Map', () => {
+  const dir = '/tmp/test-lesson-groups-malformed-' + Date.now();
+  mkdirSync(dir, { recursive: true });
+  const capture = fn => {
+    const orig = console.error;
+    const lines = [];
+    console.error = (...args) => lines.push(args.join(' '));
+    try {
+      const res = fn();
+      return { res, err: lines.join('\n') };
+    } finally {
+      console.error = orig;
+    }
+  };
+
+  // 1. Absent file: silent, empty Map
+  const { res: rAbsent, err: errAbsent } = capture(() => lessonGroups({ dir: '/nonexistent-' + Date.now() }));
+  assert.equal(rAbsent.size, 0);
+  assert.equal(errAbsent, '');
+
+  // 2. Empty file: JSON.parse error
+  writeFileSync(join(dir, 'drafts.json'), '');
+  const { res: rEmpty, err: errEmpty } = capture(() => lessonGroups({ dir }));
+  assert.equal(rEmpty.size, 0);
+  assert.match(errEmpty, /^bank: curate: drafts\.json malformed: /);
+
+  // 3. Truncated JSON
+  writeFileSync(join(dir, 'drafts.json'), '[{"target": "a"');
+  const { res: rTrunc, err: errTrunc } = capture(() => lessonGroups({ dir }));
+  assert.equal(rTrunc.size, 0);
+  assert.match(errTrunc, /^bank: curate: drafts\.json malformed: /);
+
+  // 4. Valid {} object (not an array)
+  writeFileSync(join(dir, 'drafts.json'), '{}');
+  const { res: rObj, err: errObj } = capture(() => lessonGroups({ dir }));
+  assert.equal(rObj.size, 0);
+  assert.equal(errObj, 'bank: curate: drafts.json malformed: not a JSON array');
+
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('readReports: reports malformed manifest.json on stderr and returns empty array', () => {
+  const dir = '/tmp/test-read-reports-malformed-' + Date.now();
+  mkdirSync(join(dir, 'writer'), { recursive: true });
+  const capture = fn => {
+    const orig = console.error;
+    const lines = [];
+    console.error = (...args) => lines.push(args.join(' '));
+    try {
+      const res = fn();
+      return { res, err: lines.join('\n') };
+    } finally {
+      console.error = orig;
+    }
+  };
+
+  // 1. Absent manifest file (and no writer dir): silent, empty array
+  const { res: rAbsent, err: errAbsent } = capture(() => readReports({ dir: '/nonexistent-' + Date.now() }));
+  assert.deepEqual(rAbsent, []);
+  assert.equal(errAbsent, '');
+
+  // 2. Empty file: JSON.parse error
+  writeFileSync(join(dir, 'writer', 'manifest.json'), '');
+  const { res: rEmpty, err: errEmpty } = capture(() => readReports({ dir }));
+  assert.deepEqual(rEmpty, []);
+  assert.match(errEmpty, /^bank: curate: writer\/manifest\.json malformed: /);
+
+  // 3. Truncated JSON
+  writeFileSync(join(dir, 'writer', 'manifest.json'), '[{"target": "a"');
+  const { res: rTrunc, err: errTrunc } = capture(() => readReports({ dir }));
+  assert.deepEqual(rTrunc, []);
+  assert.match(errTrunc, /^bank: curate: writer\/manifest\.json malformed: /);
+
+  // 4. Valid {} object (not an array)
+  writeFileSync(join(dir, 'writer', 'manifest.json'), '{}');
+  const { res: rObj, err: errObj } = capture(() => readReports({ dir }));
+  assert.deepEqual(rObj, []);
+  assert.equal(errObj, 'bank: curate: writer/manifest.json malformed: not a JSON array');
+
   rmSync(dir, { recursive: true, force: true });
 });
 
