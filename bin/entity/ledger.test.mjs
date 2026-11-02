@@ -1,8 +1,8 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
-import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
+import { decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX, LAYER, isDraftLayer, DRAFT_SKIPS } from './ledger.mjs';
+import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
 
@@ -335,11 +335,11 @@ test('validateDecision rejects a skill skip with a note-only reason', () => {
 });
 
 test('validateDecision: kind new on a note names the rule and skill layers', () => {
-  assert.ok(problem(noteSkip({ kind: 'new', skip: undefined }), /rule and skill/));
+  assert.ok(problem(noteSkip({ kind: 'new', skip: undefined }), /rule, skill and guard/));
 });
 
-test('validateDecision: bad layer message lists rule|note|skill', () => {
-  assert.ok(problem(ruleDecline({ layer: 'foo' }), /must be rule\|note\|skill/));
+test('validateDecision: bad layer message lists rule|note|skill|guard', () => {
+  assert.ok(problem(ruleDecline({ layer: 'foo' }), /must be rule\|note\|skill\|guard/));
 });
 
 test('sliceFor: skill rows only, within 90 days, skip line in the rule shape', () => {
@@ -353,6 +353,98 @@ test('sliceFor: skill rows only, within 90 days, skip line in the rule shape', (
   assert.ok(!out.includes('rules/p/rule-x.md'));
   assert.equal(dataLines(out).length, 2);
   assert.ok(out.includes('2026-10-30 skip:not-rule skills/global/x/SKILL.md | lesson text\n'));
+});
+
+// ---- guard layer ----
+
+const guardTarget = 'guards/global/no-force-push/GUARD.md';
+const guardDecline = (o = {}) => ({ layer: 'guard', target: guardTarget, kind: 'new', reason: 'user declined', summary: 'Block force push', claims: ['a.md:2:1'], ...base, ...o });
+const guardSkip = (o = {}) => ({ layer: 'guard', target: guardTarget, kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });
+
+test("LAYER.guard is 'guard', isDraftLayer covers rule, skill and guard only, DRAFT_SKIPS unchanged", () => {
+  assert.equal(LAYER.guard, 'guard');
+  for (const l of ['rule', 'skill', 'guard']) assert.equal(isDraftLayer(l), true);
+  for (const l of ['note', 'guards', 'Guard', '', undefined]) assert.equal(isDraftLayer(l), false);
+  assert.deepEqual(DRAFT_SKIPS, ['no-evidence', 'not-rule', 'user-ordered', 'covered']);
+  assert.deepEqual(LAYER, { rule: 'rule', skill: 'skill', note: 'note', guard: 'guard' });
+});
+
+test('validateDecision accepts guard new, edit and a drafter skip', () => {
+  assert.deepEqual(validateDecision(guardDecline()), []);
+  assert.deepEqual(validateDecision(guardDecline({ kind: 'edit' })), []);
+  assert.deepEqual(validateDecision(guardSkip()), []);
+  for (const skip of DRAFT_SKIPS) assert.deepEqual(validateDecision(guardSkip({ skip })), []);
+});
+
+test('validateDecision rejects a guard skip with a note-only reason', () => {
+  assert.ok(problem(guardSkip({ skip: 'in-repo' }), /in-repo/));
+});
+
+test('validateDecision still rejects an unknown layer, plural and wrong-case guard included', () => {
+  for (const layer of ['foo', 'guards', 'Guard', '']) {
+    assert.ok(problem(guardDecline({ layer }), /must be rule\|note\|skill\|guard/), `layer '${layer}'`);
+  }
+});
+
+test('validateDecision: kind new or edit on a note is still rejected', () => {
+  assert.ok(problem(noteSkip({ kind: 'new', skip: undefined }), /rule, skill and guard/));
+  assert.ok(problem(noteSkip({ kind: 'edit', skip: undefined }), /rule, skill and guard/));
+});
+
+test('validateDecision: guard keeps the shared field rules', () => {
+  assert.ok(problem(guardDecline({ reason: '' }), /reason/));
+  assert.ok(problem(guardDecline({ target: '' }), /target/));
+  assert.ok(problem(guardDecline({ date: '2026-1-1' }), /date/));
+  assert.ok(problem(guardDecline({ claims: 'a' }), /claims/));
+  assert.ok(problem(guardDecline({ skip: 'not-rule' }), /skip set but kind is not skip/));
+});
+
+test('decisionKey separates guard from rule and skill on the same target and summary', () => {
+  const g = decisionKey(guardDecline({ target: 'x/T.md' }));
+  const r = decisionKey(ruleDecline({ target: 'x/T.md', summary: 'Block force push' }));
+  const s = decisionKey(skillDecline({ target: 'x/T.md', summary: 'Block force push' }));
+  assert.notEqual(g, r);
+  assert.notEqual(g, s);
+  assert.notEqual(r, s);
+});
+
+test('recordDecisions and readLedger round-trip a guard line; parseLedgerLines accepts it', () => {
+  const b = mkbank();
+  const lines = [guardDecline(), guardSkip({ target: 'guards/p/x/GUARD.md' })];
+  assert.equal(recordDecisions(lines, b), 2);
+  assert.deepEqual(readLedger(b), lines);
+  const [parsed] = parseLedgerLines(JSON.stringify(guardDecline()) + '\n');
+  assert.ok(parsed.decision);
+  assert.equal(parsed.problem, undefined);
+});
+
+test('sliceFor: guard rows only, within 90 days, skip line in the rule shape, decline line in the shared shape', () => {
+  const out = sliceFor([
+    guardSkip({ target: 'guards/global/old/GUARD.md', date: '2026-07-31' }),
+    guardSkip({ reason: 'lesson text' }),
+    guardDecline({ target: 'guards/global/y/GUARD.md' }),
+    ruleDecline(),
+    skillSkip(),
+    noteSkip(),
+  ], 'guard', NOW);
+  assert.ok(!out.includes('old/GUARD.md'));
+  assert.ok(!out.includes('rules/p/rule-x.md'));
+  assert.ok(!out.includes('skills/global/x/SKILL.md'));
+  assert.ok(!out.includes('p/note-one'));
+  assert.equal(dataLines(out).length, 2);
+  assert.ok(out.includes(`2026-10-30 skip:not-rule ${guardTarget} | lesson text\n`));
+  assert.ok(out.includes('declined-new guards/global/y/GUARD.md | Block force push | reason: user declined | src: work/p/log/a.md | run: 20261030-120000-p\n'));
+});
+
+test('sliceFor: guard slice with no guard rows is the header line only', () => {
+  assert.equal(sliceFor([ruleDecline(), skillSkip(), noteSkip()], 'guard', NOW), header('guard') + '\n');
+  assert.equal(sliceFor([], 'guard', NOW), header('guard') + '\n');
+});
+
+test('sliceFor: rule, skill and note slices are unchanged when guard lines are present', () => {
+  const led = [ruleDecline(), noteSkip(), guardDecline()];
+  assert.equal(sliceFor(led, 'rule', NOW), sliceFor([ruleDecline()], 'rule', NOW));
+  assert.equal(sliceFor(led, 'note', NOW), sliceFor([noteSkip()], 'note', NOW));
 });
 
 test('DRAFT_SKIPS has covered: rule and skill skips accept it, note skips reject it, old no-evidence stays valid', () => {

@@ -7,12 +7,12 @@ import { DATE_RE, today } from '../infra/time.mjs';
 import { one } from '../infra/util.mjs';
 import { ITEM_ID } from './backlog.mjs';
 
-// Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
+// Skip reasons: note layer (SKIP_REASONS) and draft layers (DRAFT_SKIPS).
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered', 'covered'];
-// Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
-export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
-export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
+// Decision layers: one owner for the names. Rule, skill and guard layers are drafted and approved; the note layer is written directly by the writer.
+export const LAYER = { rule: 'rule', skill: 'skill', note: 'note', guard: 'guard' };
+export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill || layer === LAYER.guard;
 // Text key: drop a trailing `(backlog <id>)` tag, lowercase, strip punctuation, collapse spaces.
 export const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
@@ -24,10 +24,10 @@ export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];
-  if (!isDraftLayer(d.layer) && d.layer !== LAYER.note) p.push(`layer '${d.layer}' must be rule|note|skill`);
+  if (!isDraftLayer(d.layer) && d.layer !== LAYER.note) p.push(`layer '${d.layer}' must be rule|note|skill|guard`);
   if (typeof d.target !== 'string' || !d.target.trim()) p.push('target must be a non-empty string');
   if (!['new', 'edit', 'skip'].includes(d.kind)) p.push(`kind '${d.kind}' must be new|edit|skip`);
-  if ((d.kind === 'new' || d.kind === 'edit') && !isDraftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule and skill layers`);
+  if ((d.kind === 'new' || d.kind === 'edit') && !isDraftLayer(d.layer)) p.push(`kind '${d.kind}' only allowed on the rule, skill and guard layers`);
   if (d.kind === 'skip') {
     if (typeof d.skip !== 'string' || !d.skip.trim()) p.push('kind skip requires skip');
     else {

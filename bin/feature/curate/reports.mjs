@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { one, readJson } from '../../infra/util.mjs';
-import { skillName } from './target.mjs';
+import { skillName, guardId } from './target.mjs';
 import { WRITES } from './schema.mjs';
 
 // Writer report `{target, status, summary}` (docs/proposals/2026-10-26-curate-simplify.md Writer);
@@ -49,7 +49,8 @@ export function outcomeLines(R, reports, drafts = []) {
       ...by(reports, r => reportSrc(r).some(x => x === u.log || (u.stub && x === u.stub)))
         .map(r => `${WRITES.includes(r.status) ? 'knowledge' : r.status}:${reportSlug(r)}`),
       ...by(drafts, r => r.src === u.log || (u.stub && r.src === u.stub)).map(r => skillName(r.path)
-        ? `skills:${skillName(r.path)}(${r.outcome})` : `rules:${r.path.split('/').pop()}(${r.outcome})`),
+        ? `skills:${skillName(r.path)}(${r.outcome})` : guardId(r.path)
+          ? `guards:${guardId(r.path)}(${r.outcome})` : `rules:${r.path.split('/').pop()}(${r.outcome})`),
     ];
     outs.push(`- ${u.log} -> ${[...new Set(o)].join(', ') || 'none'}`);
   }

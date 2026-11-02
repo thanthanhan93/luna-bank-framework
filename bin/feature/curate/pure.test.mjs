@@ -9,7 +9,7 @@ import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './ind
 import { sliceSections, sliceMarkdownSections } from './sections.mjs';
 import { ROLE_SECTIONS, buildRolePrompt } from './role-prompt.mjs';
 import { validateReport } from './schema.mjs';
-import { layerOf, skillName } from './target.mjs';
+import { layerOf, skillName, guardId } from './target.mjs';
 import { tmp, put, mkrepo, mkbank, LOG, stub, SCRIPT } from '../../testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
@@ -64,6 +64,30 @@ test('layerOf: rules/ and learned-skill targets resolve to their layer, everythi
   assert.equal(layerOf('skills/global/a-b1/SKILL.md'), 'skill');
   for (const bad of ['skills/global/A/SKILL.md', 'skills/global/a--b/SKILL.md', 'skills/global/-a/SKILL.md', 'skills/global/../SKILL.md'])
     assert.equal(layerOf(bad), null, bad);
+});
+
+test('layerOf: guards/<scope>/<id>/decl.json is the guard layer, shapes outside it are null', () => {
+  assert.equal(layerOf('guards/global/g-one/decl.json'), 'guard');
+  assert.equal(layerOf('guards/proj/g-one/decl.json', 'proj'), 'guard');
+  assert.equal(layerOf('guards/global/g-one/decl.json', 'proj'), 'guard');
+  assert.equal(layerOf('guards/proj/g-one/decl.json'), null);
+  assert.equal(layerOf('guards/other/g/decl.json', 'proj'), null);
+  for (const bad of ['guards/global/G/decl.json', 'guards/global/a--b/decl.json', 'guards/global/g/GUARD.md',
+    'guards/global/../../rules/x/decl.json', 'guards/global/.removed/g/decl.json', 'guards/global/g/check.mjs'])
+    assert.equal(layerOf(bad), null, bad);
+});
+
+test('guardId: id of a guard target, null for other targets and non-strings', () => {
+  assert.equal(guardId('guards/global/g-one/decl.json'), 'g-one');
+  assert.equal(guardId('rules/a.md'), null);
+  assert.equal(guardId(null), null);
+  assert.equal(guardId(5), null);
+});
+
+test('outcomeLines: guard path renders guards:<id>(outcome)', () => {
+  const R = { units: [{ log: 'l1.md', stub: null }], noise: [] };
+  const out = outcomeLines(R, [], [{ path: 'guards/global/g-one/decl.json', outcome: 'declined', src: 'l1.md' }]);
+  assert.equal(out[0], '- l1.md -> guards:g-one(declined)');
 });
 
 test('skillName: folder name of a skill target, null otherwise', () => {

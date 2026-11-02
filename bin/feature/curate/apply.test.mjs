@@ -713,3 +713,46 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
     assert.ok(!existsSync(join(d, 'apply.json')), args.join(' '));
   }
 });
+
+// --- guard drafts in apply ---
+const GUARD_TARGET = 'guards/global/g-one/decl.json';
+const guardDraft = (o = {}) => ({ target: GUARD_TARGET, summary: 'guard s', quote: 'q "new"', decline_hint: 'h', claims: [], ...o });
+const GUARD_DECL = JSON.stringify({ scope: 'global', id: 'g-one', fm: { id: 'g-one' }, body: 'm', fixtures: [{}] }) + '\n';
+
+test('apply --show: guard draft prints NEW, the quote and no description line', () => {
+  const { b, id, d } = flow();
+  wDrafts(d, [guardDraft()]);
+  wStaged(d, GUARD_TARGET, GUARD_DECL);
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /1\. NEW guards\/global\/g-one\/decl\.json/);
+  assert.match(r.stdout, /quote: q "new"/);
+  assert.doesNotMatch(r.stdout, /^description:/m);
+});
+
+test('apply --yes: accepted guard draft is handed to guard add, not written, no applied entry', () => {
+  const { b, id, d } = flow();
+  wDrafts(d, [guardDraft()]);
+  wStaged(d, GUARD_TARGET, GUARD_DECL);
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`guard draft ${GUARD_TARGET.replace(/\./g, '\\.')}: run bank guard add --file ${join(d, GUARD_TARGET).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.ok(!existsSync(join(b, 'guards')), 'nothing written under guards/');
+  const ap = readJson(join(d, 'apply.json'));
+  assert.deepEqual(ap.applied, []);
+  assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
+});
+
+test('apply --yes: declined guard draft is recorded with layer guard, kind new', () => {
+  const { b, id, d } = flow();
+  wDrafts(d, [guardDraft()]);
+  wStaged(d, GUARD_TARGET, GUARD_DECL);
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'not wanted' }));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].layer, 'guard');
+  assert.equal(rows[0].kind, 'new');
+  assert.equal(rows[0].target, GUARD_TARGET);
+  assert.ok(!existsSync(join(b, 'guards')));
+});

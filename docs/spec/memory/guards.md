@@ -133,7 +133,7 @@ Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`,
 
 ## Planning
 
-Built in this branch: the dispatcher per event; the adapters; `bank guard list|show|add|edit|remove` and `add --import` (`bin/feature/guard-add.mjs:25`); `bank check` lint of `GUARD.md` and the unowned-hook report (`bin/feature/check.mjs:118`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder).
+Built in this branch: the dispatcher per event; the adapters; `bank guard list|show|add|edit|remove` and `add --import` (`bin/feature/guard-add.mjs:25`); `bank check` lint of `GUARD.md` and the unowned-hook report (`bin/feature/check.mjs:118`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder); the curate drafter `guard` outcome and `removed=` input (`agent-skills/curate/agents/curate-drafter.md:3`).
 Numbers set in code: continue bound default 3 (`bin/feature/guard-limits.mjs:7`, env `BANK_GUARD_MAX_CONTINUES`); dispatcher timeout default 4000 ms (`bin/feature/guard-limits.mjs:8`); snapshot copies under `~/.cache/luna-bank/guard-snapshots` with 14 days retention (`bin/feature/guard-effect-snapshot.mjs:6`, `:10`).
 
 Still open:

@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7279d4f1335a8913028d371afe188db7fd1b4a9c"
+      "revision": "7ec20e9abd89237dad92042d97a99ee3a4d8badc"
     },
     "legend": {
       "entries": {
@@ -780,7 +780,7 @@
       "id": "bin_feature_curate_target_mjs",
       "type": "backend",
       "label": "target.mjs",
-      "sublabel": "Skill and rule target parsing,…",
+      "sublabel": "Skill, rule and guard target…",
       "pos": [
         40,
         590

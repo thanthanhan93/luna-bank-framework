@@ -6,6 +6,7 @@ import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
+import { guardProblems } from '../../entity/guard-lint.mjs';
 import { WRITES, validateReport } from './schema.mjs';
 import { layerOf } from './target.mjs';
 import {
@@ -65,6 +66,29 @@ function skillDraftProblems(R, d) {
     if (n < m / 2) warnings.push(`warn: skill edit ${d.target} removes ${m - n} of ${m} lines`);
   }
   return { problems, warnings };
+}
+
+// Problems (blocking) for one non-skip guard draft: the staged decl.json (task 19 `add --file` input).
+function guardDraftProblems(R, d) {
+  const problems = [];
+  const problem = m => problems.push(`guard draft ${d.target}: ${m}`);
+  summaryProblem(d, problems, problem);
+  if (d.from !== undefined) problem('from not allowed');
+  const staged = join(R.dir, d.target);
+  if (!existsSync(staged)) return problems;
+  let decl;
+  try { decl = JSON.parse(readFileSync(staged, 'utf8')); } catch { problem('staged file is not JSON'); return problems; }
+  if (!decl || typeof decl !== 'object' || Array.isArray(decl)) { problem('staged file is not a JSON object'); return problems; }
+  const [, scope, id] = d.target.split('/');
+  if (decl.scope !== scope) problem(`scope '${decl.scope}' differs from the target`);
+  if (decl.id !== id) problem(`id '${decl.id}' differs from the target`);
+  const src = decl.fm?.source;
+  if (typeof src !== 'string' || !src.trim()) problem('fm.source must be a non-empty string');
+  if (!Array.isArray(decl.fixtures) || !decl.fixtures.length) problem('fixtures must be a non-empty array');
+  const fm = decl.fm && typeof decl.fm === 'object' && !Array.isArray(decl.fm) ? decl.fm : null;
+  const hasCheck = typeof decl.check === 'string' && decl.check.trim() !== '';
+  problems.push(...guardProblems(`guards/${scope}/${id}`, fm, decl.body, hasCheck).bad.map(m => `guard draft ${d.target}: ${m}`));
+  return problems;
 }
 
 export function verify(R, _ctx) {
@@ -206,7 +230,7 @@ export function verify(R, _ctx) {
           }
           const layer = layerOf(d.target, p);
           if (layer === null) {
-            bad.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+            bad.push(`target ${d.target} not under rules/, skills/<scope>/<name>/SKILL.md or guards/<scope>/<id>/decl.json`);
             continue;
           }
           if (d.skip !== undefined) {
@@ -217,7 +241,7 @@ export function verify(R, _ctx) {
             }
           } else {
             if (!existsSync(join(R.dir, d.target))) {
-              bad.push(`${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
+              bad.push(`${layer === LAYER.skill ? 'skill draft' : layer === LAYER.guard ? 'guard draft' : 'draft'} ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
               bad.push(`draft ${d.target}: quote missing`);
@@ -262,6 +286,7 @@ export function verify(R, _ctx) {
               bad.push(...check.problems);
               warns.push(...check.warnings);
             }
+            if (layer === LAYER.guard) bad.push(...guardDraftProblems(R, d));
             if (d.declined_before !== undefined) {
               const db = d.declined_before;
               const ok = db && typeof db === 'object' && !Array.isArray(db) &&

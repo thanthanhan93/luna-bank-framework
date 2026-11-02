@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, runT, put, KN } from '../../testkit.mjs';
+import { tmp, mkbank, runT, put, putGuard, KN } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 
 const RUN_ID = '20260101-120000-p';
@@ -10,6 +10,7 @@ const RUN_ID = '20260101-120000-p';
 const b = mkbank();
 process.env.MEMORY_BANK = b;
 const { curateInputs } = await import('./inputs.mjs');
+const { removeGuard } = await import('../../entity/guard-removed.mjs');
 
 const RULE = (s = '') => `---\nsummary: ${s}\nsource: src/a.ts\n---\nbody\n`;
 
@@ -190,6 +191,62 @@ test('curate-inputs: decisions-skill.txt holds skill rows only; header-only file
   const txt = readFileSync(join(dir, 'decisions-skill.txt'), 'utf8');
   assert.match(txt, /declined-new skills\/global\/x\/SKILL\.md/);
   assert.doesNotMatch(txt, /rules\/p\/x\.md/);
+});
+
+test('curate-inputs: decisions-guard.txt holds guard rows only; header-only file when none', async () => {
+  clearLedger();
+  const dir = join(b, '.cache', 'curate', 'gd5');
+  mkdirSync(dir, { recursive: true });
+  await curateInputs({ run: 'gd5', dir, project: 'p' }, {}, emptyHome());
+  assert.ok(existsSync(join(dir, 'decisions-guard.txt')), 'decisions-guard.txt written');
+  assert.equal(readFileSync(join(dir, 'decisions-guard.txt'), 'utf8'), '# decisions (layer=guard, last 90 days, newest first; one line each)\n');
+  put(b, 'curate/decisions.jsonl', [
+    JSON.stringify(DEC({ layer: 'guard', target: 'guards/global/g1/decl.json', summary: 'guard sum' })),
+    JSON.stringify(DEC({})),
+  ].join('\n') + '\n');
+  await curateInputs({ run: 'gd5', dir, project: 'p' }, {}, emptyHome());
+  const txt = readFileSync(join(dir, 'decisions-guard.txt'), 'utf8');
+  assert.match(txt, /declined-new guards\/global\/g1\/decl\.json/);
+  assert.doesNotMatch(txt, /rules\/p\/x\.md/);
+});
+
+const clearGuards = () => rmSync(join(b, 'guards'), { force: true, recursive: true });
+const removedRows = async (run) => {
+  const dir = join(b, '.cache', 'curate', run);
+  mkdirSync(dir, { recursive: true });
+  await curateInputs({ run, dir, project: 'p' }, {}, emptyHome());
+  assert.ok(existsSync(join(dir, 'removed.json')), 'removed.json written');
+  return JSON.parse(readFileSync(join(dir, 'removed.json'), 'utf8'));
+};
+const rmG = (id, o = {}) => removeGuard(id, { reasonClass: 'noisy', reason: 'r', who: 't', bank: b, ...o });
+
+test('curate-inputs: removed.json is [] when no guard was removed', async () => {
+  clearLedger(); clearGuards();
+  assert.deepEqual(await removedRows('rm1'), []);
+});
+
+test('curate-inputs: removed.json lists a removed guard with target, class, reason, date', async () => {
+  clearLedger(); clearGuards();
+  putGuard(b, 'global', 'g-two');
+  putGuard(b, 'global', 'g-one', { fm: { source: 'user order' } });
+  rmG('g-two', { reason: 'caf\u00e9 is\nnoisy' });
+  rmG('g-one', { reason: 'fires on\nevery edit' });
+  const rows = await removedRows('rm2');
+  assert.deepEqual(rows.map(r => r.target), ['guards/global/g-one/decl.json', 'guards/global/g-two/decl.json']);
+  assert.deepEqual(rows[0], { target: 'guards/global/g-one/decl.json', id: 'g-one', scope: 'global', date: today(), class: 'noisy', reason: 'fires on every edit', lessons: ['user order'] });
+  assert.equal(rows[1].reason, 'caf\u00e9 is noisy');
+});
+
+test('curate-inputs: removed.json keeps the last removal when an id was removed twice', async () => {
+  clearLedger(); clearGuards();
+  putGuard(b, 'global', 'g-one');
+  rmG('g-one', { reason: 'first' });
+  putGuard(b, 'global', 'g-one');
+  rmG('g-one', { reasonClass: 'check-wrong', reason: 'second' });
+  const rows = await removedRows('rm3');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].class, 'check-wrong');
+  assert.equal(rows[0].reason, 'second');
 });
 
 test('curate-inputs: no ledger -> both files exist with only the header', async () => {

@@ -820,7 +820,7 @@ test('verify: bad skill drafts fail with skill draft / target message', () => {
     stage(bad.replace('/../', '/_/'));
     wDrafts(d, [draft(bad)]);
     r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-    assert.match(r.stdout, new RegExp(`target ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} not under rules/ or skills/<scope>/<name>/SKILL\\.md`));
+    assert.match(r.stdout, new RegExp(`target ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} not under rules/, skills/<scope>/<name>/SKILL\\.md or guards/<scope>/<id>/decl\\.json`));
   }
 });
 
@@ -847,7 +847,7 @@ test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer ta
   assert.equal(verify(b, id).status, 0);
   wDrafts(d, [skillSkipDraft('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /target agent-skills\/implementer-brief\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
+  assert.match(r.stdout, /target agent-skills\/implementer-brief\/SKILL\.md not under rules\/, skills\/<scope>\/<name>\/SKILL\.md or guards\/<scope>\/<id>\/decl\.json/);
 });
 
 test('verify: skill edit removing over half the lines warns, exit unchanged', () => {
@@ -881,4 +881,84 @@ test('verify: rule draft from must be a bank file under rules/ or skills/, not t
   }
   wDrafts(d, draft('rules/p/old-rule.md'));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+// --- guard drafts in verify ---
+const GT = 'guards/global/g-one/decl.json';
+const guardDecl = (o = {}) => ({
+  scope: 'global', id: 'g-one',
+  fm: { id: 'g-one', behaviour: 'no force push', fact: 'push command', parent: 'bug', source: 'user 2026-01-01 "no force"', created: '2026-01-01', event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force' },
+  body: 'Do not force push.',
+  fixtures: [{ name: 'fire', input: {}, expect: 'fire' }],
+  ...o,
+});
+const guardSetup = () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const stage = (decl, target = GT) => { mkdirSync(join(d, target, '..'), { recursive: true }); writeFileSync(join(d, target), typeof decl === 'string' ? decl : JSON.stringify(decl)); };
+  const draft = (over = {}) => ({ target: GT, summary: 'guard s', quote: 'user 2026-01-01 "no force"', decline_hint: 'guards/global/x/decl.json', claims: [lid], ...over });
+  return { b, id, d, lid, stage, draft };
+};
+
+test('verify: valid guard draft passes', () => {
+  const { b, id, d, stage, draft } = guardSetup();
+  stage(guardDecl()); wDrafts(d, [draft()]);
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('verify: bad guard drafts fail with a guard draft message', () => {
+  const { b, id, d, stage, draft } = guardSetup();
+  const noEvent = guardDecl(); delete noEvent.fm.event;
+  const cases = [
+    [guardDecl({ id: 'other' }), /guard draft guards\/global\/g-one\/decl\.json: id 'other' differs from the target/],
+    [guardDecl({ scope: 'p' }), /guard draft guards\/global\/g-one\/decl\.json: scope 'p' differs from the target/],
+    [guardDecl({ fm: { ...guardDecl().fm, source: '' } }), /guard draft guards\/global\/g-one\/decl\.json: fm\.source must be a non-empty string/],
+    [guardDecl({ fixtures: [] }), /guard draft guards\/global\/g-one\/decl\.json: fixtures must be a non-empty array/],
+    [noEvent, /guard draft guards\/global\/g-one\/decl\.json: .*event/],
+    ['{not json', /guard draft guards\/global\/g-one\/decl\.json: staged file is not JSON/],
+  ];
+  for (const [decl, re] of cases) {
+    stage(decl); wDrafts(d, [draft()]);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, re);
+  }
+  stage(guardDecl());
+  for (const [over, re] of [
+    [{ summary: 'a'.repeat(81) }, /guard draft guards\/global\/g-one\/decl\.json: summary exceeds 80 chars/],
+    [{ summary: '  ' }, /guard draft guards\/global\/g-one\/decl\.json: summary missing/],
+    [{ from: 'rules/global/x.md' }, /guard draft guards\/global\/g-one\/decl\.json: from not allowed/],
+  ]) {
+    wDrafts(d, [draft(over)]);
+    const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, re);
+  }
+});
+
+test('verify: guard draft with no staged file fails; a decl with a check string counts as having a check', () => {
+  const { b, id, d, stage, draft } = guardSetup();
+  wDrafts(d, [draft()]);
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /guard draft guards\/global\/g-one\/decl\.json: staged file missing/);
+  const noMatch = guardDecl(); delete noMatch.fm['match-command'];
+  stage(noMatch);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /neither a match key nor check\.mjs/);
+  stage({ ...noMatch, check: 'export default () => true' });
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: guard draft quote citing the claim own log line still fails (shared witness rule)', () => {
+  const { b, id, d, stage, draft } = guardSetup();
+  const lesson = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0];
+  const [, file, line] = lesson.id.match(/^(.+):(\d+):\d+$/);
+  stage(guardDecl()); wDrafts(d, [draft({ quote: `${file}:${line}` })]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /quote cites the claim's own log line/);
+});
+
+test('verify: guard skip needs no staged file', () => {
+  const { b, id, d, lid } = guardSetup();
+  wDrafts(d, [{ target: GT, skip: 'no-evidence', reason: 'removed guard g-one noisy 2026-01-01', decline_hint: 'h', claims: [lid] }]);
+  assert.equal(verify(b, id).status, 0);
 });

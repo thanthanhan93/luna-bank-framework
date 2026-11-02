@@ -1,4 +1,4 @@
-// Guard removal-record entity: the one owner of guards/<scope>/.removed/<id>/<hash>/ and its removed.jsonl; used by guard remove and add (restore).
+// Guard removal-record entity: the one owner of guards/<scope>/.removed/<id>/<hash>/ and its removed.jsonl; used by guard remove, add (restore) and curate.
 import { mkdirSync, renameSync, rmSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GUARD_FILE, readGuards, guardsDir, declVersion } from './guard.mjs';

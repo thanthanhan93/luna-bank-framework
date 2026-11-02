@@ -46,14 +46,14 @@ Cap: max 10 subagents running at once in this skill (incl. fallback respawns, no
    Greps each fact claim against its project's repo; writes `claims-fact-grepped.json` (claims carry `grep` hits, or `ungrepped: true` when the repo is unknown or grep failed).
    Failure: stop, report the error.
 5. **Inputs**: `bank curate inputs --run <id>`.
-   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `<name> | <owner> | <path> | <first description line>`), `decisions-rule.txt`, `decisions-skill.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer).
+   Writes the drafter inputs into the run dir: `index.txt` (INDEX rows), `rules.json` (rule paths + summaries), `skills.txt` (one line per skill: `<name> | <owner> | <path> | <first description line>`), `decisions-rule.txt`, `decisions-skill.txt`, `decisions-guard.txt` and `decisions-note.txt` (decision slices of `curate/decisions.jsonl`, one per layer), and `removed.json` (removed guards).
    Failure: stop, report the error.
 6. **Write knowledge and draft rules and skills** in parallel: run `bank context agent writer` and `bank context agent drafter`, paste each output into that agent's task prompt.
    - **Write knowledge**: spawn ONE `curate-writer` for the whole run.
      Task prompt lines: `bank=`, `repo=`, `project=`, `facts=<run dir>/claims-fact-grepped.json`, `index=<run dir>/index.txt`, `decisions=<run dir>/decisions-note.txt`, `out=<run dir>/writer/manifest.json`.
      Writes the knowledge note files and the manifest.
-   - **Draft rules and skills**: spawn ONE `curate-drafter`; it picks rule, learned skill or skip per group.
-     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `decisions_skill=<run dir>/decisions-skill.txt`, `out=<run dir>/drafts.json`.
+   - **Draft rules, skills and guards**: spawn ONE `curate-drafter`; it picks rule, learned skill, guard or skip per group.
+     Task prompt lines: `bank=`, `repo=`, `project=`, `lessons=<run dir>/claims-lesson.json`, `index=<run dir>/index.txt`, `rules=<run dir>/rules.json`, `skills=<run dir>/skills.txt`, `decisions=<run dir>/decisions-rule.txt`, `decisions_skill=<run dir>/decisions-skill.txt`, `removed=<run dir>/removed.json`, `decisions_guard=<run dir>/decisions-guard.txt`, `out=<run dir>/drafts.json`.
      Writes staged rules under `<run dir>/rules/<scope>/<slug>.md`, staged skills under `<run dir>/skills/<scope>/<name>/SKILL.md` and `drafts.json`.
    - Note the writer's and the drafter's agent ids from their spawn results so a retry can address them.
    - **Wait**: after spawning, end the turn and wait for each agent's task-notification; never poll output files or the run dir with a Bash until-loop or sleep.
@@ -77,6 +77,7 @@ Cap: max 10 subagents running at once in this skill (incl. fallback respawns, no
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 9.
    No drafts (or all drafter-skipped): step 9.
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
+   An accepted guard draft is not written by apply: apply prints the `bank guard add --file <path>` command to run.
 9. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.

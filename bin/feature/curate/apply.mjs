@@ -183,7 +183,7 @@ function applyChosen(R, ctx) {
           console.error(`bank: curate apply: draft ${d.target}: staged file missing`);
           return 1;
         }
-        plan.push({ d, accept: true });
+        plan.push({ d, accept: true, handoff: layerOf(d.target, R.project) === LAYER.guard });
       } else {
         const reason = userReasons ? String(userReasons[String(num)] ?? '').trim() : '';
         if (!reason) noReason.push(d.target);
@@ -209,7 +209,12 @@ function applyChosen(R, ctx) {
   // "declined": [{"target", "reason"}], "vetoed": [{"target", "status"}]}
   const applyLog = { applied: [], declined: [], vetoed };
   const declinedRows = [];
-  for (const { d, accept, reason } of plan) {
+  for (const { d, accept, handoff, reason } of plan) {
+    if (accept && handoff) {
+      // a guard draft enters only through `bank guard add`, which keeps its own removal and signal record
+      console.log(`guard draft ${d.target}: run bank guard add --file ${join(R.dir, d.target)}`);
+      continue;
+    }
     if (accept) {
       const stagedFile = join(R.dir, d.target);
       const raw = readFileSync(stagedFile, 'utf8');
