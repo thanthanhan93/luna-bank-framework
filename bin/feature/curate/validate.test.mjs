@@ -239,3 +239,36 @@ test('validate: writes claims-fact.json and claims-lesson.json with {id, line, s
     { id: `${A}:2:2`, line: 2, section: 'secA', claim: 'l1', scope: 'global', log: A },
   ]);
 });
+
+test('validate: lesson quote is written to claims-lesson.json verbatim, key absent when none or blank', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  const q1 = 'user 2026-11-01 "có hook log-close nữa"';          // unicode
+  const q2 = 'user 2026-11-01 "say "hi" now"';                    // embedded double quote
+  const L = (line, claim, o = {}) => c(A, { line, label: 'lesson', scope: 'global', claim, ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [L(2, 'l1', { quote: q1 }), L(3, 'l2', { quote: q2 }), L(4, 'l3'), L(5, 'l4', { quote: '  ' })], [B]: [] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const ls = rj(d, 'claims-lesson.json');
+  assert.deepEqual(ls.map(x => x.quote), [q1, q2, undefined, undefined]);
+  assert.ok(!('quote' in ls[2]) && !('quote' in ls[3]), 'no quote key when none or blank');
+});
+
+test('validateBatch: quote must be a string; a newline collapses to one space; blank is dropped', () => {
+  assert.match(val({ 'l1.md': [cand({ label: 'lesson', quote: 5 })] })[0], /quote must be a string/);
+  const r = validateBatch({ 'l1.md': [cand({ label: 'lesson', quote: 'user 2026-11-01 "a\nb"' }), cand({ line: 4, label: 'lesson', quote: '' })] }, U, 'p', () => true);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.cands[0].quote, 'user 2026-11-01 "a b"');
+  assert.ok(!('quote' in r.cands[1]));
+});
+
+test('validate: quote reaches claims-lesson.json only; claims-fact.json entries never carry it', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  const q = 'user 2026-11-01 "fetch first"';
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 2, label: 'lesson', scope: 'global', claim: 'l1', quote: q }), c(A, { line: 3, label: 'fact', scope: 'p', claim: 'f1', quote: q })], [B]: [] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  assert.equal(rj(d, 'claims-lesson.json')[0].quote, q);
+  const fs = rj(d, 'claims-fact.json');
+  assert.equal(fs.length, 1);
+  assert.ok(!('quote' in fs[0]), 'fact claims carry no quote');
+});
