@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { load2 } from '../../infra/fs.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
-import { validateBatch } from './lib.mjs';
+import { validateBatch } from './schema.mjs';
 
 export function validate(R, ctx) {
   const { has } = ctx;

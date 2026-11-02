@@ -17,11 +17,12 @@ import { commit } from './commit.mjs';
 import { repoGrep } from './repo-grep.mjs';
 import { curateInputs } from './inputs.mjs';
 
+export { pairUnits, unitText } from './sections.mjs';
+export { validateBatch, validateReport } from './schema.mjs';
 export {
-  pairUnits, unitText, validateBatch,
-  reportSlug, reportPath, reportSrc, summaryLines, validateReport,
+  reportSlug, reportPath, reportSrc, summaryLines,
   appendTodo, outcomeLines,
-} from './lib.mjs';
+} from './reports.mjs';
 export { unitHash }; // re-exported from infra/frontmatter.mjs for tests
 
 // ---- command ----

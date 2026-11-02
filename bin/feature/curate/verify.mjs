@@ -6,17 +6,16 @@ import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
+import { WRITES, validateReport } from './schema.mjs';
+import { layerOf } from './target.mjs';
 import {
-  WRITES,
-  layerOf,
   manifestProblem,
   readReports,
   unitProblems,
-  validateReport,
   reportSlug,
   reportPath,
   summaryLines,
-} from './lib.mjs';
+} from './reports.mjs';
 
 // Problem text when a rule draft's `from` may not be deleted by apply, else null. The one check
 // shared by verify and apply: bank-relative path inside the bank, an existing file under rules/

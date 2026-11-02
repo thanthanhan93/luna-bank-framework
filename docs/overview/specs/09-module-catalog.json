@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7951f2bcf6deb62b4cd97a6b1f78df22b56ad037"
+      "revision": "d8487684b7c6bf801f44a32381824a0f74396bc3"
     },
     "legend": {
       "entries": {
@@ -435,32 +435,13 @@
       ]
     },
     {
-      "id": "bin_feature_curate_lib_mjs",
-      "type": "backend",
-      "label": "lib.mjs",
-      "sublabel": "Curate re-exports from modular…",
-      "pos": [
-        944,
-        390
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/curate/lib.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_curate_prep_mjs",
       "type": "backend",
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        40,
-        440
+        944,
+        390
       ],
       "size": [
         214,
@@ -478,7 +459,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        266,
+        40,
         440
       ],
       "size": [
@@ -497,7 +478,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        492,
+        266,
         440
       ],
       "size": [
@@ -516,7 +497,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        718,
+        492,
         440
       ],
       "size": [
@@ -535,7 +516,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        944,
+        718,
         440
       ],
       "size": [
@@ -554,8 +535,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        40,
-        490
+        944,
+        440
       ],
       "size": [
         214,
@@ -573,7 +554,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        266,
+        40,
         490
       ],
       "size": [
@@ -592,7 +573,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        492,
+        266,
         490
       ],
       "size": [
@@ -611,7 +592,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        718,
+        492,
         490
       ],
       "size": [
@@ -1140,7 +1121,6 @@
         "bin_feature_curate_commit_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
-        "bin_feature_curate_lib_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
@@ -1173,7 +1153,6 @@
         "bin_feature_curate_commit_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
-        "bin_feature_curate_lib_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",

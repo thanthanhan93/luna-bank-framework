@@ -8,8 +8,8 @@ import { isStub } from '../../entity/stub.mjs';
 import { syncBank } from '../sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { closedTargets } from '../../entity/backlog.mjs';
+import { WRITES } from './schema.mjs';
 import {
-  WRITES,
   readReports,
   lessonGroups,
   groupSrc,
@@ -18,8 +18,8 @@ import {
   unitProblems,
   summaryLines,
   outcomeLines,
-  layerOf,
-} from './lib.mjs';
+} from './reports.mjs';
+import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 

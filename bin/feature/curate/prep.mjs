@@ -11,7 +11,7 @@ import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { logState } from '../../entity/log-list.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
-import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './lib.mjs';
+import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
 export function prep(ctx) {
   const { o } = ctx;

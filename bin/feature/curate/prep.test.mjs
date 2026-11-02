@@ -276,7 +276,7 @@ test('signals: old-format and new-format stubs both read as signals, not noise',
 });
 
 test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and inline log', async () => {
-  const { unitText } = await import('./lib.mjs');
+  const { unitText } = await import('./sections.mjs');
   const logWithAll = [
     '---',
     'session: sess-1',

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
-import { ROLE_SECTIONS } from './curate/lib.mjs';
+import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
 import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
 
