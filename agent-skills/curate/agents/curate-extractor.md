@@ -46,11 +46,12 @@ Scope per glossary: `<project>`, another project (validate drops it if the proje
 - `section` = the heading the line sits under: `Facts`, `Lessons` or `Failures` in a log, `signals` in a stub.
 - `line` = the embedded `N:` prefix of the log line, never the Read tool's line number. A claim found only in the unit's stub: `"log"` = the stub file name and `line` = the stub's `N:` prefix. The batch key stays the unit's log file.
 - Never edit, create or delete files, except writing `out` once with the Write tool. Do not run `curate`, `sync`, `backlog add`, git writes.
-- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys, even if every candidate has `keep: false`; values are arrays of candidates `{line, section, claim, label, scope, keep}` with `label` in `fact|lesson`:
+- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys, even if every candidate has `keep: false`; values are arrays of candidates `{line, section, claim, label, scope, keep, quote?}` with `label` in `fact|lesson`:
+- `quote` (optional; lesson candidates from `Lessons:` or `Failures:` lines): the `user <YYYY-MM-DD> "<text>"` of the line's own `(user <date> "<text>", <scope>)` tag or the user quote it cites, copied verbatim; omit it when the line has none (`self` lessons).
 ```json
 {"<log file>": [
   {"line": 14, "section": "Facts", "claim": "writer haiku 10/10, 40% cheaper than sonnet", "label": "fact", "scope": "luna-bank-framework", "keep": true},
-  {"line": 18, "section": "Lessons", "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global", "keep": true},
+  {"line": 18, "section": "Lessons", "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global", "keep": true, "quote": "user 2026-10-30 \"fetch first\""},
   {"line": 25, "section": "signals", "claim": "bank sync push timed out once, worked on retry", "label": "fact", "keep": false}
 ]}
 ```

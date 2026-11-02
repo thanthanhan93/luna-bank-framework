@@ -240,6 +240,17 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   assert.ok(!existsSync(join(root, 'agent-skills/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
+test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
+  assert.match(ext, /\{line, section, claim, label, scope, keep, quote\?\}/, 'candidate schema lists quote?');
+  assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
+  assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const l = dr.split('\n').find(x => x.startsWith('- `lessons=`'));
+  assert.match(l, /quote/, 'lessons= line documents quote');
+});
+
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');
