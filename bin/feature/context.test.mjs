@@ -240,6 +240,51 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   assert.ok(!existsSync(join(root, 'agent-skills/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
+test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const ext = readFileSync(join(root, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8');
+  assert.match(ext, /\{line, section, claim, label, scope, keep, quote\?\}/, 'candidate schema lists quote?');
+  assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
+  assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const l = dr.split('\n').find(x => x.startsWith('- `lessons=`'));
+  assert.match(l, /quote/, 'lessons= line documents quote');
+});
+
+test('curate-drafter: evidence takes a user quote from the claim and an untagged Failures line; curator.md matches', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const ev = dr.split('\n').find(l => l.startsWith('   - Evidence:'));
+  assert.ok(ev, 'Evidence bullet exists');
+  assert.match(ev, /claim's `quote`/);
+  assert.match(ev, /`Failures:` line that cites a file:line or a user quote/);
+  assert.match(ev, /no `\(source:/);
+  const cur = readFileSync(join(root, 'docs/spec/memory/curator.md'), 'utf8').split('\n').find(l => l.startsWith('- Evidence check:'));
+  assert.match(cur, /claim's `quote`/);
+  assert.match(cur, /`Failures:` line/);
+});
+
+test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const bullet = n => dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
+  assert.match(bullet('Worth'), /"skip": "covered"/);
+  assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
+  assert.match(bullet('Which skill'), /"skip": "covered"/);
+  assert.doesNotMatch(dr, /"skip": "no-evidence", "reason": "covered/);
+  assert.doesNotMatch(bullet('Worth'), /no-evidence/);
+  assert.match(dr, /\{"target": "rules\/<scope>\/<slug>\.md", "claims": \[[^\]]*\], "skip": "covered", "reason": "covered by <path>"/, 'Output example has a covered entry');
+});
+
+test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination)', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const dr = readFileSync(join(root, 'agent-skills/curate/agents/curate-drafter.md'), 'utf8');
+  const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
+  assert.match(dest, /recurs by (its|the) nature[^.]*one witness/, 'Destination bullet carries the recurrence reading');
+  const mem = dr.split('\n').find(l => l.startsWith('   - Membership:'));
+  assert.doesNotMatch(mem, /recurs by its nature/, 'Membership bullet does not repeat the recurrence sentence');
+});
+
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const wr = readFileSync(join(root, 'agent-skills/curate/agents/curate-writer.md'), 'utf8');

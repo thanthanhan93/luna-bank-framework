@@ -57,7 +57,7 @@ export function validate(R, ctx) {
 
   const facts = [...c.fact.values()].flat();
   writeJson(join(R.dir, 'claims-fact.json'), facts.map(claimObj));
-  writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(claimObj));
+  writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(x => ({ ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}) })));
   writeJson(join(R.dir, 'drops.json'), c.drop);
 
   const factCount = facts.length;

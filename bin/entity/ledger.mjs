@@ -9,7 +9,7 @@ import { ITEM_ID } from './backlog.mjs';
 
 // Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered'];
-export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered'];
+export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered', 'covered'];
 // Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
 export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
 export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;

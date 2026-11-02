@@ -157,7 +157,7 @@ export const unitText = (u, logText, stubText) => {
 
 // Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, section, claim, label, scope, keep}; label in fact|lesson, keep boolean; `target`/`match` rejected.
+// Extractor schema: {line, section, claim, label, scope, keep, quote?}; label in fact|lesson, keep boolean; `target`/`match` rejected.
 // `keep: false` candidates normalize to {label: 'drop', reason: 'not-durable'}.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
@@ -175,6 +175,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
       if (typeof c.keep !== 'boolean') bad('keep must be a boolean');
+      if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
       const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
       if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
@@ -182,6 +183,9 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: clog };
+      delete out.quote;
+      const q = typeof c.quote === 'string' ? one(c.quote) : '';
+      if (q) out.quote = q;
       if (c.keep === false) {
         out = { ...out, label: DROP, reason: 'not-durable' };
       } else {
