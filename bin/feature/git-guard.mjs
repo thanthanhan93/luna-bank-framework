@@ -1,6 +1,7 @@
 // Git guard run as a PreToolUse hook. Used by: bin/bank.mjs `git-guard` (hooks/hooks.json).
 import { execFileSync } from 'node:child_process';
-import { project } from '../infra/git.mjs';
+import { envMs } from '../infra/env.mjs';
+import { project, gitMs } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { claimedBy } from '../entity/backlog.mjs';
 
@@ -15,7 +16,7 @@ function gitGuard(input) {
   const cmd = String(h.tool_input.command);
   if (!verb('(?:push|checkout|switch|commit|worktree)\\b').test(cmd)) return;
   const cwd = h.cwd || process.cwd();
-  const run = (bin, args, timeout = 2000) => {
+  const run = (bin, args, timeout = gitMs()) => {
     try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
     catch { return null; }
   };
@@ -45,7 +46,7 @@ function gitGuard(input) {
   if (verb('push\\b').test(cmd)) {
     const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
     if (branch && !['main', 'master', 'HEAD'].includes(branch)) {
-      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '-q', '.state'], 5000);
+      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '-q', '.state'], envMs('BANK_GH_TIMEOUT_MS', 5000));
       if (state === 'MERGED') {
         return deny(`git-guard: PR for ${branch} is merged; branch a new one from updated main (git fetch && git worktree add .worktrees/<new> -b <new> origin/main).`);
       }

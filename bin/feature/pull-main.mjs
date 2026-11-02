@@ -1,14 +1,16 @@
 // Pull main after a PR merge, run as a PostToolUse hook. Used by: bin/bank.mjs `pull-main` (hooks/hooks.json, opencode and pi adapters).
 import { execFileSync } from 'node:child_process';
 import { basename, dirname } from 'node:path';
+import { envMs } from '../infra/env.mjs';
+import { gitMs } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 
 // The merge command at the start of the command line or after `;`, `&`, `|`: text that only mentions it (echo, grep) does not match.
 const MERGE = /(?:^|[;&|])\s*(?:gh|gh-axi)\s+pr\s+merge\b/;
 // ponytail: pulls the repo of the hook cwd, ignores `-R <repo>` and a preceding cd; upgrade if needed.
 // Only the pull touches the network: own timeout (BANK_PULL_TIMEOUT_MS); the local probes keep git()'s BANK_GIT_TIMEOUT_MS. Sum stays under the hook timeout in hooks/hooks.json.
-const PULL_MS = () => Number(process.env.BANK_PULL_TIMEOUT_MS) || 30000;
-const LOCAL_MS = () => Number(process.env.BANK_GIT_TIMEOUT_MS) || 5000;
+const PULL_MS = () => envMs('BANK_PULL_TIMEOUT_MS', 30000);
+const LOCAL_MS = gitMs;
 // Last stderr line is git's error; the first is fetch progress.
 const lastLine = e => String(e.stderr || e.message).trim().split('\n').filter(Boolean).at(-1) || 'git failed';
 

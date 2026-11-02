@@ -5,12 +5,15 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { BANK } from '../../infra/roots.mjs';
+import { envMs } from '../../infra/env.mjs';
+import { gitMs } from '../../infra/git.mjs';
 import { cwdOf } from '../../entity/log.mjs';
 import { STUB_MARK } from '../../entity/stub.mjs';
 import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
+const grepMs = () => envMs('BANK_GREP_TIMEOUT_MS', 10000);
 
 // Expand ~ in path
 function expandHome(p) {
@@ -25,7 +28,7 @@ function gitRoot(d) {
     return execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 2000,
+      timeout: gitMs(),
     }).trim();
   } catch {
     return '';
@@ -167,7 +170,7 @@ function runRipgrep(repoPath, keywords) {
     let kwHits = 0;
     const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', kw, repoPath], {
       encoding: 'utf8',
-      timeout: 10000,
+      timeout: grepMs(),
     });
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.trim().split('\n')) {
@@ -189,7 +192,7 @@ function runRipgrep(repoPath, keywords) {
     let kwCount = null;
     const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', kw, repoPath], {
       encoding: 'utf8',
-      timeout: 10000,
+      timeout: grepMs(),
     });
     if (!countRes.error && countRes.status === 0 && countRes.stdout) {
       kwCount = 0;
@@ -208,7 +211,7 @@ function runRipgrep(repoPath, keywords) {
   for (const kw of keywords) {
     const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', '--grep', kw, '--format=%H%x1f%s'], {
       encoding: 'utf8',
-      timeout: 10000,
+      timeout: grepMs(),
     });
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.split('\n')) {

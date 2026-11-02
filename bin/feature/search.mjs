@@ -16,7 +16,7 @@ const BUDGET_MS = 5000; // total embedding time per search call; BANK_EMBED_BUDG
 const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
 
 // Default embed: ollama /api/embed, batched. Throws when unreachable, slow (timeoutMs total) or model missing.
-async function ollamaEmbed(texts, { timeoutMs = 60000, model = embedModel() } = {}) {
+async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
   const host = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
   const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
@@ -270,7 +270,7 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
     try {
       syncNotes(db, bank);
       const emb = checked(embed);
-      try { await syncVecs(db, bank, t => emb(t, { timeoutMs: 120000, model }), model); }
+      try { await syncVecs(db, bank, t => emb(t, { timeoutMs: envMs('BANK_EMBED_INDEX_TIMEOUT_MS', 120000), model }), model); }
       catch (e) { if (isCorrupt(e)) throw e; warn(`bank: search: embedding stopped (${e.message}); rerun --index to retry`); }
       return { notes: db.prepare('SELECT count(*) n FROM notes').get().n, chunks: db.prepare('SELECT count(*) n FROM vecs WHERE model=?').get(model).n };
     } finally { db.close(); }
