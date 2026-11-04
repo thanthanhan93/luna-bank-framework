@@ -14,11 +14,10 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - Trace code relationships (callers, blast radius, where a change ripples) by running the `graphify` CLI before reading files: `graphify query "<question>"` for relationships, `graphify explain <path>::<symbol>` to locate a symbol. Never grep or Read files inside `graphify-out/`. Refresh when stale: `graphify extract . --code-only --no-viz`. `graphify-out/` is gitignored, so it is absent in a worktree: run that extract there first (~2s) before querying.
 - `graphify explain <path>::<symbol>` locates one symbol (start line + connections; node id when a name is ambiguous); it is a locator, not an outline or source reader. `query` is for relationships (output truncates at default budget). For exact structure of branch code use `grep -n`, then `Read` with offset/limit.
 - Reader is an agent: short, dense, no filler.
-- `context` always exits 0.
 - Never work on `main` (parallel sessions; git-guard blocks only branch switches there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
-- `agent-skills/` (skills, and curate agents in `agent-skills/curate/agents/`) and `agents/implementer.md` are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live (agents linked per file; new agent needs `bank setup` re-run after merge).
-- `agents/critic.md` reaches Claude Code only through the plugin cache (`luna-bank:critic`, not live on merge) and opencode through a symlink.
+- `agent-skills/` (skills, and curate agents in `agent-skills/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
+- `agents/*.md` reach Claude Code only through the plugin cache (`luna-bank:<name>`, not live on merge: re-run `bank setup` after merge) and opencode through a symlink.
 
 ## Standards
 - Before editing code (`bin/`, `adapters/`, `hooks/`, `tools/`): Read `rules/CODING_STANDARDS.md`.

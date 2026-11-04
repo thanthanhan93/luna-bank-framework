@@ -1,0 +1,25 @@
+---
+name: subagent-delegation
+description: "Spawning a subagent, briefing it, watching it run, or using its report. Use to pick the tier, set the report format, handle a stalled agent, and check cited lines before a claim enters a reply, doc or decision."
+---
+## Before spawning
+
+- Pick the tier: S (`haiku`) for search, read, extraction or a simple edit; M (`sonnet`) for a reasoning edit or implement; L (`opus`) only for deep reasoning.
+- Before a long multi-agent run, show the remaining steps with their cost and a cheaper option, and wait.
+
+## Brief
+
+- State the user's goal in their words, the question or task, and the files to read; the agent file owns its report format: never restate it.
+- When briefing `Explore` or `general-purpose` for findings, ask for every claim with its `file:line` or `cmd→result`, tagged `observed` or `inferred`, and figures only from a command it ran.
+- Ask for the whole report as the final message; a doc file only when the user asked for one, and you write it from the checked report.
+- Give the agent a time box in the brief: stalled requests hang for hours.
+
+## While it runs
+
+- When the user asks for progress, check the files the agent writes, never the harness output transcript.
+- When an agent is stuck, read where it stalled and send concrete feedback (file order, time box) before killing it.
+
+## Using the report
+
+- Findings (`Explore`, `researcher`, `critic`): before a claim enters a reply, doc or decision, open its cited line or rerun its command; a claim with neither is unverified: say so.
+- Work (`implementer`): judge by the diff and your own test run, never its word: the report can miss a pre-existing or flaky failure.
