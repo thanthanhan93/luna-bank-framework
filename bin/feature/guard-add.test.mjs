@@ -256,6 +256,54 @@ test('add: a refusal after staging removes the staged folder', async () => {
   assert.deepEqual(stages(bank), []);
 });
 
+test('add: declaration with fixture carrying env object writes and passes verify', async () => {
+  const bank = mkbank();
+  const envCheck = 'export default e => process.env.TEST_FIRE === "1" && /--force/.test(e.tool_input?.command ?? "");\n';
+  const d = mk({
+    check: envCheck,
+    fixtures: [
+      { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env: { TEST_FIRE: '1' } },
+      { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } }, env: { TEST_FIRE: '0' } },
+    ],
+  });
+  const r = await add(bank, d);
+  assert.equal(r.code, 0, r.err);
+  const dir = join(bank, 'guards', 'global', 'never-force-push');
+  const fxFire = JSON.parse(readFileSync(join(dir, 'fixtures', 'fx-fire.json'), 'utf8'));
+  assert.deepEqual(fxFire.env, { TEST_FIRE: '1' });
+  assert.deepEqual(storedParts(dir).fixtures.find(f => f.name === 'fx-fire').env, { TEST_FIRE: '1' });
+});
+
+test('add: fixture with non-object or non-string env values fails declaration check', async () => {
+  const bank = mkbank();
+  for (const env of ['not-an-obj', ['a'], { NUM: 123 }, { BOOL: true }, { NIL: null }]) {
+    const d = mk({
+      fixtures: [
+        { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env },
+        { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } } },
+      ],
+    });
+    const r = await add(bank, d);
+    assert.equal(r.code, 2, `expected code 2 for env: ${JSON.stringify(env)}`);
+    assert.match(r.err, /fixture fx-fire: env must be an object of string values/);
+  }
+});
+
+test('edit: edit round trip preserves fixture env', async () => {
+  const bank = mkbank();
+  const envCheck = 'export default e => process.env.TEST_FIRE === "1" && /--force/.test(e.tool_input?.command ?? "");\n';
+  const d = mk({
+    check: envCheck,
+    fixtures: [
+      { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env: { TEST_FIRE: '1' } },
+      { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } }, env: { TEST_FIRE: '0' } },
+    ],
+  });
+  assert.equal((await add(bank, d)).code, 0);
+  const dir = join(bank, 'guards', 'global', 'never-force-push');
+  assert.deepEqual(storedParts(dir).fixtures.find(f => f.name === 'fx-fire').env, { TEST_FIRE: '1' });
+});
+
 test('bank guard add through the CLI: exit codes', () => {
   const bank = mkbank();
   const good = runT(bank, 'guard', 'add', '--file', put(mk()));

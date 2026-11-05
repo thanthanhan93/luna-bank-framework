@@ -17,7 +17,7 @@ This file is the contract it implements; what is still open is in Planning.
 - **One guard, one folder:**
   - `GUARD.md`: always required. Frontmatter is the declaration, the body is the message. The message reaches the agent only through effects that reach it; `show` prints it for a silent guard too.
   - `check.mjs`: optional.
-  - `fixtures/`: failing and normal events, staged state, in canonical form. Fixtures use synthetic secret-shaped strings; `add` refuses one matching the `SECRETS` patterns (`bin/infra/secrets.mjs:3`).
+  - `fixtures/`: failing and normal events, staged state, in canonical form. Shape: `{name, expect, event, env?}` with `expect` `'fire'` or `'pass'` and optional `env` passed to the check child. Fixtures use synthetic secret-shaped strings; `add` refuses one matching the `SECRETS` patterns (`bin/infra/secrets.mjs:3`).
 - **Id:** slug of the behaviour, length-capped. One namespace across all scopes and across live guards and removal records, so signal history never merges two guards.
   - An `add` matching a removal record offers restore or a new version of the same guard; history continues, split by declaration version.
 - **Writes:** `add` and `edit` write atomically (exclusive folder create; temp file plus rename). A dispatcher never reads a half-written declaration; two sessions cannot add one id.
@@ -41,7 +41,7 @@ This file is the contract it implements; what is still open is in Planning.
 | `created` | date |
 | `event` | one canonical name or a list (Moments) |
 | `match` and/or `check.mjs` | fact reading (below) |
-| `effect` | the effect performed |
+| `effect` | the effect performed, or a list (e.g. `[inject, block]`) |
 | body | the message |
 | `false-positive` | estimate, for "may apply" checks |
 | `cli` | optional; CLIs the guard targets |
@@ -53,7 +53,8 @@ The list is open: a field an effect needs comes with that effect (continue bound
 - `match` (tool name, path glob, command regex, content regex, nothing else) and `check.mjs` are each optional; at least one is present.
 - `match` is four flat frontmatter keys, the only ones the code accepts (`MATCH_KEYS`, `bin/entity/guard.mjs:16`): `match-tool`, `match-path`, `match-command`, `match-content`; lint rejects any other `match*` key.
 - `match` runs first as a prefilter. Counts, state, transcript and model judgment need `check.mjs`.
-- `check.mjs` decides only; the engine performs the declared effect, so decision fixtures need no side effect. Signature and return shape: `export default (event) => boolean | {fire, detail?, rewrite?}`, sync or async (`bin/feature/guard-check.mjs:2`).
+- `check.mjs` decides only; the engine performs the declared effect, so decision fixtures need no side effect. Signature and return shape: `export default (event) => boolean | {fire, effect?, detail?, rewrite?}`, sync or async (`bin/feature/guard-check.mjs:2`).
+- When a guard declares multiple effects (e.g. `effect: [inject, block]`), `check.mjs` chooses one via `effect` in its return; choosing an undeclared effect is recorded as error `check` and does not fire. When a single effect is declared, returning `{fire: true}` defaults to that effect.
 - `check.mjs` and a declared fix command are trusted code (Trust).
 
 ## Registration and cross-CLI
