@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyse, calls, reruns, stoppedIds } from './signals.mjs';
-import { join9 } from './router.mjs';
+import { join9, cachedOf } from './router.mjs';
 
 const call = (id, ts, usage, content = []) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'm', usage, content } });
 const use = (name, input) => ({ type: 'tool_use', name, input });
@@ -10,6 +10,11 @@ const err = () => ({ type: 'user', message: { content: [{ type: 'tool_result', i
 test('calls dedupes streamed chunks by message id', () => {
   const u = { input_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 0, output_tokens: 1 };
   assert.equal(calls([call('a', 't', u), call('a', 't', u), call('b', 't', u)]).length, 2);
+});
+
+test('calls keeps the last chunk, which carries the final output tokens', () => {
+  const r = calls([call('a', 't1', { output_tokens: 8 }), call('a', 't2', { output_tokens: 167 })]);
+  assert.equal(r[0].usage.output_tokens, 167);
 });
 
 test('analyse sums cumulative context, cache hit, and counts rewrites over the threshold', () => {
@@ -81,6 +86,20 @@ test('join9 matches on output tokens within the window, nearest first, each row 
   assert.deepEqual(r.served, { 'ag/g': 1 });
 });
 
-test('join9 without a router DB leaves every call unmatched', () => {
-  assert.equal(join9([{ ts: 't', usage: {} }], null).unmatched, 1);
+test('join9 without a router DB leaves every call unmatched and no cache hit', () => {
+  const r = join9([{ ts: 't', usage: {} }], null);
+  assert.equal(r.unmatched, 1);
+  assert.equal(r.cacheHit, null);
+});
+
+test('join9 cache hit is cached / prompt over matched rows', () => {
+  const t = '2026-11-05T08:27:10.000Z';
+  const rows = [{ t: Date.parse(t), served: 's', out: 5, cost: 0, prompt: 1000, cached: 800, used: false }];
+  assert.equal(join9([{ ts: t, usage: { output_tokens: 5 } }], rows).cacheHit, 0.8);
+});
+
+test('cachedOf reads cached_tokens and tolerates bad JSON', () => {
+  assert.equal(cachedOf('{"cached_tokens":79747}'), 79747);
+  assert.equal(cachedOf('not json'), 0);
+  assert.equal(cachedOf(null), 0);
 });

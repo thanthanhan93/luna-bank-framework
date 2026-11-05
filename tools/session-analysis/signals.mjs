@@ -12,13 +12,13 @@ export const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch
 // Context sent in one model call: uncached input + cache read + cache write.
 export const ctxOf = u => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
 
-// One model call per message id: streamed chunks repeat the same usage.
+// One model call per message id. A message is written as several chunks; only the last
+// carries the final output_tokens, so the last chunk wins (input and cache fields are equal on all).
 export function calls(records) {
   const seen = new Map();
   for (const e of records) {
     if (e.type !== 'assistant' || !e.message?.usage) continue;
-    const id = e.message.id || e.uuid;
-    if (!seen.has(id)) seen.set(id, { ts: e.timestamp, model: e.message.model, usage: e.message.usage });
+    seen.set(e.message.id || e.uuid, { ts: e.timestamp, model: e.message.model, usage: e.message.usage });
   }
   return [...seen.values()];
 }

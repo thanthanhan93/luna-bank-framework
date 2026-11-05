@@ -63,7 +63,7 @@ export function render(s) {
   const rows = [...s.agents].filter(a => a.calls > 0 || a.abandoned).sort((a, b) => b.router.cost - a.router.cost || b.cumulative - a.cumulative);
   for (const a of rows) {
     const rr = a.rereads;
-    L.push(`| ${a.id.slice(0, 8)} | $${a.router.cost.toFixed(2)} | ${a.calls} | ${M(a.cumulative)} | ${k(a.maxCtx)} | ${a.highCalls ? `${a.highCalls} (${M(a.highTokens)})` : ''} | ${a.compacts || ''} | ${a.agentOutput.reports ? `${a.agentOutput.reports} (${k(a.agentOutput.tokens)})` : ''} | ${(a.cacheHit * 100).toFixed(0)}% | ${a.rewrites} | ${rr.reads}/${rr.files}${rr.topCount > 3 ? ` (${basename(rr.topFile)} x${rr.topCount})` : ''} | ${a.reruns} | ${a.toolErrors} | ${a.abandoned ? 'yes' : ''} | ${top(a.router.served) || top(a.transcriptModels)} | ${a.firstPrompt.slice(0, 50).replace(/\|/g, '/')} |`);
+    L.push(`| ${a.id.slice(0, 8)} | $${a.router.cost.toFixed(2)} | ${a.calls} | ${M(a.cumulative)} | ${k(a.maxCtx)} | ${a.highCalls ? `${a.highCalls} (${M(a.highTokens)})` : ''} | ${a.compacts || ''} | ${a.agentOutput.reports ? `${a.agentOutput.reports} (${k(a.agentOutput.tokens)})` : ''} | ${a.router.cacheHit === null ? '-' : (a.router.cacheHit * 100).toFixed(0) + '%'} | ${a.rewrites} | ${rr.reads}/${rr.files}${rr.topCount > 3 ? ` (${basename(rr.topFile)} x${rr.topCount})` : ''} | ${a.reruns} | ${a.toolErrors} | ${a.abandoned ? 'yes' : ''} | ${top(a.router.served) || top(a.transcriptModels)} | ${a.firstPrompt.slice(0, 50).replace(/\|/g, '/')} |`);
   }
   return L.join('\n');
 }
