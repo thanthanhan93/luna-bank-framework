@@ -54,14 +54,15 @@ Rule and skill drafts share this flow; skill drafts differ only as listed under 
   - Heading `SKIPPED (not asked) - <n>`
   - One bullet per skip: `- <skip> \`<target>\`: <reason> (src: <src>)`
   - View-only, never truncated, no y/n; omitted when none (never print "none").
-- Then LESSONS in batches of at most 10 drafts per prompt:
+- Then LESSONS in batches of at most 10 drafts per prompt, rule drafts first, then skill drafts, never interleaved:
   - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
+  - Group line `RULES` on its own line above the batch's rule drafts and `SKILLS` above its skill drafts; each type gets its group line even when alone in the batch.
   - `[i/n]` numbering is run-wide across all non-skip drafts; items separated by `---`, rendered as Markdown (not wrapped in one code block).
 - When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
   - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
   - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.
 - **Decline reasons**: a draft answered `n` is declined. Apply refuses to run without the user's own reason for every decline: `bank curate apply --run <id> --yes <chosen> --decline-reasons '{"<n>": "<reason>"}'` (`<n>` = the draft's number; exit 1 when a declined draft has none). Capture the reason in the user's words when they answer; the `decline-hint:` line may seed the question but never stands in for their words. Reasons land in `curate/decisions.jsonl` and the commit body (`declined <target>: <reason>`).
-- **Skill drafts**: a draft whose target is `skills/<scope>/<name>/SKILL.md` renders with the same columns as a rule draft (`[i/n]`, mark, target, `+<added> -<removed>`, What happened, Source, Recommend, diff) plus its `description` (the `description:` line of `--show`) on its own line right under the heading counts. They sit in the same LESSONS batches, numbering and y/n/e flow, and a decline needs the user's own reason as for rules; the diff of an EDIT is the whole new body against the existing one (`--show` prints it), so say in What happened when most lines were removed.
+- **Skill drafts**: a draft whose target is `skills/<scope>/<name>/SKILL.md` renders with the same columns as a rule draft (`[i/n]`, mark, target, `+<added> -<removed>`, What happened, Source, Recommend, diff) plus its `description` (the `description:` line of `--show`) on its own line right under the heading counts. They sit in the same LESSONS batches under the `SKILLS` group line, with run-wide numbering and the same y/n/e flow, and a decline needs the user's own reason as for rules; the diff of an EDIT is the whole new body against the existing one (`--show` prints it), so say in What happened when most lines were removed.
 - **Note veto**: the user may retract a written note from the `MANIFEST` block: `bank curate apply --run <id> --veto-notes <target,...>`. Only `new`/`updated` entries are vetoable; a note changed after run start for another reason blocks the veto. `new` → the note file is removed, `updated` → restored to the run's start commit. No y/n rendering; vetoed notes show up in the commit body as `vetoed <target>: <status>`.
 
 Template per draft:
