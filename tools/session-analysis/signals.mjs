@@ -1,0 +1,106 @@
+// Session signals: pure functions over Claude Code transcript records (one parsed JSONL file per agent).
+// Owner of the 9 signal definitions; the CLI (session-analysis.mjs) only reads files and prints.
+
+// Thresholds are machine-independent but tunable: one owner here, env override per coding standards.
+export const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000); // cache write above this = a cache rewrite
+export const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5); // a Bash command repeated within this many Bash calls
+// Commands that poll or inspect state: repeating them without an edit is waiting, not waste.
+export const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch)\b|gh(?:-axi)? (?:pr|run) (?:view|checks|list)\b|wc\b|cat\b|tail\b|head\b)/;
+
+// Context sent in one model call: uncached input + cache read + cache write.
+export const ctxOf = u => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+
+// One model call per message id: streamed chunks repeat the same usage.
+export function calls(records) {
+  const seen = new Map();
+  for (const e of records) {
+    if (e.type !== 'assistant' || !e.message?.usage) continue;
+    const id = e.message.id || e.uuid;
+    if (!seen.has(id)) seen.set(id, { ts: e.timestamp, model: e.message.model, usage: e.message.usage });
+  }
+  return [...seen.values()];
+}
+
+function toolUses(records) {
+  const out = [];
+  for (const e of records) if (e.type === 'assistant') for (const c of e.message?.content || []) if (c.type === 'tool_use') out.push(c);
+  return out;
+}
+
+// Rerun: same Bash command seen in the last RERUN_WINDOW Bash calls, no Edit/Write since, not a wait command.
+export function reruns(uses) {
+  let recent = [], edited = false, n = 0;
+  for (const c of uses) {
+    if (c.name === 'Edit' || c.name === 'Write' || c.name === 'NotebookEdit') { edited = true; continue; }
+    if (c.name !== 'Bash') continue;
+    const cmd = String(c.input?.command || '').trim();
+    const body = cmd.replace(/^cd [^\n&;]*(?:&&|;|\n)\s*/, '');
+    if (!edited && recent.includes(cmd) && !WAIT_CMD.test(body)) n++;
+    recent = [cmd, ...recent].slice(0, RERUN_WINDOW);
+    edited = false;
+  }
+  return n;
+}
+
+// Re-reads: Read calls vs distinct files; top = the most re-read file.
+export function rereads(uses) {
+  const per = {};
+  for (const c of uses) if (c.name === 'Read' && c.input?.file_path) per[c.input.file_path] = (per[c.input.file_path] || 0) + 1;
+  const reads = Object.values(per).reduce((a, b) => a + b, 0);
+  const [topFile, topCount] = Object.entries(per).sort((a, b) => b[1] - a[1])[0] || [null, 0];
+  return { reads, files: Object.keys(per).length, topFile, topCount };
+}
+
+export function toolErrors(records) {
+  let n = 0;
+  for (const e of records) if (e.type === 'user' && Array.isArray(e.message?.content))
+    for (const c of e.message.content) if (c.type === 'tool_result' && c.is_error) n++;
+  return n;
+}
+
+// Task ids the agent stopped with TaskStop (abandoned agents are counted on the parent).
+export function stoppedIds(records) {
+  return toolUses(records).filter(c => c.name === 'TaskStop' && c.input?.task_id).map(c => String(c.input.task_id));
+}
+
+// All transcript-only signals for one agent file. cost/served are filled by the router join.
+export function analyse(records) {
+  const cs = calls(records);
+  const uses = toolUses(records);
+  let cumulative = 0, cacheRead = 0, rewrites = 0, rewriteTokens = 0, maxCtx = 0, output = 0;
+  const models = {};
+  for (const c of cs) {
+    const ctx = ctxOf(c.usage);
+    cumulative += ctx;
+    cacheRead += c.usage.cache_read_input_tokens || 0;
+    output += c.usage.output_tokens || 0;
+    if (ctx > maxCtx) maxCtx = ctx;
+    const cw = c.usage.cache_creation_input_tokens || 0;
+    if (cw > REWRITE_MIN) { rewrites++; rewriteTokens += cw; }
+    models[c.model] = (models[c.model] || 0) + 1;
+  }
+  return {
+    calls: cs.length,
+    cumulative,
+    maxCtx,
+    output,
+    cacheHit: cumulative ? cacheRead / cumulative : 0,
+    rewrites,
+    rewriteTokens,
+    rereads: rereads(uses),
+    reruns: reruns(uses),
+    toolErrors: toolErrors(records),
+    transcriptModels: models,
+    firstPrompt: firstPrompt(records),
+  };
+}
+
+function firstPrompt(records) {
+  for (const e of records) {
+    if (e.type !== 'user') continue;
+    const c = e.message?.content;
+    const t = typeof c === 'string' ? c : Array.isArray(c) ? c.find(x => x.type === 'text')?.text : null;
+    if (t) return t.replace(/\s+/g, ' ').slice(0, 80);
+  }
+  return '';
+}

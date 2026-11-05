@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyse, calls, reruns, stoppedIds } from './signals.mjs';
+import { join9 } from './router.mjs';
+
+const call = (id, ts, usage, content = []) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'm', usage, content } });
+const use = (name, input) => ({ type: 'tool_use', name, input });
+const err = () => ({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true }] } });
+
+test('calls dedupes streamed chunks by message id', () => {
+  const u = { input_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 0, output_tokens: 1 };
+  assert.equal(calls([call('a', 't', u), call('a', 't', u), call('b', 't', u)]).length, 2);
+});
+
+test('analyse sums cumulative context, cache hit, and counts rewrites over the threshold', () => {
+  const r = analyse([
+    call('a', 't1', { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 50000, output_tokens: 5 }),
+    call('b', 't2', { input_tokens: 0, cache_read_input_tokens: 50000, cache_creation_input_tokens: 1000, output_tokens: 5 }),
+  ]);
+  assert.equal(r.cumulative, 101000);
+  assert.equal(r.maxCtx, 51000);
+  assert.equal(r.rewrites, 1);
+  assert.equal(r.rewriteTokens, 50000);
+  assert.ok(Math.abs(r.cacheHit - 50000 / 101000) < 1e-9);
+});
+
+test('rereads counts reads per file and names the top file', () => {
+  const u = { output_tokens: 1 };
+  const r = analyse([call('a', 't', u, [use('Read', { file_path: '/x' }), use('Read', { file_path: '/x' }), use('Read', { file_path: '/y' })])]);
+  assert.deepEqual(r.rereads, { reads: 3, files: 2, topFile: '/x', topCount: 2 });
+});
+
+test('reruns counts a repeated command with no edit between, skips waits and edited reruns', () => {
+  const b = cmd => use('Bash', { command: cmd });
+  assert.equal(reruns([b('node --test a'), b('node --test a')]), 1);
+  assert.equal(reruns([b('node --test a'), use('Edit', {}), b('node --test a')]), 0);
+  assert.equal(reruns([b('sleep 1'), b('sleep 1')]), 0);
+  assert.equal(reruns([b('cd /w && git status'), b('cd /w && git status')]), 0);
+});
+
+test('toolErrors counts is_error tool results', () => {
+  assert.equal(analyse([err(), err()]).toolErrors, 2);
+});
+
+test('stoppedIds lists TaskStop targets', () => {
+  assert.deepEqual(stoppedIds([call('a', 't', {}, [use('TaskStop', { task_id: 'abc' })])]), ['abc']);
+});
+
+test('join9 matches on output tokens within the window, nearest first, each row once', () => {
+  const cs = [{ ts: '2026-11-05T08:27:10.503Z', usage: { output_tokens: 134 } }, { ts: '2026-11-05T08:27:10.600Z', usage: { output_tokens: 134 } }];
+  const rows = [
+    { t: Date.parse('2026-11-05T08:27:10.514Z'), served: 'ag/g', out: 134, cost: 0.02, used: false },
+    { t: Date.parse('2026-11-05T08:27:20.000Z'), served: 'ag/g', out: 134, cost: 9, used: false },
+  ];
+  const r = join9(cs, rows);
+  assert.equal(r.matched, 1);
+  assert.equal(r.unmatched, 1);
+  assert.equal(r.cost, 0.02);
+  assert.deepEqual(r.served, { 'ag/g': 1 });
+});
+
+test('join9 without a router DB leaves every call unmatched', () => {
+  assert.equal(join9([{ ts: 't', usage: {} }], null).unmatched, 1);
+});
