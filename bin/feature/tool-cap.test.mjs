@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import {
   normaliseAgentType,
@@ -122,3 +125,69 @@ test('recordAndCheckToolCall: SubagentHandback is exempt from tool cap check and
   }
 });
 
+
+test('recordAndCheckToolCall: the warn fires once across calls at and past the threshold', () => {
+  const dir = tmp();
+  process.env.BANK_TOOL_CAP_DIR = dir;
+  try {
+    const agent_id = 'agent-once';
+    const agent_type = 'critic'; // cap 50, warn at 40
+    for (let i = 1; i < 38; i++) recordAndCheckToolCall({ agent_id, agent_type, tool_use_id: `c-${i}` });
+    const effects = [38, 39, 40, 41].map(i => recordAndCheckToolCall({ agent_id, agent_type, tool_use_id: `c-${i}` }));
+    assert.deepEqual(effects.map(r => r.effect), [undefined, undefined, 'inject', undefined]);
+    assert.equal(effects[2].count, 40);
+    assert.equal(effects[3].fire, false);
+    assert.equal(effects[3].count, 41);
+  } finally {
+    delete process.env.BANK_TOOL_CAP_DIR;
+  }
+});
+
+test('recordAndCheckToolCall: parallel processes past the threshold get exactly one warn and the block still fires', () => {
+  const dir = tmp();
+  const N = 12;
+  const cap = 10; // warn at 8
+  const script = `
+    import { recordAndCheckToolCall } from ${JSON.stringify(new URL('./tool-cap.mjs', import.meta.url).href)};
+    const [i] = process.argv.slice(1);
+    const r = recordAndCheckToolCall({ agent_id: 'agent-par', agent_type: 'probe-subagent', tool_use_id: 'p-' + i });
+    process.stdout.write(JSON.stringify(r));
+  `;
+  const env = { ...process.env, BANK_TOOL_CAP_DIR: dir, BANK_TOOL_CAP_TABLE: JSON.stringify({ 'probe-subagent': cap }) };
+  // pre-fill 7 calls so the parallel batch crosses the threshold (8) and the cap (10)
+  const pre = { ...process.env, BANK_TOOL_CAP_DIR: dir };
+  for (let i = 0; i < 7; i++) {
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', script, `pre${i}`], { env: { ...env, ...pre, BANK_TOOL_CAP_TABLE: JSON.stringify({ 'probe-subagent': 1000 }) }, encoding: 'utf8' });
+    assert.equal(JSON.parse(out.stdout).fire, false);
+  }
+  return Promise.all(Array.from({ length: N }, (_, i) => new Promise(resolve => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script, String(i)], { env });
+    let out = '';
+    child.stdout.on('data', d => (out += d));
+    child.on('close', () => resolve(JSON.parse(out)));
+  }))).then(results => {
+    assert.equal(results.filter(r => r.effect === 'inject').length, 1);
+    assert.ok(results.filter(r => r.effect === 'block').length >= 1);
+    assert.ok(results.every(r => r.effect !== 'block' || r.count >= cap));
+  });
+});
+
+test('recordAndCheckToolCall: a first read already past the threshold still gets the warn once', () => {
+  const dir = tmp();
+  process.env.BANK_TOOL_CAP_DIR = dir;
+  try {
+    const agent_id = 'agent-jumped';
+    const agent_type = 'critic'; // cap 50, warn at 40
+    // sibling processes appended before this call read the log: the count jumps over 40
+    writeFileSync(join(dir, `${agent_id}.log`), Array.from({ length: 41 }, (_, i) => `sib-${i}\n`).join(''));
+    const first = recordAndCheckToolCall({ agent_id, agent_type, tool_use_id: 'mine-1' });
+    assert.equal(first.effect, 'inject');
+    assert.equal(first.count, 42);
+    assert.match(first.detail, /warning: tool call 42\/50 for subagent \(critic\)/);
+    const second = recordAndCheckToolCall({ agent_id, agent_type, tool_use_id: 'mine-2' });
+    assert.equal(second.fire, false);
+    assert.equal(second.count, 43);
+  } finally {
+    delete process.env.BANK_TOOL_CAP_DIR;
+  }
+});

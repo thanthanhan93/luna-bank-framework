@@ -42,6 +42,17 @@ test('edit: a new message and effect rewrites the guard, exit 0, version changes
   assert.deepEqual(stages(bank), []);
 });
 
+test('edit: an unchanged list effect prints no effect arrow; a changed one prints both lists', async () => {
+  const bank = mkbank();
+  assert.equal(await seed(bank, mk({}, { effect: ['inject', 'block'] })), 0);
+  const same = await edit(bank, ID, mk({ body: 'Changed message.\n' }, { effect: ['inject', 'block'] }));
+  assert.equal(same.code, 0, same.err);
+  assert.doesNotMatch(same.out, /effect:/);
+  const diff = await edit(bank, ID, mk({ body: 'Changed message.\n' }, { effect: ['inject', 'ask'] }));
+  assert.equal(diff.code, 0, diff.err);
+  assert.match(diff.out, /effect: inject,block -> inject,ask/);
+});
+
 test('edit: signal history is kept across an edit and splits by version', async () => {
   const bank = mkbank();
   assert.equal(await seed(bank), 0);

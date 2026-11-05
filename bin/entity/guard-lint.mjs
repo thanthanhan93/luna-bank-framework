@@ -45,7 +45,7 @@ for (const [cli, moments] of Object.entries(PATHS)) {
 export const effectPath = (event, effect, cli) => PATHS_MAP[cli]?.[event]?.[effect] ?? 'none';
 
 const REQUIRED = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
-const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
+export const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
 
 // Lint one guard. rel = guards/<scope>/<id>, fm = parsed frontmatter or null, hasCheck = check.mjs exists.
 // Every message starts with `${rel}: `; warn strings carry no `warn: ` prefix.

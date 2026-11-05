@@ -1,6 +1,6 @@
 // Feature: subagent tool-call counter and cap enforcement.
 // Invariant owner of the subagent cap table, type normalisation, and counter store.
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -78,7 +78,14 @@ export function recordAndCheckToolCall({ agent_id, agent_type, tool_use_id, tool
     if (count >= cap) {
       return { fire: true, effect: 'block', detail: BLOCK_MESSAGE, count, cap };
     }
-    if (count === warnThreshold) {
+    if (count >= warnThreshold) {
+      // Parallel calls can all read a count past the threshold: one exclusive marker per agent claims the warn once
+      try {
+        closeSync(openSync(join(dir, `${aid}.warned`), 'wx'));
+      } catch (e) {
+        if (e?.code === 'EEXIST') return { fire: false, count, cap };
+        return { fire: false };
+      }
       return {
         fire: true,
         effect: 'inject',

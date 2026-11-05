@@ -221,6 +221,24 @@ test('cliCoverage: a late path says it arrives after the action', () => {
   assert.equal(r.line, 'claude: runs, arrives after the action on before-tool');
 });
 
+test('cliCoverage: a list effect runs when any effect has a path; a non-late path beats a late one', () => {
+  const b = bank();
+  putGuard(b, 'global', 'g', { fm: { effect: ['inject', 'block'], event: 'before-tool' } });
+  const g = readGuards(b)[0];
+  const nothing = { state: 'nothing-left', local: false, line: '' };
+  assert.deepEqual(cliCoverage(g, 'claude', nothing), { runs: true, line: 'claude: runs' });
+  assert.deepEqual(cliCoverage(g, 'opencode', nothing), { runs: true, line: 'opencode: runs' });
+});
+
+test('cliCoverage: a list effect with no path names the effects joined with a comma', () => {
+  const b = bank();
+  putGuard(b, 'global', 'g', { fm: { cli: ['opencode'], effect: ['continue', 'ask'], event: 'turn-end' } });
+  const g = readGuards(b)[0];
+  const r = cliCoverage(g, 'opencode', { state: 'nothing-left', local: false, line: '' });
+  assert.equal(r.runs, false);
+  assert.match(r.line, /no path for continue, ask on turn-end/);
+});
+
 test('guardRefs: another guard naming the id in body or fm is listed; a longer id sharing the prefix and the guard itself are not', () => {
   const b = bank();
   putGuard(b, 'global', 'a');

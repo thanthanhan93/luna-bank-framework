@@ -1,7 +1,7 @@
 // Guard view entity: the one owner of the derived views of a guard (signal counts, parent coverage, per-CLI coverage, references); used by guard list, show and remove.
 import { join, isAbsolute } from 'node:path';
 import { CLIS } from './guard.mjs';
-import { effectPath } from './guard-lint.mjs';
+import { effectPath, list } from './guard-lint.mjs';
 import { underDir, isDir, load2 } from '../infra/fs.mjs';
 import { HOME } from '../infra/roots.mjs';
 import { existsSync } from 'node:fs';
@@ -9,7 +9,6 @@ import { existsSync } from 'node:fs';
 export const SILENT = ['snapshot', 'fix', 'rewrite']; // the agent never sees these fires
 export { CLIS };
 
-const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
 export const eventsOf = fm => list(fm?.event);
 export const clisOf = fm => fm?.cli == null || fm.cli === '' ? CLIS : list(fm.cli);
 export const refKey = g => `${g.scope}/${g.id}`;
@@ -73,12 +72,14 @@ export function coverage(fm, { bank, home = HOME }) {
 
 export function cliCoverage(guard, cli, cov) {
   const fm = guard.fm, events = eventsOf(fm);
-  const paths = events.map(e => effectPath(e, fm?.effect, cli));
+  const effects = list(fm?.effect);
+  const rank = { none: 0, late: 1, ok: 2 }; // a non-late path beats a late one for the same event
+  const paths = events.map(e => effects.map(x => effectPath(e, x, cli)).reduce((best, p) => (rank[p] > rank[best] ? p : best), 'none'));
   if (clisOf(fm).includes(cli) && paths.some(p => p !== 'none')) {
     const late = events.filter((e, i) => paths[i] === 'late');
     return { runs: true, line: late.length ? `${cli}: runs, arrives after the action on ${late.join(', ')}` : `${cli}: runs` };
   }
-  const why = clisOf(fm).includes(cli) ? `no path for ${fm?.effect} on ${events.join(', ')}` : 'excluded by cli field';
+  const why = clisOf(fm).includes(cli) ? `no path for ${effects.join(', ')} on ${events.join(', ')}` : 'excluded by cli field';
   return { runs: false, line: `${cli}: does not run (${why}); ${cov.state === 'covered' ? 'parent text covers' : `uncovered on ${cli}`}` };
 }
 
