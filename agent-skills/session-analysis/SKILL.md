@@ -34,6 +34,22 @@ node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/tools/session-analy
 `unmatched calls` on the total line: transcript calls with no 9router row (output tokens differ or timestamp outside `SA_JOIN_MS`); their cost is missing from the total.
 
 ## Report
-- First line: total cost and the agent or main session that holds most of it.
-- Per flagged agent (top cost, re-read top file over 10, reruns, abandoned): read its task cell, then open the transcript only at the flagged pattern to name the cause.
-- A number in the reply comes from the script output, never estimated.
+Read only the script output; open no transcript unless the user picks a direction.
+
+1. First line: total cost and the phase holding most of it.
+2. The phase table as printed.
+3. Up to 3 directions to check, ranked by the cost they touch. Each: what the signal shows (numbers from the output), the hypothesis, and what checking the transcript would confirm.
+
+| Signal | Hypothesis | Check |
+|-|-|-|
+| calls >150k many | session ran too long; phases should hand off | where the task changed |
+| top re-read >10 | agent lost its place, re-reads small ranges | offsets of each Read |
+| reruns | retrying without a fix | output and changes between runs |
+| rewrites | cache expired or combo switched model | time gap or served model before the call |
+| error rate high | wrong tool use or paths repeated | the error messages |
+| abandoned | brief unclear or overlap | brief and last steps |
+| review cost near implement | too many rounds or models | new findings per round |
+| one agent is most of its phase | the outlier, not the phase | that agent's signals |
+
+4. End by asking which direction the user wants checked; the user picks the depth.
+- Every number comes from the script output; a cause is stated only after reading the transcript.

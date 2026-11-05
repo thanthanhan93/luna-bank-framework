@@ -110,6 +110,7 @@ export function analyse(records) {
     rewriteTokens,
     rereads: rereads(uses),
     reruns: reruns(uses),
+    toolCalls: uses.length,
     toolErrors: toolErrors(records),
     highCalls,
     highTokens,
@@ -118,6 +119,34 @@ export function analyse(records) {
     transcriptModels: models,
     firstPrompt: firstPrompt(records),
   };
+}
+
+// Phase of a subagent from its meta.json (agentType + description); keyword match, unknown -> other.
+export function phaseOf(meta) {
+  if (!meta) return 'main';
+  const t = String(meta.agentType || ''), d = String(meta.description || '');
+  if (/plan|option/i.test(d)) return 'plan';
+  if (/implementer/.test(t) || /^(implement|fix)\b/i.test(d)) return 'implement';
+  if (/review/i.test(d)) return 'review';
+  if (/probe|smoke|verify|test/i.test(d)) return 'verify';
+  return 'other';
+}
+
+// Per-phase rollup of analysed agents (each carries phase, router.cost and the signals above).
+export function byPhase(agents) {
+  const g = {};
+  for (const a of agents) {
+    const p = (g[a.phase] ??= { phase: a.phase, agents: 0, cost: 0, topCost: 0, maxCtx: 0, highCalls: 0, toolErrors: 0, toolCalls: 0, topReread: 0 });
+    p.agents++;
+    p.cost += a.router.cost;
+    p.topCost = Math.max(p.topCost, a.router.cost);
+    p.maxCtx = Math.max(p.maxCtx, a.maxCtx);
+    p.highCalls += a.highCalls;
+    p.toolErrors += a.toolErrors;
+    p.toolCalls += a.toolCalls;
+    p.topReread = Math.max(p.topReread, a.rereads.topCount);
+  }
+  return Object.values(g).sort((a, b) => b.cost - a.cost);
 }
 
 function firstPrompt(records) {

@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { analyse, calls, stoppedIds } from './signals.mjs';
+import { analyse, calls, stoppedIds, phaseOf, byPhase, HIGH_CTX } from './signals.mjs';
 import { loadRows, join9 } from './router.mjs';
 
 const USAGE = 'usage: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>... [--json] [--projects <dir>]';
@@ -35,17 +35,24 @@ export function agentFiles(main) {
   return [{ id: 'MAIN', file: main }, ...subs];
 }
 
+// Subagent meta.json beside its transcript: agentType, description, model. Missing on older sessions.
+function readMeta(file) {
+  const m = file.replace(/\.jsonl$/, '.meta.json');
+  try { return JSON.parse(readFileSync(m, 'utf8')); } catch { return null; }
+}
+
 export async function analyseSession(main) {
   const agents = agentFiles(main).map(a => {
     const recs = readJsonl(a.file);
-    return { id: a.id, recs, list: calls(recs), ...analyse(recs) };
+    const meta = a.id === 'MAIN' ? null : readMeta(a.file);
+    return { id: a.id, type: meta?.agentType || (a.id === 'MAIN' ? 'main' : '?'), description: meta?.description || '', phase: phaseOf(meta), recs, list: calls(recs), ...analyse(recs) };
   });
   const all = agents.flatMap(a => a.list).map(c => c.ts).filter(Boolean).sort();
   const rows = all.length ? await loadRows(all[0], all[all.length - 1]) : null;
   for (const a of agents) Object.assign(a, { router: join9(a.list, rows) });
   const stopped = new Set(agents.flatMap(a => stoppedIds(a.recs)));
   for (const a of agents) { a.abandoned = stopped.has(a.id); delete a.recs; delete a.list; }
-  return { session: basename(main, '.jsonl'), routerDb: rows !== null, agents };
+  return { session: basename(main, '.jsonl'), routerDb: rows !== null, phases: byPhase(agents), agents };
 }
 
 const M = n => (n / 1e6).toFixed(1) + 'M';
@@ -58,12 +65,20 @@ export function render(s) {
   L.push(`## ${s.session}`);
   L.push(`total: cost $${sum.cost.toFixed(2)}${s.routerDb ? '' : ' (no 9router DB)'} | cumulative ${M(sum.cum)} | cache rewrites ${M(sum.rw)} | reruns ${sum.rerun} | tool errors ${sum.err} | abandoned agents ${sum.ab} | unmatched calls ${sum.un}`);
   L.push('');
-  L.push('| agent | cost | calls | cumulative | max ctx | high ctx | compacts | agent reports | cache hit | rewrites | reads/files (top) | reruns | errors | abandoned | served | task |');
-  L.push('|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|');
+  L.push('| phase | agents | cost | % | top agent | max ctx | calls >' + k(HIGH_CTX) + ' | errors | top re-read |');
+  L.push('|-|-|-|-|-|-|-|-|-|');
+  for (const p of s.phases) {
+    const pct = sum.cost ? Math.round(p.cost / sum.cost * 100) : 0;
+    const er = p.toolCalls ? ` (${(p.toolErrors / p.toolCalls * 100).toFixed(1)}%)` : '';
+    L.push(`| ${p.phase} | ${p.agents} | $${p.cost.toFixed(2)} | ${pct}% | $${p.topCost.toFixed(2)} | ${k(p.maxCtx)} | ${p.highCalls} | ${p.toolErrors}${er} | ${p.topReread > 3 ? 'x' + p.topReread : '-'} |`);
+  }
+  L.push('');
+  L.push('| agent | cost | calls | cumulative | max ctx | high ctx | compacts | agent reports | cache hit | rewrites | reads/files (top) | reruns | errors | abandoned | served | phase | task |');
+  L.push('|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|');
   const rows = [...s.agents].filter(a => a.calls > 0 || a.abandoned).sort((a, b) => b.router.cost - a.router.cost || b.cumulative - a.cumulative);
   for (const a of rows) {
     const rr = a.rereads;
-    L.push(`| ${a.id.slice(0, 8)} | $${a.router.cost.toFixed(2)} | ${a.calls} | ${M(a.cumulative)} | ${k(a.maxCtx)} | ${a.highCalls ? `${a.highCalls} (${M(a.highTokens)})` : ''} | ${a.compacts || ''} | ${a.agentOutput.reports ? `${a.agentOutput.reports} (${k(a.agentOutput.tokens)})` : ''} | ${a.router.cacheHit === null ? '-' : (a.router.cacheHit * 100).toFixed(0) + '%'} | ${a.rewrites} | ${rr.reads}/${rr.files}${rr.topCount > 3 ? ` (${basename(rr.topFile)} x${rr.topCount})` : ''} | ${a.reruns} | ${a.toolErrors} | ${a.abandoned ? 'yes' : ''} | ${top(a.router.served) || top(a.transcriptModels)} | ${a.firstPrompt.slice(0, 50).replace(/\|/g, '/')} |`);
+    L.push(`| ${a.id.slice(0, 8)} | $${a.router.cost.toFixed(2)} | ${a.calls} | ${M(a.cumulative)} | ${k(a.maxCtx)} | ${a.highCalls ? `${a.highCalls} (${M(a.highTokens)})` : ''} | ${a.compacts || ''} | ${a.agentOutput.reports ? `${a.agentOutput.reports} (${k(a.agentOutput.tokens)})` : ''} | ${a.router.cacheHit === null ? '-' : (a.router.cacheHit * 100).toFixed(0) + '%'} | ${a.rewrites} | ${rr.reads}/${rr.files}${rr.topCount > 3 ? ` (${basename(rr.topFile)} x${rr.topCount})` : ''} | ${a.reruns} | ${a.toolErrors} | ${a.abandoned ? 'yes' : ''} | ${top(a.router.served) || top(a.transcriptModels)} | ${a.phase} | ${(a.description || a.firstPrompt).slice(0, 50).replace(/\|/g, '/')} |`);
   }
   return L.join('\n');
 }

@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse, calls, reruns, stoppedIds } from './signals.mjs';
+import { analyse, calls, reruns, stoppedIds, phaseOf, byPhase } from './signals.mjs';
+
+test('phaseOf maps meta to plan, implement, review, verify, other, main', () => {
+  assert.equal(phaseOf(null), 'main');
+  assert.equal(phaseOf({ agentType: 'luna-bank:critic', description: 'Critic: rank cap-guard options' }), 'plan');
+  assert.equal(phaseOf({ agentType: 'luna-bank:implementer', description: 'Fix 2 Medium review findings' }), 'implement');
+  assert.equal(phaseOf({ agentType: 'luna-bank:critic', description: 'Review PR 271 (opus)' }), 'review');
+  assert.equal(phaseOf({ agentType: 'general-purpose', description: 'Live smoke: cap guard' }), 'verify');
+  assert.equal(phaseOf({ agentType: 'claude-code-guide', description: 'Statusline task id' }), 'other');
+});
+
+test('byPhase sums cost and errors, keeps max of top cost, ctx and re-read', () => {
+  const a = (phase, cost, maxCtx, top) => ({ phase, router: { cost }, maxCtx, highCalls: 1, toolErrors: 1, toolCalls: 10, rereads: { topCount: top } });
+  const [p] = byPhase([a('implement', 1, 100, 106), a('implement', 3, 50, 2)]);
+  assert.deepEqual(p, { phase: 'implement', agents: 2, cost: 4, topCost: 3, maxCtx: 100, highCalls: 2, toolErrors: 2, toolCalls: 20, topReread: 106 });
+});
 import { join9, cachedOf } from './router.mjs';
 
 const call = (id, ts, usage, content = []) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'm', usage, content } });
