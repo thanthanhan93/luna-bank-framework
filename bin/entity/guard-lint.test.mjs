@@ -77,6 +77,15 @@ test('guardProblems: fix without command is rejected', () => {
   assert.deepEqual(P(fix({ command: 'npm run fmt' })).bad, []);
 });
 
+test('guardProblems: after-tool fix is accepted on opencode alone and pi alone; after-tool inject is rejected on opencode alone', () => {
+  const fixOpencode = ok({ effect: 'fix', event: 'after-tool', command: 'make fix', cli: ['opencode'], 'match-path': 'src/**' });
+  assert.deepEqual(P(fixOpencode).bad, []);
+  const fixPi = ok({ effect: 'fix', event: 'after-tool', command: 'make fix', cli: ['pi'], 'match-path': 'src/**' });
+  assert.deepEqual(P(fixPi).bad, []);
+  const injectOpencode = ok({ effect: 'inject', event: 'after-tool', cli: ['opencode'] });
+  assert.deepEqual(P(injectOpencode).bad, [`${R}: after-tool inject has no path on any targeted CLI (opencode)`]);
+});
+
 test('guardProblems: pair with no path on any targeted CLI is bad', () => {
   const r = P(ok({ event: 'turn-end', effect: 'continue', cli: ['opencode'] }));
   assert.deepEqual(r.bad, [`${R}: turn-end continue has no path on any targeted CLI (opencode)`]);
@@ -152,18 +161,18 @@ const TABLE = {
     'turn-end': 'continue relay',
     'pre-compact': 'block',
   },
-  // adapters/opencode/bank.js routes only before-tool: block (throw) and ask; no relay channel.
+  // adapters/opencode/bank.js routes before-tool: block (throw) and ask, and after-tool fix; no relay channel.
   opencode: {
     'prompt-submit': '',
     'before-tool': 'block ask',
-    'after-tool': '',
+    'after-tool': 'fix',
     'turn-end': '',
     'pre-compact': '',
   },
   pi: {
     'prompt-submit': 'block',
     'before-tool': 'block ask relay',
-    'after-tool': 'relay',
+    'after-tool': 'fix relay',
     'turn-end': 'continue relay',
     'pre-compact': 'block',
   },

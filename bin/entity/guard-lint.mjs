@@ -7,7 +7,7 @@ import { DATE_RE } from '../infra/time.mjs';
 
 // Per CLI and moment: space-separated effects with a path; `effect:late` reaches the agent after the action it could have prevented.
 // An UNVERIFIED cell stays out until planning verifies it live; claude `rewrite` is not built.
-// opencode is limited to what adapters/opencode/bank.js routes: only before-tool, `block` (throw) and `ask` (permission.evaluate); it has no relay channel (reminders are dropped).
+// opencode is limited to what adapters/opencode/bank.js routes: before-tool (`block` and `ask`) and after-tool `fix`; it has no relay channel (reminders are dropped).
 const PATHS = {
   claude: {
     'prompt-submit': 'block inject',
@@ -18,11 +18,12 @@ const PATHS = {
   },
   opencode: {
     'before-tool': 'block ask',
+    'after-tool': 'fix',
   },
   pi: {
     'prompt-submit': 'block',
     'before-tool': 'block ask relay',
-    'after-tool': 'relay',
+    'after-tool': 'fix relay',
     'turn-end': 'continue relay',
     'pre-compact': 'block',
   },

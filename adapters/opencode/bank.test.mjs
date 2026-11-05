@@ -333,7 +333,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // Guard engine, before-tool moment (task 15). Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
 // NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet (task 24's live run dumps them with BANK_DUMP_EVENTS), so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
 // NOT ROUTED on opencode (no verified payload or reply channel, no recorded fixture; docs/spec/memory/guards.md "Verify live"): session.hook('prompt') (block UNVERIFIED),
-// tool.hook('execute.after') (fix UNVERIFIED), session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
+// session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue). tool.hook('execute.after') fix is routed (live probe pending, UNVERIFIED).
 // A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
 // Ask without a UI: opencode's own headless auto-reject (probe C) is not testable here; the adapter only emits effect 'ask'. An ask whose evaluate resource differs from the hook key is never asked (fail open).
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
@@ -484,6 +484,41 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   assert.equal(p.calls().length, 0);
   await exec(p, 'read', { filePath: '/x' });
   assert.equal(p.calls().length, 1);
+}));
+
+const execAfter = (p, tool, input, result, sid = REC_SID) => p.tools['execute.after']({ tool, sessionID: sid, input, result });
+
+test('guard run after-tool: execute.after invokes guard run after-tool with PostToolUse payload', () => withMode('allow', async p => {
+  const fxAfter = fx('hook.tool.execute.after');
+  await p.tools['execute.after'](fxAfter);
+  const calls = p.calls();
+  const afterCall = calls.find(c => c.a.includes('after-tool'));
+  assert.ok(afterCall, 'after-tool guard called');
+  assert.deepEqual(afterCall.a, ['guard', 'run', 'after-tool', '--cli', 'opencode']);
+  assert.deepEqual(JSON.parse(afterCall.input), {
+    hook_event_name: 'PostToolUse',
+    session_id: fxAfter.sessionID,
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: 'gh-axi pr merge 3' },
+    tool_response: String(fxAfter.result),
+  });
+}));
+
+test('guard run after-tool: failure does not throw and logs systemMessage', () => withMode('system_msg', async p => {
+  const errs = [];
+  const orig = console.error;
+  console.error = (...args) => errs.push(args.join(' '));
+  try {
+    await p.tools['execute.after']({ tool: 'read', sessionID: REC_SID, input: { filePath: '/x' }, result: 'file content' });
+    assert.ok(errs.some(e => e.includes('guard g-broken: error occurred')), `expected log in ${errs.join('\n')}`);
+  } finally {
+    console.error = orig;
+  }
+}));
+
+test('guard run after-tool: crash or throw inside guard does not throw', () => withMode('crash', async p => {
+  await p.tools['execute.after']({ tool: 'read', sessionID: REC_SID, input: { filePath: '/x' }, result: 'file content' });
 }));
 
 // pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.

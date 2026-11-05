@@ -71,7 +71,7 @@ async function setup(ctx) {
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // ask: never throw (a throw turns a question into a block); the cached verdict makes permission.evaluate set effect 'ask'. Allow, empty, bad JSON, timeout, crash: the call proceeds.
-  // Only before-tool is routed: prompt, execute.after, compaction and turn end have no verified payload or reply channel on opencode (see the test header). Child sessions are guarded too. Reminders (additionalContext) are dropped: no channel.
+  // Before-tool and after-tool are routed; prompt, compaction and turn end have no verified payload or reply channel on opencode (see the test header). Child sessions are guarded too. Reminders (additionalContext) are dropped: no channel.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
@@ -106,6 +106,13 @@ async function setup(ctx) {
   // Pull main after a PR merge (same as Claude Code PostToolUse and pi tool_result): on the bash tool, `bank pull-main` fast-forwards the main checkout; it filters for `gh pr merge` itself.
   // Detached, never awaited: a git pull must not be killed by the adapter timeout and the model needs no reply (no channel for its note). Event shape { tool, sessionID, input, status, result, agent, messageID, id } recorded in adapters/opencode/fixtures/hook.tool.execute.after.json.
   await ctx.tool.hook('execute.after', async e => {
+    try {
+      const cwd = await dir(e.sessionID);
+      const tool = canonTool(e.tool), input = e.input ?? {};
+      const guardOut = await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response: String(e.result) }, 'guard', 'run', 'after-tool', '--cli', 'opencode');
+      const v = verdictOf(guardOut);
+      if (v.systemMessage) console.error(v.systemMessage);
+    } catch (err) { console.error('bank: guard:', err.message); }
     if (String(e.tool).toLowerCase() !== 'bash' && String(e.tool).toLowerCase() !== 'shell') return;
     const command = e.input?.command;
     if (typeof command !== 'string' || !command) return;
