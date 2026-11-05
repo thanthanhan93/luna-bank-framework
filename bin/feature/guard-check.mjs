@@ -5,12 +5,13 @@
 // check.mjs runs in a child node process (real timeout, isolation, fresh module load per run); the event goes in on stdin, the result comes back as one JSON line on fd 3, stdout and stderr are discarded.
 // decide never rejects. `error` is one of: bad-regex:<key>, no-fact-reading, load: <msg>, no-export, throw: <msg>, bad-return, timeout, exit:<n>, no-result, spawn.
 // Timeout is BANK_GUARD_CHECK_TIMEOUT_MS (default 2000); on timeout the whole process group is killed and the guard fails open (fire false, error recorded).
-// Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass.
+// Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event[, env]}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass. With several declared effects a fire fixture fails unless the check names a declared effect.
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHECK_FILE } from '../entity/guard.mjs';
 import { hasMatch, matchError, matchGuard } from '../entity/guard-match.mjs';
+import { list } from '../entity/guard-lint.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { one, readJson } from '../infra/util.mjs';
 
@@ -113,7 +114,10 @@ export async function runFixtures(guard) {
       if (f.expect === 'fire') fires++; else passes++;
       const env = isObj(f.env) ? f.env : {};
       const r = await decide(guard, f.event, { env });
-      if (r.error || r.fire !== (f.expect === 'fire')) failed.push(name);
+      // Several declared effects: a fire must name one of them, else the dispatcher fails it as `check` at run time
+      const declared = list(guard.fm?.effect);
+      const unnamed = r.fire && declared.length > 1 && !declared.includes(r.effect);
+      if (r.error || unnamed || r.fire !== (f.expect === 'fire')) failed.push(name);
     }
     if (!fires) failed.push('missing-fire');
     if (!passes) failed.push('missing-pass');

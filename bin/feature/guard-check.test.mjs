@@ -192,6 +192,17 @@ test('runFixtures: wrong outcome lists the fixture name', async () => {
   assert.deepEqual(await runFixtures(g), { pass: false, failed: ['fire', 'ok'] });
 });
 
+test('runFixtures: several declared effects, a fire that names no declared effect fails; naming one passes', async () => {
+  const fm = { effect: ['inject', 'block'] };
+  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
+  const bare = mk(fm, 'export default e => e.tool_input.command.startsWith("git push");', fixtures);
+  assert.deepEqual(await runFixtures(bare), { pass: false, failed: ['fire'] });
+  const wrong = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "ask" });', fixtures);
+  assert.deepEqual(await runFixtures(wrong), { pass: false, failed: ['fire'] });
+  const named = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
+  assert.deepEqual(await runFixtures(named), { pass: true, failed: [] });
+});
+
 test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {
   const fm = { 'match-command': '^git push' };
   assert.deepEqual(await runFixtures(mk(fm)), { pass: false, failed: ['no-fixtures'] });

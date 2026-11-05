@@ -44,11 +44,12 @@ test('edit: a new message and effect rewrites the guard, exit 0, version changes
 
 test('edit: an unchanged list effect prints no effect arrow; a changed one prints both lists', async () => {
   const bank = mkbank();
-  assert.equal(await seed(bank, mk({}, { effect: ['inject', 'block'] })), 0);
-  const same = await edit(bank, ID, mk({ body: 'Changed message.\n' }, { effect: ['inject', 'block'] }));
+  const check = 'export default e => ({ fire: /--force/.test(e.tool_input?.command ?? ""), effect: "inject" });\n';
+  assert.equal(await seed(bank, mk({ check }, { effect: ['inject', 'block'] })), 0);
+  const same = await edit(bank, ID, mk({ check, body: 'Changed message.\n' }, { effect: ['inject', 'block'] }));
   assert.equal(same.code, 0, same.err);
   assert.doesNotMatch(same.out, /effect:/);
-  const diff = await edit(bank, ID, mk({ body: 'Changed message.\n' }, { effect: ['inject', 'ask'] }));
+  const diff = await edit(bank, ID, mk({ check, body: 'Changed message.\n' }, { effect: ['inject', 'ask'] }));
   assert.equal(diff.code, 0, diff.err);
   assert.match(diff.out, /effect: inject,block -> inject,ask/);
 });

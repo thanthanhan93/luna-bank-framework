@@ -114,9 +114,18 @@ test('add: a fix guard whose command fails in a temporary directory -> exit 2 na
 
 test('add: a guard listing fix among several effects still runs the fix dry-run -> exit 2 on a failing command', async () => {
   const bank = mkbank();
-  const r = await add(bank, mk({}, { ...FIXFM, effect: ['fix', 'inject'], command: 'false' }));
+  const check = 'export default e => ({ fire: /--force/.test(e.tool_input?.command ?? ""), effect: "fix" });\n';
+  const r = await add(bank, mk({ check }, { ...FIXFM, effect: ['fix', 'inject'], command: 'false' }));
   assert.equal(r.code, 2, r.out);
   assert.match(r.err, /effect fix failed in a temporary directory: exit:1/);
+  nothing(bank);
+});
+
+test('add: several effects and a check that names none -> exit 2 names the fire fixture', async () => {
+  const bank = mkbank();
+  const r = await add(bank, mk({}, { event: 'before-tool', effect: ['inject', 'block'], cli: ['claude'] }));
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.err, /fixture force-push failed/);
   nothing(bank);
 });
 
