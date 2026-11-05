@@ -1,6 +1,6 @@
 ---
 label: wayfinder:map
-status: open
+status: resolved
 ---
 # Map: how the main thread manages subagents
 

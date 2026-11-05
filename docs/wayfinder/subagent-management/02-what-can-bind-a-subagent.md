@@ -1,6 +1,6 @@
 ---
 label: wayfinder:research
-status: open
+status: resolved
 priority: 1
 assignee:
 blocked-by: []
