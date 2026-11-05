@@ -105,3 +105,20 @@ test('recordAndCheckToolCall: fails open on corrupt or unwritable dir', () => {
   }
 });
 
+test('recordAndCheckToolCall: SubagentHandback is exempt from tool cap check and counting', () => {
+  const dir = tmp();
+  process.env.BANK_TOOL_CAP_DIR = dir;
+  try {
+    const res = recordAndCheckToolCall({
+      agent_id: 'a-handback',
+      agent_type: 'critic',
+      tool_use_id: 't-hb',
+      tool_name: 'SubagentHandback',
+    });
+    assert.equal(res.fire, false);
+    assert.equal(res.exempt, true);
+  } finally {
+    delete process.env.BANK_TOOL_CAP_DIR;
+  }
+});
+

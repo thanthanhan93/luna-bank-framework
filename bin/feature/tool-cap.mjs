@@ -17,6 +17,7 @@ export const CAP_TABLE = {
 
 export const DEFAULT_CAP = 60;
 export const WARN_RATIO = 0.8;
+export const EXEMPT_TOOLS = new Set(['SubagentHandback']);
 
 export function normaliseAgentType(type) {
   if (typeof type !== 'string' || !type) return '';
@@ -45,8 +46,9 @@ export function toolCapDir() {
   return join(homedir(), '.cache', 'luna-bank', 'tool-cap');
 }
 
-export function recordAndCheckToolCall({ agent_id, agent_type, tool_use_id } = {}) {
+export function recordAndCheckToolCall({ agent_id, agent_type, tool_use_id, tool_name } = {}) {
   try {
+    if (tool_name && EXEMPT_TOOLS.has(tool_name)) return { fire: false, exempt: true };
     const aid = safe(agent_id);
     if (!aid) return { fire: false };
 

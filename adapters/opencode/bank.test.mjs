@@ -369,6 +369,7 @@ async function stubPlugin(opt = {}) {
       hook() {},
       get: async ({ sessionID } = {}) => ({
         location: { directory: repo },
+        ...(opt.agentOf?.(sessionID) ? { agent: opt.agentOf(sessionID) } : {}),
         ...(opt.parentOf?.(sessionID) ? { parentID: opt.parentOf(sessionID) } : {}),
       }),
     },
@@ -529,6 +530,23 @@ test('execute.before passes agent_id, agent_type, tool_use_id for child sessions
   assert.equal(mainCall?.input?.agent_type, undefined);
   assert.equal(mainCall?.input?.tool_use_id, undefined);
 }, { parentOf: sid => (sid === 'child-sess' ? 'parent-sess' : undefined) }));
+
+test('execute.before falls back to session.agent and generates tool_use_id when event omits them', () => withMode('allow', async p => {
+  await p.tools['execute.before']({
+    tool: 'shell',
+    sessionID: 'child-sparse',
+    input: { command: 'echo 1' },
+  });
+
+  const captured = p.calls().map(c => ({ args: c.a, input: JSON.parse(c.input) }));
+  const childCall = captured.find(c => c.input?.session_id === 'child-sparse' && c.args.includes('guard'));
+  assert.equal(childCall?.input?.agent_id, 'child-sparse');
+  assert.equal(childCall?.input?.agent_type, 'probe');
+  assert.ok(childCall?.input?.tool_use_id?.startsWith('oc-'));
+}, {
+  parentOf: sid => (sid === 'child-sparse' ? 'parent-sess' : undefined),
+  agentOf: sid => (sid === 'child-sparse' ? 'probe' : undefined),
+}));
 
 // pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
 // opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.

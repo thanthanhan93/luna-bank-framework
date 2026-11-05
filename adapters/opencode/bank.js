@@ -49,7 +49,7 @@ async function setup(ctx) {
     try {
       const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
       dump('session.get', res);
-      if (d) { s = { dir: d, child: !!res.parentID }; sessions.set(sid, s); return s; }
+      if (d) { s = { dir: d, child: !!res.parentID, agent: res.agent }; sessions.set(sid, s); return s; }
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
@@ -81,7 +81,7 @@ async function setup(ctx) {
       dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
       const s = await session(e.sessionID);
       const cwd = s.dir;
-      const childFields = s.child ? { agent_id: e.sessionID, agent_type: e.agent, tool_use_id: e.id } : {};
+      const childFields = s.child ? { agent_id: e.sessionID, agent_type: e.agent || s.agent, tool_use_id: e.id || e.callID || `oc-${Date.now()}-${Math.random()}` } : {};
       verdicts.delete(e.sessionID);
       const [gitOut, guardOut] = await Promise.all([
         tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
