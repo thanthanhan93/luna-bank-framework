@@ -112,6 +112,14 @@ test('add: a fix guard whose command fails in a temporary directory -> exit 2 na
   nothing(bank);
 });
 
+test('add: a guard listing fix among several effects still runs the fix dry-run -> exit 2 on a failing command', async () => {
+  const bank = mkbank();
+  const r = await add(bank, mk({}, { ...FIXFM, effect: ['fix', 'inject'], command: 'false' }));
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.err, /effect fix failed in a temporary directory: exit:1/);
+  nothing(bank);
+});
+
 test('add: a fix guard whose command succeeds in a temporary directory is added', async () => {
   for (const command of ['true', 'echo x > fixture-target']) {
     const bank = mkbank();

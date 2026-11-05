@@ -6,11 +6,12 @@ import { BANK } from '../infra/roots.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readRemoved } from '../entity/guard-removed.mjs';
 import { declProblems, writeGuard, gateOf, readDeclFile } from '../entity/guard-write.mjs';
+import { list } from '../entity/guard-lint.mjs';
 
 // Verify gate: fixtures first; then a fix guard's effect runs once in a fresh temp dir and must not fail.
 export const verifyOf = runFixtures => async guard => {
   const problems = await gateOf(runFixtures)(guard);
-  if (problems.length || guard.fm?.effect !== 'fix') return problems;
+  if (problems.length || !list(guard.fm?.effect).includes('fix')) return problems;
   const dir = mkdtempSync(join(tmpdir(), 'bank-guard-fix-'));
   try {
     const { default: perform } = await import('./guard-effect-fix.mjs'); // lazy: a hot command must not reach a cold feature statically
