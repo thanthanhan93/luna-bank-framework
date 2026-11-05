@@ -16,7 +16,7 @@ const indent = text => {
 };
 const fixtureCount = dir => { try { return readdirSync(join(dir, 'fixtures')).filter(f => f.endsWith('.json')).length; } catch { return 0; } };
 const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors} caps=${t.caps} pending=${t.pending} delivered=${t.delivered}`;
-const silentCounts = t => ` changed=${t.changed} unchanged=${t.unchanged} failed=${t.failed}`;
+const silentCounts = t => ` changed=${t.changed} unchanged=${t.unchanged} ran=${t.ran} failed=${t.failed}`;
 
 export async function showLines(guard, recs, { bank, home = HOME, snapRoot }) {
   const fm = guard.fm ?? {}, effect = String(fm.effect ?? ''), silent = SILENT.includes(effect);

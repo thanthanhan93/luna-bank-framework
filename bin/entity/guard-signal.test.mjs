@@ -102,6 +102,18 @@ test('appendSignal: refuses an empty or invalid record and writes nothing', () =
   assert.equal(existsSync(join(bank, 'work')), false);
 });
 
+test('appendSignal: accepts result ran and writes it; unknown result is rejected', () => {
+  const bank = tmp();
+  const ok = appendSignal({ guard: 'g', version: 'v', kind: 'fire', result: 'ran' }, { bank, project: 'p', sid: 's', now: NOW });
+  assert.equal(ok, true);
+  const sigs = readSignals(bank);
+  assert.equal(sigs.length, 1);
+  assert.equal(sigs[0].result, 'ran');
+
+  const bad = appendSignal({ guard: 'g', version: 'v', kind: 'fire', result: 'bogus' }, { bank, project: 'p', sid: 's', now: NOW });
+  assert.equal(bad, false);
+});
+
 test('appendSignal: accepts every SIGNAL_KINDS entry', () => {
   const bank = tmp();
   for (const kind of SIGNAL_KINDS) assert.equal(appendSignal({ guard: 'g', version: 'v', kind }, { bank, project: 'p', sid: 's', now: NOW }), true, kind);

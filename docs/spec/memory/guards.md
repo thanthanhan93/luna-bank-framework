@@ -121,7 +121,7 @@ Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`,
   - Coverage after removal: the parent instruction still present, or nothing left (parent is a bug or a user order, or the text is gone).
 - **Signal:** per guard, written by the engine (a crashing check is recorded): run counts, fire, error, cap, relay pending or delivered.
   - The fact is kept by name or pointer, never its value.
-  - A silent-effect fire records its effect result `changed`, `unchanged` or `failed`, with outcome evidence by digest or size.
+  - A silent-effect fire records its effect result `changed`, `unchanged`, `ran` or `failed`, with outcome evidence by digest or size. Non-empty fix stdout reaches the agent as a message.
   - Only engine-run guards leave a signal.
 - **Unowned hooks:** `bank check` reports unowned hook registrations in bank-known harness configs (framework `hooks/hooks.json` excluded; permission rules as a count only). `add --import` writes a declaration for one so the engine runs it, and tells the user which registration to delete by hand; bank commands never edit harness config. Import needs a witness, usually a user order.
 

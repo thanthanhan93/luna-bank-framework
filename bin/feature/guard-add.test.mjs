@@ -121,6 +121,13 @@ test('add: a fix guard whose command succeeds in a temporary directory is added'
   }
 });
 
+test('add: add-verify of a path-less fix passes with command :', async () => {
+  const bank = mkbank();
+  const r = await add(bank, mk({}, { ...FIXFM, command: ':' }));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(readGuards(bank)[0].fm.command, ':');
+});
+
 test('add: a lint error -> exit 2, nothing written', async () => {
   const bank = mkbank();
   const noCheck = mk({ check: undefined });

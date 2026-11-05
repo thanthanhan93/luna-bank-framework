@@ -8,7 +8,7 @@ import { isProjectName } from './project.mjs';
 import { WORK_DIR } from './layers.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'cap', 'pending', 'delivered', 'dispatcher'];
-export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
+export const SIGNAL_RESULTS = ['changed', 'unchanged', 'ran', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
 export const signalDir = (bank, project) => join(bank, WORK_DIR, typeof project === 'string' && isProjectName(project) ? project : 'global', 'guards');

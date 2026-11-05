@@ -410,5 +410,27 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(kinds(bank).includes('bad-re:error:bad-regex:match-command'));
 });
 
+T('dispatch: two path-less fixes both run without overlap', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'f1', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash', command: 'x' });
+  addGuard(bank, 'f2', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash', command: 'y' });
+  let called = 0;
+  await go(bank, { ...AFTER, event: { ...AFTER.event, tool_name: 'Bash' } }, { load: fake({ fix: async () => { called++; return { result: 'ran' }; } }) });
+  assert.equal(called, 2);
+  assert.deepEqual(kinds(bank).filter(k => k.endsWith(':fire')).sort(), ['f1:fire', 'f2:fire']);
+  assert.equal(kinds(bank).filter(k => k.includes(':error:overlap')).length, 0);
+});
+
+T('dispatch: a path-less fix whose command prints a line yields a reply whose additionalContext contains <id>: <line> and the log has one fire with effect fix', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'fx', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash', command: 'echo hello' });
+  const r = await go(bank, { ...AFTER, event: { ...AFTER.event, tool_name: 'Bash' } }, { load: fake({ fix: async () => ({ result: 'ran', message: 'skipped: dirty checkout' }) }) });
+  assert.ok(r.reply?.hookSpecificOutput?.additionalContext?.includes('fx: skipped: dirty checkout'), JSON.stringify(r.reply));
+  const sigs = readSignals(bank).filter(s => s.guard === 'fx' && s.kind === 'fire');
+  assert.equal(sigs.length, 1);
+  assert.equal(sigs[0].effect, 'fix');
+  assert.equal(sigs[0].result, 'ran');
+});
+
 
 

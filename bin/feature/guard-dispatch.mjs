@@ -66,9 +66,10 @@ async function act(x, f, load, timeoutMs) {
   if (typeof mod?.default !== 'function') return fail(x, f, 'no-effect:' + f.effect);
   try {
     const out = await mod.default(f, { sid: x.sid, cwd: x.event.cwd || process.cwd(), now: x.now, bank: x.bank, project: proj(x), timeoutMs });
-    const result = ['changed', 'unchanged', 'failed'].includes(out?.result) ? { result: out.result } : {};
+    const result = ['changed', 'unchanged', 'ran', 'failed'].includes(out?.result) ? { result: out.result } : {};
     const detail = evidence(out, result.result);
     rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect, ...result, ...(detail && { detail }) });
+    return out;
   } catch { fail(x, f, 'effect'); }
 }
 
@@ -104,12 +105,16 @@ async function flow(x, targeted, drained, lim) {
   const acts = fires.filter(f => SILENT_EFFECTS.includes(f.effect));
   const skip = fixOverlaps(x, acts.filter(f => f.effect === 'fix'));
   const startMs = Date.now();
-  await Promise.all(acts.filter(f => !skip.has(f)).map(f => {
+  const acted = await Promise.all(acts.filter(f => !skip.has(f)).map(async f => {
     const elapsed = Date.now() - startMs;
     const left = Math.max(0, lim.DISPATCH_TIMEOUT_MS() - elapsed);
-    return act(x, f, x.deps.load ?? EFFECT, left);
+    const out = await act(x, f, x.deps.load ?? EFFECT, left);
+    return { f, out };
   }));
-  const shown = [...fires.filter(f => !SILENT_EFFECTS.includes(f.effect)), ...drained];
+  const fixMessages = acted
+    .filter(({ f, out }) => f.effect === 'fix' && typeof out?.message === 'string' && out.message.trim())
+    .map(({ f, out }) => ({ id: f.id, effect: 'inject', message: out.message.trim(), version: f.version, drained: true }));
+  const shown = [...fires.filter(f => !SILENT_EFFECTS.includes(f.effect)), ...fixMessages, ...drained];
   const first = composeReply(x.m, shown);
   const dropped = new Set();
   for (const { ids: [a, b] } of first.errors) { fail(x, { id: a, version: versionOf(fires, a) }, 'overlap:' + b); fail(x, { id: b, version: versionOf(fires, b) }, 'overlap:' + a); dropped.add(a).add(b); }

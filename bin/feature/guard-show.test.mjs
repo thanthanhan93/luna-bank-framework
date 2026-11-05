@@ -8,7 +8,6 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { showLines, main } from './guard-show.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
-const DAY = '2026-11-02';
 const sig = (guard, kind, extra = {}) => ({ guard, version: 'ffffffff', kind, ...extra });
 
 async function capture(fn) {
@@ -29,7 +28,7 @@ test('show: prints the full block in order: id, scope, behaviour, witness, paren
   const lines = await show(b, 'alpha', readSignals(b));
   const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'parent:', 'event:', 'fact:', 'effect:', 'agent sees fire:', 'cli:', 'created:', 'version:', 'false-positive:', 'tests:', 'counts (all versions):', 'counts v', 'coverage claude:', 'coverage opencode:', 'coverage pi:', 'parent coverage:', 'message:'];
   const at = keys.map(k => lines.findIndex(l => l.startsWith(k)));
-  assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((k, i) => at[i] < 0)));
+  assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((_, i) => at[i] < 0)));
   assert.deepEqual([...at].sort((x, y) => x - y), at);
   assert.equal(lines[0], 'id: alpha');
   assert.ok(lines.includes('witness: one | two'));
@@ -77,7 +76,7 @@ test('show: a silent guard prints agent sees fire: no, the message and changed/f
   await putSignals(b, 'global', [sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'failed' })], { now: NOW });
   const lines = await show(b, 'snap', readSignals(b));
   assert.ok(lines.includes('agent sees fire: no'));
-  assert.ok(lines.includes('counts (all versions): runs=0 fires=2 errors=0 caps=0 pending=0 delivered=0 changed=1 unchanged=0 failed=1'));
+  assert.ok(lines.includes('counts (all versions): runs=0 fires=2 errors=0 caps=0 pending=0 delivered=0 changed=1 unchanged=0 ran=0 failed=1'));
   assert.deepEqual(lines.slice(lines.indexOf('message:')).slice(0, 2), ['message:', '  snapshot message body']);
 });
 

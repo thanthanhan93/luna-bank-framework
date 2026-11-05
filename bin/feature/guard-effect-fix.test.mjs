@@ -68,10 +68,35 @@ test('fix: missing declared path counts as a digest input and is not an error', 
   assert.equal(r.result, 'changed');
 });
 
-test('fix: empty paths -> failed, detail no-paths', async () => {
-  const r = await perform({ id: 'g', command: ':', paths: [] }, ctxOf(mkcwd()));
+test('fix: empty or missing paths -> ran with digest empty string', async () => {
+  const r1 = await perform({ id: 'g', command: ':', paths: [] }, ctxOf(mkcwd()));
+  assert.equal(r1.result, 'ran');
+  assert.equal(r1.digest, '');
+  const r2 = await perform({ id: 'g', command: ':' }, ctxOf(mkcwd()));
+  assert.equal(r2.result, 'ran');
+  assert.equal(r2.digest, '');
+});
+
+test('fix: stdout returned as message when non-empty, capped at 2000 chars', async () => {
+  const r = await perform({ id: 'g', command: 'printf "hello world\\n"' }, ctxOf(mkcwd()));
+  assert.equal(r.result, 'ran');
+  assert.equal(r.message, 'hello world');
+});
+
+test('fix: failed fix returns no message', async () => {
+  const r = await perform({ id: 'g', command: 'printf "hello"; exit 1' }, ctxOf(mkcwd()));
   assert.equal(r.result, 'failed');
-  assert.equal(r.detail, 'no-paths');
+  assert.equal(r.detail, 'exit:1');
+  assert.equal(r.message, undefined);
+});
+
+test('fix: backgrounded grandchild does not hang perform', async () => {
+  const start = Date.now();
+  const r = await perform({ id: 'g', command: 'printf "done\\n"; sleep 5 &' }, ctxOf(mkcwd()));
+  const elapsed = Date.now() - start;
+  assert.equal(r.result, 'ran');
+  assert.equal(r.message, 'done');
+  assert.ok(elapsed < 1500, `elapsed ${elapsed}ms should be ~1s not waiting 5s for sleep`);
 });
 
 test('fix: empty command -> failed, detail no-command', async () => {
@@ -80,9 +105,9 @@ test('fix: empty command -> failed, detail no-command', async () => {
   assert.equal(r.detail, 'no-command');
 });
 
-test('fix: result never carries file content or command output', async () => {
+test('fix: result never carries file content', async () => {
   const cwd = mkcwd(); writeFileSync(join(cwd, 'a.txt'), 'sk-TESTSECRET');
-  const r = await perform({ id: 'g', command: 'echo sk-TESTSECRET', paths: ['a.txt'] }, ctxOf(cwd));
+  const r = await perform({ id: 'g', command: ':', paths: ['a.txt'] }, ctxOf(cwd));
   assert.ok(!JSON.stringify(r).includes('sk-TESTSECRET'));
 });
 

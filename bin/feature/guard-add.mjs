@@ -15,7 +15,7 @@ export const verifyOf = runFixtures => async guard => {
   try {
     const { default: perform } = await import('./guard-effect-fix.mjs'); // lazy: a hot command must not reach a cold feature statically
     const own = guard.fm.paths == null || guard.fm.paths === '' ? [] : [].concat(guard.fm.paths).map(String);
-    const r = await perform({ command: guard.fm.command, paths: own.length ? own : ['.'] }, { cwd: dir });
+    const r = await perform({ command: guard.fm.command, paths: own }, { cwd: dir });
     return r.result === 'failed' ? [`effect fix failed in a temporary directory: ${r.detail}`] : [];
   } catch (e) {
     return [`effect fix failed in a temporary directory: ${e?.message ?? e}`];

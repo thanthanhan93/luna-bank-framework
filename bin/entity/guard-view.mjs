@@ -24,13 +24,13 @@ export function findGuard(guards, id, scope = '') {
 const mine = (recs, id) => recs.filter(r => r && typeof r === 'object' && typeof r.guard === 'string' && r.guard === id);
 
 export function tally(recs, id, version) {
-  const t = { runs: 0, fires: 0, errors: 0, caps: 0, pending: 0, delivered: 0, changed: 0, unchanged: 0, failed: 0, last: '' };
+  const t = { runs: 0, fires: 0, errors: 0, caps: 0, pending: 0, delivered: 0, changed: 0, unchanged: 0, ran: 0, failed: 0, last: '' };
   const kinds = { run: 'runs', error: 'errors', cap: 'caps', pending: 'pending', delivered: 'delivered' };
   for (const r of mine(Array.isArray(recs) ? recs : [], id)) {
     if (version !== undefined && (r.version || '?') !== version) continue;
     if (r.kind === 'fire') {
       t.fires++;
-      if (r.result === 'changed' || r.result === 'unchanged' || r.result === 'failed') t[r.result]++;
+      if (['changed', 'unchanged', 'ran', 'failed'].includes(r.result)) t[r.result]++;
       if (typeof r.ts === 'string' && r.ts > t.last) t.last = r.ts;
     } else if (kinds[r.kind]) t[kinds[r.kind]]++;
   }
@@ -75,7 +75,7 @@ export function cliCoverage(guard, cli, cov) {
   const fm = guard.fm, events = eventsOf(fm);
   const paths = events.map(e => effectPath(e, fm?.effect, cli));
   if (clisOf(fm).includes(cli) && paths.some(p => p !== 'none')) {
-    const late = events.filter((e, i) => paths[i] === 'late');
+    const late = events.filter((_, i) => paths[i] === 'late');
     return { runs: true, line: late.length ? `${cli}: runs, arrives after the action on ${late.join(', ')}` : `${cli}: runs` };
   }
   const why = clisOf(fm).includes(cli) ? `no path for ${fm?.effect} on ${events.join(', ')}` : 'excluded by cli field';

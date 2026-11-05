@@ -30,20 +30,35 @@ const digestOf = (paths, cwd) => sha(paths.map(p => { const abs = isAbsolute(p) 
 
 function runCommand(command, cwd, timeoutMs) {
   return new Promise(done => {
-    let child, timer, settled = false;
-    const finish = v => {
+    let child, timer, graceTimer, settled = false;
+    let stdoutBuf = '';
+    const finish = (status, stdout = '') => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(graceTimer);
       if (child?.pid) activeGroups.delete(child.pid);
-      done(v);
+      done({ status, stdout });
     };
     try {
-      child = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: 'ignore' });
+      child = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
       if (child.pid) activeGroups.add(child.pid);
     } catch { return finish('spawn'); }
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      if (stdoutBuf.length < 2000) stdoutBuf = (stdoutBuf + chunk).slice(0, 2000);
+    });
     child.on('error', () => finish('spawn'));
-    child.on('close', code => finish(code === 0 ? 'ok' : `exit:${code}`));
+    // A detached grandchild holding stdout must not cause perform to hang:
+    // resolve on the direct child's exit plus a short grace (100ms) for stdout flush.
+    child.on('exit', code => {
+      const status = code === 0 ? 'ok' : `exit:${code}`;
+      graceTimer = setTimeout(() => finish(status, stdoutBuf), 100);
+    });
+    child.on('close', code => {
+      const status = code === 0 ? 'ok' : `exit:${code}`;
+      finish(status, stdoutBuf);
+    });
     timer = setTimeout(() => {
       try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
       finish('timeout');
@@ -54,12 +69,15 @@ function runCommand(command, cwd, timeoutMs) {
 export default async function perform(fire, ctx = {}) {
   const command = fire?.command, paths = fire?.paths;
   if (typeof command !== 'string' || !command.trim()) return { result: 'failed', digest: '', detail: 'no-command' };
-  if (!Array.isArray(paths) || paths.length === 0) return { result: 'failed', digest: '', detail: 'no-paths' };
+  const hasPaths = Array.isArray(paths) && paths.length > 0;
   const cwd = ctx.cwd || process.cwd();
-  const before = digestOf(paths, cwd);
+  const before = hasPaths ? digestOf(paths, cwd) : '';
   const timeoutMs = typeof ctx.timeoutMs === 'number' && ctx.timeoutMs > 0 ? Math.min(fixTimeoutMs(), ctx.timeoutMs) : fixTimeoutMs();
-  const outcome = await runCommand(command, cwd, timeoutMs);
-  const after = digestOf(paths, cwd);
-  if (outcome !== 'ok') return { result: 'failed', digest: after, detail: outcome };
-  return { result: after === before ? 'unchanged' : 'changed', digest: after };
+  const { status, stdout } = await runCommand(command, cwd, timeoutMs);
+  const after = hasPaths ? digestOf(paths, cwd) : '';
+  if (status !== 'ok') return { result: 'failed', digest: after, detail: status };
+  const trimmed = stdout.trim();
+  const message = trimmed ? { message: trimmed } : {};
+  if (!hasPaths) return { result: 'ran', digest: '', ...message };
+  return { result: after === before ? 'unchanged' : 'changed', digest: after, ...message };
 }
