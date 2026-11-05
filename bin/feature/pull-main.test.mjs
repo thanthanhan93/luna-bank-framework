@@ -98,11 +98,12 @@ test('pull-main: a main checkout on another branch says which branch it pulled',
 });
 
 test('pull-main: local probes use gitMs (BANK_GIT_TIMEOUT_MS)', () => {
-  const { wt } = fixture();
+  fixture();
   const src = readFileSync(new URL('./pull-main.mjs', import.meta.url).pathname, 'utf8');
   assert.ok(/LOCAL_MS\s*=\s*(?:gitMs\b|\(\)\s*=>\s*gitMs\(\))/.test(src), 'LOCAL_MS must delegate to gitMs');
   assert.doesNotMatch(src, /LOCAL_MS\s*=\s*\(\)\s*=>\s*Number\(process\.env\.BANK_GIT_TIMEOUT_MS\)\s*\|\|\s*5000/);
 });
+
 
 test('pullMainNow: clean main behind origin pulls detached and fast-forwards', async () => {
   const { pullMainNow } = await import('./pull-main.mjs');
@@ -137,13 +138,14 @@ test('pullMainNow: detached HEAD leaves checkout unchanged with note', async () 
 
 test('pullMainNow: returns within local probe time independent of BANK_PULL_TIMEOUT_MS', async () => {
   const { pullMainNow } = await import('./pull-main.mjs');
-  const { main, wt } = fixture();
+  const { wt } = fixture();
   const start = Date.now();
   const out = pullMainNow(wt);
   const elapsed = Date.now() - start;
   assert.match(out, /pulling main in the main checkout/);
   assert.ok(elapsed < 2000, `pullMainNow took ${elapsed}ms, should return immediately without waiting for pull`);
 });
+
 
 test('pullMainNow: bare repo prints nothing', async () => {
   const { pullMainNow } = await import('./pull-main.mjs');
@@ -169,11 +171,12 @@ test('pull-main bank guard declaration adds cleanly and appears in guard list', 
 });
 
 test('bank pull-main --now runs pullMainNow from process.cwd() via CLI', () => {
-  const { main, wt } = fixture();
+  const { wt } = fixture();
   const r = spawnSync('node', [SCRIPT, 'pull-main', '--now'], { cwd: wt, encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /pulling main in the main checkout/);
 });
+
 
 
 
