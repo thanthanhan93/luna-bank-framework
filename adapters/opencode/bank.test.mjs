@@ -356,21 +356,33 @@ if (a[0] === 'guard') {
 `;
 
 // Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
-async function stubPlugin() {
+async function stubPlugin(opt = {}) {
   const root = t();
   mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
   writeFileSync(join(root, 'bin/bank.mjs'), STUB);
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
   const log = process.env.STUB_LOG, tools = {}, perms = {};
-  await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+  await plugin.setup({
+    location: { directory: repo },
+    session: {
+      hook() {},
+      get: async ({ sessionID } = {}) => ({
+        location: { directory: repo },
+        ...(opt.parentOf?.(sessionID) ? { parentID: opt.parentOf(sessionID) } : {}),
+      }),
+    },
+    tool: { hook: (n, f) => { tools[n] = f; } },
+    permission: { hook: (n, f) => { perms[n] = f; } },
+    event: { subscribe: async function* () {} },
+  });
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   return { tools, perms, calls };
 }
-async function withMode(mode, fn) {
+async function withMode(mode, fn, opt) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = mode; process.env.STUB_LOG = join(t(), 'log');
-  try { return await fn(await stubPlugin()); }
+  try { return await fn(await stubPlugin(opt)); }
   finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 }
 const exec = (p, tool, input, sid = REC_SID) => p.tools['execute.before']({ tool, sessionID: sid, input });
@@ -485,6 +497,38 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   await exec(p, 'read', { filePath: '/x' });
   assert.equal(p.calls().length, 1);
 }));
+
+test('execute.before passes agent_id, agent_type, tool_use_id for child sessions and omits them for main session', () => withMode('allow', async p => {
+  // Note: opencode 2.1.0 tool.execute.before passes { tool, sessionID, agent, id, input }
+  // (unrecorded event in fixtures/: agent and id fields from binary probe trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input}))
+
+  await p.tools['execute.before']({
+    tool: 'read',
+    sessionID: 'child-sess',
+    agent: 'critic',
+    id: 'call-123',
+    input: { path: 'a.txt' },
+  });
+
+  await p.tools['execute.before']({
+    tool: 'read',
+    sessionID: 'main-sess',
+    agent: 'default',
+    id: 'call-456',
+    input: { path: 'b.txt' },
+  });
+
+  const captured = p.calls().map(c => ({ args: c.a, input: JSON.parse(c.input) }));
+  const childCall = captured.find(c => c.input?.session_id === 'child-sess' && c.args.includes('guard'));
+  assert.equal(childCall?.input?.agent_id, 'child-sess');
+  assert.equal(childCall?.input?.agent_type, 'critic');
+  assert.equal(childCall?.input?.tool_use_id, 'call-123');
+
+  const mainCall = captured.find(c => c.input?.session_id === 'main-sess' && c.args.includes('guard'));
+  assert.equal(mainCall?.input?.agent_id, undefined);
+  assert.equal(mainCall?.input?.agent_type, undefined);
+  assert.equal(mainCall?.input?.tool_use_id, undefined);
+}, { parentOf: sid => (sid === 'child-sess' ? 'parent-sess' : undefined) }));
 
 // pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
 // opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.
