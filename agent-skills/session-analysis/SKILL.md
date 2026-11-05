@@ -1,6 +1,6 @@
 ---
 name: session-analysis
-description: The user asks why a Claude Code session cost so much, or wants its cost, context or waste measured. Use to compute the 9 signals per agent by script, then explain the flagged agents.
+description: The user asks why one or more Claude Code sessions cost so much, or wants their cost, context use or waste measured. Use to compute the signals per agent by script, then explain the flagged agents.
 ---
 
 # Session analysis
