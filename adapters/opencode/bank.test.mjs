@@ -486,8 +486,6 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   assert.equal(p.calls().length, 1);
 }));
 
-const execAfter = (p, tool, input, result, sid = REC_SID) => p.tools['execute.after']({ tool, sessionID: sid, input, result });
-
 test('guard run after-tool: execute.after invokes guard run after-tool with PostToolUse payload', () => withMode('allow', async p => {
   const fxAfter = fx('hook.tool.execute.after');
   await p.tools['execute.after'](fxAfter);

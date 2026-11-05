@@ -18,7 +18,7 @@ export const COMMANDS = [
     ],
     load: () => import('./cmd/guard.mjs'),
   },
-  { name: 'pull-main', help: ['pull-main < hook.json'], load: () => import('./cmd/pull-main.mjs') },
+  { name: 'pull-main', help: ['pull-main < hook.json', 'pull-main --now'], load: () => import('./cmd/pull-main.mjs') },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|add|claim|release|rename|drop|done [--project p]'], load: () => import('./cmd/backlog.mjs') },
   { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },
