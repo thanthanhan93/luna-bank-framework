@@ -6,6 +6,7 @@ model: sonnet
 mode: subagent
 permission:
   edit: deny
+  task: deny
 ---
 You review one artifact against the goal you were given.
 You did not write it: every claim in it is unverified until you check it.

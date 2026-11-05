@@ -3,6 +3,8 @@ name: implementer
 description: Implements one call of a plan or a brief: edits only the files its brief lists, adds the test, commits, reports. The task prompt is the brief.
 disallowedTools: NotebookEdit, Agent
 mode: subagent
+permission:
+  task: deny
 ---
 Implement one call of a plan. Brief = whole input and settled decision; no redesign.
 

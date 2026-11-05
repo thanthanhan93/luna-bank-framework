@@ -30,7 +30,7 @@ Every change replaces or removes a line; none adds an exception that lengthens a
    After a block, main never resumes the capped agent: the remainder is a new task under the delegation threshold.
    Built in its own backlog item, not in this PR.
 4. **No subagent spawns a subagent** (ticket 07).
-   `Agent` goes into `disallowedTools` of the six agent files; whether `curate-drafter` may spawn is decided in `fix-curate-agent-failures`.
+   `Agent` goes into `disallowedTools` (read by Claude Code) and `task: deny` into `permission` (read by opencode, which ignores `disallowedTools`) of the six agent files; whether `curate-drafter` may spawn is decided in `fix-curate-agent-failures`.
 5. **Delegation threshold goes from 4 to 5 tool calls** (ticket 08).
    Measured over 30 days: boot of one spawn is 10.5K-17.4K eq, about 1.1 main turns; a median spawn equals 4.9 (`Explore`) to 8.2 (`luna-bank:critic`) main tool calls.
    The break-even ignores the context an inline result leaves in main, so 5 sits at the bottom of the measured range.
@@ -45,15 +45,15 @@ Every change replaces or removes a line; none adds an exception that lengthens a
 | `agents/critic.md` | 28 | `Output ≤20 lines:` becomes `Output ≤15 lines, as your final message (no code dumps, no account of the journey):`; UNVERIFIED is already required at :26 |
 | `agent-skills/orchestrate/SKILL.md` | 28 | Delete `Every subagent prompt states output format and size (≤15 lines, file:line, no code dumps).` |
 | `agent-skills/subagent-delegation/SKILL.md` | 20 | `When an agent is stuck, read where it stalled and send concrete feedback (file order, time box) before killing it.` becomes `When an agent stops at its tool-call cap, its report says what remains: route the remainder as a new task under the CLAUDE.md delegation threshold; never resume the capped agent.` |
-| `agents/researcher.md`, `agents/implementer.md`, `agents/critic.md`, `agent-skills/curate/agents/curate-drafter.md`, `curate-extractor.md`, `curate-writer.md` | 4 | Add `Agent` to `disallowedTools` |
+| `agents/researcher.md`, `agents/implementer.md`, `agents/critic.md`, `agent-skills/curate/agents/curate-drafter.md`, `curate-extractor.md`, `curate-writer.md` | 4 | Add `Agent` to `disallowedTools`; add `task: deny` under `permission:` (new block in `implementer` and the three curate files) |
 
 Outside the repo, done when PR 1 merges: `~/.claude/CLAUDE.md:8` `≤4 tool calls` becomes `≤5 tool calls`.
 After merge: skills are live through the symlink; agent files need `bank setup` (plugin cache).
 
 ## Before merge (live smoke)
 
-- Spawn `luna-bank:researcher` from a worktree session and ask it to spawn an agent: `disallowedTools: Agent` must refuse it.
-- Run one `/curate` dry path far enough to show the curate agents still start with `Agent` disallowed.
+- Done 2026-11-05: throwaway agents on both CLIs, then the edited `researcher` and `implementer` files. Claude Code with `disallowedTools: Agent` had no Agent tool. opencode v2.2.5 spawned despite `disallowedTools: Agent` and refused with `permission: task: deny`.
+- Skipped by the user: a `/curate` run to show the curate agents still start.
 
 ## Later
 
@@ -62,8 +62,8 @@ After merge: skills are live through the symlink; agent files need `bank setup` 
 
 ## Not checked
 
-- `disallowedTools: Agent` blocking a spawn (docs only; the smoke above checks it).
-- opencode: `disallowedTools` is a Claude Code field; whether opencode needs its own `permission` entry to stop a subagent spawning is not read.
+- `critic` and the three curate files were not probed one by one; they carry the same two keys as the probed files.
+- The opencode tool name `Task` may differ in another opencode version; probed on v2.2.5 only.
 - Whether `/curate` relies on `curate-drafter` spawning (agent definitions read, `agent-skills/curate/` skill not read); one depth-2 spawn by the drafter was observed.
 
 ## Rejected

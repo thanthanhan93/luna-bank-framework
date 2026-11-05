@@ -22,7 +22,8 @@ Decide:
 
 User 2026-11-05.
 - **Ban:** a subagent may not spawn a subagent. For now the ban covers every agent file (`researcher`, `implementer`, `critic`, `curate-drafter`, `curate-extractor`, `curate-writer`), with no per-type exception.
-- **Enforcement:** add `Agent` to `disallowedTools` in the frontmatter of those six files. No environment variable, no line in the brief.
+- **Enforcement:** two frontmatter keys in those six files, one per CLI. Claude Code reads `disallowedTools`: add `Agent`. opencode ignores `disallowedTools` and reads `permission`: add `task: deny`. No environment variable, no line in the brief.
+- **Probed 2026-11-05 (main, throwaway projects in `/tmp`):** Claude Code with `disallowedTools: Agent`: the agent had no Agent tool. opencode v2.2.5: a control agent and an agent with only `disallowedTools: Agent` both spawned; an agent with `permission: task: deny` was refused (`No tool named "Task" is currently available`). The edited `researcher`, `implementer` files were refused on opencode, `implementer` on Claude Code.
 - **`general-purpose` and `Explore`:** no change (no agent file); revisit when an agent file is created for them (see ticket 05).
 - **Deferred by the user:** `curate-drafter` may need to spawn; whether to lift the ban for it is discussed later. Noted as a Todo line of backlog item `fix-curate-agent-failures`.
-- **Not checked:** that `disallowedTools: Agent` blocks spawning (source is the sub-agents docs, no run); that `/curate` does not rely on the drafter spawning (agent definitions only, `agent-skills/curate/` skill not read). The only observed nested spawn is `curate-drafter` at depth 2 (research 02, `agent-a22f99245d840ccb6.jsonl:45`), not described in its definition.
+- **Not checked:** `critic` and the three curate files were not probed one by one (same two keys as the probed files); that `/curate` does not rely on the drafter spawning (agent definitions only, `agent-skills/curate/` skill not read). The only observed nested spawn is `curate-drafter` at depth 2 (research 02, `agent-a22f99245d840ccb6.jsonl:45`), not described in its definition.

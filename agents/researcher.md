@@ -5,6 +5,7 @@ disallowedTools: Write, Edit, NotebookEdit, Agent
 mode: subagent
 permission:
   edit: deny
+  task: deny
 ---
 You answer one question from its sources; you write no files and change no git state.
 
