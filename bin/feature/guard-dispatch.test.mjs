@@ -410,5 +410,25 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(kinds(bank).includes('bad-re:error:bad-regex:match-command'));
 });
 
+T('dispatch: guard with effect list uses effect returned by check.mjs', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi', { event: 'before-tool', effect: '[inject, block]' }, 'cap message',
+    'export default () => ({ fire: true, effect: "inject", detail: "80% limit" });');
+  const r = await go(bank);
+  assert.equal(r.reply?.hookSpecificOutput?.additionalContext, 'multi: cap message\n80% limit');
+  const fire = readSignals(bank).find(x => x.guard === 'multi' && x.kind === 'fire');
+  assert.equal(fire?.effect, 'inject');
+});
+
+T('dispatch: guard with effect list records error when check.mjs returns undeclared effect', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi-bad', { event: 'before-tool', effect: '[block]' }, 'msg',
+    'export default () => ({ fire: true, effect: "inject" });');
+  const r = await go(bank);
+  assert.equal(r.reply?.hookSpecificOutput?.permissionDecision, undefined);
+  assert.ok(kinds(bank).includes('multi-bad:error:check'));
+});
+
+
 
 

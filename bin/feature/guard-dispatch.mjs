@@ -27,11 +27,11 @@ function rec(x, r) {
 }
 const fail = (x, g, detail) => rec(x, { guard: g.id, version: g.version, kind: 'error', detail });
 
-function fireOf(g, d, event) {
+function fireOf(g, d, event, chosenEffect) {
   const fm = g.fm, body = String(g.body ?? '').trim();
   const own = list(fm.paths), file = event.tool_input?.file_path;
   return {
-    id: g.id, effect: String(fm.effect), version: g.version,
+    id: g.id, effect: chosenEffect, version: g.version,
     message: d.detail ? `${body}\n${d.detail}` : body,
     paths: own.length ? own : typeof file === 'string' ? [file] : [],
     command: fm.command, rewrite: d.rewrite,
@@ -42,13 +42,19 @@ async function step(x, g, decide, timeoutMs) {
   try {
     rec(x, { guard: g.id, version: g.version, kind: 'run' });
     if (!g.fm) return fail(x, g, 'unreadable');
-    if (!EFFECTS.includes(String(g.fm.effect))) return fail(x, g, 'unknown-effect');
+    const declaredEffects = list(g.fm.effect);
+    if (!declaredEffects.length || !declaredEffects.every(e => EFFECTS.includes(e))) return fail(x, g, 'unknown-effect');
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
     const d = await decide(g, x.event, { timeoutMs });
     if (d.error) return fail(x, g, 'check');
-    return d.fire ? fireOf(g, d, x.event) : null;
+    if (!d.fire) return null;
+    const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);
+    if (!chosenEffect || !declaredEffects.includes(chosenEffect) || !EFFECTS.includes(chosenEffect)) {
+      return fail(x, g, 'check');
+    }
+    return fireOf(g, d, x.event, chosenEffect);
   } catch { return fail(x, g, 'crash'); }
 }
 
@@ -124,7 +130,7 @@ async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
   catch { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); return { reply: null, wrote: x.wrote }; }
-  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (!EFFECTS.includes(String(g.fm.effect)) || effectPath(x.m, String(g.fm.effect), x.cli) !== 'none')));
+  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (!list(g.fm.effect).every(e => EFFECTS.includes(e)) || list(g.fm.effect).some(e => effectPath(x.m, e, x.cli) !== 'none'))));
   const lim = await LIM();
   let drained = [];
   if (x.m === 'prompt-submit' && x.event.session_id) {

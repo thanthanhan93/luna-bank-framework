@@ -230,3 +230,24 @@ test('runFixtures: a check.mjs guard with a count rule', async () => {
   });
   assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
 });
+
+test('decide: check.mjs returning {fire: true, effect: "inject", detail} forwards effect', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, effect: "inject", detail: "warn" });');
+  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: true, effect: 'inject', detail: 'warn' });
+});
+
+test('decide: check.mjs returning invalid effect shape -> error bad-return', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, effect: 123 });');
+  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: false, error: 'bad-return' });
+});
+
+test('runFixtures: passes fixture env to child process', async () => {
+  const check = 'export default () => ({ fire: process.env.TEST_FX_FIRE === "1" });';
+  const g = mk({}, check, {
+    'test-fire.json': { expect: 'fire', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '1' } },
+    'test-pass.json': { expect: 'pass', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '0' } },
+  });
+  const res = await runFixtures(g);
+  assert.equal(res.pass, true, res.failed?.join(', '));
+});
+

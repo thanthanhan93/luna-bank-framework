@@ -34,12 +34,13 @@ process.exit(0);
 
 const clean = s => one(redact(String(s))).slice(0, 200);
 
-function runChild(path, dir, event, timeoutMs) {
+function runChild(path, dir, event, timeoutMs, extraEnv = {}) {
   return new Promise(resolve => {
     let done = false, timer, child;
     const settle = r => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
     try {
-      child = spawn(process.execPath, ['--input-type=module', '-e', RUNNER, path], { cwd: dir, detached: true, stdio: ['pipe', 'ignore', 'ignore', 'pipe'] });
+      const env = { ...process.env, ...extraEnv };
+      child = spawn(process.execPath, ['--input-type=module', '-e', RUNNER, path], { cwd: dir, detached: true, env, stdio: ['pipe', 'ignore', 'ignore', 'pipe'] });
     } catch { return settle({ spawnError: true }); }
     const chunks = [];
     child.on('error', () => settle({ spawnError: true }));
@@ -61,7 +62,9 @@ function normalise(v) {
   if (!isObj(v) || typeof v.fire !== 'boolean') return { fire: false, error: 'bad-return' };
   if (v.detail !== undefined && typeof v.detail !== 'string') return { fire: false, error: 'bad-return' };
   if (v.rewrite !== undefined && !isObj(v.rewrite)) return { fire: false, error: 'bad-return' };
+  if (v.effect !== undefined && (typeof v.effect !== 'string' || !v.effect)) return { fire: false, error: 'bad-return' };
   const r = { fire: v.fire };
+  if (v.effect !== undefined) r.effect = v.effect;
   if (v.detail !== undefined) r.detail = clean(v.detail);
   if (v.rewrite !== undefined) r.rewrite = v.rewrite;
   return r;
@@ -71,7 +74,7 @@ const parseLine = out => {
   try { const o = JSON.parse(String(out).trim().split('\n').pop()); return isObj(o) ? o : null; } catch { return null; }
 };
 
-export async function decide(guard, event, { timeoutMs = checkTimeoutMs() } = {}) {
+export async function decide(guard, event, { timeoutMs = checkTimeoutMs(), env = {} } = {}) {
   try {
     const fm = guard?.fm;
     const bad = matchError(fm);
@@ -79,7 +82,7 @@ export async function decide(guard, event, { timeoutMs = checkTimeoutMs() } = {}
     if (!matchGuard(fm, event)) return { fire: false };
     const path = join(guard.dir, CHECK_FILE);
     if (!existsSync(path) && existsSync(guard.dir)) return hasMatch(fm) ? { fire: true } : { fire: false, error: 'no-fact-reading' };
-    const r = await runChild(path, guard.dir, event, timeoutMs);
+    const r = await runChild(path, guard.dir, event, timeoutMs, env);
     if (r.spawnError) return { fire: false, error: 'spawn' };
     if (r.timedOut) return { fire: false, error: 'timeout' };
     const o = parseLine(r.out);
@@ -108,7 +111,8 @@ export async function runFixtures(guard) {
       try { f = readJson(join(guard.dir, 'fixtures', n)); } catch { failed.push(name); continue; }
       if (!isObj(f) || !['fire', 'pass'].includes(f.expect) || !isObj(f.event)) { failed.push(name); continue; }
       if (f.expect === 'fire') fires++; else passes++;
-      const r = await decide(guard, f.event);
+      const env = isObj(f.env) ? f.env : {};
+      const r = await decide(guard, f.event, { env });
       if (r.error || r.fire !== (f.expect === 'fire')) failed.push(name);
     }
     if (!fires) failed.push('missing-fire');
