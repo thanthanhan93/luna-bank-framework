@@ -1,0 +1,56 @@
+{
+  "scope": "global",
+  "id": "tool-call-cap",
+  "fm": {
+    "id": "tool-call-cap",
+    "behaviour": "warn and block subagents exceeding per-type tool call cap",
+    "fact": "subagent tool call counter by agent_id",
+    "parent": "docs/proposals/2026-11-05-subagent-management.md decision 3",
+    "source": "user order 2026-11-05 \"claim task và thực hiện feat-tool-call-cap-guard\"",
+    "created": "2026-11-05",
+    "event": "before-tool",
+    "effect": ["inject", "block"]
+  },
+  "body": "subagent tool-call budget",
+  "check": "import { pathToFileURL } from 'node:url';\nimport { join } from 'node:path';\n\nexport default async function (event) {\n  if (!event?.agent_id) return { fire: false };\n  const fw = process.env.BANK_FRAMEWORK || join(process.env.HOME || '', '.config', 'luna-bank', 'framework');\n  let mod;\n  try {\n    mod = await import(pathToFileURL(join(fw, 'bin', 'feature', 'tool-cap.mjs')).href);\n  } catch {\n    return { fire: false };\n  }\n  return mod.recordAndCheckToolCall({\n    agent_id: event.agent_id,\n    agent_type: event.agent_type,\n    tool_use_id: event.tool_use_id,\n  });\n}\n",
+  "fixtures": [
+    {
+      "name": "main-session-pass",
+      "expect": "pass",
+      "event": {
+        "tool_name": "Bash",
+        "tool_input": { "command": "ls" }
+      }
+    },
+    {
+      "name": "subagent-under-cap-pass",
+      "expect": "pass",
+      "event": {
+        "agent_id": "fixture-agent-pass-1",
+        "agent_type": "fixture-high-cap",
+        "tool_use_id": "fx-call-pass-1",
+        "tool_name": "Bash",
+        "tool_input": { "command": "ls" }
+      },
+      "env": {
+        "BANK_TOOL_CAP_DIR": "/tmp/bank-fixture-cap-pass",
+        "BANK_TOOL_CAP_TABLE": "{\"fixture-high-cap\": 100}"
+      }
+    },
+    {
+      "name": "subagent-cap-1-fire",
+      "expect": "fire",
+      "event": {
+        "agent_id": "fixture-agent-fire-1",
+        "agent_type": "fixture-cap-1",
+        "tool_use_id": "fx-call-fire-1",
+        "tool_name": "Bash",
+        "tool_input": { "command": "ls" }
+      },
+      "env": {
+        "BANK_TOOL_CAP_DIR": "/tmp/bank-fixture-cap-fire",
+        "BANK_TOOL_CAP_TABLE": "{\"fixture-cap-1\": 1}"
+      }
+    }
+  ]
+}
