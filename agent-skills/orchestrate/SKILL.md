@@ -25,7 +25,6 @@ Reply = state change only. Progress: one line per event - what finished, what st
 Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
 Non-default model (alternates, 9router, Lumen, agent-name mapping): read `references/models.md`.
 opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. These refs are Lumen-backed: need an active Lumen work context (`gpt-5.6-luna`/`gpt-5.6-terra` also exist as `jet-helix/openai/*` - not Lumen-backed, do not use).
-Every subagent prompt states output format and size (≤15 lines, `file:line`, no code dumps).
 
 ## Loop per request
 
