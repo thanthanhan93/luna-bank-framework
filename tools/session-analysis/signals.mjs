@@ -4,6 +4,8 @@
 // Thresholds are machine-independent but tunable: one owner here, env override per coding standards.
 export const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000); // cache write above this = a cache rewrite
 export const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5); // a Bash command repeated within this many Bash calls
+export const HIGH_CTX = Number(process.env.SA_HIGH_CTX || 150000); // a call above this context is a high-context call
+export const CHARS_PER_TOKEN = 4; // estimate for tool_result text, which carries no usage
 // Commands that poll or inspect state: repeating them without an edit is waiting, not waste.
 export const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch)\b|gh(?:-axi)? (?:pr|run) (?:view|checks|list)\b|wc\b|cat\b|tail\b|head\b)/;
 
@@ -63,11 +65,29 @@ export function stoppedIds(records) {
   return toolUses(records).filter(c => c.name === 'TaskStop' && c.input?.task_id).map(c => String(c.input.task_id));
 }
 
+// Auto or manual compactions: records carrying compactMetadata (one per compact boundary).
+export function compacts(records) {
+  return records.filter(e => e.compactMetadata).length;
+}
+
+// Subagent reports this agent received: count and estimated tokens of Agent/Task tool results.
+export function agentOutput(records) {
+  const ids = new Set(toolUses(records).filter(c => c.name === 'Agent' || c.name === 'Task').map(c => c.id));
+  let n = 0, chars = 0;
+  for (const e of records) if (e.type === 'user' && Array.isArray(e.message?.content))
+    for (const c of e.message.content) if (c.type === 'tool_result' && ids.has(c.tool_use_id)) {
+      n++;
+      const v = c.content;
+      chars += typeof v === 'string' ? v.length : Array.isArray(v) ? v.reduce((s, x) => s + (typeof x.text === 'string' ? x.text.length : 0), 0) : 0;
+    }
+  return { reports: n, tokens: Math.round(chars / CHARS_PER_TOKEN) };
+}
+
 // All transcript-only signals for one agent file. cost/served are filled by the router join.
 export function analyse(records) {
   const cs = calls(records);
   const uses = toolUses(records);
-  let cumulative = 0, cacheRead = 0, rewrites = 0, rewriteTokens = 0, maxCtx = 0, output = 0;
+  let cumulative = 0, cacheRead = 0, rewrites = 0, rewriteTokens = 0, maxCtx = 0, output = 0, highCalls = 0, highTokens = 0;
   const models = {};
   for (const c of cs) {
     const ctx = ctxOf(c.usage);
@@ -75,6 +95,7 @@ export function analyse(records) {
     cacheRead += c.usage.cache_read_input_tokens || 0;
     output += c.usage.output_tokens || 0;
     if (ctx > maxCtx) maxCtx = ctx;
+    if (ctx > HIGH_CTX) { highCalls++; highTokens += ctx; }
     const cw = c.usage.cache_creation_input_tokens || 0;
     if (cw > REWRITE_MIN) { rewrites++; rewriteTokens += cw; }
     models[c.model] = (models[c.model] || 0) + 1;
@@ -90,6 +111,10 @@ export function analyse(records) {
     rereads: rereads(uses),
     reruns: reruns(uses),
     toolErrors: toolErrors(records),
+    highCalls,
+    highTokens,
+    compacts: compacts(records),
+    agentOutput: agentOutput(records),
     transcriptModels: models,
     firstPrompt: firstPrompt(records),
   };

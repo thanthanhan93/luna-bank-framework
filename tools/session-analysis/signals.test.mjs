@@ -38,6 +38,28 @@ test('reruns counts a repeated command with no edit between, skips waits and edi
   assert.equal(reruns([b('cd /w && git status'), b('cd /w && git status')]), 0);
 });
 
+test('high-context calls count calls above the threshold and sum their context', () => {
+  const r = analyse([
+    call('a', 't', { cache_read_input_tokens: 160000, output_tokens: 1 }),
+    call('b', 't', { cache_read_input_tokens: 100000, output_tokens: 1 }),
+  ]);
+  assert.equal(r.highCalls, 1);
+  assert.equal(r.highTokens, 160000);
+});
+
+test('compacts counts compact boundaries', () => {
+  assert.equal(analyse([{ type: 'system', compactMetadata: { trigger: 'auto' } }]).compacts, 1);
+});
+
+test('agentOutput estimates tokens of Agent tool results only', () => {
+  const r = analyse([
+    call('a', 't', { output_tokens: 1 }, [{ type: 'tool_use', id: 'x', name: 'Agent', input: {} }, { type: 'tool_use', id: 'y', name: 'Read', input: {} }]),
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: [{ type: 'text', text: 'a'.repeat(400) }] }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'y', content: 'b'.repeat(4000) }] } },
+  ]);
+  assert.deepEqual(r.agentOutput, { reports: 1, tokens: 100 });
+});
+
 test('toolErrors counts is_error tool results', () => {
   assert.equal(analyse([err(), err()]).toolErrors, 2);
 });

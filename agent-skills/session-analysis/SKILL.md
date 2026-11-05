@@ -21,6 +21,9 @@ node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/tools/session-analy
 | served | model 9router served (combo member); information, never a finding |
 | cumulative | context summed over every call: input + cache read + cache write |
 | max ctx | largest single call |
+| high ctx | calls above `SA_HIGH_CTX` (150k) and their summed context: cost a fresh session would avoid |
+| compacts | compactions; the agent ran past its window and loses what it read |
+| agent reports | subagent reports received and their estimated tokens (chars / 4); they stay in this context to the end |
 | cache hit | cache read / cumulative |
 | rewrites | calls whose cache write exceeds `SA_REWRITE_MIN` (40k): cache expired or model switched |
 | reads/files (top) | Read calls / distinct files; the most re-read file when read more than 3 times |
