@@ -277,13 +277,11 @@ test('hooks.json: PreToolUse runs git-guard on Bash, then the dispatcher on ever
   assert.deepEqual(hookNames(groups[1]), [claudeRun('before-tool')]);
 });
 
-test('hooks.json: PostToolUse runs pull-main on Bash, then the dispatcher on every tool', () => {
+test('hooks.json: PostToolUse runs only the guard dispatcher on every tool', () => {
   const groups = hooksOf('PostToolUse');
-  assert.equal(groups.length, 2);
-  assert.equal(groups[0].matcher, 'Bash');
-  assert.deepEqual(hookNames(groups[0]), ['pull-main']);
-  assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
-  assert.deepEqual(hookNames(groups[1]), [claudeRun('after-tool')]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[0]), [claudeRun('after-tool')]);
 });
 
 test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {

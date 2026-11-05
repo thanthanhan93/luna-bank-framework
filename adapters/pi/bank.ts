@@ -224,13 +224,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     } catch (e) { console.error('bank: input:', e instanceof Error ? e.message : e); return undefined; }
   });
 
-  // tool_result does two things. Pull main after a PR merge: on bash, `bank.mjs pull-main` fast-forwards the main checkout (it filters for `gh pr merge` itself);
-  // detached, never awaited: a git pull must not hit the adapter timeout and pi has no channel for its note. tool_result carries toolName and input like tool_call (not recorded in fixtures/ yet).
+  // tool_result: runs `guard run after-tool --cli pi`. Pull-main runs via declared bank guard.
   // After-tool guard: context, or a block reason (it arrives after the action), is appended as one text block; never sets isError.
   on('tool_result', async (event: ToolResultEvent, ctx?: Ctx): Promise<{ content: unknown[] } | undefined> => {
     try {
-      const cmd = (event as any)?.input?.command;
-      if (String(event?.toolName).toLowerCase() === 'bash' && typeof cmd === 'string' && /\bpr\s+merge\b/.test(cmd)) detached(['pull-main'], { tool_name: 'Bash', tool_input: { command: cmd }, cwd: process.cwd() });
       if (typeof event?.toolName !== 'string' || !Array.isArray(event.content)) return undefined;
       const sid = sidOf(ctx);
       if (!sid) return undefined;

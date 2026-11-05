@@ -125,7 +125,7 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: the only tool hooks are the git-guard on execute.before and pull-main on execute.after, so reading a file triggers no context call', async () => {
+test('no read hook: the only tool hooks are the git-guard on execute.before and after-tool guard on execute.after, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
   assert.deepEqual(p.toolHooks, ['execute.before', 'execute.after']);
@@ -519,25 +519,3 @@ test('guard run after-tool: crash or throw inside guard does not throw', () => w
   await p.tools['execute.after']({ tool: 'read', sessionID: REC_SID, input: { filePath: '/x' }, result: 'file content' });
 }));
 
-// pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
-// opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.
-async function loadIn(dir) {
-  const { default: plugin } = await import('./bank.js');
-  const tools = {};
-  await plugin.setup({ location: { directory: dir }, session: { hook() {}, get: async () => ({ location: { directory: dir } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
-  return tools['execute.after'];
-}
-const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();
-const until = async f => { for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 50)); return f(); };
-
-test('pull-main: gh pr merge on shell pulls the main checkout; other commands and tools do not', async () => {
-  const { main, wt } = mergeFixture();
-  const after = await loadIn(wt);
-  const rec = (command, over = {}) => ({ ...fx('hook.tool.execute.after'), sessionID: 'ses_pm0', input: { command }, ...over });
-  await after(rec('gh pr view 3'));
-  await after(rec('gh pr merge 3', { tool: 'read' }));
-  await new Promise(r => setTimeout(r, 500));
-  assert.notEqual(head(main), 'merged pr');
-  await after(rec('gh pr merge 3 --squash', { sessionID: 'ses_pm1' }));
-  assert.ok(await until(() => head(main) === 'merged pr'), 'main checkout fast-forwarded');
-});

@@ -737,21 +737,3 @@ test('systemMessage in guard reply is forwarded to the user via notify across mo
   assert.deepEqual(ctx.notes, ['guard g-broken: check crashed (failed open; later errors are recorded only)']);
 });
 
-// pull-main: tool_result on bash spawns `bank.mjs pull-main` detached with the process cwd; it fast-forwards the main checkout after `gh pr merge`.
-// tool_result is not recorded in fixtures/ yet; the event reuses the recorded tool_call envelope (toolName, input).
-test('bash tool_result with gh pr merge pulls the main checkout; other commands do not', { skip: !canTs }, async () => {
-  const { main, wt } = mergeFixture();
-  const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();
-  const h = await setup();
-  const prev = process.cwd();
-  process.chdir(wt);
-  try {
-    assert.equal(await h.events.tool_result(bashCall('gh pr view 3')), undefined);
-    assert.equal(await h.events.tool_result({ ...bashCall('gh pr merge 3'), toolName: 'read' }), undefined);
-    await new Promise(r => setTimeout(r, 500));
-    assert.notEqual(head(main), 'merged pr');
-    assert.equal(await h.events.tool_result(bashCall('gh pr merge 3 --squash')), undefined);
-    for (let i = 0; i < 400 && head(main) !== 'merged pr'; i++) await new Promise(r => setTimeout(r, 50));
-    assert.equal(head(main), 'merged pr');
-  } finally { process.chdir(prev); }
-});
