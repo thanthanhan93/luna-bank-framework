@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7279d4f1335a8913028d371afe188db7fd1b4a9c"
+      "revision": "f4768f1c26b515aac6298cd0ad13d23ad35acda4"
     },
     "legend": {
       "entries": {
@@ -568,12 +568,31 @@
       ]
     },
     {
+      "id": "bin_feature_tool_cap_mjs",
+      "type": "backend",
+      "label": "tool-cap.mjs",
+      "sublabel": "Feature: subagent tool-call…",
+      "pos": [
+        492,
+        404
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/tool-cap.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_uninstall_mjs",
       "type": "backend",
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -1514,6 +1533,7 @@
         "bin_feature_setup_mjs",
         "bin_feature_skills_sync_mjs",
         "bin_feature_sync_mjs",
+        "bin_feature_tool_cap_mjs",
         "bin_feature_uninstall_mjs"
       ],
       "pad": 12
