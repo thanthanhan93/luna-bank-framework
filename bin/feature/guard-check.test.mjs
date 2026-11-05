@@ -203,6 +203,14 @@ test('runFixtures: several declared effects, a fire that names no declared effec
   assert.deepEqual(await runFixtures(named), { pass: true, failed: [] });
 });
 
+test('runFixtures: one declared effect, a check naming a different effect fails the fire fixture; naming the declared one passes', async () => {
+  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
+  const other = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "inject" });', fixtures);
+  assert.deepEqual(await runFixtures(other), { pass: false, failed: ['fire'] });
+  const same = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
+  assert.deepEqual(await runFixtures(same), { pass: true, failed: [] });
+});
+
 test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {
   const fm = { 'match-command': '^git push' };
   assert.deepEqual(await runFixtures(mk(fm)), { pass: false, failed: ['no-fixtures'] });

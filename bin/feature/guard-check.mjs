@@ -104,7 +104,7 @@ export async function runFixtures(guard) {
     let names = [];
     try { names = readdirSync(join(guard.dir, 'fixtures')).filter(n => n.endsWith('.json')).sort(); } catch {}
     if (!names.length) return { pass: false, failed: ['no-fixtures'] };
-    const failed = [];
+    const failed = [], declared = list(guard.fm?.effect);
     let fires = 0, passes = 0;
     for (const n of names) {
       const name = n.slice(0, -'.json'.length);
@@ -114,9 +114,8 @@ export async function runFixtures(guard) {
       if (f.expect === 'fire') fires++; else passes++;
       const env = isObj(f.env) ? f.env : {};
       const r = await decide(guard, f.event, { env });
-      // Several declared effects: a fire must name one of them, else the dispatcher fails it as `check` at run time
-      const declared = list(guard.fm?.effect);
-      const unnamed = r.fire && declared.length > 1 && !declared.includes(r.effect);
+      // Same rule as the dispatcher: a named effect must be declared, and several declared effects need a named one, else it fails as `check` at run time
+      const unnamed = r.fire && (r.effect !== undefined ? !declared.includes(r.effect) : declared.length > 1);
       if (r.error || unnamed || r.fire !== (f.expect === 'fire')) failed.push(name);
     }
     if (!fires) failed.push('missing-fire');
