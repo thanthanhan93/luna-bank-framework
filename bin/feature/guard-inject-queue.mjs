@@ -25,11 +25,14 @@ export default async function enqueue(fire, ctx) {
   return { result: 'pending' };
 }
 
+// Stderr diagnostic for every fail-open path (proposal 4.2): one line, stdout and exit code unchanged.
+const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${String(detail ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)}`); } catch {} };
+
 export function drain(sid, { bank, project, now = new Date() } = {}) {
   if (!sidSafe(sid)) return [];
   const file = injectFile(sid);
   const moved = `${file}.${process.pid}.${++n}`;
-  try { renameSync(file, moved); } catch { return []; }
+  try { renameSync(file, moved); } catch (err) { if (err?.code !== 'ENOENT') dlog('inject-queue drain', err?.message ?? err); return []; }
   const entries = new Map();
   try {
     for (const line of readFileSync(moved, 'utf8').split('\n')) {
@@ -38,7 +41,8 @@ export function drain(sid, { bank, project, now = new Date() } = {}) {
       if (!o || typeof o !== 'object' || Array.isArray(o) || !isText(o.id) || !isText(o.message)) continue;
       entries.set(o.id, { id: o.id, message: o.message, version: String(o.version ?? '') });
     }
-  } catch { return []; } finally { rmSync(moved, { force: true }); }
+  } catch (err) { if (err?.code !== 'ENOENT') dlog('inject-queue drain', err?.message ?? err); return []; }
+  finally { try { rmSync(moved, { force: true, recursive: true }); } catch (err) { dlog('inject-queue drain', err?.message ?? err); } }
   if (bank) for (const e of entries.values()) appendSignal({ guard: e.id, version: e.version, kind: 'delivered', effect: 'inject' }, { bank, project, sid, now });
   return [...entries.values()].map(({ id, message }) => ({ id, message }));
 }

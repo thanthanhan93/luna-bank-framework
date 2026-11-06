@@ -164,6 +164,27 @@ test('drain skips a torn or non-object line', async () => {
   });
 });
 
+test('drain: missing queue file is silent (no stderr diagnostic)', async () => {
+  const err = [];
+  const orig = console.error; console.error = (...a) => err.push(a.join(' '));
+  try { assert.deepEqual(drain('nothing-queued'), []); } finally { console.error = orig; }
+  assert.deepEqual(err, []);
+});
+
+test('drain: real I/O failure (queue path is a directory -> read fails) logs exactly one stderr line and still returns []', async () => {
+  const dir = tmp(); const sid = 'sess1234-abcd';
+  await withTmpdir(dir, () => {
+    mkdirSync(injectFile(sid)); // rename succeeds (dir->dir name), readFileSync then fails with EISDIR
+    const err = [];
+    const orig = console.error; console.error = (...a) => err.push(a.join(' '));
+    let out;
+    try { assert.doesNotThrow(() => { out = drain(sid); }); } finally { console.error = orig; }
+    assert.deepEqual(out, []);
+    assert.equal(err.length, 1);
+    assert.match(err[0], /^bank guard: inject-queue drain: /);
+  });
+});
+
 test('concurrent enqueue from separate processes loses and tears nothing', async () => {
   const dir = tmp(); const sid = 'sess1234-abcd';
   const CODE = `const { default: enqueue } = await import(process.env.INJ_MOD);
