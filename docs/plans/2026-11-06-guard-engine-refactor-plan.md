@@ -484,6 +484,8 @@ git commit -m "refactor(guard): remove fix and snapshot effect modules"
 
 ### Task 13: Docs, full verification, live smoke
 
+Task 13: done a6d3ea4 (full suite 1332/1332 pass; bank check 0 error 6 warn; live smoke two-turn inject queue-drain-delivered-empty verified in real bank, smoke guard removed. Deviations: decl JSON adapted to implemented schema; pull-main live stderr not observable — user retired pull-main in a parallel session (removed.jsonl class not-expected), diagnostic covered by Task 11 tests; catalog committed as docs/overview/specs/09-module-catalog.json)
+
 **Files:**
 - Modify: `docs/map.md`
 
