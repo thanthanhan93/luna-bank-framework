@@ -1,6 +1,7 @@
 # Spike: dispatch một task implementer qua Orca thay vì subagent
 
 Label: `wayfinder:task` (AFK)
+Claimed: `orca-dispatch-map-1106` 2026-11-06
 
 ## Question
 
