@@ -83,6 +83,7 @@ A personal learned skill in the bank at global scope, `skills/global/orca-dispat
 Its description (at most 250 characters, `SKILL_DESC_MAX`) names the moments it applies: orchestrate implement and fix calls, plan and proposal writing, curate's LLM stages.
 It holds the Orca commands, the brief template with the final-report-line requirement, the Lumen setup step, and the verify-in-the-task's-worktree rule.
 The brief template also carries the `bank context agent <role>` output that curate steps 2 and 6 paste into each stage prompt, and tells the agent to read its role file first (`${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/agents/implementer.md`, `.../agent-skills/curate/agents/curate-*.md` or the `writing-plans` skill), because subagent types carry those fixed rules and an `agent launch` session does not.
+The skill triggers automatically on its description (user decision 2026-11-06); when the user says to use subagents for a run, the skill is skipped for that run.
 Override mechanism: when it loads, its text states that for those moments the dispatch it describes replaces the subagent call the framework skill names; the framework skills stay valid as the default when it is absent.
 `agent-skills/orchestrate/SKILL.md` and `agent-skills/curate/` stay unchanged.
 
@@ -122,6 +123,11 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 1. New bank learned skill `skills/global/orca-dispatch/SKILL.md` per decision 5, written through the bank's skill-write flow.
 2. After the skill is written and linked by `skills-sync`, before its first real use: one live smoke of the full cycle on a real backlog item - proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree, then one curate extract batch as an Orca agent with a check of `work/<project>/log/` for its session record - probing at least two turns of the dispatched session.
+   First probe: Lumen reads `<directory>/.lumen/contexts.json` per project directory, and a worktree has no such file (`.lumen/` is gitignored; `~/.config/opencode/plugins/lumen-9router-sync.js:52-63`).
+   In a throwaway worktree, write `.lumen/contexts.json` with a `default` entry holding the coordinator's current ticket, then launch a Lumen-backed opencode agent.
+   Check three things: it runs without the picker; the main Lumen plugin accepts `default` (the existing one has `source_tool: pi`); the ticket is attributed to the coordinator's ticket, not the project's stale `default`.
+   If all three hold, the manual Lumen step of decision 4 goes away and the skill writes that file into every worktree it dispatches into (one per parallel task).
+   If the main plugin resolves the directory differently (git root, repo), adjust the write location to match.
    Start the smoke without naming the skill, and check that it loads and the Orca dispatch triggers on its own.
    A failed implement or plan path removes the skill again; a failed curate step drops only curate dispatch (see "What would change this"). The framework skills are untouched either way.
 3. No change to `agent-skills/orchestrate/` or `agent-skills/curate/`.
