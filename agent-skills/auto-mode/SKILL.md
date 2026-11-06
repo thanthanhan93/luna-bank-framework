@@ -10,7 +10,7 @@ Active from invoke to the final report or until the user says stop; outside auto
 Invoking auto mode is the user's ask for thinker option selection and reviewer checks, and it suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
 A push or PR to the item's own branch is within the goal.
 
-Run `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below.
+Run `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`; the Skill tool refuses it) with the deltas below.
 
 ## Evaluation rounds
 
