@@ -27,7 +27,7 @@ Facts are yours to find (read the sources); decisions are the user's.
    Done when every condition and every neighbour has had a scenario.
 6. **Taxonomy.** Check the new concept and its neighbours together for MECE: mutually exclusive (no case satisfies two definitions) and collectively exhaustive (every case in the domain lands in one).
    A neighbour whose definition overlaps gets its line rewritten in its owner file, in the same change.
-   - One criterion per level: siblings answer the same question differently (Porphyrian division).
+   - One criterion per level: every case under the parent answers the same question, and each sibling is one answer (Porphyrian division).
    - Two criteria that cross get separate facets, each MECE on its own, not one forced tree (Ranganathan's faceted classification).
    - A property that holds only in a phase of the thing (a role) sits on a different axis from what it always is (a type); never make the two siblings (OntoClean rigidity only).
    - Conditions that keep failing step 4: suspect two concepts under one word, and split it.
