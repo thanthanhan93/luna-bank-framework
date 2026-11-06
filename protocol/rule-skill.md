@@ -1,6 +1,10 @@
 # Rule and skill body
 Body = text after the frontmatter of `rules/<scope>/<slug>.md` and `skills/<scope>/<name>/SKILL.md`.
 
+## Name
+- A rule file name states the behaviour as a short verb phrase (`confirm-project-mismatch`, not `project-mismatch-policy`).
+- A skill folder name states the procedure as an imperative (`check-cases-before-narrowing`).
+
 ## Body
 Both:
 - Body is imperative and checkable: rationale, history and quoted debate stay out; a clause the reader cannot verify is dropped.

@@ -127,7 +127,7 @@ Avoid: script, trigger, enforcement hook, hard/soft.
 
 ### Slug
 
-Lowercase words joined by `-`, naming the topic.
+Lowercase words joined by `-`; a rule slug is a verb phrase naming the behaviour, a skill slug names the procedure, a note slug names its topic.
 
 ### `summary:`
 
