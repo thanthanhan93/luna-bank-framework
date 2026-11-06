@@ -62,7 +62,9 @@ function normalise(v) {
   if (!isObj(v) || typeof v.fire !== 'boolean') return { fire: false, error: 'bad-return' };
   if (v.detail !== undefined && typeof v.detail !== 'string') return { fire: false, error: 'bad-return' };
   if (v.rewrite !== undefined && !isObj(v.rewrite)) return { fire: false, error: 'bad-return' };
+  if (v.effect !== undefined && (typeof v.effect !== 'string' || !v.effect)) return { fire: false, error: 'bad-return' };
   const r = { fire: v.fire };
+  if (v.effect !== undefined) r.effect = v.effect;
   if (v.detail !== undefined) r.detail = clean(v.detail);
   if (v.rewrite !== undefined) r.rewrite = v.rewrite;
   return r;
