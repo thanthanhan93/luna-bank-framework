@@ -3,9 +3,12 @@
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { readGuards, EVENTS, EFFECTS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
+import { cacheRoot } from '../entity/cache.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
 import { effectPath, DISABLED_EFFECTS } from '../entity/guard-effects.mjs';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs');
 
@@ -50,7 +53,16 @@ async function step(x, g, decide, timeoutMs) {
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
-    const d = await decide(g, x.event, { timeoutMs });
+    // Best-effort state dir for the check (`ctx.state.dir`); on mkdir failure the check runs with no env (stderr diagnostic lands in Task 11).
+    let env = {};
+    if (g.hasCheck) {
+      try {
+        const stateDir = join(cacheRoot(x.bank), 'guard-state', g.scope, g.id);
+        mkdirSync(stateDir, { recursive: true });
+        env = { BANK_GUARD_STATE_DIR: stateDir };
+      } catch { env = {}; }
+    }
+    const d = await decide(g, x.event, { timeoutMs, env });
     if (d.error) return fail(x, g, 'check');
     if (!d.fire) return null;
     const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);

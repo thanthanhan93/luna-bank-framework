@@ -176,6 +176,16 @@ test('decide: never rejects', async () => {
   assert.equal(typeof r.error, 'string');
 });
 
+test('decide: ctx.state.dir comes from BANK_GUARD_STATE_DIR env, empty without it', async () => {
+  const bank = join(tmp(), 'bank');
+  const expected = join(bank, '.cache', 'guard-state', 'global', 'g');
+  mkdirSync(expected, { recursive: true });
+  const g = mk({}, `import { existsSync } from 'node:fs';
+export default (event, ctx) => ({ fire: !!ctx?.state?.dir && ctx.state.dir === ${JSON.stringify(expected)} && existsSync(ctx.state.dir) });`);
+  assert.deepEqual(await decide(g, BASH('x'), { ...T, env: { BANK_GUARD_STATE_DIR: expected } }), { fire: true });
+  assert.deepEqual(await decide(g, BASH('x'), T), { fire: false });
+});
+
 const FIRE = { expect: 'fire', event: BASH('git push') };
 const OK = { expect: 'pass', event: BASH('ls') };
 

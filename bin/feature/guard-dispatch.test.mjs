@@ -312,6 +312,18 @@ T('dispatch: a single-effect guard fires the declared effect without a choice fr
   assert.equal(readSignals(bank).find(x => x.kind === 'fire')?.effect, 'block');
 });
 
+T('dispatch: a guard with check.mjs gets a state dir created and passed; a match-only guard creates none', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'with-check', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'msg',
+    `import { existsSync } from 'node:fs';
+export default (event, ctx) => ({ fire: !!ctx?.state?.dir && existsSync(ctx.state.dir) });`);
+  addGuard(bank, 'match-only', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' });
+  const r = await go(bank);
+  assert.ok(denied(r.reply));
+  assert.ok(existsSync(join(bank, '.cache', 'guard-state', 'global', 'with-check')));
+  assert.equal(existsSync(join(bank, '.cache', 'guard-state', 'global', 'match-only')), false);
+});
+
 T('dispatch: a disabled-effect guard is targeted, records disabled-effect and fails open', async () => {
   const bank = mkbank();
   addGuard(bank, 'old-fix', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash' }, 'legacy', TRUE);

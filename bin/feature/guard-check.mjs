@@ -1,6 +1,7 @@
 // Guard check decision: match prefilter, then isolated check.mjs, plus the fixtures runner. Used by: guard dispatcher, guard add/remove commands.
-// check.mjs author contract: `export default (event) => boolean | {fire: boolean, detail?: string, rewrite?: object}`; sync or async.
+// check.mjs author contract: `export default (event, ctx) => boolean | {fire: boolean, detail?: string, rewrite?: object}`; sync or async.
 //   `event` is the canonical Claude Code hook JSON; the check reads and decides, it performs nothing.
+//   `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or '' when none.
 //   `detail` is the guard's own words and must not carry the fact value (the dispatcher records it).
 // check.mjs runs in a child node process (real timeout, isolation, fresh module load per run); the event goes in on stdin, the result comes back as one JSON line on fd 3, stdout and stderr are discarded.
 // decide never rejects. `error` is one of: bad-regex:<key>, no-fact-reading, load: <msg>, no-export, throw: <msg>, bad-return, timeout, exit:<n>, no-result, spawn.
@@ -26,7 +27,7 @@ try { mod = await import(pathToFileURL(process.argv[1]).href); }
 catch (e) { out({ ok: false, kind: 'load', message: String(e?.message ?? e) }); process.exit(0); }
 if (typeof mod.default !== 'function') { out({ ok: false, kind: 'no-export' }); process.exit(0); }
 let value;
-try { value = await mod.default(event); }
+try { value = await mod.default(event, { state: { dir: process.env.BANK_GUARD_STATE_DIR || '' } }); }
 catch (e) { out({ ok: false, kind: 'throw', message: String(e?.message ?? e) }); process.exit(0); }
 out({ ok: true, value });
 process.exit(0);
