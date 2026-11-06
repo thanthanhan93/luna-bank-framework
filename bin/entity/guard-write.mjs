@@ -122,6 +122,11 @@ export function declProblems(input) {
       else seen.add(name);
       const tag = name ? `fixture ${name}` : `fixture #${i + 1}`;
       if (f.expect === 'fire') fires++; else if (f.expect === 'pass') passes++; else bad.push(`${tag}: expect must be fire or pass`);
+      if (f.env !== undefined) {
+        if (!isObj(f.env) || Object.values(f.env).some(v => typeof v !== 'string')) {
+          bad.push(`${tag}: env must be an object of string values`);
+        }
+      }
       if (!isObj(f.event)) { bad.push(`${tag}: event must be an object`); return; }
       const text = JSON.stringify(f.event);
       const texts = [text, text.replace(/\\"/g, '"')];
@@ -210,7 +215,10 @@ export async function writeGuard(input, { bank = BANK, exclusive, verify } = {})
       writeFileSync(join(stage, GUARD_FILE), text);
       if (typeof decl.check === 'string' && decl.check.trim() !== '') writeFileSync(join(stage, CHECK_FILE), decl.check);
       mkdirSync(join(stage, 'fixtures'));
-      for (const f of decl.fixtures) writeFileSync(join(stage, 'fixtures', `${f.name}.json`), JSON.stringify({ expect: f.expect, event: f.event }, null, 1) + '\n');
+      for (const f of decl.fixtures) {
+        const fxData = { expect: f.expect, event: f.event, ...(f.env ? { env: f.env } : {}) };
+        writeFileSync(join(stage, 'fixtures', `${f.name}.json`), JSON.stringify(fxData, null, 1) + '\n');
+      }
       const parsed = parse(text);
       const problems = (await verify?.({ id, scope, dir: stage, fm: parsed.fm, body: parsed.body, version })) ?? [];
       if (problems.length) throw fail('EVERIFY', 'verify failed', { problems });
@@ -250,7 +258,10 @@ export function storedParts(dir) {
   const check = existsSync(checkFile) ? readFileSync(checkFile, 'utf8') : undefined;
   const fdir = join(dir, 'fixtures');
   const names = existsSync(fdir) ? readdirSync(fdir).filter(n => n.endsWith('.json')).sort() : [];
-  const fixtures = names.map(n => { const { expect, event } = JSON.parse(readFileSync(join(fdir, n), 'utf8')); return { name: n.slice(0, -5), expect, event }; });
+  const fixtures = names.map(n => {
+    const { expect, event, env } = JSON.parse(readFileSync(join(fdir, n), 'utf8'));
+    return { name: n.slice(0, -5), expect, event, ...(env ? { env } : {}) };
+  });
   return { check, fixtures };
 }
 

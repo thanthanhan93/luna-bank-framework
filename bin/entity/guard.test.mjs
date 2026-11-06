@@ -18,7 +18,7 @@ test('constants: file name, moment map, events and effects', () => {
   for (const bad of ['A', '-a', 'a-', 'a--b', '1a', 'a_b', '', 'é']) assert.ok(!GUARD_ID_RE.test(bad), bad);
   assert.deepEqual(MOMENT_OF, { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', Stop: 'turn-end', PreCompact: 'pre-compact' });
   assert.deepEqual(EVENTS, ['prompt-submit', 'before-tool', 'after-tool', 'turn-end', 'pre-compact']);
-  assert.deepEqual(EFFECTS, ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'relay', 'replace']);
+  assert.deepEqual(EFFECTS, ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'replace']);
   assert.equal(new Set(EVENTS).size, EVENTS.length);
   assert.equal(new Set(EFFECTS).size, EFFECTS.length);
 });

@@ -18,7 +18,7 @@ const fixtureCount = dir => { try { return readdirSync(join(dir, 'fixtures')).fi
 const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors} caps=${t.caps} pending=${t.pending} delivered=${t.delivered}`;
 const silentCounts = t => ` changed=${t.changed} unchanged=${t.unchanged} failed=${t.failed}`;
 
-export async function showLines(guard, recs, { bank, home = HOME, snapRoot }) {
+export async function showLines(guard, recs, { bank, home = HOME }) {
   const fm = guard.fm ?? {}, effect = String(fm.effect ?? ''), silent = SILENT.includes(effect);
   const extra = t => (silent ? silentCounts(t) : '');
   const cov = coverage(guard.fm, { bank, home });
@@ -42,10 +42,6 @@ export async function showLines(guard, recs, { bank, home = HOME, snapRoot }) {
   for (const v of byVersion(recs, guard.id)) out.push(`counts v${v.version}${v.version === guard.version ? ' (current)' : ''}: ${counts(v)}${extra(v)}`);
   for (const cli of CLIS) out.push(`coverage ${cliCoverage(guard, cli, cov).line}`);
   out.push(`parent coverage: ${cov.line}`);
-  if (effect === 'snapshot') {
-    const { snapshotRoot, SNAPSHOT_RETENTION_DAYS } = await import('./guard-effect-snapshot.mjs'); // lazy: a hot command must not reach a cold feature statically
-    out.push(`snapshots: ${join(snapRoot ?? snapshotRoot(), guard.id)}/ (kept ${SNAPSHOT_RETENTION_DAYS} days)`);
-  }
   out.push('message:', ...indent(guard.body ?? ''));
   if (guard.hasCheck) out.push('check.mjs (trusted code):', ...indent(load2(join(guard.dir, CHECK_FILE))));
   return out;

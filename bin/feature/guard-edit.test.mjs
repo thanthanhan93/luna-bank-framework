@@ -32,14 +32,26 @@ test('edit: a new message and effect rewrites the guard, exit 0, version changes
   const bank = mkbank();
   assert.equal(await seed(bank), 0);
   const before = live(bank).version;
-  const r = await edit(bank, ID, mk({ body: 'Ask before a force push.\n' }, { effect: 'ask' }));
+  const r = await edit(bank, ID, mk({ body: 'Remind before a force push.\n' }, { effect: 'inject' }));
   assert.equal(r.code, 0, r.err);
-  assert.equal(live(bank).fm.effect, 'ask');
-  assert.equal(live(bank).body, 'Ask before a force push.\n');
+  assert.equal(live(bank).fm.effect, 'inject');
+  assert.equal(live(bank).body, 'Remind before a force push.\n');
   assert.notEqual(live(bank).version, before);
-  assert.match(r.out, /effect: block -> ask/);
+  assert.match(r.out, /effect: block -> inject/);
   assert.ok(r.out.includes(live(bank).version));
   assert.deepEqual(stages(bank), []);
+});
+
+test('edit: a scalar effect changed to a list prints the change line; an unchanged list prints none', async () => {
+  const bank = mkbank();
+  assert.equal(await seed(bank), 0);
+  const check = 'export default e => ({ fire: /--force/.test(e.tool_input?.command ?? ""), effect: "block" });\n';
+  const r = await edit(bank, ID, mk({ check }, { effect: ['block', 'inject'] }));
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /effect: block -> \[block, inject\]/);
+  const r2 = await edit(bank, ID, mk({ check, body: 'Never force push, ever.\n' }, { effect: ['block', 'inject'] }));
+  assert.equal(r2.code, 0, r2.err);
+  assert.doesNotMatch(r2.out, /effect: /);
 });
 
 test('edit: signal history is kept across an edit and splits by version', async () => {
@@ -308,14 +320,14 @@ test('bank guard edit through the CLI: exit codes', async () => {
   assert.deepEqual(listing(join(bank, 'guards', 'global')), files);
 });
 
-test('edit: edit to a fix guard whose command fails exits 2 with effect fix failed, stored guard unchanged', async () => {
+test('edit: an edit whose fixtures fail verify exits 2 naming the fixture, stored guard unchanged', async () => {
   const bank = mkbank();
   assert.equal(await seed(bank), 0);
   const before = guardMd(bank), beforeVersion = live(bank).version;
-  const fixDecl = mk({ body: 'Fix body.\n' }, { event: 'after-tool', effect: 'fix', command: 'exit 3', cli: ['claude'] });
-  const r = await edit(bank, ID, fixDecl);
+  const badDecl = mk({ body: 'Changed body.\n', fixtures: [{ ...FIRE, event: { tool_name: 'Bash', tool_input: { command: 'git push' } } }, PASS] });
+  const r = await edit(bank, ID, badDecl);
   assert.equal(r.code, 2);
-  assert.match(r.err, /effect fix failed in a temporary directory/);
+  assert.match(r.err, /fixture force-push failed/);
   assert.equal(live(bank).version, beforeVersion);
   assert.equal(guardMd(bank), before);
   assert.equal(live(bank).fm.effect, 'block');

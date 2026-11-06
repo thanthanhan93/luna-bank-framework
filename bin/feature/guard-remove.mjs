@@ -59,17 +59,13 @@ export async function main(args, ctx) {
   for (const s of sameEvent(guards, g)) say(`same event: ${s.ref} (${s.events.join(', ')}, ${s.effect})`);
   say(`coverage after removal: ${coverage(g.fm, { bank }).line}`);
   await rerunOthers(others);
-  const { snapshotRoot } = await import('./guard-effect-snapshot.mjs'); // lazy: a hot command must not reach a cold feature statically
-  const snap = join(snapshotRoot(), g.id);
-  const snapshots = existsSync(snap) ? snap : '';
   let res;
-  try { res = removeGuard(g.id, { reasonClass: p.cls, reason: p.reason, who: process.env.USER || 'unknown', bank, scope: g.scope, snapshots }); }
+  try { res = removeGuard(g.id, { reasonClass: p.cls, reason: p.reason, who: process.env.USER || 'unknown', bank, scope: g.scope }); }
   catch (e) {
     if (e?.code === 'record') { console.error(`bank: guard remove: ${e.message}`); return 1; }
     if (['unknown', 'ambiguous', 'bad-class', 'bad-reason'].includes(e?.code)) return fail(e.message);
     throw e;
   }
   say(`removed ${refKey(g)} -> guards/${g.scope}/.removed/${g.id}/${res.hash}`);
-  if (snapshots) say(`snapshots kept: ${snapshots} (until retention expires)`);
   return 0;
 }
