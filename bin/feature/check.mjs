@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { mds, mdsDeep, dirs, load2, load, lines, clip } from '../infra/fs.mjs';
+import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
@@ -20,7 +20,7 @@ import { readGuards } from '../entity/guard.mjs';
 import { guardProblems } from '../entity/guard-lint.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
-import { redact, SECRETS } from '../infra/secrets.mjs';
+import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
@@ -107,36 +107,26 @@ export function hookFiles(claudeHome, root) {
   }
   return files;
 }
-// Commands of the framework's own hooks/hooks.json; an unreadable file gives an empty set (every settings hook is then listed).
-export function ownedHooks() {
-  const owned = new Set();
-  try {
-    for (const entries of Object.values(JSON.parse(readFileSync(join(FRAMEWORK_DIR, 'hooks', 'hooks.json'), 'utf8')).hooks)) for (const e of entries) for (const h of e.hooks) if (typeof h?.command === 'string') owned.add(h.command.trim());
-  } catch {}
-  return owned;
-}
-// Hook registrations in settings files that the framework does not own, plus a permission rule count per file (rule text is never printed; files are never written).
-export function unownedHooks(files, owned) {
+// Permission rule count per settings file (rule text is never printed). Foreign hooks are the user's own business and are not listed; files are never written.
+export function permissionRuleWarns(files) {
   const out = [];
   for (const { name, path } of files) {
     let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
-    let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, hooks not checked`); continue; }
-    const hooks = j?.hooks;
-    if (hooks && typeof hooks === 'object' && !Array.isArray(hooks)) for (const [event, entries] of Object.entries(hooks)) {
-      if (!Array.isArray(entries)) continue;
-      for (const e of entries) {
-        if (!e || !Array.isArray(e.hooks)) continue;
-        for (const h of e.hooks) {
-          const cmd = typeof h?.command === 'string' ? h.command.trim() : null;
-          if (cmd !== null && owned.has(cmd)) continue;
-          out.push(`${name} hook ${event} (${e.matcher || '*'}): ${cmd === null ? '(non-command hook)' : clip(redact(cmd), 100)}`);
-        }
-      }
-    }
+    let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, settings not checked`); continue; }
     const perms = j?.permissions, n = perms && typeof perms === 'object' ? ['allow', 'deny', 'ask'].reduce((a, k) => a + (Array.isArray(perms[k]) ? perms[k].length : 0), 0) : 0;
     if (n > 0) out.push(`${name}: ${n} permission rules (count only)`);
   }
   return out;
+}
+// Claude Code runs the bank's hooks through the luna-bank plugin (settings.json is never a source for them); a missing or broken install means its hooks, guards included, do not run there.
+export function pluginHookWarns(dir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins')) {
+  let j = null;
+  try { j = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')); } catch {}
+  const inst = Array.isArray(j?.plugins?.['luna-bank@luna-bank']) ? j.plugins['luna-bank@luna-bank'] : [];
+  const e = inst.find(x => x.scope === 'user') || inst[0];
+  if (!e?.installPath) return ['luna-bank plugin not installed: bank hooks do not run on claude (fix: bank setup)'];
+  if (!existsSync(join(e.installPath, 'hooks', 'hooks.json'))) return [`luna-bank plugin copy has no hooks: ${e.installPath} (fix: bank setup)`];
+  return [];
 }
 export function checkData() {
   const bad = [], warn = [], sizes = [], shared = {};
@@ -162,7 +152,9 @@ export function checkData() {
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
   warn.push(...dispatcherAbsence(BANK, readGuards(BANK).filter(g => skillScopes.includes(g.scope)), projects).map(w => `warn: ${w}`));
-  warn.push(...unownedHooks(hookFiles(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), git('rev-parse', '--show-toplevel')), ownedHooks()).map(w => `warn: ${w}`));
+  const cd = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
+  warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
