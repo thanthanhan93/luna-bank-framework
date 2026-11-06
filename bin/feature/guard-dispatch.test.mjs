@@ -8,7 +8,7 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { dispatch } from './guard-dispatch.mjs';
 
 const withEnv = async (vars, fn) => { const old = {}; for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; } try { return await fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
-// Each test: own TMPDIR (continue counters, error markers, relay queues) and the limit env unset unless given.
+// Each test: own TMPDIR (continue counters, error markers, inject queues) and the limit env unset unless given.
 const T = (name, fn, env = {}) => test(name, () => withEnv({ TMPDIR: tmp(), BANK_GUARD_MAX_CONTINUES: undefined, BANK_GUARD_DISPATCH_TIMEOUT_MS: undefined, ...env }, fn));
 const addGuard = (bank, id, fm, body = 'stop it', check) => { const d = join(bank, 'guards', 'global', id); mkdirSync(d, { recursive: true }); const head = Object.entries({ id, behaviour: 'b', fact: 'f', parent: 'user order', source: 'user order', created: '2026-11-02', ...fm }).map(([k, v]) => `${k}: ${v}`).join('\n'); writeFileSync(join(d, 'GUARD.md'), `---\n${head}\n---\n${body}\n`); if (check) writeFileSync(join(d, 'check.mjs'), check); return d; };
 const NOW = new Date('2026-11-02T10:00:00Z');
@@ -251,14 +251,33 @@ T('dispatch: continue with no session id is capped', async () => {
   assert.ok(kinds(bank).includes('g:cap'));
 });
 
-T('dispatch: pending relay messages are delivered at prompt-submit even with no guard declared', async () => {
+T('dispatch: pending queued inject messages are delivered at prompt-submit even with no guard declared', async () => {
   const bank = mkbank();
   const args = { moment: 'prompt-submit' }, event = { hook_event_name: 'UserPromptSubmit' };
-  const r = await go(bank, { event, args }, { drain: () => [{ id: 'g-x', message: 'm é' }] });
+  const { default: enqueue } = await import('./guard-inject-queue.mjs');
+  await enqueue({ id: 'g-x', message: 'm é', version: 'v' }, { sid: 'sess-aaaa1111', bank, project: 'p', now: NOW });
+  const r = await go(bank, { event, args });
+  assert.ok(r.reply, 'queued message delivered at prompt-submit');
   const c = r.reply.hookSpecificOutput.additionalContext;
   assert.ok(c.includes('g-x') && c.includes('m é'));
   assert.equal(r.wrote, false);
-  assert.deepEqual(await go(bank, { event, args }, { drain: () => [] }), { reply: null, wrote: false });
+  assert.deepEqual(await go(bank, { event, args }), { reply: null, wrote: false });
+});
+
+T('dispatch: a relay effect guard is an unknown effect and is not dispatched', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'r', { event: 'prompt-submit', effect: 'relay' }, 'queued msg', TRUE);
+  const r = await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } });
+  assert.ok(kinds(bank).includes('r:error:unknown-effect'));
+  assert.ok(!kinds(bank).some(k => k.startsWith('r:fire')));
+});
+
+T('dispatch: an inject guard at after-tool keeps its direct delivery in the after-tool reply', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { event: 'after-tool', effect: 'inject', 'match-tool': 'Bash' }, 'right now', TRUE);
+  const r = await go(bank, AFTER);
+  assert.ok(r.reply, 'direct inject reply at after-tool');
+  assert.match(r.reply.hookSpecificOutput.additionalContext, /right now/);
 });
 
 T('dispatch: a drain that throws is an empty list', async () => {

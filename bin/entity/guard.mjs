@@ -14,7 +14,7 @@ export const CHECK_FILE = 'check.mjs';
 export const GUARD_ID_MAX = 60;
 export const GUARD_ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const MATCH_KEYS = ['match-tool', 'match-path', 'match-command', 'match-content'];
-export const EFFECTS = ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'relay', 'replace'];
+export const EFFECTS = ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'replace'];
 export const guardsDir = (bank = BANK) => join(bank, 'guards');
 export const declVersion = raw => createHash('sha256').update(String(raw).replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
 

@@ -1,5 +1,5 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
-// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check, reply, relay and the effect modules load by dynamic import.
+// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check, reply, inject queue and the effect modules load by dynamic import.
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { readGuards, EVENTS, EFFECTS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
@@ -7,7 +7,7 @@ import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
 import { effectPath } from '../entity/guard-lint.mjs';
 
-const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), RELAY = () => import('./guard-effect-relay.mjs'), EFFECT = name => import('./guard-effect-' + name + '.mjs');
+const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs'), EFFECT = name => import('./guard-effect-' + name + '.mjs');
 
 const list = v => v == null ? [] : [].concat(v).map(String);
 const none = () => ({ reply: null, wrote: false });
@@ -130,7 +130,7 @@ async function run(x) {
   if (x.m === 'prompt-submit' && x.event.session_id) {
     lim.resetContinues(x.sid);
     try {
-      const out = await (x.deps.drain ?? (await RELAY()).drain)(x.sid, { bank: x.bank, project: proj(x), now: x.now });
+      const out = await (x.deps.drain ?? (await QUEUE()).drain)(x.sid, { bank: x.bank, project: proj(x), now: x.now });
       drained = out.map(({ id, message }) => ({ id, effect: 'inject', message, drained: true }));
     } catch { drained = []; }
   }
