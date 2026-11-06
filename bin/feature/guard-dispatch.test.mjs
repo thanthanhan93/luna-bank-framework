@@ -275,5 +275,53 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(kinds(bank).includes('bad-re:error:bad-regex:match-command'));
 });
 
+T('dispatch: guard with effect list uses effect returned by check.mjs', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi', { event: 'before-tool', effect: '[inject, block]' }, 'cap message',
+    'export default () => ({ fire: true, effect: "inject", detail: "80% limit" });');
+  const r = await go(bank);
+  assert.equal(r.reply?.hookSpecificOutput?.additionalContext, 'multi: cap message\n80% limit');
+  const fire = readSignals(bank).find(x => x.guard === 'multi' && x.kind === 'fire');
+  assert.equal(fire?.effect, 'inject');
+});
+
+T('dispatch: a multi-effect guard whose check chooses block fires block', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi-block', { event: 'before-tool', effect: '[block, inject]' }, 'no rm',
+    'export default () => ({ fire: true, effect: "block" });');
+  const r = await go(bank);
+  assert.ok(denied(r.reply));
+  const fire = readSignals(bank).find(x => x.guard === 'multi-block' && x.kind === 'fire');
+  assert.equal(fire?.effect, 'block');
+});
+
+T('dispatch: guard with effect list records error when check.mjs returns undeclared effect', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi-bad', { event: 'before-tool', effect: '[block]' }, 'msg',
+    'export default () => ({ fire: true, effect: "inject" });');
+  const r = await go(bank);
+  assert.equal(r.reply?.hookSpecificOutput?.permissionDecision, undefined);
+  assert.ok(kinds(bank).includes('multi-bad:error:check'));
+});
+
+T('dispatch: a single-effect guard fires the declared effect without a choice from check.mjs', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'single', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'body', TRUE);
+  const r = await go(bank);
+  assert.ok(denied(r.reply));
+  assert.equal(readSignals(bank).find(x => x.kind === 'fire')?.effect, 'block');
+});
+
+T('dispatch: a disabled-effect guard is targeted, records disabled-effect and fails open', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'old-fix', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash' }, 'legacy', TRUE);
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { r = await go(bank, AFTER); } finally { console.error = le; }
+  assert.equal(r.reply, null);
+  assert.ok(kinds(bank).includes('old-fix:error:disabled-effect:fix'));
+  assert.equal(err.join('\n'), '');
+});
+
 
 

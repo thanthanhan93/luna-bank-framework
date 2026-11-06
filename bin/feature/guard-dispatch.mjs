@@ -5,7 +5,7 @@ import { project } from '../infra/git.mjs';
 import { readGuards, EVENTS, EFFECTS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
-import { effectPath } from '../entity/guard-effects.mjs';
+import { effectPath, DISABLED_EFFECTS } from '../entity/guard-effects.mjs';
 
 const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs');
 
@@ -23,15 +23,16 @@ function rec(x, r) {
   if (x.dead) return;
   if (!x.noProject) { x.noProject = true; if (proj(x) === '') write(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'no-project' }); }
   write(x, r);
-  if (r.kind === 'error' && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail);
+  // A disabled-effect guard is recorded but never told in the reply: its channel is the stderr diagnostic (Task 11 of the engine refactor plan).
+  if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail);
 }
-const fail = (x, g, detail) => rec(x, { guard: g.id, version: g.version, kind: 'error', detail });
+const fail = (x, g, detail, quiet) => rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet });
 
-function fireOf(g, d, event) {
+function fireOf(g, d, event, chosenEffect) {
   const fm = g.fm, body = String(g.body ?? '').trim();
   const own = list(fm.paths), file = event.tool_input?.file_path;
   return {
-    id: g.id, effect: String(fm.effect), version: g.version,
+    id: g.id, effect: chosenEffect, version: g.version,
     message: d.detail ? `${body}\n${d.detail}` : body,
     paths: own.length ? own : typeof file === 'string' ? [file] : [],
     command: fm.command, rewrite: d.rewrite,
@@ -42,13 +43,19 @@ async function step(x, g, decide, timeoutMs) {
   try {
     rec(x, { guard: g.id, version: g.version, kind: 'run' });
     if (!g.fm) return fail(x, g, 'unreadable');
-    if (!EFFECTS.includes(String(g.fm.effect))) return fail(x, g, 'unknown-effect');
+    const declaredEffects = list(g.fm.effect);
+    const disabled = declaredEffects.find(e => DISABLED_EFFECTS.includes(e));
+    if (disabled) return fail(x, g, `disabled-effect:${disabled}`, true);
+    if (!declaredEffects.length || declaredEffects.some(e => !EFFECTS.includes(e))) return fail(x, g, 'unknown-effect');
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
     const d = await decide(g, x.event, { timeoutMs });
     if (d.error) return fail(x, g, 'check');
-    return d.fire ? fireOf(g, d, x.event) : null;
+    if (!d.fire) return null;
+    const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);
+    if (!chosenEffect || !declaredEffects.includes(chosenEffect)) return fail(x, g, 'check');
+    return fireOf(g, d, x.event, chosenEffect);
   } catch { return fail(x, g, 'crash'); }
 }
 
@@ -79,8 +86,8 @@ async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
   catch { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); return { reply: null, wrote: x.wrote }; }
-  // An inject is always targeted: without a direct channel it queues for the next prompt-submit instead.
-  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (!EFFECTS.includes(String(g.fm.effect)) || String(g.fm.effect) === 'inject' || effectPath(x.m, String(g.fm.effect), x.cli) !== 'none')));
+  // An inject is always targeted: without a direct channel it queues for the next prompt-submit instead. Disabled and unknown-effect guards are targeted so their error is recorded.
+  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (list(g.fm.effect).some(e => DISABLED_EFFECTS.includes(e) || !EFFECTS.includes(e)) || list(g.fm.effect).some(e => e === 'inject' || effectPath(x.m, e, x.cli) !== 'none'))));
   const lim = await LIM();
   let drained = [];
   if (x.m === 'prompt-submit' && x.event.session_id) {
