@@ -1,6 +1,6 @@
 ---
 label: wayfinder:grilling
-blocked-by: 02-fix-semantics
+blocked-by: 02-fix-semantics, 06-cli-effect-parity-verify
 priority: 3
 ---
 ## Question

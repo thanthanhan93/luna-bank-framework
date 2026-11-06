@@ -9,7 +9,8 @@ status: open
 An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md` (Status: approved) that records, at engine level:
 - whether the guard engine re-introduces a self-producing effect - the `fix` PR 272 had, disabled in the effect-model cleanup - or a successor, and its exact semantics: who runs the command (engine vs check), sync vs detached, what gets recorded (`ran`), where stdout goes;
 - the opencode after-tool route restored in `PATHS` and the adapter, with lint rules per (moment, effect, CLI);
-- the `protocol/guard.md` and declaration-contract edits that follow.
+- the `protocol/guard.md` and declaration-contract edits that follow;
+- CLI parity (user 2026-11-06): every (moment, effect) cell routed on Claude Code, opencode and pi alike, or recorded as a probed CLI limit; the Moment-by-effect tables in `protocol/guard.md` and `docs/spec/memory/guards.md` follow the routed code.
 
 `feat-extract-graph-on-worktree-create` is the first consumer; its implementation is backlog work after approval, not map work.
 
