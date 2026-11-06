@@ -1,0 +1,36 @@
+---
+label: wayfinder:map
+status: open
+---
+# Map: guard self-producing effects
+
+## Destination
+
+An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md` (Status: approved) that records, at engine level:
+- whether the guard engine re-introduces a self-producing effect - the `fix` PR 272 had, disabled in the effect-model cleanup - or a successor, and its exact semantics: who runs the command (engine vs check), sync vs detached, what gets recorded (`ran`), where stdout goes;
+- the opencode after-tool route restored in `PATHS` and the adapter, with lint rules per (moment, effect, CLI);
+- the `protocol/guard.md` and declaration-contract edits that follow.
+
+`feat-extract-graph-on-worktree-create` is the first consumer; its implementation is backlog work after approval, not map work.
+
+## Notes
+
+- Backlog item: `feat-extract-graph-on-worktree-create` (branch `feat-extract-graph-worktree-1106`); this map lives on that branch.
+- Terms (user 2026-11-06): **guard declaration** = `GUARD.md`, `check.mjs`, `fixtures/`, what an author writes; **guard engine** = dispatcher, effect modules, lint, `PATHS`, what runs guards. **Self-producing effect**: an effect whose outcome is produced by running a command rather than by delivering a message; a fire is a success even when no message channel exists.
+- Evidence: PR 271 (`tool-call-cap-guard-1105`), PR 272 (`pull-main-bank-guard-1105`: "path-less `fix`, result `ran`, fix stdout as a message, opencode after-tool route"); current owners: `bin/entity/guard-effects.mjs` (`PATHS`, `DISABLED_EFFECTS`), proposal `docs/proposals/2026-11-06-guard-boundary-and-effect-model.md` Section 5.
+- Prior maps: `docs/wayfinder/guard-definition/`, `docs/wayfinder/guard-boundary/` (both closed).
+- Skills to consult: `grilling` and `domain-modeling` on every grilling ticket; `editing-agent-files` before proposal text about `protocol/`.
+- Tracker: local markdown, this folder; `blocked-by`, `assignee`, `priority` in frontmatter; the frontier is picked by `priority` among open, unblocked, unassigned tickets.
+
+## Decisions so far
+
+## Not yet specified
+
+- Whether one guard can fire the self-producing effect and `inject` together, and how a ran-stdout folds into the reply where a channel exists.
+- Whether several self-producing guards on one event compose (serial, parallel, dedup).
+- Whether the effect applies at moments beyond after-tool (before-tool, prompt-submit) and what block+fix would mean there.
+
+## Out of scope
+
+- The other disabled effects (`ask`, `continue`, `replace`, `rewrite`, `snapshot`, `log`) stay disabled; this map only revives the self-producing one.
+- Implementing the extract-graph guard: backlog `feat-extract-graph-on-worktree-create`, after the proposal is approved.
