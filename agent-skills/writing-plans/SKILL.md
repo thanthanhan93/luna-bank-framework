@@ -176,4 +176,4 @@ Fix inline and move on.
 
 Link the plan for your human partner to review. Execution runs through /orchestrate when they invoke it; without orchestration, implement the plan inline task by task, each with its test cycle, and close with one review of the whole branch.
 
-Skip this section when /orchestrate's planner runs the skill: it hands the plan to the critic itself.
+Skip this section when /orchestrate's planner runs the skill: it hands the plan to reviewer itself.

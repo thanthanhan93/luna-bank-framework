@@ -34,7 +34,9 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
     assert.equal(stOf('a-taken'), 'taken'); assert.equal(stOf('b-blocked'), 'blocked'); assert.equal(stOf('c-plain'), undefined);
     const a = s.files.find(f => f.p === 'knowledge/p/note-a.md');
-    assert.equal(a.summary, 'note A'); assert.equal(s.files.find(f => f.p === 'knowledge/p/note-list.md').summary, 'x y'); assert.deepEqual(a.refs, ['rules/global/r.md']);
+    assert.equal(a.summary, 'note A'); assert.equal(s.files.find(f => f.p === 'knowledge/p/note-list.md').summary, 'x y');
+    const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
+    assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/state.md'], []); // empty array: listed, unreferenced
     assert.equal(s.files.find(f => f.p === 'rules/global/r.md').summary, 'RULE ONE, see note-a');
     assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
     assert.equal((await call('/')).status, 200);
