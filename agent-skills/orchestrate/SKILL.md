@@ -14,17 +14,7 @@ On invoke: read handoff doc or bank backlog item `work/<project>/backlog/<id>.md
 
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). One message per event: batch agent notifications into one reply, never one message per notification. Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
-## Models (set `model` on every Agent call)
-| Band | Role | Claude Code (model alias) | opencode (model ref) |
-|---|---|---|---|
-| S | search, read, summarise, logs (`Explore`); implement & test well-defined task (`implementer`) | haiku | `glm-5p3-flash`, `claude-haiku-5-5`, `gpt-5.6-luna` |
-| M | complex or uncertain implement (`implementer`); proposal and plan (`writing-plans`); review (`reviewer`) of code and docs | sonnet | same pool as S |
-| L | design trade-offs; approach selection (`thinker`); plan review (`reviewer`) | opus | `glm-5p3`, `gpt-5.6-terra` |
-| XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` |
-
-Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
-Non-default model (alternates, 9router, Lumen, agent-name mapping): read `references/models.md`.
-opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. These refs are Lumen-backed: need an active Lumen work context (`gpt-5.6-luna`/`gpt-5.6-terra` also exist as `jet-helix/openai/*` - not Lumen-backed, do not use).
+Set `model` on every Agent call; band S/M/L/XL and model refs: `pick-model` skill.
 
 ## Loop per request
 
