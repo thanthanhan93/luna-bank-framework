@@ -75,13 +75,13 @@ Canonical moments: prompt-submit, before-tool, after-tool, turn-end, pre-compact
 ### Moment by effect
 
 Per cell: the harness event and the effects it supports. Reply form is canonical Claude Code hook JSON; adapters translate.
-The table is what the harness offers. What the adapters route is narrower for opencode: `adapters/opencode/bank.js` routes only before-tool (block by throw, ask by `permission.evaluate`; header comment at `:73`), and its relay is dropped. `adapters/pi/bank.ts` routes all five moments (`runGuard` calls at `:199`, `:214`, `:233`, `:245`, `:272`). The lint path table in `bin/entity/guard-lint.mjs:11` encodes the routed set.
+The table is what the harness offers. What the adapters route is narrower for opencode: `adapters/opencode/bank.js` routes only before-tool (block by throw, ask by `permission.evaluate`; header comment at `:74`), and its relay is dropped. `adapters/pi/bank.ts` routes all five moments (`runGuard` calls in the `input`, `tool_result`, `tool_call`, `agent_before_settle` and pre-compact handlers). The lint path table in `bin/entity/guard-lint.mjs:11` encodes the routed set.
 
 | Moment | Claude Code | opencode 2.1.0 | pi 1.4.0 |
 |---|---|---|---|
-| prompt-submit | `UserPromptSubmit`: block, inject | `session.prompt` hook: rewrite prompt; block UNVERIFIED | `input`: handle (block) |
+| prompt-submit | `UserPromptSubmit`: block, inject | `session.prompt` hook: rewrite prompt; block UNVERIFIED | `input`: handle (block, inject) |
 | before-tool | `PreToolUse`: block, ask, snapshot, rewrite (UNVERIFIED without a permission decision); inject arrives after the call | `tool.execute.before`: throw = block, message reaches the model; `permission.evaluate`: deny = block, ask (auto-rejected in `opencode run`, TUI UNVERIFIED); rewrite, snapshot UNVERIFIED | `tool_call`: block; ask by `ctx.ui.confirm` then block (no UI in print/JSON mode; ask UNVERIFIED: documented, not live-probed) |
-| after-tool | `PostToolUse`: inject, replace output, fix after the action; block arrives after the action | `tool.execute.after`: replace output; fix UNVERIFIED | observe only; no replace output; fix UNVERIFIED |
+| after-tool | `PostToolUse`: inject, replace output, fix after the action; block arrives after the action | `tool.execute.after`: replace output; fix UNVERIFIED | `tool_result`: inject (text block); observe only; no replace output; fix UNVERIFIED |
 | turn-end | `Stop`: continue; reaches the next prompt by relay only | observe only; no continue; relay through the system prompt | `agent_before_settle`, `turn_end`: continue |
 | pre-compact | `PreCompact`: block compaction | `session.compaction`: rewrite request | `session_before_compact`: cancel |
 
