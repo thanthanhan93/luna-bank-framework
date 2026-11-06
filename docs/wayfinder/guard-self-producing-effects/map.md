@@ -27,6 +27,7 @@ An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md`
 
 - [PR 272 fix archaeology](01-pr272-fix-archaeology.md): old `fix` = engine-run shell command (3s timeout, digest-verified, result `ran`, stdout as synthetic inject); opencode route delivered nothing (stderr only); PR 291 disabled it for race conditions, hidden env mutations and silent failures inside hook lifecycles, violating guard condition 3.
 - [Fix semantics](02-fix-semantics.md): check decides, engine runs the guard's `run.sh` (bash, event JSON on stdin); `run: sync|async` (sync 5s, async 120s, env overrides); outcome `ran|failed|timeout`, stderr to the agent (async via inject queue); guard condition 3 amended for async.
+- [CLI effect parity verify](06-cli-effect-parity-verify.md): every (moment, effect) cell has a mechanism on Claude Code, opencode and pi (incl. after-tool script); only prompt-submit block on opencode and pi loses its reason; parity is adapter and `PATHS` work.
 
 ## Not yet specified
 
