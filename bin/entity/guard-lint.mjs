@@ -1,49 +1,12 @@
-// Guard lint: the one owner of the GUARD.md lint messages and of the (moment, effect, CLI) path table (guards.md Moment by effect). Used by: bank check, guard add.
+// Guard lint: the one owner of the GUARD.md lint messages. Forwards effectPath from guard-effects.mjs (the one owner of the effect delivery table) - the named forwarding point guard-view.mjs imports through. Used by: bank check, guard add.
 import { basename } from 'node:path';
 import { EVENTS, EFFECTS, CLIS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX } from './guard.mjs';
 import { fieldProblems } from './note.mjs';
 import { hasMatch } from './guard-match.mjs';
+import { effectPath, DISABLED_EFFECTS } from './guard-effects.mjs';
 import { DATE_RE } from '../infra/time.mjs';
 
-// Per CLI and moment: space-separated effects with a path; `effect:late` reaches the agent after the action it could have prevented.
-// An UNVERIFIED cell stays out until planning verifies it live; claude `rewrite` is not built.
-// opencode is limited to what adapters/opencode/bank.js routes: only before-tool, `block` (throw) and `ask` (permission.evaluate); it has no relay channel (reminders are dropped).
-// pi routes inject at prompt-submit (the `input` handler transforms the text; interactive/rpc prompts only) and after-tool (`tool_result` appends it as a text block); opencode routes none.
-const PATHS = {
-  claude: {
-    'prompt-submit': 'block inject',
-    'before-tool': 'block ask snapshot relay inject:late',
-    'after-tool': 'inject replace fix relay block:late',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-  opencode: {
-    'before-tool': 'block ask',
-  },
-  pi: {
-    'prompt-submit': 'block inject',
-    'before-tool': 'block ask relay',
-    'after-tool': 'inject relay',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-};
-
-const parseCell = cell => {
-  const m = Object.create(null);
-  for (const item of cell.split(' ')) {
-    const [effect, late] = item.split(':');
-    m[effect] = late ? 'late' : 'ok';
-  }
-  return m;
-};
-const PATHS_MAP = Object.create(null);
-for (const [cli, moments] of Object.entries(PATHS)) {
-  PATHS_MAP[cli] = Object.create(null);
-  for (const [event, cell] of Object.entries(moments)) PATHS_MAP[cli][event] = parseCell(cell);
-}
-
-export const effectPath = (event, effect, cli) => PATHS_MAP[cli]?.[event]?.[effect] ?? 'none';
+export { effectPath };
 
 const REQUIRED = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
 const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
@@ -63,6 +26,9 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   }
   if (fm.created && !DATE_RE.test(String(fm.created))) bad.push(P(`created '${fm.created}' must be YYYY-MM-DD`));
 
+  const raw = list(fm.effect);
+  for (const e of raw) if (DISABLED_EFFECTS.includes(e)) bad.push(P(`effect '${e}' is disabled; kept effects: block, inject`));
+
   const names = (key, known) => {
     const vs = list(fm[key]);
     if (Array.isArray(fm[key]) && vs.length === 0) bad.push(P(`${key} list is empty`));
@@ -74,8 +40,6 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   const cliList = names('cli', CLIS);
   const clis = fm.cli == null || fm.cli === '' ? CLIS : cliList;
 
-  if (effects.includes('fix') && !fm.command) bad.push(P('fix needs a command'));
-
   for (const k of Object.keys(fm)) if (k.startsWith('match') && !MATCH_KEYS.includes(k)) bad.push(P(`unknown match key '${k}'`));
   for (const k of ['match-command', 'match-content']) {
     for (const v of list(fm[k])) {
@@ -86,22 +50,21 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
 
   for (const event of events) {
     for (const effect of effects) {
+      if (DISABLED_EFFECTS.includes(effect)) continue;
       if (!clis.length) continue;
-      const paths = clis.map(c => effectPath(event, effect, c));
+      // inject on a CLI with a prompt-submit route queues there instead of having no path.
+      const queues = c => effect === 'inject' && effectPath('prompt-submit', 'inject', c) !== 'none';
+      const paths = clis.map(c => (effectPath(event, effect, c) === 'none' && queues(c)) ? 'queued' : effectPath(event, effect, c));
       if (paths.every(p => p === 'none')) {
         bad.push(P(`${event} ${effect} has no path on any targeted CLI (${clis.join(', ')})`));
         continue;
       }
       clis.forEach((c, i) => {
         if (paths[i] === 'none') warn.push(P(`${event} ${effect} has no path on ${c}; the guard does not run there`));
+        if (paths[i] === 'queued') warn.push(P(`inject is queued on ${c}, delivered at the next prompt-submit`));
         if (paths[i] === 'late') warn.push(P(`${event} ${effect} arrives after the action, cannot prevent it (${c})`));
       });
     }
-  }
-
-  if (effects.includes('ask')) warn.push(P('ask may not reach a user in headless runs or bypass mode'));
-  if ((effects.includes('rewrite') || effects.includes('fix')) && list(fm['match-path']).length === 0) {
-    warn.push(P('rewrite or fix without match-path may overlap another rewrite or fix on one file'));
   }
 
   if (!String(body ?? '').trim()) bad.push(P('message body is empty'));
