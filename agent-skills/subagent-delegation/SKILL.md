@@ -17,6 +17,9 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 ## While it runs
 
 - When the user asks for progress, check the files the agent writes, never the harness output transcript.
+- On a notification, give one progress line unless a finding changes scope; report a scope change at once.
+- On a question mid-run, give what is known plus what is pending.
+- When all agents finish, reply once: never relay results one by one.
 - When an agent stops at its tool-call cap, its report says what remains: route the remainder as a new task under the CLAUDE.md delegation threshold; never resume the capped agent.
 
 ## Using the report

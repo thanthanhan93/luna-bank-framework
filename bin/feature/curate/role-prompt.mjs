@@ -14,7 +14,7 @@ export const ROLE_SECTIONS = {
   ],
   drafter: [
     { file: 'protocol/protocol.md', headings: ['Rules'] },
-    { file: 'protocol/rule-skill.md', headings: ['Body'] },
+    { file: 'protocol/rule-skill.md', headings: ['Body', 'File boundaries'] },
     { file: 'protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
   ]
 };
