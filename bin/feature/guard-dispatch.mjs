@@ -5,9 +5,9 @@ import { project } from '../infra/git.mjs';
 import { readGuards, EVENTS, EFFECTS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
-import { effectPath } from '../entity/guard-lint.mjs';
+import { effectPath } from '../entity/guard-effects.mjs';
 
-const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs'), EFFECT = name => import('./guard-effect-' + name + '.mjs');
+const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs');
 
 const list = v => v == null ? [] : [].concat(v).map(String);
 const none = () => ({ reply: null, wrote: false });
@@ -52,70 +52,25 @@ async function step(x, g, decide, timeoutMs) {
   } catch { return fail(x, g, 'crash'); }
 }
 
-// Outcome evidence of a silent effect: a failed effect keeps its own detail, else the digest, else the byte count.
-function evidence(out, result) {
-  if (result === 'failed' && typeof out.detail === 'string' && out.detail) return out.detail;
-  if (typeof out?.digest === 'string' && out.digest) return 'digest:' + out.digest;
-  if (typeof out?.bytes === 'number') return 'bytes:' + out.bytes;
-  return '';
-}
-
-async function act(x, f, load, timeoutMs) {
-  let mod;
-  try { mod = await load(f.effect); } catch {}
-  if (typeof mod?.default !== 'function') return fail(x, f, 'no-effect:' + f.effect);
-  try {
-    const out = await mod.default(f, { sid: x.sid, cwd: x.event.cwd || process.cwd(), now: x.now, bank: x.bank, project: proj(x), timeoutMs });
-    const result = ['changed', 'unchanged', 'failed'].includes(out?.result) ? { result: out.result } : {};
-    const detail = evidence(out, result.result);
-    rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect, ...result, ...(detail && { detail }) });
-  } catch { fail(x, f, 'effect'); }
-}
-
-// Two fixes sharing a path are not performed; each records overlap naming the other.
-function fixOverlaps(x, fixes) {
-  const skip = new Set();
-  fixes.forEach((a, i) => fixes.slice(i + 1).forEach(b => {
-    if (!a.paths.some(p => b.paths.includes(p))) return;
-    skip.add(a); skip.add(b);
-    fail(x, a, 'overlap:' + b.id); fail(x, b, 'overlap:' + a.id);
-  }));
-  return skip;
-}
-
-// The continue fires of one dispatch share one bump; a refused bump drops them all and records cap.
-function capContinues(x, lim, fires, guards) {
-  const conts = fires.filter(f => f.effect === 'continue');
-  if (!conts.length) return fires;
-  const own = conts.map(f => Number(guards.find(g => g.id === f.id)?.fm['max-continues'])).filter(n => Number.isInteger(n) && n > 0);
-  if (lim.bumpContinue(x.event.session_id, Math.min(lim.MAX_CONTINUES(), ...own)).ok) return fires;
-  for (const f of conts) rec(x, { guard: f.id, version: f.version, kind: 'cap' });
-  return fires.filter(f => f.effect !== 'continue');
-}
-
-const versionOf = (fires, id) => fires.find(f => f.id === id)?.version ?? '';
+// An inject without a direct channel on this CLI either queues for the next prompt-submit (claude, pi) or has no channel (opencode).
+const direct = (x, f) => f.effect !== 'inject' || effectPath(x.m, 'inject', x.cli) !== 'none';
 
 async function flow(x, targeted, drained, lim) {
-  const { composeReply, SILENT_EFFECTS } = await REPLY();
+  const { composeReply } = await REPLY();
   const decide = targeted.length ? (await CHECK()).decide : null;
   const timeoutMs = Math.floor(lim.DISPATCH_TIMEOUT_MS() * 0.75);
   const found = (await Promise.all(targeted.map(g => step(x, g, decide, timeoutMs)))).filter(Boolean);
-  const fires = capContinues(x, lim, found, targeted);
-  const acts = fires.filter(f => SILENT_EFFECTS.includes(f.effect));
-  const skip = fixOverlaps(x, acts.filter(f => f.effect === 'fix'));
-  const startMs = Date.now();
-  await Promise.all(acts.filter(f => !skip.has(f)).map(f => {
-    const elapsed = Date.now() - startMs;
-    const left = Math.max(0, lim.DISPATCH_TIMEOUT_MS() - elapsed);
-    return act(x, f, x.deps.load ?? EFFECT, left);
-  }));
-  const shown = [...fires.filter(f => !SILENT_EFFECTS.includes(f.effect)), ...drained];
-  const first = composeReply(x.m, shown);
-  const dropped = new Set();
-  for (const { ids: [a, b] } of first.errors) { fail(x, { id: a, version: versionOf(fires, a) }, 'overlap:' + b); fail(x, { id: b, version: versionOf(fires, b) }, 'overlap:' + a); dropped.add(a).add(b); }
-  // composeReply shows the message of an overlapped rewrite; none of its fires applies, so compose again without them.
-  const reply = dropped.size ? composeReply(x.m, shown.filter(f => !dropped.has(f.id))).reply : first.reply;
-  for (const f of shown) if (!f.drained && !dropped.has(f.id)) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect, ...(f.effect === 'ask' && { detail: 'ask-unconfirmed' }) });
+  const shown = [];
+  for (const f of found) {
+    if (direct(x, f)) { shown.push(f); continue; }
+    if (effectPath('prompt-submit', 'inject', x.cli) !== 'none') {
+      const out = await (await QUEUE()).default(f, { bank: x.bank, project: proj(x), sid: x.sid, now: x.now });
+      if (out?.result === 'failed') fail(x, f, 'queue:' + out.detail);
+    } else fail(x, f, 'no-channel');
+  }
+  shown.push(...drained);
+  const reply = composeReply(x.m, shown).reply;
+  for (const f of shown) if (!f.drained) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect });
   const told = [...x.errs].filter(([id]) => lim.firstError(x.sid, id)).map(([id, detail]) => `guard ${id}: ${detail} (failed open; later errors are recorded only)`);
   return { reply: told.length ? { ...(reply ?? {}), systemMessage: told.join('\n') } : reply, wrote: x.wrote };
 }
@@ -124,11 +79,11 @@ async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
   catch { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); return { reply: null, wrote: x.wrote }; }
-  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (!EFFECTS.includes(String(g.fm.effect)) || effectPath(x.m, String(g.fm.effect), x.cli) !== 'none')));
+  // An inject is always targeted: without a direct channel it queues for the next prompt-submit instead.
+  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (!EFFECTS.includes(String(g.fm.effect)) || String(g.fm.effect) === 'inject' || effectPath(x.m, String(g.fm.effect), x.cli) !== 'none')));
   const lim = await LIM();
   let drained = [];
   if (x.m === 'prompt-submit' && x.event.session_id) {
-    lim.resetContinues(x.sid);
     try {
       const out = await (x.deps.drain ?? (await QUEUE()).drain)(x.sid, { bank: x.bank, project: proj(x), now: x.now });
       drained = out.map(({ id, message }) => ({ id, effect: 'inject', message, drained: true }));
@@ -140,11 +95,9 @@ async function run(x) {
   try {
     const out = await lim.withDeadline(p, lim.DISPATCH_TIMEOUT_MS());
     if (!out.timedOut) return out.value;
-    try { (await EFFECT('fix')).killActiveFixes(); } catch {}
     rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'timeout' });
     return { reply: null, wrote: x.wrote };
   } catch {
-    try { (await EFFECT('fix')).killActiveFixes(); } catch {}
     rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'crash' });
     return { reply: null, wrote: x.wrote };
   } finally { x.dead = true; }
