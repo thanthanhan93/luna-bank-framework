@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installed by `bank setup` as a symlink in the shared git hooks dir.
-# After a merge (a `git pull` that merged): rebuild the graphify code graph in this checkout.
+# After a merge (a `git pull` that merged): rebuild the graphify code graph and its report in this checkout.
 # Fail-open: a missing graphify or a failed extract never fails the merge.
 command -v graphify >/dev/null 2>&1 || exit 0
 cd "$(git rev-parse --show-toplevel)" || exit 0
 graphify extract . --code-only --no-viz >/dev/null 2>&1
+graphify cluster-only . --no-label >/dev/null 2>&1
 exit 0
