@@ -26,7 +26,7 @@ Replaces the checkpoints the table marks Option choice or Review round.
 | Scope gate | Run it; its step 1 decision goes to the next row |
 | Step 1 option decision | Option choice on the options; take the winner |
 | Step 2 several items given | Take the item the goal names, else the first |
-| Step 2 plan check design choice | Review round on the plan |
+| Step 2 plan check design choice | Option choice on the plan |
 | Step 2 resume mismatch, sha missing | Redo that task and every later one |
 | Step 2 resume mismatch, dirty tree | Another session may own it: write the final report and stop |
 | Step 2 fresh split approval | Review round on the plan, which holds the split |

@@ -101,7 +101,7 @@ claude plugin install luna-bank@luna-bank
 ```
 
 On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
-opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, `agents/critic.md` to `~/.config/opencode/agents/critic.md`, `agent-skills/curate/agents/*.md` to `~/.config/opencode/agents/`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, the files in `agents/` and `agent-skills/curate/agents/` to `~/.config/opencode/agents/`, and `agent-skills/handoff/SKILL.md` and `agent-skills/log/SKILL.md` to `~/.config/opencode/commands/handoff.md` and `~/.config/opencode/commands/log.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
 ## 3. Verify

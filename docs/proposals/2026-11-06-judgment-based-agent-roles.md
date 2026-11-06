@@ -1,6 +1,6 @@
 # Judgment-based read-only agent roles
 
-Status: spec edits pending.
+Status: implementation in draft PR; external migration and behavioral verification pending.
 
 ## Goal
 
@@ -49,7 +49,10 @@ Keep the reviewer's read-only boundary, run/evidence checks, replaced-output inv
 Give plan review and code review the same role, with artifact-specific sources and commands supplied by the invoking workflow.
 Rename live framework callers in `orchestrate`, `auto-mode`, `writing-plans`, `redesign`, `subagent-delegation`, `pr`, and setup and its tests; update `docs/map.md` and `protocol/log.md` where their wording refers to the role rather than a historical critic run.
 Preserve historical proposal and eval references to the old critic by name as history.
-After merge, run `bank setup` to refresh the Claude Code plugin cache and opencode agent links.
+After merge, refresh the Claude Code plugin cache and opencode agent links with `bank setup`.
+Setup does not overwrite existing files: if opencode has its own `reviewer.md`, resolve the conflict by preserving and moving that file before linking the framework agent.
+Remove a stale `critic.md` symlink only after verifying that it points to the removed framework agent.
+Bank rules that name critic remain outside this PR and require a separate, authorized migration.
 
 `code-review` lives outside this repo at `~/.agents/skills/code-review/SKILL.md`; its existing Standards and Spec passes use generic subagents.
 The user agreed that both should use reviewer, so change the skill's two subagent prompts to use `luna-bank:reviewer`, retaining its fixed-point selection, Standards/Spec source discovery, parallel review and aggregation.
