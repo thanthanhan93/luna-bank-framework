@@ -197,6 +197,8 @@ git commit -m "feat(guard): effect descriptor table owns delivery paths and lint
 
 ### Task 5: Dispatcher flow cleanup + inject queuing
 
+Task 5: done 9b2e1c3 (deviations: no-channel test asserts systemMessage reply per kept `told` mechanism; 2 extra stale ask/replace tests deleted, pre-failed on Task 4's table; run() targets inject guards always — required for turn-end queue test. Known pre-existing failure left for Task 6: guard-reply.test.mjs EFFECTS-classification test)
+
 **Files:**
 - Modify: `bin/feature/guard-dispatch.mjs`, `bin/feature/guard-limits.mjs`
 
@@ -298,6 +300,8 @@ git commit -m "feat(guard): multi-effect dispatch, check-chosen effect, disabled
 ```
 
 ### Task 8: Guard-view and guard-edit read list effects natively
+
+Task 8: done 8494c57 (merged into item branch, ort clean; deviation: change-line render via small `eff` helper to keep scalar format `block -> ask`. Known pre-existing failures left for Task 12: 2 guard-edit tests using fix effects)
 
 **Files:**
 - Modify: `bin/entity/guard-view.mjs`, `bin/feature/guard-edit.mjs`
