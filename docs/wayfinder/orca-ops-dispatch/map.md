@@ -19,11 +19,11 @@ Một proposal ghi quyết định: có đưa tầng dispatch của orchestrate 
 - [Spike: dispatch một task implementer qua Orca thay vì subagent](tickets/01-spike-orchestrate-implementer-qua-orca.md): chạy được, sạch - 1m32s, $0.20; brief một lần tự chứa là đủ, kết quả đọc qua `tui-idle` + screen, brief phải quy định cứng format báo cáo.
 - [Spike: chạy một stage cơ học của curate như agent Orca nền](tickets/02-spike-curate-stage-qua-orca.md): chưa chạy được isolated - prep ghi thẳng vào bank (`prep.mjs:90`), cần `--out` hoặc copy bank; finding chính của spike.
 - [Chốt ranh giới dispatch](tickets/03-chot-ranh-gioi-dispatch.md): implement/fix + proposal + plan → Orca (fix tiếp việc trong cùng worktree, plan launch trong item worktree); fact-gathering, review, verify → ở lại; curate stage cơ học `agent launch` tại main checkout ghi thẳng bank, bỏ `--out`. Hai thinker đồng thuận, user duyệt.
+- [Chốt đường về kết quả và cách coordinator giám sát](tickets/04-duong-ve-ket-qua-va-giam-sat.md): brief một lần trỏ file + dòng báo cáo cuối cứng; kết quả về qua artifact (plan done lines, files) + một lần đọc screen; card comment cho người nhìn; agent CLI opencode, model theo band orchestrate; proposal cuối ở `docs/proposals/`.
 
 ## Not yet specified
 
-- Model bands S/M/L map lên `--model` của Orca agent ra sao - quyết trong ticket đường về kết quả.
-- Nơi map này ghi quyết định cuối: proposal nằm ở `docs/proposals/` hay bank `work/<project>/docs/` - quyết lúc viết.
+<!-- (trống - mọi mù đã graduate hoặc quyết xong) -->
 
 ## Out of scope
 
