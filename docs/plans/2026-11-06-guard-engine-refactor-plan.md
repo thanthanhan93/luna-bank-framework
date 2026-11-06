@@ -116,6 +116,8 @@ git commit -m "feat(guard): inject queue module absorbs relay"
 
 ### Task 3: Dispatcher drains the queue; relay effect removed
 
+Task 3: done 9932bdd (fix 0d2b93d: stale 'relay' constant in bin/entity/guard.test.mjs caught by orchestrator verify sweep, not in task's scoped command)
+
 **Files:**
 - Modify: `bin/feature/guard-dispatch.mjs`, `bin/entity/guard.mjs`
 - Delete: `bin/feature/guard-effect-relay.mjs`, `bin/feature/guard-effect-relay.test.mjs`
@@ -150,6 +152,8 @@ git commit -m "feat(guard): dispatcher drains the inject queue; relay effect rem
 ```
 
 ### Task 4: Effect Descriptor Table + lint trim
+
+Task 4: done 7233b88 (merged into item branch 0a4c10f, ort clean; verify sweep green after 0d2b93d)
 
 **Files:**
 - Create: `bin/entity/guard-effects.mjs`
