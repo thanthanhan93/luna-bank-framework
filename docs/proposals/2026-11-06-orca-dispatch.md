@@ -8,9 +8,9 @@ Orchestrate and curate currently dispatch all work as subagents inside the coord
 Orca offers agent sessions that are independent (own context window, own terminal) and observable (worktree cards, comments, `tui-idle` waits).
 This proposal decides which dispatch moves to Orca agents, judged only by observability and session isolation - no hard cost metrics.
 
-Orca is a personal tool.
-Framework code and framework skills never name or depend on the Orca CLI; orchestrate keeps the `.worktrees/` convention for its own integration worktree.
-The Orca dispatch therefore lives in a personal layer outside the repo (decision 5).
+Orchestrate and curate keep their subagent dispatch as the default and stay unchanged.
+The Orca dispatch lives in its own skill, `agent-skills/orca-dispatch/SKILL.md`, which replaces those calls when it loads (decision 5).
+Orchestrate keeps the `.worktrees/` convention for its own integration worktree.
 
 ## Goals and non-goals
 
@@ -78,7 +78,7 @@ A fresh Orca session lacks the Lumen work context, which blocks every Lumen-back
 A probe on 2026-11-06 (one throwaway worktree, `glm-5p3-flash` answered in 3.1s) showed the skill can set it without a person: the plugin reads `<worktree>/.lumen/contexts.json`, so the skill writes a `default` entry into each dispatched worktree.
 The entry keeps `source_tool: pi` (the plugin deletes a `default` owned by `opencode2`) and sets `branch_at_confirmation` to the worktree's branch (the plugin rejects a context whose branch differs when the branch name matches a Jira key pattern, a trailing `-<digits>`).
 The ticket is the project's `default`; the probe did not check the gateway's spend log for it.
-The exact steps live in the skill (`skills/global/orca-dispatch/SKILL.md`, "Before launch"), not here.
+The exact steps live in the skill (`agent-skills/orca-dispatch/SKILL.md`, "Before launch"), not here.
 Dispatch is unattended.
 
 Orca places worktrees it creates outside `.worktrees/` (probe: `<repo>/orca-probe-lumen-1106`, untracked in the main checkout).
@@ -86,15 +86,15 @@ The skill therefore creates parallel-task worktrees with `git worktree add` unde
 
 ### 5. Where the Orca dispatch lives
 
-A personal learned skill in the bank at global scope, `skills/global/orca-dispatch/SKILL.md`: orchestrate and curate run in any project, and a project-scope skill is listed only for its own project (`docs/map.md`, `bank:skills/`).
-Its description (at most 250 characters, `SKILL_DESC_MAX`) names the moments it applies: orchestrate implement and fix calls, plan and proposal writing, curate's LLM stages.
+A framework skill, `agent-skills/orca-dispatch/SKILL.md`, separate from orchestrate and curate (user correction 2026-11-06): the Orca commands stay out of the two skills it overrides.
+Its description names the moments it applies: orchestrate implement and fix calls, plan and proposal writing, curate's LLM stages.
 It holds the Orca commands, the brief template with the final-report-line requirement, the Lumen setup step, and the verify-in-the-task's-worktree rule.
 The brief template also carries the `bank context agent <role>` output that curate steps 2 and 6 paste into each stage prompt, and tells the agent to read its role file first (`${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/agents/implementer.md`, `.../agent-skills/curate/agents/curate-*.md` or the `writing-plans` skill), because subagent types carry those fixed rules and an `agent launch` session does not.
 The skill triggers automatically on its description (user decision 2026-11-06); when the user says to use subagents for a run, the skill is skipped for that run.
 Override mechanism: when it loads, its text states that for those moments the dispatch it describes replaces the subagent call the framework skill names; the framework skills stay valid as the default when it is absent.
 `agent-skills/orchestrate/SKILL.md` and `agent-skills/curate/` stay unchanged.
 
-This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md steps 3-4 and curate guidance), because those edits would put Orca into framework skills.
+This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md steps 3-4 and curate guidance): a separate skill leaves both untouched.
 
 ## Evidence
 
@@ -115,7 +115,7 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 - **Orchestration mailbox for result return**: artifact plus one screen read covers a single-coordinator loop; a mailbox adds state and the deepest Orca coupling without a coordination need.
 - **Report file at a fixed path**: adds an untracked file and a second contract; git already holds the truth.
 - **`--out` flag for curate prep**: unnecessary once production agents may write the bank run dir; revisit only if throwaway isolation becomes a recurring need.
-- **Edit the framework orchestrate and curate skills to dispatch via Orca**: puts Orca into framework skills; the personal skill carries it instead.
+- **Edit the framework orchestrate and curate skills to dispatch via Orca**: puts Orca commands into the default path every user of the framework runs; the separate skill carries them instead.
 - **All calls, including review, to Orca**: review reports are judgment text the coordinator needs whole, and triage needs its context.
 
 ## What would change this
@@ -127,9 +127,9 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 ## Changes to ship (if approved)
 
-1. New bank learned skill `skills/global/orca-dispatch/SKILL.md` per decision 5, written through the bank's skill-write flow.
-2. After the skill is written and linked by `skills-sync`, before its first real use: one live smoke of the full cycle on a real backlog item - proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree, then one curate extract batch as an Orca agent with a check of `work/<project>/log/` for its session record - probing at least two turns of the dispatched session.
+1. New framework skill `agent-skills/orca-dispatch/SKILL.md` per decision 5.
+2. After `bank setup` links the skill, before its first real use: one live smoke of the full cycle on a real backlog item - proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree, then one curate extract batch as an Orca agent with a check of `work/<project>/log/` for its session record - probing at least two turns of the dispatched session.
    The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs without the picker.
    Start the smoke without naming the skill, and check that it loads and the Orca dispatch triggers on its own.
-   A failed implement or plan path removes the skill again; a failed curate step drops only curate dispatch (see "What would change this"). The framework skills are untouched either way.
+   A failed implement or plan path removes the skill again; a failed curate step drops only curate dispatch (see "What would change this"). Orchestrate and curate are untouched either way.
 3. No change to `agent-skills/orchestrate/` or `agent-skills/curate/`.
