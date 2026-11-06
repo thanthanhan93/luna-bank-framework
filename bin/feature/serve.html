@@ -1478,7 +1478,7 @@ table.fm td:first-child {
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
-let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, commitMsg = null;
+let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, commitMsg = null;
 const opened = new Set(['#open']);
 
 function selectKindTab(val) {
@@ -1642,7 +1642,7 @@ function row(f, flat, pinned = false) {
   const wt = workType(f.p);
   const base = f.p.split('/').pop().replace(/\.md$/, '');
   const bt = wt === 'backlog' && /^(fix|feat|discuss|spec|chore)-/.test(base) ? base.split('-')[0] : '';
-  if (wt) sub.append(chip(bt || wt, 'chip-t chip-t-' + (bt || wt)));
+  if (wt && !pinned) sub.append(chip(bt || wt, 'chip-t chip-t-' + (bt || wt))); // Open work pins: no type chip, the id prefix shows it
   if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
@@ -1678,7 +1678,7 @@ function trashRow(x) {
 }
 
 function draw() {
-  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t');
+  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t'), st0 = t.scrollTop;
   t.replaceChildren();
   if (semHits !== null) {
     if (['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '))
@@ -1743,12 +1743,13 @@ function draw() {
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
+  t.scrollTop = st0; // a rebuild must not yank the tree scroll
   if (cur) {
-    if (!fromTree) {
+    if (!fromTree && !fromDash) { // dashboard clicks open the doc without dragging the tree along; hash/ref navigation still reveals the row
       const on = t.querySelector('.pin .f.on') || t.querySelector('details:not(.pin) .f.on') || t.querySelector('.f.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     }
-    fromTree = false;
+    fromTree = false; fromDash = false;
   }
 }
 
@@ -1785,8 +1786,8 @@ function dashItem(f, extra) {
   item.tabIndex = 0;
   item.setAttribute('role', 'button');
   item.setAttribute('aria-label', f.p);
-  item.onclick = () => show(f.p);
-  item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+  item.onclick = () => { fromDash = true; show(f.p); };
+  item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromDash = true; show(f.p); } };
 
   const main = el('div', rowName(f, false), 'dash-item-main');
   const sub = el('div', null, 'dash-item-sub');
