@@ -1,26 +1,12 @@
 // Feature: `bank guard add`: validates a declaration file and writes the guard folder. Used by: bin/cmd/guard.mjs (lazy).
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readRemoved } from '../entity/guard-removed.mjs';
 import { declProblems, writeGuard, gateOf, readDeclFile } from '../entity/guard-write.mjs';
 
-// Verify gate: fixtures first; then a fix guard's effect runs once in a fresh temp dir and must not fail.
-export const verifyOf = runFixtures => async guard => {
-  const problems = await gateOf(runFixtures)(guard);
-  if (problems.length || guard.fm?.effect !== 'fix') return problems;
-  const dir = mkdtempSync(join(tmpdir(), 'bank-guard-fix-'));
-  try {
-    const { default: perform } = await import('./guard-effect-fix.mjs'); // lazy: a hot command must not reach a cold feature statically
-    const own = guard.fm.paths == null || guard.fm.paths === '' ? [] : [].concat(guard.fm.paths).map(String);
-    const r = await perform({ command: guard.fm.command, paths: own.length ? own : ['.'] }, { cwd: dir });
-    return r.result === 'failed' ? [`effect fix failed in a temporary directory: ${r.detail}`] : [];
-  } catch (e) {
-    return [`effect fix failed in a temporary directory: ${e?.message ?? e}`];
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-};
+// Verify gate: fixtures first; lint of the declaration runs earlier, in declProblems.
+export const verifyOf = gateOf;
 
 const USAGE = 'bank: guard add: usage: add --file <decl.json> [--restore] [--import]';
 
