@@ -1,7 +1,7 @@
 // Reply composer: turns the fires of one hook event into one canonical reply. Used by: the guard dispatcher.
 // Carries only what the ENVELOPE table (guard-effects.mjs) allows per moment: block and inject.
 // Precedence: block over inject; a decision carries every message in its one reason.
-// Never `allow`: permissionDecision is only `deny` or `ask`, so a remind cannot auto-approve a call.
+// Never `allow`: permissionDecision is only `deny` (block) or context injection, so a reminder cannot auto-approve a call.
 import { MOMENT_OF } from '../entity/guard.mjs';
 import { ENVELOPE } from '../entity/guard-effects.mjs';
 import { hookOut } from '../infra/hook.mjs';

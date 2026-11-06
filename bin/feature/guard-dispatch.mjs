@@ -35,14 +35,11 @@ function rec(x, r) {
 }
 const fail = (x, g, detail, quiet, err) => { rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet }); dlog(g.id, err ? `${detail}: ${err?.message ?? err}` : detail); };
 
-function fireOf(g, d, event, chosenEffect) {
-  const fm = g.fm, body = String(g.body ?? '').trim();
-  const own = list(fm.paths), file = event.tool_input?.file_path;
+function fireOf(g, d, chosenEffect) {
+  const body = String(g.body ?? '').trim();
   return {
     id: g.id, effect: chosenEffect, version: g.version,
     message: d.detail ? `${body}\n${d.detail}` : body,
-    paths: own.length ? own : typeof file === 'string' ? [file] : [],
-    command: fm.command, rewrite: d.rewrite,
   };
 }
 
@@ -71,7 +68,7 @@ async function step(x, g, decide, timeoutMs) {
     if (!d.fire) return null;
     const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);
     if (!chosenEffect || !declaredEffects.includes(chosenEffect)) return fail(x, g, 'check');
-    return fireOf(g, d, x.event, chosenEffect);
+    return fireOf(g, d, chosenEffect);
   } catch (e) { return fail(x, g, 'crash', false, e); }
 }
 

@@ -60,7 +60,7 @@ const canonTool = (name: string): string => /^(shell|bash)$/i.test(name) ? 'Bash
 const canonInput = (tool: string, input: Record<string, unknown> | undefined): Record<string, unknown> =>
   tool === 'Bash' || !input ? { ...input } : Object.fromEntries(Object.entries(input).map(([k, v]) => [k === 'path' ? 'file_path' : k, v]));
 // Reply JSON of `bank guard run`: a top-level {decision:'block', reason} (after-tool, turn-end, pre-compact, prompt-submit block) or hookSpecificOutput
-// deny blocks, ask asks, anything else (empty, non-JSON, no hookSpecificOutput) is none.
+// deny blocks, anything else (empty, non-JSON, no hookSpecificOutput) is none.
 const replyOf = (out: string): Verdict => {
   let top: { decision?: unknown; reason?: unknown; systemMessage?: unknown } | undefined;
   let hso: { permissionDecision?: unknown; permissionDecisionReason?: unknown; additionalContext?: unknown } | undefined;
@@ -243,7 +243,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     } catch (e) { console.error('bank: tool_result:', e instanceof Error ? e.message : e); return undefined; }
   });
 
-  // turn-end guard: a block continues the run with the reason as a custom message. The bound (MAX_CONTINUES) is the dispatcher's; no counter here.
+  // turn-end guard: the dispatcher has no reply channel at turn-end (its reply envelope is empty), so no fire reaches this handler; the run proceeds unchanged.
   on('agent_before_settle', async (event: SettleEvent, ctx?: Ctx): Promise<{ continue: true; entries: unknown[] } | undefined> => {
     try {
       if (event?.outcome !== 'completed') return undefined;
@@ -265,9 +265,8 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
 
   // ADR 0038: tool_call runs two calls in parallel. git-guard (bash only): pipe the guard JSON to `bank.mjs git-guard` (same
   // stdin contract as the PreToolUse hook, bin/feature/git-guard.mjs); a deny reply blocks. The guard dispatcher (any tool, needs a
-  // session id): `bank.mjs guard run before-tool --cli pi`; deny blocks, ask goes through ctx.ui.confirm (no UI or a declined or
-  // failed confirm blocks). git-guard deny wins. Anything else (allow, empty output, spawn error) returns undefined: the tool
-  // proceeds. The handler never throws: pi blocks a call whose tool_call handler throws, which would break fail-open.
+  // session id): `bank.mjs guard run before-tool --cli pi`; a deny reply blocks. git-guard deny wins. Anything else (allow, empty output, spawn
+  // error) returns undefined: the tool proceeds. The handler never throws: pi blocks a call whose tool_call handler throws, which would break fail-open.
   on('tool_call', async (event: ToolCallEvent, ctx?: Ctx): Promise<BlockResult | undefined> => {
     try {
       if (typeof event.toolName !== 'string') return undefined;
