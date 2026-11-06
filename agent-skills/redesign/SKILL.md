@@ -14,7 +14,7 @@ description: Redesign by opening the option space before constraints. Use when r
    Done when every option has had its advocate.
 5. **Inventory** (only when replacing an existing design; otherwise skip). List every output or clause of the existing design today, session-start context included.
    Done when each is marked kept or knowingly dropped.
-6. **Verify.** Count advocate scores and critic claims (file:line, "test missing") only after re-reading or re-running them, with near-miss cases.
+6. **Verify.** Count advocate scores and reviewer or thinker claims (file:line, "test missing") only after re-reading or re-running them, with near-miss cases.
    Tune safety guards toward false negatives.
    Done when every claim used in the decision is re-checked.
 
