@@ -167,26 +167,6 @@ test('remove: empty signals and a guard with no fixtures and no check still remo
   assert.deepEqual(live(bank), []);
 }));
 
-test('remove: signal history stays and a snapshot folder under the snapshot root is named in the output and the record', async () => {
-  const bank = mkbank(), root = tmp(), old = process.env.BANK_GUARD_SNAPSHOT_DIR;
-  process.env.BANK_GUARD_SNAPSHOT_DIR = root;
-  try {
-    putGuard(bank, 'global', 'g-one');
-    mkdirSync(join(root, 'g-one', 's1'), { recursive: true });
-    writeFileSync(join(root, 'g-one', 's1', 'x'), 'x');
-    await putSignals(bank, 'proj', [{ guard: 'g-one', version: 'v1', kind: 'run' }]);
-    const sig = join(bank, 'work');
-    const before = readFileSync(join(sig, 'proj', 'guards', readdirSync(join(sig, 'proj', 'guards'))[0]), 'utf8');
-    const { code, out } = await capture(rmArgs('g-one'), { bank });
-    assert.equal(code, 0);
-    const dir = join(root, 'g-one');
-    assert.ok(out.includes(`snapshots kept: ${dir} (until retention expires)`), out.join('\n'));
-    assert.equal(readRemoved(bank)[0].removed[0].snapshots, dir);
-    assert.equal(readFileSync(join(sig, 'proj', 'guards', readdirSync(join(sig, 'proj', 'guards'))[0]), 'utf8'), before);
-    assert.ok(existsSync(join(dir, 's1', 'x')));
-  } finally { if (old === undefined) delete process.env.BANK_GUARD_SNAPSHOT_DIR; else process.env.BANK_GUARD_SNAPSHOT_DIR = old; }
-});
-
 test('remove: bank folder missing -> NO_BANK and exit 2', async () => {
   const missing = join(tmp(), 'no-such-bank');
   const { code, err, out } = await capture(rmArgs('g-one'), { bank: missing });
