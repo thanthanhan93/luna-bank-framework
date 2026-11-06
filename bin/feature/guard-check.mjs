@@ -6,9 +6,10 @@
 // check.mjs runs in a child node process (real timeout, isolation, fresh module load per run); the event goes in on stdin, the result comes back as one JSON line on fd 3, stdout and stderr are discarded.
 // decide never rejects. `error` is one of: bad-regex:<key>, no-fact-reading, load: <msg>, no-export, throw: <msg>, bad-return, timeout, exit:<n>, no-result, spawn.
 // Timeout is BANK_GUARD_CHECK_TIMEOUT_MS (default 2000); on timeout the whole process group is killed and the guard fails open (fire false, error recorded).
-// Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass.
+// Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event[, env]}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass. Same effect rule as the dispatcher: a fire's named effect must be declared, and several declared effects require a named one.
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHECK_FILE } from '../entity/guard.mjs';
 import { hasMatch, matchError, matchGuard } from '../entity/guard-match.mjs';
@@ -57,6 +58,7 @@ function runChild(path, dir, event, timeoutMs, extraEnv = {}) {
 }
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const list = v => v == null ? [] : [].concat(v).map(String);
 
 function normalise(v) {
   if (v === true || v === false) return { fire: v };
@@ -104,21 +106,28 @@ export async function runFixtures(guard) {
     let names = [];
     try { names = readdirSync(join(guard.dir, 'fixtures')).filter(n => n.endsWith('.json')).sort(); } catch {}
     if (!names.length) return { pass: false, failed: ['no-fixtures'] };
-    const failed = [];
-    let fires = 0, passes = 0;
-    for (const n of names) {
-      const name = n.slice(0, -'.json'.length);
-      let f;
-      try { f = readJson(join(guard.dir, 'fixtures', n)); } catch { failed.push(name); continue; }
-      if (!isObj(f) || !['fire', 'pass'].includes(f.expect) || !isObj(f.event)) { failed.push(name); continue; }
-      if (f.expect === 'fire') fires++; else passes++;
-      const env = isObj(f.env) ? f.env : {};
-      const r = await decide(guard, f.event, { env });
-      if (r.error || r.fire !== (f.expect === 'fire')) failed.push(name);
+    const stage = mkdtempSync(join(tmpdir(), 'bank-guard-fixture-'));
+    try {
+      const failed = [], declared = list(guard.fm?.effect);
+      let fires = 0, passes = 0;
+      for (const n of names) {
+        const name = n.slice(0, -'.json'.length);
+        let f;
+        try { f = readJson(join(guard.dir, 'fixtures', n)); } catch { failed.push(name); continue; }
+        if (!isObj(f) || !['fire', 'pass'].includes(f.expect) || !isObj(f.event)) { failed.push(name); continue; }
+        if (f.expect === 'fire') fires++; else passes++;
+        const env = { BANK_GUARD_STATE_DIR: stage, ...(isObj(f.env) ? f.env : {}) };
+        const r = await decide(guard, f.event, { env });
+        // Same rule as the dispatcher: a named effect must be declared, and several declared effects need a named one, else it fails as `check` at run time
+        const unnamed = r.fire && (r.effect !== undefined ? !declared.includes(r.effect) : declared.length > 1);
+        if (r.error || unnamed || r.fire !== (f.expect === 'fire')) failed.push(name);
+      }
+      if (!fires) failed.push('missing-fire');
+      if (!passes) failed.push('missing-pass');
+      return { pass: failed.length === 0, failed };
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
     }
-    if (!fires) failed.push('missing-fire');
-    if (!passes) failed.push('missing-pass');
-    return { pass: failed.length === 0, failed };
   } catch {
     return { pass: false, failed: ['no-fixtures'] };
   }

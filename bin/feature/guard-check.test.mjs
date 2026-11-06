@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmp } from '../testkit.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
 
@@ -112,6 +112,16 @@ test('decide: bad return shapes -> error bad-return', async () => {
   }
 });
 
+test('decide: check.mjs returning {fire: true, effect: "inject", detail} forwards effect', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, effect: "inject", detail: "warn" });');
+  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: true, effect: 'inject', detail: 'warn' });
+});
+
+test('decide: check.mjs returning invalid effect shape -> error bad-return', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, effect: 123 });');
+  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: false, error: 'bad-return' });
+});
+
 test('decide: timeout -> fire false, error timeout, group killed', async () => {
   const g = mk({}, 'export default () => new Promise(() => setInterval(() => {}, 1000));');
   assert.deepEqual(await decide(g, BASH('x'), { timeoutMs: 300 }), { fire: false, error: 'timeout' });
@@ -202,6 +212,25 @@ test('runFixtures: wrong outcome lists the fixture name', async () => {
   assert.deepEqual(await runFixtures(g), { pass: false, failed: ['fire', 'ok'] });
 });
 
+test('runFixtures: several declared effects, a fire that names no declared effect fails; naming one passes', async () => {
+  const fm = { effect: ['inject', 'block'] };
+  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
+  const bare = mk(fm, 'export default e => e.tool_input.command.startsWith("git push");', fixtures);
+  assert.deepEqual(await runFixtures(bare), { pass: false, failed: ['fire'] });
+  const wrong = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "ask" });', fixtures);
+  assert.deepEqual(await runFixtures(wrong), { pass: false, failed: ['fire'] });
+  const named = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
+  assert.deepEqual(await runFixtures(named), { pass: true, failed: [] });
+});
+
+test('runFixtures: one declared effect, a check naming a different effect fails the fire fixture; naming the declared one passes', async () => {
+  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
+  const other = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "inject" });', fixtures);
+  assert.deepEqual(await runFixtures(other), { pass: false, failed: ['fire'] });
+  const same = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
+  assert.deepEqual(await runFixtures(same), { pass: true, failed: [] });
+});
+
 test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {
   const fm = { 'match-command': '^git push' };
   assert.deepEqual(await runFixtures(mk(fm)), { pass: false, failed: ['no-fixtures'] });
@@ -239,4 +268,24 @@ test('runFixtures: a check.mjs guard with a count rule', async () => {
     'ok.json': { expect: 'pass', event: { n: 1 } },
   });
   assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+});
+
+test('runFixtures: passes fixture env to child process', async () => {
+  const check = 'export default () => ({ fire: process.env.TEST_FX_FIRE === "1" });';
+  const g = mk({}, check, {
+    'test-fire.json': { expect: 'fire', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '1' } },
+    'test-pass.json': { expect: 'pass', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '0' } },
+  });
+  const res = await runFixtures(g);
+  assert.equal(res.pass, true, res.failed?.join(', '));
+});
+
+test('runFixtures: stages an ephemeral state dir for the check and removes it after the run', async () => {
+  // The check records the stage path it was given (cwd is the guard dir); parallel test processes share tmpdir, so assert on the exact dir, not a global scan.
+  const g = mk({}, `import { existsSync, writeFileSync } from 'node:fs';
+export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? ''); return { fire: event.tool_input.command.startsWith('git push') && !!ctx?.state?.dir && existsSync(ctx.state.dir) }; };`, { 'fire.json': FIRE, 'ok.json': OK });
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+  const stage = readFileSync(join(g.dir, 'stage.txt'), 'utf8');
+  assert.ok(stage.includes('bank-guard-fixture-'), stage);
+  assert.ok(!existsSync(stage), stage);
 });
