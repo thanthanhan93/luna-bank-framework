@@ -46,5 +46,7 @@ Row L gains `read-only bug diagnosis (researcher)`; no other band row changes.
 
 ## Not checked
 
-- Combo members were read from the 9router DB on 2026-11-06 and can change; the order listed is the combo's order, and which member serves a given call is not checked.
+- The 9router column follows the combo ladder `role-fast` < `role-standard` < `role-strong` < `role-specialist` (user 2026-11-06 "A"); `role-lead` is unassigned.
+  Claude Code via `claude-9r` maps only haiku, sonnet and opus (bank note `knowledge/global/claude-code-alias-to-9router-role.md`), so M runs on `role-strong` and L on `role-specialist` there; `pick-model` says so.
+- Combo members were read from the 9router DB on 2026-11-06 and can change; which member serves a given call is not checked.
 - No session eval ran: no eval case names `orchestrate` or a model band; `eval/run.mjs --dry` 35/35 and the unit tests pass.
