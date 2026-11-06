@@ -3,6 +3,7 @@ Body = text after the frontmatter of `rules/<scope>/<slug>.md` and `skills/<scop
 
 ## Body
 Both:
+- Body is imperative and checkable: rationale, history and quoted debate stay out; a clause the reader cannot verify is dropped.
 - Top line is the main order, phrased "when X, do Y", not a topic label like "# Pushback".
 - Each bullet opens with its condition and verb; a reason follows after `:`, one clause at most.
 - One instruction per bullet.
