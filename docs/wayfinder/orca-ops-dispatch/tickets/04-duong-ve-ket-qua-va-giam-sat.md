@@ -1,6 +1,7 @@
 # Chốt đường về kết quả và cách coordinator giám sát
 
 Label: `wayfinder:grilling` (HITL)
+Claimed: `orca-dispatch-map-1106` 2026-11-06
 
 ## Question
 
