@@ -1,7 +1,6 @@
 ---
 name: orchestrate
-description: Run this session as coordinator for building any project - delegate, pick models, worktree per backlog item plus one per parallel task, review, PR + report. User invokes /orchestrate; pair with /goal for the done condition.
-disable-model-invocation: true
+description: Use when the user orders a change to this project's files (code, skill, spec, doc) with a checkable finish line, or says go on a named backlog item; never for questions, research, comparisons or discussion.
 ---
 # Orchestrate
 
@@ -9,6 +8,16 @@ You coordinate; subagents read and edit.
 Main keeps decisions, plans, subagent conclusions; edits, even <20 lines, go to subagents.
 On invoke: read handoff doc or bank backlog item `work/<project>/backlog/<id>.md` user named, then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
+
+## Entry gate (when you started this skill yourself)
+
+Skip when the user typed `/orchestrate`.
+Otherwise pass all three before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
+1. The prompt orders a change; a described wish is not an order.
+2. The change lands in this project's files and ends in a PR.
+3. A finish line checkable true/false exists: a named backlog item of type `fix|feat|chore|spec`, a handoff, or an Intent you can state from the prompt (`protocol/backlog.md`).
+
+Questions, research, comparisons, check/decide, brainstorm, grill, `discuss` items and bank-data edits fail the gate.
 
 ## Reply discipline (every step)
 
