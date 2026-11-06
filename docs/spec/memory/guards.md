@@ -21,7 +21,7 @@ This file is the contract it implements; the authoring spec a session writes aga
 - **Id:** slug of the behaviour, length-capped. One namespace across all scopes and across live guards and removal records, so signal history never merges two guards.
   - An `add` matching a removal record offers restore or a new version of the same guard; history continues, split by declaration version.
 - **Writes:** `add` and `edit` write atomically (exclusive folder create; temp file plus rename). A dispatcher never reads a half-written declaration; two sessions cannot add one id.
-- **Removal storage:** `remove` moves the folder to `guards/<scope>/.removed/<id>/<declaration-hash>/` and appends a `removed:` entry (date, who, reason class, reason line, source lessons, hash) to the list in `.removed/<id>/`. Every bank walker skips `.removed/`. A sync conflict (edit racing remove across machines) surfaces as the existing sync error.
+- **Removal storage:** `remove` moves the folder to `guards/<scope>/.removed/<id>/<declaration-hash>/` and appends a `removed:` entry (date, who, reason class, reason line, source lessons, hash) to the `removed.jsonl` list in `.removed/<id>/`. Every bank walker skips `.removed/`. A sync conflict (edit racing remove across machines) surfaces as the existing sync error.
 - **Signal store:** per-session append-only `work/<project>/guards/<date>-<sid8>.jsonl` (`work/global/guards/` with no project).
   - Records carry the declaration version and `agent_id` when present.
   - Small appends need no lock; counts are a lower bound.
@@ -48,7 +48,7 @@ Format owner: `protocol/guard.md` (frontmatter schema, body). The engine reads: 
   - Own timeout below the adapter's (opencode `BANK_ADAPTER_TIMEOUT_MS`, `adapters/opencode/bank.js:13`, has an env override; pi reads the same `BANK_ADAPTER_TIMEOUT_MS` through `timeoutMs()` in `adapters/pi/bank.ts`).
   - Timeout, unreadable declaration and unresolved project fail open and are recorded.
   - A dispatcher that cannot start writes nothing, so it is detected by absence: no dispatcher line in a session whose events had guards for that session's CLI.
-  - Built coverage is narrower: `bank check` (`dispatcherAbsence`, `bin/feature/check.mjs:76`) checks only guards with no `cli` field whose `event` includes `before-tool`, against closed sessions since the guard's `created` date that have no signal file. There is no session-start report. Guards with a `cli` field or other events are not checked for absence.
+  - Built coverage is narrower: `bank check` (`dispatcherAbsence`, `bin/feature/check.mjs:77`) checks only guards with no `cli` field whose `event` includes `before-tool`, against closed sessions since the guard's `created` date that have no signal file. There is no session-start report. Guards with a `cli` field or other events are not checked for absence.
   - Never registered with Claude Code `onFailure: "block"`.
 - Hooks fire in Claude Code subagents too (input carries `agent_id`).
 
@@ -58,7 +58,7 @@ Canonical moments: prompt-submit, before-tool, after-tool, turn-end, pre-compact
 
 ### Moment by effect
 
-Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mjs:6` — the one owner of the routed set). `effect:late` reaches the agent after the action it could have prevented. An `inject` with no direct channel on a CLI queues there and is delivered at the next prompt-submit (on opencode, which has no prompt-submit route, a queued inject has no channel and the guard does not run). Reply form is canonical Claude Code hook JSON; adapters translate.
+Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mjs:6`, the one owner of the routed set). `effect:late` reaches the agent after the action it could have prevented. An `inject` with no direct channel on a CLI queues there and is delivered at the next prompt-submit (on opencode, which has no prompt-submit route, a firing inject has no channel: the fire is recorded as an error and the message is dropped). Reply form is canonical Claude Code hook JSON; adapters translate.
 
 | Moment | claude | opencode 2.1.0 | pi 1.4.0 |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mj
 - **Block exists on all three CLIs** (live probes): Claude Code `deny` with the reason, opencode throw in `execute.before` (message reaches the model verbatim), pi block at `tool_call` / `input` / `session_before_compact`.
 - **Lint, not clause:** `add` and `bank check` reject only an (event, effect) pair with no path on any targeted CLI. "No path" means no path the adapter routes (`effectPath`, `bin/entity/guard-effects.mjs:40`): on opencode only before-tool `block` has one, so any other pair on opencode alone is rejected (for example before-tool `inject`, or pre-compact `block`). An `inject` whose only path is queued is accepted with a "delivered at the next prompt-submit" warning. They warn "arrives after the action, cannot prevent it" for `inject:late` on Claude Code before-tool and `block:late` on after-tool.
 - **A CLI lacking the event or effect:** the guard does not run there; `bank check` warns; `show` and coverage are per CLI ("uncovered on opencode" when no text covers it); no automatic substitute effect.
-- **Permission decisions:** the reply is never `allow` — `permissionDecision` is only `deny` (block) or context injection, so a reminder cannot auto-approve a call.
+- **Permission decisions:** the reply is never `allow`: `permissionDecision` is only `deny` (block) or context injection, so a reminder cannot auto-approve a call.
 - **Several guards on one event:** one reply.
   - Block wins over inject.
   - Messages are joined, each prefixed with its guard id.
@@ -85,7 +85,7 @@ Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mj
 Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`, `guard-add.mjs`, `guard-edit.mjs`, `guard-remove.mjs`.
 
 - **Commands are the only writers:** `bank guard list`, `show <id>`, `add`, `edit <id>`, `remove <id>` (usage and flags: `protocol/guard.md`, the owner). The agent hands `add` and `edit` the declaration and never edits stored files. `edit` keeps the id and the signal history and covers an effect change (inject to block).
-- **No disabled state.** `remove` is the off switch. Guards fire only on agent-work events, so `bank guard remove` in the user's own terminal always works.
+- **No enabled/disabled toggle.** `remove` is the off switch. Guards fire only on agent-work events, so `bank guard remove` in the user's own terminal always works.
 - **Fail open.** A failing check, dispatcher or adapter lets the action through and is recorded; the user is told once per guard per session. Fail-closed (`on-error: closed`) is deferred until a guard needs it.
 - **Guard id everywhere:** every delivered message and every fire record carries the guard id.
 - **Add:** refuses without a witness (`source`) or with a failing test.
@@ -93,7 +93,7 @@ Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`,
   - The failing case reproduces the event the witness miss describes, staged as a fixture (state or network the check reads is staged too; a stateful check gets a temporary `ctx.state.dir`).
   - The add gate runs fixtures only; it does not exercise the declared effect beyond them.
 - **Remove:** warns when another declaration names this id, lists the other guards on the same event, prints the coverage line, and reruns the remaining machine-check tests (a model-judged guard's test runs at add and edit only and is flagged "not rerun"). Declarations share no check code and no state, so removal edits no harness config and no other guard.
-- **Removal record:** full declaration, tests, reason class (`not-expected`, `check-wrong`, `noisy`), reason line, date, who, and the lessons the guard was proposed from. `add` restores from it.
+- **Removal record:** full declaration, tests, reason class (`not-expected`, `check-wrong`, `noisy`), reason line, date, who, and the lessons the guard was proposed from. `add --restore` lets the id be added again; the declaration still comes from the new `--file`.
 - **Presentation:**
   - `list`: one row per guard: id, behaviour, effect, runs, fires, errors, last fire, coverage after removal.
   - `show`: the full block: those plus witness, parent, event and fact, message, scope, created, tests, counts split by declaration version, CLI coverage.
@@ -107,7 +107,7 @@ Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`,
 
 Only `block` and `inject` run. The rest are rejected by lint and at run time (`DISABLED_EFFECTS`, `bin/entity/guard-effects.mjs:43`); their modules are deleted from the engine.
 
-- **Dropped, no re-enable:** `fix` — no background child processes, no hash diffing, no engine-side file modifications; its module is deleted and its use cases migrate to `inject` or `block`.
+- **Dropped, no re-enable:** `fix` - no background child processes, no hash diffing, no engine-side file modifications; its module is deleted and its use cases migrate to `inject` or `block`.
 - **Disabled, re-enable needs a proposal:** `ask` (unreachable in headless runs), `continue` (runaway-loop risk), `replace` and `rewrite` (no permission-decision path on Claude Code; bypasses the user's prompt), `snapshot` (write-side effect outside the agent's view). `log` was rejected as an effect: it does nothing before the next step.
 
 ## Trust
@@ -119,7 +119,7 @@ Only `block` and `inject` run. The rest are rejected by lint and at run time (`D
 ## Planning
 
 Built in this branch: the dispatcher per event (`bin/feature/guard-dispatch.mjs`); the effect descriptor table (`bin/entity/guard-effects.mjs`: path table, reply envelope, disabled list); the inject queue (`bin/feature/guard-inject-queue.mjs`); the adapters; `bank guard list|show|add|edit|remove` and `add --restore`/`--import` (`bin/feature/guard-add.mjs`); `bank check` lint of `GUARD.md` (`bin/feature/check.mjs` via `bin/entity/guard-lint.mjs`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder).
-Numbers set in code: check timeout default 2000 ms (`bin/feature/guard-check.mjs:19`, env `BANK_GUARD_CHECK_TIMEOUT_MS`); dispatch deadline default 4000 ms (`bin/feature/guard-limits.mjs:8`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`); queued-inject message cap 2000 chars (`bin/feature/guard-inject-queue.mjs:7`).
+Numbers set in code: check timeout default 2000 ms (`bin/feature/guard-check.mjs:19`, env `BANK_GUARD_CHECK_TIMEOUT_MS`); dispatch deadline default 4000 ms (`bin/feature/guard-limits.mjs:7`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`); queued-inject message cap 2000 chars (`bin/feature/guard-inject-queue.mjs:7`).
 
 Still open:
 
