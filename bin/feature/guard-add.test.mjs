@@ -9,7 +9,7 @@ import { today } from '../infra/time.mjs';
 import { GUARD_ID_MAX, readGuards, declVersion } from '../entity/guard.mjs';
 import { removeGuard, readRemoved } from '../entity/guard-removed.mjs';
 import { witnessProblem, renderFm, guardText, declProblems, writeGuard, gateOf, storedParts, readDeclFile } from '../entity/guard-write.mjs';
-import { main } from './guard-add.mjs';
+import { main, verifyOf } from './guard-add.mjs';
 
 const CHECK = 'export default e => /--force/.test(e.tool_input?.command ?? "");\n';
 const FIRE = { name: 'force-push', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } } };
@@ -101,24 +101,17 @@ test('add: a secret-shaped fixture -> exit 2, names fixture and label, never the
   nothing(bank);
 });
 
-const FIXFM = { event: 'after-tool', effect: 'fix', cli: ['claude'] };
-
-test('add: a fix guard whose command fails in a temporary directory -> exit 2 names the effect failure, no guard folder', async () => {
+test('add: a fix effect is refused by the disabled-effect lint and verify runs no dry-run', async () => {
   const bank = mkbank();
-  const r = await add(bank, mk({}, { ...FIXFM, command: 'false' }));
+  const r = await add(bank, mk({}, { event: 'after-tool', effect: 'fix', command: 'false', cli: ['claude'] }));
   assert.equal(r.code, 2, r.out);
-  assert.match(r.err, /effect fix failed in a temporary directory: exit:1/);
+  assert.match(r.err, /effect 'fix' is disabled; kept effects: block, inject/);
+  assert.doesNotMatch(r.err, /effect fix failed in a temporary directory/);
   assert.equal(existsSync(join(bank, 'guards', 'global', 'never-force-push')), false);
   nothing(bank);
-});
-
-test('add: a fix guard whose command succeeds in a temporary directory is added', async () => {
-  for (const command of ['true', 'echo x > fixture-target']) {
-    const bank = mkbank();
-    const r = await add(bank, mk({}, { ...FIXFM, command }));
-    assert.equal(r.code, 0, r.err);
-    assert.equal(readGuards(bank)[0].fm.command, command);
-  }
+  const verify = verifyOf(async () => ({ pass: true, failed: [] }));
+  const problems = await verify({ id: 'never-force-push', scope: 'global', dir: bank, fm: { event: 'after-tool', effect: 'fix', command: 'false', cli: ['claude'] }, body: 'x' });
+  assert.deepEqual(problems, []);
 });
 
 test('add: a lint error -> exit 2, nothing written', async () => {
@@ -139,11 +132,11 @@ test('add: a lint warning does not refuse and is printed', async () => {
   assert.match(r.out, /warn: .*arrives after the action/);
 });
 
-test('add: a pi rewrite guard is refused with the lint message', async () => {
+test('add: a guard with no path on the targeted CLI is refused with the lint message', async () => {
   const bank = mkbank();
-  const r = await add(bank, mk({}, { event: 'before-tool', effect: 'rewrite', cli: ['pi'] }));
+  const r = await add(bank, mk({}, { event: 'turn-end', effect: 'block', cli: ['pi'] }));
   assert.equal(r.code, 2);
-  assert.match(r.err, /before-tool rewrite has no path on any targeted CLI \(pi\)/);
+  assert.match(r.err, /turn-end block has no path on any targeted CLI \(pi\)/);
   nothing(bank);
 });
 
@@ -256,6 +249,54 @@ test('add: a refusal after staging removes the staged folder', async () => {
   assert.deepEqual(stages(bank), []);
 });
 
+test('add: declaration with fixture carrying env object writes and passes verify', async () => {
+  const bank = mkbank();
+  const envCheck = 'export default e => process.env.TEST_FIRE === "1" && /--force/.test(e.tool_input?.command ?? "");\n';
+  const d = mk({
+    check: envCheck,
+    fixtures: [
+      { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env: { TEST_FIRE: '1' } },
+      { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } }, env: { TEST_FIRE: '0' } },
+    ],
+  });
+  const r = await add(bank, d);
+  assert.equal(r.code, 0, r.err);
+  const dir = join(bank, 'guards', 'global', 'never-force-push');
+  const fxFire = JSON.parse(readFileSync(join(dir, 'fixtures', 'fx-fire.json'), 'utf8'));
+  assert.deepEqual(fxFire.env, { TEST_FIRE: '1' });
+  assert.deepEqual(storedParts(dir).fixtures.find(f => f.name === 'fx-fire').env, { TEST_FIRE: '1' });
+});
+
+test('add: fixture with non-object or non-string env values fails declaration check', async () => {
+  const bank = mkbank();
+  for (const env of ['not-an-obj', ['a'], { NUM: 123 }, { BOOL: true }, { NIL: null }]) {
+    const d = mk({
+      fixtures: [
+        { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env },
+        { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } } },
+      ],
+    });
+    const r = await add(bank, d);
+    assert.equal(r.code, 2, `expected code 2 for env: ${JSON.stringify(env)}`);
+    assert.match(r.err, /fixture fx-fire: env must be an object of string values/);
+  }
+});
+
+test('edit: edit round trip preserves fixture env', async () => {
+  const bank = mkbank();
+  const envCheck = 'export default e => process.env.TEST_FIRE === "1" && /--force/.test(e.tool_input?.command ?? "");\n';
+  const d = mk({
+    check: envCheck,
+    fixtures: [
+      { name: 'fx-fire', expect: 'fire', event: { tool_name: 'Bash', tool_input: { command: 'git push --force' } }, env: { TEST_FIRE: '1' } },
+      { name: 'fx-pass', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } }, env: { TEST_FIRE: '0' } },
+    ],
+  });
+  assert.equal((await add(bank, d)).code, 0);
+  const dir = join(bank, 'guards', 'global', 'never-force-push');
+  assert.deepEqual(storedParts(dir).fixtures.find(f => f.name === 'fx-fire').env, { TEST_FIRE: '1' });
+});
+
 test('bank guard add through the CLI: exit codes', () => {
   const bank = mkbank();
   const good = runT(bank, 'guard', 'add', '--file', put(mk()));
@@ -300,8 +341,8 @@ test('declProblems: complete declaration clean; bad ids, scopes, fixtures and va
 test('declProblems: match only and check only are ok; neither is bad; an effect without a path is bad', () => {
   assert.deepEqual(declProblems(mk({ check: undefined }, { 'match-tool': 'Bash' })).bad, []);
   assert.ok(declProblems(mk({ check: undefined })).bad.length);
-  assert.deepEqual(declProblems(mk({}, { event: 'turn-end', effect: 'continue', cli: ['claude'] })).bad, []);
-  assert.ok(declProblems(mk({}, { event: 'turn-end', effect: 'continue', cli: ['opencode'] })).bad.length);
+  assert.deepEqual(declProblems(mk({}, { event: 'after-tool', effect: 'inject', cli: ['claude'] })).bad, []);
+  assert.ok(declProblems(mk({}, { event: 'after-tool', effect: 'inject', cli: ['opencode'] })).bad.length);
 });
 
 test('declProblems: secret-shaped fixture names fixture and label, never the text; placeholders pass', () => {

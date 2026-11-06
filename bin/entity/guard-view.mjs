@@ -72,13 +72,13 @@ export function coverage(fm, { bank, home = HOME }) {
 }
 
 export function cliCoverage(guard, cli, cov) {
-  const fm = guard.fm, events = eventsOf(fm);
-  const paths = events.map(e => effectPath(e, fm?.effect, cli));
+  const fm = guard.fm, events = eventsOf(fm), effects = list(fm?.effect);
+  const paths = events.flatMap(e => effects.map(x => effectPath(e, x, cli)));
   if (clisOf(fm).includes(cli) && paths.some(p => p !== 'none')) {
-    const late = events.filter((e, i) => paths[i] === 'late');
+    const late = events.filter(e => effects.some(x => effectPath(e, x, cli) === 'late'));
     return { runs: true, line: late.length ? `${cli}: runs, arrives after the action on ${late.join(', ')}` : `${cli}: runs` };
   }
-  const why = clisOf(fm).includes(cli) ? `no path for ${fm?.effect} on ${events.join(', ')}` : 'excluded by cli field';
+  const why = clisOf(fm).includes(cli) ? `no path for ${effects.join('/')} on ${events.join(', ')}` : 'excluded by cli field';
   return { runs: false, line: `${cli}: does not run (${why}); ${cov.state === 'covered' ? 'parent text covers' : `uncovered on ${cli}`}` };
 }
 

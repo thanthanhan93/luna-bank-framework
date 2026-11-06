@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EVENTS, EFFECTS, CLIS } from './guard.mjs';
-import { guardProblems, effectPath } from './guard-lint.mjs';
+import { EVENTS } from './guard.mjs';
+import { guardProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
 const R = 'guards/global/no-force-push';
@@ -71,56 +71,67 @@ test('guardProblems: a key starting match that is not a match key is rejected', 
   assert.deepEqual(P(ok({ 'match-foo': 'x' })).bad, [`${R}: unknown match key 'match-foo'`]);
 });
 
-test('guardProblems: fix without command is rejected', () => {
-  const fix = o => ok({ effect: 'fix', event: 'after-tool', cli: ['claude'], 'match-path': 'src/**', ...o });
-  assert.deepEqual(P(fix()).bad, [`${R}: fix needs a command`]);
-  assert.deepEqual(P(fix({ command: 'npm run fmt' })).bad, []);
+test('guardProblems: a disabled effect is bad, same message for each disabled effect', () => {
+  assert.deepEqual(P(ok({ effect: 'fix' })).bad, [`${R}: effect 'fix' is disabled; kept effects: block, inject`]);
+  assert.deepEqual(P(ok({ effect: ['ask', 'snapshot'] })).bad, [
+    `${R}: effect 'ask' is disabled; kept effects: block, inject`,
+    `${R}: effect 'snapshot' is disabled; kept effects: block, inject`,
+  ]);
+});
+
+test('guardProblems: disabled check reads raw effect values before the known-name check', () => {
+  assert.deepEqual(P(ok({ effect: ['fix', 'explode'] })).bad, [
+    `${R}: effect 'fix' is disabled; kept effects: block, inject`,
+    `${R}: unknown effect 'explode'`,
+  ]);
 });
 
 test('guardProblems: pair with no path on any targeted CLI is bad', () => {
-  const r = P(ok({ event: 'turn-end', effect: 'continue', cli: ['opencode'] }));
-  assert.deepEqual(r.bad, [`${R}: turn-end continue has no path on any targeted CLI (opencode)`]);
+  const r = P(ok({ event: 'prompt-submit', effect: 'block', cli: ['opencode'] }));
+  assert.deepEqual(r.bad, [`${R}: prompt-submit block has no path on any targeted CLI (opencode)`]);
   assert.deepEqual(r.warn, []);
 });
 
 test('guardProblems: pair that only some targeted CLIs lack is a warn per CLI', () => {
-  const r = P(ok({ event: 'turn-end', effect: 'continue' }));
+  const r = P(ok({ event: 'pre-compact', effect: 'block' }));
   assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.warn, [`${R}: turn-end continue has no path on opencode; the guard does not run there`]);
+  assert.deepEqual(r.warn, [`${R}: pre-compact block has no path on opencode; the guard does not run there`]);
 });
 
-test('guardProblems: opencode after-tool replace warns it has no path; opencode before-tool block does not', () => {
-  const r = P(ok({ event: 'after-tool', effect: 'replace' }));
+test('guardProblems: opencode after-tool inject warns it has no path; opencode before-tool block does not', () => {
+  const r = P(ok({ event: 'after-tool', effect: 'inject' }));
   assert.deepEqual(r.bad, []);
-  assert.ok(r.warn.includes(`${R}: after-tool replace has no path on opencode; the guard does not run there`), r.warn.join('\n'));
+  assert.ok(r.warn.includes(`${R}: after-tool inject has no path on opencode; the guard does not run there`), r.warn.join('\n'));
   assert.deepEqual(P(ok({ cli: ['opencode'] })), { bad: [], warn: [] });
-  assert.deepEqual(P(ok({ event: 'after-tool', effect: 'replace', cli: ['opencode'] })).bad, [`${R}: after-tool replace has no path on any targeted CLI (opencode)`]);
+  assert.deepEqual(P(ok({ event: 'after-tool', effect: 'inject', cli: ['opencode'] })).bad, [`${R}: after-tool inject has no path on any targeted CLI (opencode)`]);
 });
 
-test('guardProblems: before-tool inject warns it arrives after the action', () => {
+test('guardProblems: inject with no path on a queueing CLI warns it is delivered at the next prompt-submit', () => {
+  for (const cli of ['claude', 'pi']) {
+    const r = P(ok({ event: 'turn-end', effect: 'inject', cli: [cli] }));
+    assert.deepEqual(r, { bad: [], warn: [`${R}: inject is queued on ${cli}, delivered at the next prompt-submit`] });
+  }
+});
+
+test('guardProblems: inject on opencode has no path on any targeted CLI at any moment', () => {
+  for (const event of EVENTS) {
+    assert.deepEqual(P(ok({ event, effect: 'inject', cli: ['opencode'] })).bad, [`${R}: ${event} inject has no path on any targeted CLI (opencode)`]);
+  }
+});
+
+test('guardProblems: before-tool inject warns it arrives after the action, queues on pi, and opencode has no path', () => {
   const r = P(ok({ effect: 'inject' }));
   assert.deepEqual(r.bad, []);
   assert.deepEqual(r.warn, [
     `${R}: before-tool inject arrives after the action, cannot prevent it (claude)`,
     `${R}: before-tool inject has no path on opencode; the guard does not run there`,
-    `${R}: before-tool inject has no path on pi; the guard does not run there`,
+    `${R}: inject is queued on pi, delivered at the next prompt-submit`,
   ]);
 });
 
 test('guardProblems: after-tool block warns it arrives after the action', () => {
   const r = P(ok({ event: 'after-tool', cli: ['claude'] }));
   assert.deepEqual(r, { bad: [], warn: [`${R}: after-tool block arrives after the action, cannot prevent it (claude)`] });
-});
-
-test('guardProblems: ask warns that it may not reach a user headless', () => {
-  const r = P(ok({ effect: 'ask' }));
-  assert.deepEqual(r, { bad: [], warn: [`${R}: ask may not reach a user in headless runs or bypass mode`] });
-});
-
-test('guardProblems: rewrite or fix without match-path warns may overlap, with match-path it does not', () => {
-  const fix = o => ok({ event: 'after-tool', effect: 'fix', command: 'x', cli: ['claude'], ...o });
-  assert.deepEqual(P(fix()), { bad: [], warn: [`${R}: rewrite or fix without match-path may overlap another rewrite or fix on one file`] });
-  assert.deepEqual(P(fix({ 'match-path': 'src/**/*.ts' })), { bad: [], warn: [] });
 });
 
 test('guardProblems: empty or blank message is a problem', () => {
@@ -143,78 +154,3 @@ test('guardProblems: problem order is stable', () => {
   ]);
 });
 
-// Independent copy of guards.md Moment by effect: 'effect' is ok, 'effect:late' arrives after the action.
-const TABLE = {
-  claude: {
-    'prompt-submit': 'block inject',
-    'before-tool': 'block ask snapshot relay inject:late',
-    'after-tool': 'inject replace fix relay block:late',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-  // adapters/opencode/bank.js routes only before-tool: block (throw) and ask; no relay channel.
-  opencode: {
-    'prompt-submit': '',
-    'before-tool': 'block ask',
-    'after-tool': '',
-    'turn-end': '',
-    'pre-compact': '',
-  },
-  pi: {
-    'prompt-submit': 'block inject',
-    'before-tool': 'block ask relay',
-    'after-tool': 'inject relay',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-};
-
-test('effectPath: every cell of the table', () => {
-  for (const [cli, moments] of Object.entries(TABLE)) {
-    for (const [event, cell] of Object.entries(moments)) {
-      const want = Object.fromEntries(cell.split(' ').map(e => e.split(':')).map(([n, late]) => [n, late ? 'late' : 'ok']));
-      for (const effect of EFFECTS) {
-        assert.equal(effectPath(event, effect, cli), want[effect] ?? 'none', `${cli} ${event} ${effect}`);
-      }
-    }
-  }
-});
-
-test('effectPath: claude rewrite is none on every moment', () => {
-  for (const event of EVENTS) assert.equal(effectPath(event, 'rewrite', 'claude'), 'none');
-});
-
-test('effectPath: inject routes per CLI', () => {
-  // pi routes inject at prompt-submit (input transform) and after-tool (tool_result text block); not at before-tool or turn-end.
-  assert.equal(effectPath('prompt-submit', 'inject', 'pi'), 'ok');
-  assert.equal(effectPath('after-tool', 'inject', 'pi'), 'ok');
-  assert.equal(effectPath('before-tool', 'inject', 'pi'), 'none');
-  assert.equal(effectPath('turn-end', 'inject', 'pi'), 'none');
-  // opencode has no inject route at any moment.
-  for (const event of EVENTS) assert.equal(effectPath(event, 'inject', 'opencode'), 'none', `opencode ${event} inject`);
-  // turn-end never gets inject on any CLI.
-  for (const cli of ['claude', 'opencode', 'pi']) assert.equal(effectPath('turn-end', 'inject', cli), 'none', `${cli} turn-end inject`);
-});
-
-test('effectPath: unknown event, effect or cli is none', () => {
-  const odd = ['x', '', undefined, '__proto__', 'constructor', 'toString'];
-  assert.equal(effectPath('x', 'block', 'claude'), 'none');
-  assert.equal(effectPath('before-tool', 'x', 'claude'), 'none');
-  assert.equal(effectPath('before-tool', 'block', 'vim'), 'none');
-  for (const v of odd) {
-    assert.equal(effectPath(v, 'block', 'claude'), 'none', `event ${v}`);
-    assert.equal(effectPath('before-tool', v, 'claude'), 'none', `effect ${v}`);
-    assert.equal(effectPath('before-tool', 'block', v), 'none', `cli ${v}`);
-  }
-});
-
-test('effectPath: every event, effect and cli name returns a known value', () => {
-  const seen = { cli: new Set(), event: new Set() };
-  for (const event of EVENTS) for (const effect of EFFECTS) for (const cli of CLIS) {
-    const v = effectPath(event, effect, cli);
-    assert.ok(['ok', 'late', 'none'].includes(v), `${cli} ${event} ${effect}: ${v}`);
-    if (v === 'ok') { seen.cli.add(cli); seen.event.add(event); }
-  }
-  assert.deepEqual([...seen.cli].sort(), [...CLIS].sort());
-  assert.deepEqual([...seen.event].sort(), [...EVENTS].sort());
-});

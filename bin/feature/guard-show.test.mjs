@@ -20,7 +20,7 @@ async function capture(fn) {
     return { code, out: out.join('\n'), err: err.join('\n') };
   } finally { console.log = log; console.error = error; }
 }
-const show = (b, id, recs = [], snapRoot = tmp()) => showLines(readGuards(b).find(g => g.id === id), recs, { bank: b, home: tmp(), snapRoot });
+const show = (b, id, recs = []) => showLines(readGuards(b).find(g => g.id === id), recs, { bank: b, home: tmp() });
 
 test('show: prints the full block in order: id, scope, behaviour, witness, parent, event, fact, effect, created, version, counts, coverage, message', async () => {
   const b = mkbank();
@@ -50,7 +50,7 @@ test('show: counts are split by declaration version and the current one is marke
     { guard: 'alpha', version: 'aaaaaaaa', kind: 'fire', ts: '2026-11-01T00:00:01.000Z' },
     { guard: 'alpha', version: g.version, kind: 'run', ts: '2026-11-02T00:00:00.000Z' },
   ];
-  const lines = await showLines(g, recs, { bank: b, home: tmp(), snapRoot: tmp() });
+  const lines = await showLines(g, recs, { bank: b, home: tmp() });
   assert.ok(lines.includes('counts (all versions): runs=2 fires=1 errors=0 caps=0 pending=0 delivered=0'));
   const v = lines.filter(l => l.startsWith('counts v'));
   assert.equal(v.length, 2);
@@ -79,12 +79,6 @@ test('show: a silent guard prints agent sees fire: no, the message and changed/f
   assert.ok(lines.includes('agent sees fire: no'));
   assert.ok(lines.includes('counts (all versions): runs=0 fires=2 errors=0 caps=0 pending=0 delivered=0 changed=1 unchanged=0 failed=1'));
   assert.deepEqual(lines.slice(lines.indexOf('message:')).slice(0, 2), ['message:', '  snapshot message body']);
-});
-
-test('show: snapshot guard names the snapshot folder', async () => {
-  const b = mkbank(), snapRoot = tmp();
-  putGuard(b, 'global', 'snap', { fm: { effect: 'snapshot' } });
-  assert.ok((await show(b, 'snap', [], snapRoot)).includes(`snapshots: ${snapRoot}/snap/ (kept 14 days)`));
 });
 
 test('show: a block guard has no snapshots line', async () => {

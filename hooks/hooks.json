@@ -123,17 +123,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" pull-main",
-            "timeout": 50
-          }
-        ]
-      }
-    ,
-      {
         "hooks": [
           {
             "type": "command",
