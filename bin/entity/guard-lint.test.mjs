@@ -161,9 +161,9 @@ const TABLE = {
     'pre-compact': '',
   },
   pi: {
-    'prompt-submit': 'block',
+    'prompt-submit': 'block inject',
     'before-tool': 'block ask relay',
-    'after-tool': 'relay',
+    'after-tool': 'inject relay',
     'turn-end': 'continue relay',
     'pre-compact': 'block',
   },
@@ -182,6 +182,18 @@ test('effectPath: every cell of the table', () => {
 
 test('effectPath: claude rewrite is none on every moment', () => {
   for (const event of EVENTS) assert.equal(effectPath(event, 'rewrite', 'claude'), 'none');
+});
+
+test('effectPath: inject routes per CLI', () => {
+  // pi routes inject at prompt-submit (input transform) and after-tool (tool_result text block); not at before-tool or turn-end.
+  assert.equal(effectPath('prompt-submit', 'inject', 'pi'), 'ok');
+  assert.equal(effectPath('after-tool', 'inject', 'pi'), 'ok');
+  assert.equal(effectPath('before-tool', 'inject', 'pi'), 'none');
+  assert.equal(effectPath('turn-end', 'inject', 'pi'), 'none');
+  // opencode has no inject route at any moment.
+  for (const event of EVENTS) assert.equal(effectPath(event, 'inject', 'opencode'), 'none', `opencode ${event} inject`);
+  // turn-end never gets inject on any CLI.
+  for (const cli of ['claude', 'opencode', 'pi']) assert.equal(effectPath('turn-end', 'inject', cli), 'none', `${cli} turn-end inject`);
 });
 
 test('effectPath: unknown event, effect or cli is none', () => {
