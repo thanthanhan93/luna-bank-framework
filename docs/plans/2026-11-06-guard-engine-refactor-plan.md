@@ -52,6 +52,8 @@ Failure modes the spec implies but no task's happy path exercises; each is pinne
 
 ### Task 1: Fixture `env` in guard-write (pick `b6201c6` code hunks)
 
+Task 1: done 8c7c9a2 (plus prerequisite 3bfe41a: minimal env plumbing `runChild(extraEnv)`/`decide({env})`/`runFixtures` env passthrough ported early from Task 9/10 scope — Task 1's picked tests run the full add flow which needs env consumption; Tasks 9/10 pick the remaining hunks only)
+
 **Files:**
 - Modify: `bin/entity/guard-write.mjs`
 - Test: `bin/feature/guard-add.test.mjs`
@@ -76,6 +78,8 @@ git commit -m "feat(guard): fixture env support in guard-write (from PR 271)"
 ```
 
 ### Task 2: Inject queue module (port of relay)
+
+Task 2: done 63aa227 (merged into item branch, ort merge clean; scoped tests 44 dot pass)
 
 **Files:**
 - Create: `bin/feature/guard-inject-queue.mjs`
