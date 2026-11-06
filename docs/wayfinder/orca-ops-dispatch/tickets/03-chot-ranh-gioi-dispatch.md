@@ -1,6 +1,7 @@
 # Chốt ranh giới dispatch: call nào sang Orca, call nào ở lại
 
 Label: `wayfinder:grilling` (HITL)
+Claimed: `orca-dispatch-map-1106` 2026-11-06
 
 ## Question
 
