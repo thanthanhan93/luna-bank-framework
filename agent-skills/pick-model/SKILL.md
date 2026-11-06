@@ -12,6 +12,8 @@ Set `model` on every Agent call. Find the task row, then read the model for your
 | XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` | tier-1 |
 
 Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
-Non-default model (alternates, 9router limits, Lumen, agent-name mapping): read `references/models.md`.
-opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. These refs are Lumen-backed: need an active Lumen work context (`gpt-5.6-luna`/`gpt-5.6-terra` also exist as `jet-helix/openai/*` - not Lumen-backed, do not use).
-9router column: the group a Claude Code run through the `claude-9r` wrapper reaches (haiku, sonnet, opus); a plain `claude` goes straight to Anthropic.
+opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. Verified 2026-10-27 (opencode models lookup).
+Lumen-backed refs (jet-planner, jet-executor, jet-playground, `Lumen/*`) need an active Jira work context; prefer them for CDS-ticketed work (user policy). `gpt-5.6-luna`/`gpt-5.6-terra` also exist as `jet-helix/openai/*`: not Lumen-backed, do not use.
+9router column: the group a Claude Code run through the `claude-9r` wrapper reaches; a plain `claude` goes straight to Anthropic. Limits: tier-1 = 1M ctx, 128k out; tier-2 = 1M ctx, 65k out; tier-3 = 200k ctx, 64k out. Which concrete model each group routes to is unverified. Router-only ids (`ag/`, `xai/`, `mmg/`, `cc/`, `Lumen/`) are not in opencode's 9router provider: add them to `opencode.json` first.
+Agent names differ: Claude Code `Explore`/`general-purpose` = opencode `explore`/`general`; `reviewer`, `thinker`, `implementer`, `researcher` exist in both. opencode pins `explore` to `glm-5p3-flash`: set `model` explicitly to override.
+A model not listed here is unclassified: pick a band when you first use it.

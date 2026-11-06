@@ -20,7 +20,8 @@ Evidence bar: adopt only on a measurement on our system, or a Syzon measurement 
    Applying the fix stays an `implementer` call in the M band.
 2. **One owner for model choice: new skill `pick-model`** (ticket 03, user 2026-11-05 and 2026-11-06).
    `subagent-delegation` left the repo for the bank, so the band table moves to `agent-skills/pick-model/SKILL.md` with one row per band: tasks, Claude Code alias, opencode refs, 9router group.
-   `references/models.md` moves with it; `orchestrate` keeps one pointer line because its steps use band letters.
+   `orchestrate/references/models.md` is folded into the same file and deleted: its band lists duplicated the table, and a 20-line skill needs no `references/`.
+   `orchestrate` keeps one pointer line because its steps use band letters.
 3. **Skip: our critic inflates findings** (tickets 01, 04).
    The one measurement attempt hard-coded its counts (`/tmp/audit_critic_script.js` reads no file), so there is no evidence either way.
 4. **Skip: fresh-context re-derive step in `systematic-debugging`** (ticket 05).
@@ -36,8 +37,8 @@ Reopen a skip on one real incident of its shape: a fix shipped and the user stil
 
 | File | Change |
 |---|---|
-| `agent-skills/pick-model/SKILL.md` | new: band table with 9router group, harness line, opencode note |
-| `agent-skills/pick-model/references/models.md` | moved from `agent-skills/orchestrate/references/models.md`; title and band pointer reworded |
+| `agent-skills/pick-model/SKILL.md` | new: band table with 9router group, harness line, opencode, 9router, Lumen and agent-name notes |
+| `agent-skills/orchestrate/references/models.md` | deleted: band lists dropped as duplicates, the other facts live in `pick-model` |
 | `agent-skills/orchestrate/SKILL.md` | `## Models` table and notes replaced by one pointer line to `pick-model` |
 | `docs/wayfinder/syzon-standards/` | the map and six tickets |
 
