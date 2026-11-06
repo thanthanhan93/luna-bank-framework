@@ -1,5 +1,5 @@
 // Guard check decision: match prefilter, then isolated check.mjs, plus the fixtures runner. Used by: guard dispatcher, guard add/remove commands.
-// check.mjs author contract: `export default (event, ctx) => boolean | {fire: boolean, detail?: string, rewrite?: object}`; sync or async.
+// check.mjs author contract: `export default (event, ctx) => boolean | {fire: boolean, detail?: string, effect?: string, rewrite?: object}`; sync or async.
 //   `event` is the canonical Claude Code hook JSON; the check reads and decides, it performs nothing.
 //   `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or '' when none.
 //   `detail` is the guard's own words and must not carry the fact value (the dispatcher records it).
