@@ -413,6 +413,8 @@ git commit -m "feat(guard): fixture env, declared-effect rule, ephemeral state s
 
 ### Task 11: Stderr diagnostics on every fail-open path (proposal 4.2)
 
+Task 11: done bd2ab2a (deviations: check-throw test asserts first-dispatch systemMessage + second-dispatch null per existing firstError contract; dlog helpers duplicated locally, no new module; added outer-catch/state-dir/unreadable lines per proposal 4.2 "every fail-open catch")
+
 **Files:**
 - Modify: `bin/feature/guard-dispatch.mjs`, `bin/feature/guard-check.mjs`
 
