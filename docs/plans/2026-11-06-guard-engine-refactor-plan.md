@@ -341,6 +341,8 @@ git commit -m "fix(guard): guard-view and guard-edit handle list effects"
 
 ### Task 9: `ctx.state` injection
 
+Task 9: done 427de0e (assumption: state dir created only after match check, so a missing check-bearing guard creates no dir; builds on Task 1 prereq env plumbing)
+
 **Files:**
 - Modify: `bin/feature/guard-check.mjs`, `bin/feature/guard-dispatch.mjs`
 
