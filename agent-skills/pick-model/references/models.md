@@ -1,6 +1,6 @@
-# Orchestrate non-default models
+# Non-default models
 
-Bands (S/M, L, XL) live in SKILL.md; this file is for picking a non-default model. User-curated: add or move models freely.
+Bands (S, M, L, XL) live in `../SKILL.md`; this file is for picking a non-default model. User-curated: add or move models freely.
 
 ## 9router combos (opencode wires only these from the 9router provider)
 
