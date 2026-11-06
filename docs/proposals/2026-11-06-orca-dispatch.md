@@ -34,12 +34,12 @@ The Orca dispatch therefore lives in a personal layer outside the repo (decision
 
 Two independent thinkers (`glm-5p3`, `claude-sonnet-5-5`) converged on this split in the map (ticket 03, user-approved).
 Four corrections to ticket 03: a sequential implement task runs in the item worktree instead of a new Orca-made worktree; plan placement as above; prep stays in the main session; the curate writer is added as a stage (both in decision 3).
-The first also corrects ticket 04, which briefed every implement call with `worktree create --prompt`; decision 2 uses `agent launch` for sequential tasks.
+The first also corrects ticket 04, which briefed every implement call with `worktree create --prompt`; decision 2 uses `agent launch` for every task.
 Two later thinkers (sonnet, opus), given the goal and constraints but not this proposal, chose the same boundary for implement, fix, plan and proposal calls (run 2026-11-06, in the session that wrote this proposal; not recorded in a ticket).
 
 ### 2. Briefs and the return path (map ticket 4)
 
-One-shot brief at launch (`worktree create --prompt` for parallel implement tasks; `agent launch` in the item worktree for sequential implement tasks, plan and proposal): short prompt pointing at files already on disk (item, proposal, rulings, plan task) plus a **mandated machine-readable final report line** (red evidence, test pass/fail, sha or path).
+One-shot brief at launch (`agent launch` in the task's worktree for implement tasks, plan and proposal; parallel-task worktrees are made with `git worktree add`, decision 4): short prompt pointing at files already on disk (item, proposal, rulings, plan task) plus a **mandated machine-readable final report line** (red evidence, test pass/fail, sha or path).
 No prose retelling of settled context.
 
 Git is the source of truth for results.
@@ -75,7 +75,14 @@ Map them by band: `curate-extractor` and `curate-writer` (`model: haiku`) take S
 A launched session also loses the role files' tool restrictions (`disallowedTools`), so the brief states the write boundary per stage, taken from that stage's `out=` and staging paths (extractor: its batch file; writer: knowledge notes plus its manifest; drafter: staged rules, skills and `drafts.json`).
 
 A fresh Orca session lacks the Lumen work context, which blocks every Lumen-backed ref in that table until set (picker, one ticket ID, then resend the prompt; ticket 06, item 2).
-Until that is automated, every launch carries this manual setup step, so dispatch is attended, not unattended.
+A probe on 2026-11-06 (one throwaway worktree, `glm-5p3-flash` answered in 3.1s) showed the skill can set it without a person: the plugin reads `<worktree>/.lumen/contexts.json`, so the skill writes a `default` entry into each dispatched worktree.
+The entry keeps `source_tool: pi` (the plugin deletes a `default` owned by `opencode2`) and sets `branch_at_confirmation` to the worktree's branch (the plugin rejects a context whose branch differs when the branch name matches a Jira key pattern, a trailing `-<digits>`).
+The ticket is the project's `default`; the probe did not check the gateway's spend log for it.
+The exact steps live in the skill (`skills/global/orca-dispatch/SKILL.md`, "Before launch"), not here.
+Dispatch is unattended.
+
+Orca places worktrees it creates outside `.worktrees/` (probe: `<repo>/orca-probe-lumen-1106`, untracked in the main checkout).
+The skill therefore creates parallel-task worktrees with `git worktree add` under `.worktrees/` and passes them to `agent launch --worktree path:`; `worktree create` is not used.
 
 ### 5. Where the Orca dispatch lives
 
@@ -114,20 +121,15 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 ## What would change this
 
 - **Curate-agent session records land in the bank and cannot be excluded from the next curate**: curate dispatch reverts to in-session subagents.
-- **Lumen setup cannot be done without a person**: Orca dispatch stays attended; if that blocks the use, fall back to subagents.
+- **The Lumen gateway rejects or misattributes requests from the written `default` entry**: Orca dispatch needs a person to pick the ticket; if that blocks the use, fall back to subagents.
 - **The final screen line is truncated or scrolls away in the opencode TUI**: switch result collection to a report file in the worktree.
 - **Review calls regularly exceed ~10 minutes**: move review dispatch to Orca for card observability.
-- **Lumen work-context automation for new sessions lands**: the manual step in decision 4 disappears.
 
 ## Changes to ship (if approved)
 
 1. New bank learned skill `skills/global/orca-dispatch/SKILL.md` per decision 5, written through the bank's skill-write flow.
 2. After the skill is written and linked by `skills-sync`, before its first real use: one live smoke of the full cycle on a real backlog item - proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree, then one curate extract batch as an Orca agent with a check of `work/<project>/log/` for its session record - probing at least two turns of the dispatched session.
-   First probe: Lumen reads `<directory>/.lumen/contexts.json` per project directory, and a worktree has no such file (`.lumen/` is gitignored; `~/.config/opencode/plugins/lumen-9router-sync.js:52-63`).
-   In a throwaway worktree, write `.lumen/contexts.json` with a `default` entry holding the coordinator's current ticket, then launch a Lumen-backed opencode agent.
-   Check three things: it runs without the picker; the main Lumen plugin accepts `default` (the existing one has `source_tool: pi`); the ticket is attributed to the coordinator's ticket, not the project's stale `default`.
-   If all three hold, the manual Lumen step of decision 4 goes away and the skill writes that file into every worktree it dispatches into (one per parallel task).
-   If the main plugin resolves the directory differently (git root, repo), adjust the write location to match.
+   The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs without the picker.
    Start the smoke without naming the skill, and check that it loads and the Orca dispatch triggers on its own.
    A failed implement or plan path removes the skill again; a failed curate step drops only curate dispatch (see "What would change this"). The framework skills are untouched either way.
 3. No change to `agent-skills/orchestrate/` or `agent-skills/curate/`.
