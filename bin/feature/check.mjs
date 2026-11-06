@@ -115,8 +115,18 @@ export function ownedHooks() {
   } catch {}
   return owned;
 }
+// `hookAllow` of the settings files: substrings; a settings hook whose command contains one is known-foreign and not listed.
+export function readHookAllow(files) {
+  const out = [];
+  for (const { path } of files) {
+    let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
+    let j; try { j = JSON.parse(raw); } catch { continue; }
+    if (Array.isArray(j?.hookAllow)) out.push(...j.hookAllow.filter(s => typeof s === 'string' && s.trim()));
+  }
+  return out;
+}
 // Hook registrations in settings files that the framework does not own, plus a permission rule count per file (rule text is never printed; files are never written).
-export function unownedHooks(files, owned) {
+export function unownedHooks(files, owned, allow = []) {
   const out = [];
   for (const { name, path } of files) {
     let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
@@ -128,7 +138,7 @@ export function unownedHooks(files, owned) {
         if (!e || !Array.isArray(e.hooks)) continue;
         for (const h of e.hooks) {
           const cmd = typeof h?.command === 'string' ? h.command.trim() : null;
-          if (cmd !== null && owned.has(cmd)) continue;
+          if (cmd !== null && (owned.has(cmd) || allow.some(a => cmd.includes(a)))) continue;
           out.push(`${name} hook ${event} (${e.matcher || '*'}): ${cmd === null ? '(non-command hook)' : clip(redact(cmd), 100)}`);
         }
       }
@@ -162,7 +172,8 @@ export function checkData() {
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
   warn.push(...dispatcherAbsence(BANK, readGuards(BANK).filter(g => skillScopes.includes(g.scope)), projects).map(w => `warn: ${w}`));
-  warn.push(...unownedHooks(hookFiles(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), git('rev-parse', '--show-toplevel')), ownedHooks()).map(w => `warn: ${w}`));
+  const hf = hookFiles(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), git('rev-parse', '--show-toplevel'));
+  warn.push(...unownedHooks(hf, ownedHooks(), readHookAllow(hf)).map(w => `warn: ${w}`));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));

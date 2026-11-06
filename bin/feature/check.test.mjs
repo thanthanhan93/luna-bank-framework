@@ -716,6 +716,35 @@ test('check: a framework hook command is not listed', () => {
   assert.doesNotMatch(r.stdout, / hook SessionStart/);
 });
 
+test('check: a hookAllow substring suppresses a known-foreign hook', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { hookAllow: ['.orca/agent-hooks/', 'afplay '] , hooks: HOOK('afplay /System/Library/Sounds/Glass.aiff').hooks, });
+  const r = inHome(bank, h, tmp());
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, / hook PreToolUse/);
+});
+
+test('check: hookAllow does not suppress hooks it does not match', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { hookAllow: ['afplay '], hooks: HOOK('echo mine').hooks });
+  const r = inHome(bank, h, tmp());
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
+});
+
+test('check: project settings hookAllow entries are honored', () => {
+  const bank = tmp(), h = tmp(), repo = mkrepo('p');
+  settings(repo, '.claude/settings.local.json', { hookAllow: ['echo one'], hooks: HOOK('echo one').hooks });
+  const r = inHome(bank, h, repo);
+  assert.doesNotMatch(r.stdout, / hook PreToolUse/);
+});
+
+test('check: non-string and blank hookAllow entries are ignored', () => {
+  const bank = tmp(), h = tmp();
+  settings(h, '.claude/settings.json', { hookAllow: ['', 42, null], hooks: HOOK('echo mine').hooks });
+  const r = inHome(bank, h, tmp());
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
+});
+
 test('check: project settings files are listed, relative to the repo', () => {
   const bank = tmp(), h = tmp(), repo = mkrepo('p');
   settings(repo, '.claude/settings.json', HOOK('echo one'));
