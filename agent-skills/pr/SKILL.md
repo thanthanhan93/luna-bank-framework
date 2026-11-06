@@ -30,7 +30,7 @@ Request: <the request in plain words>
 
 ## Not asked, but done
 
-- <extra change>. Why: <reason>. Decided by: <you / critic agents / this agent>
+- <extra change>. Why: <reason>. Decided by: <you / reviewer or thinker agents / this agent>
 
 ## Evidence
 

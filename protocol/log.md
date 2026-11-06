@@ -30,4 +30,4 @@
 
 ## Open
 
-- Work left undone, anything waiting on the user, unresolved critic points; an item already in the backlog is one pointer line `(backlog <id>)`, never restated; decisions and closures belong in `Done:`, not here.
+- Work left undone, anything waiting on the user, unresolved reviewer or thinker points; an item already in the backlog is one pointer line `(backlog <id>)`, never restated; decisions and closures belong in `Done:`, not here.

@@ -67,7 +67,7 @@ else runClaude(cmds);
 const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  for (const f of ['critic.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
+  for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   link(join(oc, 'commands', 'handoff.md'), join(FRAMEWORK_SKILLS_DIR, 'handoff', 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(FRAMEWORK_SKILLS_DIR, 'log', 'SKILL.md'));

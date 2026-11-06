@@ -21,5 +21,5 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 
 ## Using the report
 
-- Findings (`Explore`, `researcher`, `critic`): before a claim enters a reply, doc or decision, open its cited line or rerun its command; a claim with neither is unverified: say so.
+- Findings (`Explore`, `researcher`, `thinker`, `reviewer`): before a claim enters a reply, doc or decision, open its cited line or rerun its command; a claim with neither is unverified: say so.
 - Work (`implementer`): judge by the diff and your own test run, never its word: the report can miss a pre-existing or flaky failure.
