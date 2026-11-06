@@ -1,7 +1,7 @@
 # Proposal: dedupe, conflict-check and compress global + project rules
 
 - Date: 2026-11-06
-- Status: standard approved 2026-11-06 (section 1); batch 1 applied in the bank; repo changes (protocol File boundaries, clean-rules skill, settle-decision skill, subagent-delegation progress clauses) in this branch's PR; bank batch 2 (D3 clauses, K2 split) runs after that PR merges and the definition + tool are live
+- Status: applied and closed 2026-11-06 - standard merged via PR 278; batch 1 + batch 2 applied in the bank; D6 closed false positive; scope moves rejected (section 1.5); R2 renamed to `worktree-git-hygiene.md`; the orphan C2 witness became `rules/global/plan-definition-one-owner.md`
 - Item: discuss-dedupe-overlapping-global-rules
 - Scope: `rules/global/` (23 files) + `rules/luna-bank-framework/` (14 files), 37 files total. Other projects' rules not touched.
 - Sources: full read of all 37 files this run (file:line below); backlog item issues 2-4 (ctx-proxy log 2026-11-04). Second pass on the same file set after a model switch (files unchanged: 23 + 14, re-dumped 2026-11-06); second-pass findings marked **[2]**.
@@ -77,7 +77,7 @@ Phrasing:
 
 - R1 **[2]**: `rules/global/shell-wrappers-in-scripts.md` - only 1 of 5 bullets is about wrapper binaries; the rest are zsh quirks and exit-code traps. Rename to `shell-pitfalls-in-scripts.md` (topic = shell pitfalls) or split.
 - R2 **[2]**: `rules/global/worktree-from-origin.md` - also covers push rejection and branch naming, broader than "branch from origin". Minor; rename optional.
-- Note **[2]**: `bash-call-readable-format.md:12` ("send independent commands as separate parallel calls") is a parallelism behaviour inside a formatting rule; move it out during the D4 merge.
+- Note **[2]**: `bash-call-readable-format.md:12` ("send independent commands as separate parallel calls") is a parallelism behaviour inside a formatting rule; move it out during the D4 merge. Resolution: it stays in `user-readable-commands.md` - under the final File boundaries standard a split part needs its own trigger, outcome and witness, and this clause has none of its own.
 
 ## 5. Findings, no change needed
 
