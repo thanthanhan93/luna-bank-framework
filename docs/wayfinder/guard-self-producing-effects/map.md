@@ -30,6 +30,8 @@ An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md`
 - [CLI effect parity verify](06-cli-effect-parity-verify.md): every (moment, effect) cell has a mechanism on Claude Code, opencode and pi (incl. after-tool script); only prompt-submit block on opencode and pi loses its reason; parity is adapter and `PATHS` work.
 - [Fix identity and declaration](03-fix-identity-and-declaration.md): effect `script`, paired with the `script` key / `run.sh`; `run:` only with it; check optional; after-tool only; never combined with other effects; lint warns only on `run: async`.
 
+- Superseded (user 2026-11-06, "nếu vậy chạy script nằm ngoài guard vì nó ko change agent behavior", "bỏ liền"): a guard only changes agent behaviour, so running a command is a native hook (git hook, CLI hook), not a guard effect. Guard condition 3 drops "or itself produces the outcome of that behaviour" (`protocol/glossary.md`). Tickets 02 and 03 are superseded; no `script` effect. The extract-graph case runs from a local git `post-checkout` hook (verified: `git worktree add` fires it inside the new worktree with old ref all zeros).
+
 ## Not yet specified
 
 - Whether one guard can fire the self-producing effect and `inject` together, and how a ran-stdout folds into the reply where a channel exists.

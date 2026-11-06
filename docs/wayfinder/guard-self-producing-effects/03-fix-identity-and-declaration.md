@@ -3,7 +3,7 @@ label: wayfinder:grilling
 blocked-by: 02-fix-semantics
 assignee: thanthanhan93
 priority: 3
-status: closed
+status: superseded
 ---
 ## Question
 

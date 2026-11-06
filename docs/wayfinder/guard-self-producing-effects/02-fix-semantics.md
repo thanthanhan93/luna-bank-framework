@@ -3,7 +3,7 @@ label: wayfinder:grilling
 blocked-by: 01-pr272-fix-archaeology
 assignee: thanthanhan93
 priority: 2
-status: closed
+status: superseded
 ---
 ## Question
 
