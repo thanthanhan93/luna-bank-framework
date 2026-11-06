@@ -16,10 +16,7 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - Reader is an agent: short, dense, no filler.
 - Never work on `main` (parallel sessions; git-guard blocks only branch switches there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
-- Two worktree kinds, different owners and lifecycles: an **item worktree** is a git worktree at `.worktrees/<slug>-<MMDD>`, one per backlog item, holding the item's branch and PR, living until the PR merges and cleanup ends; an **agent isolation copy** is a temporary worktree the harness creates (Claude Code Agent tool `worktree` parameter) at `.claude/worktrees/agent-<id>` for one spawned subagent, auto-cleaned when unchanged.
-- An isolation copy's edits never reach a PR by themselves: the parent pulls them back (diff or cherry-pick) in the same turn.
-- Placement rule, checkable both ways: a subagent whose edits must land on the item's PR branch works directly in the item worktree — the brief names the item worktree path and the spawn sets no isolation; isolation is only for throwaway probes, and then the brief states how the parent brings the results back.
-- Agents never create worktrees under `.claude/worktrees/` themselves; only the harness does when isolation is on.
+- Worktree kinds and the subagent placement rule live in the user-level `~/.claude/CLAUDE.md` and `docs/map.md` (Workflow rules).
 - `agent-skills/` (skills, and curate agents in `agent-skills/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
 - `agents/*.md` reach Claude Code only through the plugin cache (`luna-bank:<name>`, not live on merge: re-run `bank setup` after merge) and opencode through a symlink.
 
