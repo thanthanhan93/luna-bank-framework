@@ -20,6 +20,7 @@ Một proposal ghi quyết định: có đưa tầng dispatch của orchestrate 
 - [Spike: chạy một stage cơ học của curate như agent Orca nền](tickets/02-spike-curate-stage-qua-orca.md): chưa chạy được isolated - prep ghi thẳng vào bank (`prep.mjs:90`), cần `--out` hoặc copy bank; finding chính của spike.
 - [Chốt ranh giới dispatch](tickets/03-chot-ranh-gioi-dispatch.md): implement/fix + proposal + plan → Orca (fix tiếp việc trong cùng worktree, plan launch trong item worktree); fact-gathering, review, verify → ở lại; curate stage cơ học `agent launch` tại main checkout ghi thẳng bank, bỏ `--out`. Hai thinker đồng thuận, user duyệt.
 - [Chốt đường về kết quả và cách coordinator giám sát](tickets/04-duong-ve-ket-qua-va-giam-sat.md): brief một lần trỏ file + dòng báo cáo cuối cứng; kết quả về qua artifact (plan done lines, files) + một lần đọc screen; card comment cho người nhìn; agent CLI opencode, model theo band orchestrate; proposal cuối ở `docs/proposals/`.
+- [Spike: so sánh context load của subagent và agent Orca](tickets/06-spike-so-sanh-context-subagent-va-orca.md): inject có parity (cả hai full ~15 block, 28.7K tokens đầu session); khác biệt là return path, Lumen context phải set tay trong session Orca mới, và session record tách riêng. Independency = cô lập lịch sử hội thoại, không cô lập thông tin bank.
 
 ## Not yet specified
 
