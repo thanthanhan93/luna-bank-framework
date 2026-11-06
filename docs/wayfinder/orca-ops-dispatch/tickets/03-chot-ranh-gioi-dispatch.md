@@ -23,3 +23,5 @@ Hai thinker độc lập (`glm-5p3`, `claude-sonnet-5-5`) về cùng một split
 **Curate:** stage cơ học (prep, extract per batch, draft) chạy bằng `agent launch` trong main checkout, ghi thẳng bank `.cache/curate/<run>/` (ghi bình thường của curate, không cần flag `--out`); apply và mọi bước có user ở main session. Có thể dùng cùng worktree vì worktree không đổi việc session load bank - tính independent cần thiết là cô lập context + run dir + role prompt, không phải cô lập thông tin bank.
 
 Điều kiện mở (theo dõi sau, không block): review thường xuyên >10 phút → cân nhắc chuyển sang Orca để có card.
+
+Corrected by `docs/proposals/2026-11-06-orca-dispatch.md` (decisions 1 and 3): sequential implement runs in the item worktree, the plan is saved to the bank, prep stays in the main session, and the curate writer is added as a stage.

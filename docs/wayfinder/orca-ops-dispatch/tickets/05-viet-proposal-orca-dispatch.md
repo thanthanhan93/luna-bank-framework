@@ -10,4 +10,4 @@ Blocked by: [04-duong-ve-ket-qua-va-giam-sat](04-duong-ve-ket-qua-va-giam-sat.md
 
 ## Resolution (closed 2026-11-06)
 
-Proposal viết xong, duyệt tại `docs/proposals/2026-11-06-orca-dispatch.md`: gom đủ 5 quyết định của map (ranh giới dispatch, brief/return path, curate stages, agent CLI + models, context-parity findings) kèm Evidence, Rejected, và hai thay đổi cần ship (orchestrate SKILL.md step 3-4, curate dispatch guidance). Map đạt Destination.
+Proposal viết xong tại `docs/proposals/2026-11-06-orca-dispatch.md`, chờ user duyệt: gom đủ 5 quyết định (ranh giới dispatch, brief/return path, curate stages, agent CLI + models + Lumen setup, nơi đặt dispatch) kèm Evidence, Rejected, What would change this. Dispatch Orca đặt ở personal skill trong bank, không sửa skill framework; ship gồm một live smoke. Map đạt Destination khi user duyệt proposal.
