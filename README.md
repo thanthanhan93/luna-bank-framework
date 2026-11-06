@@ -46,7 +46,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/orchestrate`, `/auto-mode`, `/pr`, `/redesign`, `/define-concept`, `/changelog` | coordinator loop, unattended run of a goal through orchestrate, PR body template, redesign, concept definition and taxonomy, changelog update | skill | same skill dir |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-check, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
-| `critic` agent | shared reviewer subagent; the plugin ships only this agent | `agents/critic.md` (plugin: `luna-bank:critic`) | symlink `agents/critic.md` |
+| Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, and `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `agents/` |
 | eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
@@ -70,8 +70,8 @@ It does these steps:
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
 4. Links every dir of `agent-skills/` into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`) (opencode reads them too) and the curate agents `agent-skills/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
-6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships only the critic agent as `luna-bank:critic`; the curate agents come from step 4.
-7. Only when `~/.config/opencode` exists: links the plugin, critic agent, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.
+6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
+7. Only when `~/.config/opencode` exists: links the plugin, shared agents, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 
