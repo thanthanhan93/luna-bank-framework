@@ -233,6 +233,8 @@ git commit -m "refactor(guard): drop silent-effect machinery; queue inject autom
 
 ### Task 6: Reply composes block and inject only
 
+Task 6: done 9054cd3 (mid-green fix: composer orders block messages first, matching old precedence contract, caught by a block-beats-inject test)
+
 **Files:**
 - Modify: `bin/feature/guard-reply.mjs`
 
@@ -266,6 +268,8 @@ git commit -m "refactor(guard): reply composes block and inject only"
 ```
 
 ### Task 7: Multi-effect dispatch, check-chosen effect, disabled-effect targeting (pick `f4768f1` semantics)
+
+Task 7: done 231687d (deviation: guard-check.mjs effect carry-through in `normalise` landed as separate commit 55a57bf — required for chosen-effect tests; disabled-effect path is quiet on `told`, stderr lands in Task 11)
 
 **Files:**
 - Modify: `bin/feature/guard-dispatch.mjs`
@@ -437,6 +441,8 @@ git commit -m "feat(guard): stderr diagnostics on fail-open paths"
 ```
 
 ### Task 12: Remove the dropped effect modules
+
+Task 12: done 000766e (deviation: only guard-effect-fix deleted — guard-effect-snapshot was not orphaned; completion fix 02779cf on t12 branch drops snapshot handling in guard-remove.mjs/guard-show.mjs and deletes the snapshot module + test, verified no references remain. Also fixed 2 pre-existing disabled-effect fixtures in guard-add.test.mjs per same ruling as guard-edit pair. Merged into item branch, ort clean, scoped verify exit 0)
 
 **Files:**
 - Modify: `bin/feature/guard-add.mjs`
