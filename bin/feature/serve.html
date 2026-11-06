@@ -606,10 +606,6 @@ details > .f {
   line-height: 1.3;
 }
 
-.pin .f-sub {
-  flex-wrap: wrap;
-}
-
 .pin .f-main {
   white-space: normal;
   display: -webkit-box;
@@ -618,8 +614,7 @@ details > .f {
   overflow: hidden;
 }
 
-.f-sub .f-name {
-  font-family: var(--font-mono);
+.f-sub .f-sum {
   font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
@@ -681,7 +676,7 @@ details > .f {
   opacity: 0.5;
 }
 
-.f-dead .f-main, .f-dead .f-name, .f-dead .n {
+.f-dead .f-main, .f-dead .n {
   text-decoration: line-through;
 }
 
@@ -814,6 +809,10 @@ details > .f {
 .chip-t-log { --h: 215; }
 .chip-t-stub { --h: 215; opacity: 0.65; }
 .chip-t-backlog { --h: 265; }
+.chip-t-feat { --h: 265; }
+.chip-t-fix { --h: 15; }
+.chip-t-discuss { --h: 60; }
+.chip-t-chore { --h: 220; }
 .chip-t-handoff { --h: 28; }
 .chip-t-plan { --h: 150; }
 .chip-t-proposal { --h: 330; }
@@ -1377,8 +1376,7 @@ table.fm tr:last-child td {
   color: var(--text-muted);
 }
 
-.dash-item-name {
-  font-family: var(--font-mono);
+.dash-item-sum {
   font-size: 11px;
   color: var(--text-muted);
   overflow: hidden;
@@ -1568,6 +1566,16 @@ async function load() {
   syncPj();
   draw();
   hashFile();
+  fetchRefs();
+}
+
+// referenced-by badges load after the first render: /api/refs is the slow O(n²) scan, state renders without it
+async function fetchRefs() {
+  try {
+    const r = await (await api('/api/refs')).json(), byPath = new Map(S.files.map(f => [f.p, f]));
+    for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = refs; }
+    draw();
+  } catch {}
 }
 
 const sc = f => f.p.split('/')[1];
@@ -1588,6 +1596,13 @@ function group(title, rows, key, filtering, head) {
   return d;
 }
 
+// display name of a file row: skills show scope/name (or the full path when flat), the rest the file name (full path when flat)
+function rowName(f, flat) {
+  return f.p.split('/')[0] === 'skills'
+    ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '')
+    : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
+}
+
 // work/<p>/<entity>/...: entity folder, docs split by the -<type> filename suffix
 function workType(p) {
   const m = /^work\/[^/]+\/(log|backlog|handoff|docs)\//.exec(p);
@@ -1595,6 +1610,16 @@ function workType(p) {
   if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
   if (m[1] !== 'docs') return m[1];
   return /-(plan|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
+}
+
+// loose slug of a display string, for "does the summary just repeat the file name" checks
+const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// the file's summary, or '' when it only repeats the file name (slug of the title without the backlog type prefix)
+function sumOf(f) {
+  if (!f.summary) return '';
+  const base = f.p.split('/').pop().replace(/\.md$/, '');
+  return slugify(f.summary) !== slugify(base.replace(/^(fix|feat|discuss|spec|chore)-/, '')) ? f.summary : '';
 }
 
 function row(f, flat, pinned = false) {
@@ -1608,16 +1633,17 @@ function row(f, flat, pinned = false) {
   r.onclick = () => { fromTree = true; show(f.p); };
   r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromTree = true; show(f.p); } };
 
-  const main = el('div', f.summary || f.p.split('/').pop().replace(/\.md$/, ''), 'f-main');
+  const main = el('div', rowName(f, flat), 'f-main');
 
   const sub = el('div', null, 'f-sub');
   const kind = f.p.split('/')[0];
-  const name = kind === 'skills' ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '') : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
   const wt = workType(f.p);
-  if (wt) sub.append(chip(wt, 'chip-t chip-t-' + wt));
-  sub.append(el('span', name, 'f-name'));
+  const base = f.p.split('/').pop().replace(/\.md$/, '');
+  const bt = wt === 'backlog' && /^(fix|feat|discuss|spec|chore)-/.test(base) ? base.split('-')[0] : '';
+  if (wt) sub.append(chip(bt || wt, 'chip-t chip-t-' + (bt || wt)));
+  if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
@@ -1628,7 +1654,7 @@ function row(f, flat, pinned = false) {
 
   const meta = el('div', null, 'f-meta');
   meta.append(el('span', (s === 'modified' ? f.mtime : f.created) || '', 'f-date'));
-  if (f.refs.length) {
+  if (f.refs?.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
     meta.append(ref);
@@ -1738,15 +1764,15 @@ async function show(p) {
   cls.onclick = home;
   tog.onclick = () => { raw = !raw; show(p); };
   del.onclick = async () => {
-    if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
+    if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs?.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
     const res = await api('/api/file?p=' + qp(p), 'DELETE');
     if (!res.ok) return alert('delete failed: ' + await res.text());
     cur = null; location.hash = '';
     const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm'));
     r.replaceChildren(msg); load();
   };
-  const refs = el('p', 'Referenced by: ' + (f.refs.length ? '' : 'none'), 'm doc-refs');
-  f.refs.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
+  const rl = f.refs || [], refs = el('p', 'Referenced by: ' + (rl.length ? '' : 'none'), 'm doc-refs');
+  rl.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
   const body = el('div', null, 'doc-body'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
   const bar = el('div', null, 'doc-bar'); bar.append(del, tog, cls);
   const doc = el('article', null, 'doc');
@@ -1762,10 +1788,10 @@ function dashItem(f, extra) {
   item.onclick = () => show(f.p);
   item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
 
-  const main = el('div', f.summary || f.p.split('/').pop().replace(/\.md$/, ''), 'dash-item-main');
+  const main = el('div', rowName(f, false), 'dash-item-main');
   const sub = el('div', null, 'dash-item-sub');
   sub.append(scopeChip(f));
-  sub.append(el('span', f.p.split('/').pop().replace(/\.md$/, ''), 'dash-item-name'));
+  if (sumOf(f)) sub.append(el('span', f.summary, 'dash-item-sum'));
   if (extra) sub.append(extra);
   item.append(main, sub);
   return item;
