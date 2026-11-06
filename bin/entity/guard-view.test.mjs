@@ -221,6 +221,24 @@ test('cliCoverage: a late path says it arrives after the action', () => {
   assert.equal(r.line, 'claude: runs, arrives after the action on before-tool');
 });
 
+test('cliCoverage: a list effect runs when either declared effect has a path', () => {
+  const b = bank();
+  putGuard(b, 'global', 'g', { fm: { cli: ['claude'], effect: ['block', 'inject'], event: 'before-tool' } });
+  const g = readGuards(b)[0];
+  const r = cliCoverage(g, 'claude', { state: 'nothing-left', local: false, line: '' });
+  assert.equal(r.runs, true);
+  assert.equal(r.line, 'claude: runs, arrives after the action on before-tool');
+});
+
+test('cliCoverage: a list effect does not run when neither declared effect has a path', () => {
+  const b = bank();
+  putGuard(b, 'global', 'g', { fm: { cli: ['opencode'], effect: ['block', 'inject'], event: 'turn-end' } });
+  const g = readGuards(b)[0];
+  const r = cliCoverage(g, 'opencode', { state: 'nothing-left', local: false, line: '' });
+  assert.equal(r.runs, false);
+  assert.match(r.line, /no path for block\/inject on turn-end/);
+});
+
 test('guardRefs: another guard naming the id in body or fm is listed; a longer id sharing the prefix and the guard itself are not', () => {
   const b = bank();
   putGuard(b, 'global', 'a');

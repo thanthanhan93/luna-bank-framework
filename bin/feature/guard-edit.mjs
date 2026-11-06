@@ -7,6 +7,8 @@ import { readRemoved } from '../entity/guard-removed.mjs';
 import { declProblems, writeGuard, storedParts, readDeclFile, guardText } from '../entity/guard-write.mjs';
 
 const USAGE = 'bank: guard edit: usage: edit <id> --file <decl.json>';
+const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
+const eff = v => Array.isArray(v) ? `[${list(v).join(', ')}]` : String(v ?? '');
 
 export async function main(args, ctx) {
   const bank = ctx?.bank ?? BANK;
@@ -53,7 +55,7 @@ export async function main(args, ctx) {
     const { verifyOf } = await import('./guard-add.mjs');
     const { version } = await writeGuard(merged, { bank, exclusive: false, verify: verifyOf(runFixtures) });
     console.log(`edited ${cur.scope}/${id} ${cur.version} -> ${version}`);
-    if (cur.fm?.effect !== merged.fm.effect) console.log(`effect: ${cur.fm?.effect} -> ${merged.fm.effect}`);
+    if (JSON.stringify(list(cur.fm?.effect)) !== JSON.stringify(list(merged.fm.effect))) console.log(`effect: ${eff(cur.fm?.effect)} -> ${eff(merged.fm.effect)}`);
     if (version === cur.version) console.log('version unchanged (check.mjs or fixtures only)');
     return 0;
   } catch (e) {
