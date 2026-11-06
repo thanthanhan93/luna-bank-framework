@@ -2,6 +2,7 @@
 
 Date 2026-11-06. Versions: Claude Code 2.1.318, opencode 2.2.5, pi 1.4.0.
 Goal (user): every (moment, effect) cell equivalent on Claude Code, opencode and pi; a cell a CLI cannot do is a probed CLI limit.
+Current full matrix (pre-tool, post-tool, end-turn, compaction, prompt-submit x block, command, inject): [matrix.md](matrix.md); it supersedes the Matrix below where they differ.
 Per-CLI evidence: [claude.md](claude.md), [opencode.md](opencode.md), [pi.md](pi.md); earlier probes: `docs/wayfinder/guard-boundary/research/08-cli-effect-verification.md` (branch `feat-extract-graph-worktree-1106`).
 Probes ran on `jet-executor/glm-5p3-flash` agents, one clean hook or plugin per cell; the lead spot-checked hook logs and replies for Claude Code after-tool script, opencode before-tool inject and after-tool block, pi after-tool block.
 
