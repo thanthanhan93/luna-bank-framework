@@ -253,7 +253,7 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   put(bank, 'work/k7/log/2026-01-01-0500-stub-abcdefgh.md', 'nothing\n');
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /0100-good|stub/);
+  assert.doesNotMatch(r.stdout, /0100-good|0500-stub/);
   assert.doesNotMatch(r.stdout, /0200-long/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);
@@ -613,7 +613,6 @@ test('check ok with no guards dir', () => {
 const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', 'effect: inject', ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
 const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
 const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
-const inHome = (bank, home, cwd) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(home, { MEMORY_BANK: bank }), cwd, encoding: 'utf8' });
 const settings = (home, rel, obj) => put(home, rel, JSON.stringify(obj));
 const ABSENT = /^warn: guards\/global\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m;
 
@@ -697,61 +696,43 @@ test('check: no guards means no dispatcher report', () => {
 });
 
 const HOOK = (command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
+// A plugin entry whose copy carries the framework's hooks, as setup installs it.
+const pluginFix = (cfg, copy, present = true) => {
+  put(copy, 'hooks/hooks.json', readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
+  put(cfg, 'plugins/installed_plugins.json', JSON.stringify({ plugins: present ? { 'luna-bank@luna-bank': [{ scope: 'user', installPath: copy }] } : {} }));
+};
+// inHome registers a working plugin install in the temp home so hook warns stay out of unrelated tests.
+const inHome = (bank, home, cwd) => {
+  pluginFix(join(home, '.claude'), tmp());
+  return spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: join(home, '.claude') }), cwd, encoding: 'utf8' });
+};
 
-test('check: unowned hook in ~/.claude/settings.json is listed', () => {
+test('check: settings hooks are not listed', () => {
   const bank = tmp(), h = tmp();
   settings(h, '.claude/settings.json', HOOK('echo mine'));
   const r = inHome(bank, h, tmp());
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
+  assert.doesNotMatch(r.stdout, /echo mine/);
 });
 
-test('check: a framework hook command is not listed', () => {
-  const bank = tmp(), h = tmp();
-  const fw = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
-  const command = fw.hooks.SessionStart[0].hooks[0].command;
-  settings(h, '.claude/settings.json', HOOK(command, '*', 'SessionStart'));
-  const r = inHome(bank, h, tmp());
-  assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, / hook SessionStart/);
+test('check: a missing luna-bank plugin install warns', () => {
+  const bank = tmp(), cfg = tmp();
+  const r = runEnv(mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.match(r.stdout, /^warn: luna-bank plugin not installed/m);
 });
 
-test('check: a hookAllow substring suppresses a known-foreign hook', () => {
-  const bank = tmp(), h = tmp();
-  settings(h, '.claude/settings.json', { hookAllow: ['.orca/agent-hooks/', 'afplay '] , hooks: HOOK('afplay /System/Library/Sounds/Glass.aiff').hooks, });
-  const r = inHome(bank, h, tmp());
-  assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, / hook PreToolUse/);
+test('check: a plugin copy without hooks warns', () => {
+  const bank = tmp(), cfg = tmp(), copy = tmp();
+  put(cfg, 'plugins/installed_plugins.json', JSON.stringify({ plugins: { 'luna-bank@luna-bank': [{ scope: 'user', installPath: copy }] } }));
+  const r = runEnv(mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.match(r.stdout, /^warn: luna-bank plugin copy has no hooks/m);
 });
 
-test('check: hookAllow does not suppress hooks it does not match', () => {
-  const bank = tmp(), h = tmp();
-  settings(h, '.claude/settings.json', { hookAllow: ['afplay '], hooks: HOOK('echo mine').hooks });
-  const r = inHome(bank, h, tmp());
-  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
-});
-
-test('check: project settings hookAllow entries are honored', () => {
-  const bank = tmp(), h = tmp(), repo = mkrepo('p');
-  settings(repo, '.claude/settings.local.json', { hookAllow: ['echo one'], hooks: HOOK('echo one').hooks });
-  const r = inHome(bank, h, repo);
-  assert.doesNotMatch(r.stdout, / hook PreToolUse/);
-});
-
-test('check: non-string and blank hookAllow entries are ignored', () => {
-  const bank = tmp(), h = tmp();
-  settings(h, '.claude/settings.json', { hookAllow: ['', 42, null], hooks: HOOK('echo mine').hooks });
-  const r = inHome(bank, h, tmp());
-  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook PreToolUse \(Bash\): echo mine$/m);
-});
-
-test('check: project settings files are listed, relative to the repo', () => {
-  const bank = tmp(), h = tmp(), repo = mkrepo('p');
-  settings(repo, '.claude/settings.json', HOOK('echo one'));
-  settings(repo, '.claude/settings.local.json', HOOK('echo two'));
-  const r = inHome(bank, h, repo);
-  assert.match(r.stdout, /^warn: \.claude\/settings\.json hook /m);
-  assert.match(r.stdout, /^warn: \.claude\/settings\.local\.json hook /m);
+test('check: an installed plugin with hooks is silent', () => {
+  const bank = tmp(), cfg = tmp();
+  pluginFix(cfg, tmp());
+  const r = runEnv(mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
+  assert.doesNotMatch(r.stdout, /luna-bank plugin/);
 });
 
 test('check: permission rules are counted, never printed', () => {
@@ -762,35 +743,12 @@ test('check: permission rules are counted, never printed', () => {
   assert.doesNotMatch(r.stdout, /secret-tool/);
 });
 
-test('check: a command with a secret is redacted', () => {
-  const bank = tmp(), h = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
-  settings(h, '.claude/settings.json', HOOK(`echo ${key}`));
-  const r = inHome(bank, h, tmp());
-  assert.doesNotMatch(r.stdout, /AKIAABCD/);
-  assert.match(r.stdout, /\[redacted\]/);
-});
-
-test('check: invalid JSON is a warn line, no crash', () => {
+test('check: unreadable settings JSON is a warn line, no crash', () => {
   const bank = tmp(), h = tmp();
   put(h, '.claude/settings.json', '{not json');
   const r = inHome(bank, h, tmp());
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json: unreadable JSON, hooks not checked$/m);
-});
-
-test('check: malformed hook shapes are skipped', () => {
-  const bank = tmp(), h = tmp();
-  settings(h, '.claude/settings.json', { hooks: { PreToolUse: 'x', Stop: [{}], Other: [{ hooks: 'y' }] } });
-  const r = inHome(bank, h, tmp());
-  assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, / hook /);
-});
-
-test('check: a hook without a command string is listed as non-command', () => {
-  const bank = tmp(), h = tmp();
-  settings(h, '.claude/settings.json', { hooks: { Stop: [{ hooks: [{ type: 'prompt' }] }] } });
-  const r = inHome(bank, h, tmp());
-  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json hook Stop \(\*\): \(non-command hook\)$/m);
+  assert.match(r.stdout, /^warn: ~\/\.claude\/settings\.json: unreadable JSON, settings not checked$/m);
 });
 
 test('check: settings files are never written', () => {
@@ -801,9 +759,9 @@ test('check: settings files are never written', () => {
   assert.deepEqual(readFileSync(f), before);
 });
 
-test('check: no settings files gives no hook lines', () => {
-  const bank = tmp();
-  const r = inHome(bank, tmp(), tmp());
+test('check: no settings files gives no settings warns', () => {
+  const bank = tmp(), h = tmp();
+  const r = inHome(bank, h, tmp());
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, / hook /);
+  assert.doesNotMatch(r.stdout, /settings\.json/);
 });
