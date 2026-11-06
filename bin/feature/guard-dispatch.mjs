@@ -16,6 +16,10 @@ const list = v => v == null ? [] : [].concat(v).map(String);
 const none = () => ({ reply: null, wrote: false });
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// Stderr diagnostic for every fail-open path (proposal 4.2): one line, stdout and exit code unchanged.
+const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${oneLine(detail)}`); } catch {} };
+
 // Dispatch state: `dead` turns every later record into a no-op once the process has answered.
 const proj = x => (x.project ??= project(x.event.cwd || ''));
 function write(x, r) {
@@ -26,10 +30,10 @@ function rec(x, r) {
   if (x.dead) return;
   if (!x.noProject) { x.noProject = true; if (proj(x) === '') write(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'no-project' }); }
   write(x, r);
-  // A disabled-effect guard is recorded but never told in the reply: its channel is the stderr diagnostic (Task 11 of the engine refactor plan).
+  // A disabled-effect guard is recorded but never told in the reply: its channel is the stderr diagnostic from `fail`.
   if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail);
 }
-const fail = (x, g, detail, quiet) => rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet });
+const fail = (x, g, detail, quiet, err) => { rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet }); dlog(g.id, err ? `${detail}: ${err?.message ?? err}` : detail); };
 
 function fireOf(g, d, event, chosenEffect) {
   const fm = g.fm, body = String(g.body ?? '').trim();
@@ -53,14 +57,14 @@ async function step(x, g, decide, timeoutMs) {
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
-    // Best-effort state dir for the check (`ctx.state.dir`); on mkdir failure the check runs with no env (stderr diagnostic lands in Task 11).
+    // Best-effort state dir for the check (`ctx.state.dir`); on mkdir failure the check runs with no env and a stderr diagnostic is logged.
     let env = {};
     if (g.hasCheck) {
       try {
         const stateDir = join(cacheRoot(x.bank), 'guard-state', g.scope, g.id);
         mkdirSync(stateDir, { recursive: true });
         env = { BANK_GUARD_STATE_DIR: stateDir };
-      } catch { env = {}; }
+      } catch (e) { env = {}; dlog(g.id, `state-dir: ${e?.message ?? e}`); }
     }
     const d = await decide(g, x.event, { timeoutMs, env });
     if (d.error) return fail(x, g, 'check');
@@ -68,7 +72,7 @@ async function step(x, g, decide, timeoutMs) {
     const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);
     if (!chosenEffect || !declaredEffects.includes(chosenEffect)) return fail(x, g, 'check');
     return fireOf(g, d, x.event, chosenEffect);
-  } catch { return fail(x, g, 'crash'); }
+  } catch (e) { return fail(x, g, 'crash', false, e); }
 }
 
 // An inject without a direct channel on this CLI either queues for the next prompt-submit (claude, pi) or has no channel (opencode).
@@ -97,7 +101,7 @@ async function flow(x, targeted, drained, lim) {
 async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
-  catch { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); return { reply: null, wrote: x.wrote }; }
+  catch (e) { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); dlog('dispatcher', `read-declarations: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
   // An inject is always targeted: without a direct channel it queues for the next prompt-submit instead. Disabled and unknown-effect guards are targeted so their error is recorded.
   const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (list(g.fm.effect).some(e => DISABLED_EFFECTS.includes(e) || !EFFECTS.includes(e)) || list(g.fm.effect).some(e => e === 'inject' || effectPath(x.m, e, x.cli) !== 'none'))));
   const lim = await LIM();
@@ -106,7 +110,7 @@ async function run(x) {
     try {
       const out = await (x.deps.drain ?? (await QUEUE()).drain)(x.sid, { bank: x.bank, project: proj(x), now: x.now });
       drained = out.map(({ id, message }) => ({ id, effect: 'inject', message, drained: true }));
-    } catch { drained = []; }
+    } catch (e) { drained = []; dlog('dispatcher', `drain: ${e?.message ?? e}`); }
   }
   if (!targeted.length && !drained.length) return none();
   const p = flow(x, targeted, drained, lim);
@@ -115,9 +119,11 @@ async function run(x) {
     const out = await lim.withDeadline(p, lim.DISPATCH_TIMEOUT_MS());
     if (!out.timedOut) return out.value;
     rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'timeout' });
+    dlog('dispatcher', 'timeout');
     return { reply: null, wrote: x.wrote };
-  } catch {
+  } catch (e) {
     rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'crash' });
+    dlog('dispatcher', `crash: ${e?.message ?? e}`);
     return { reply: null, wrote: x.wrote };
   } finally { x.dead = true; }
 }
@@ -126,5 +132,5 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
   const m = moment ?? MOMENT_OF[event?.hook_event_name];
   if (!EVENTS.includes(m) || !CLIS.includes(cli) || !isObj(event)) return none();
   const x = { m, cli, event, bank, now, deps, sid: String(event.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map() };
-  try { return await run(x); } catch { x.dead = true; return { reply: null, wrote: x.wrote }; }
+  try { return await run(x); } catch (e) { x.dead = true; dlog('dispatcher', `crash: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
 }

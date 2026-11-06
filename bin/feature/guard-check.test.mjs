@@ -180,10 +180,24 @@ test('decide: unreadable check path (guard.dir does not exist) -> error', async 
 });
 
 test('decide: never rejects', async () => {
-  await assert.doesNotReject(decide(null, {}));
-  const r = await decide(null, {});
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { await assert.doesNotReject(decide(null, {})); r = await decide(null, {}); } finally { console.error = le; }
   assert.equal(r.fire, false);
   assert.equal(typeof r.error, 'string');
+  assert.equal(err.length, 2);
+  for (const line of err) assert.match(line, /^bank guard: /);
+});
+
+test('decide: spawn error logs one stderr diagnostic line', async () => {
+  const g = mk({}, 'export default () => true;');
+  g.dir = join(g.dir, 'missing');
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { r = await decide(g, BASH('x'), T); } finally { console.error = le; }
+  assert.deepEqual(r, { fire: false, error: 'spawn' });
+  assert.equal(err.length, 1);
+  assert.match(err[0], /^bank guard: /);
 });
 
 test('decide: ctx.state.dir comes from BANK_GUARD_STATE_DIR env, empty without it', async () => {

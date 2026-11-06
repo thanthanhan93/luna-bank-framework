@@ -35,6 +35,8 @@ process.exit(0);
 `;
 
 const clean = s => one(redact(String(s))).slice(0, 200);
+// Stderr diagnostic for the fail-open paths of `decide` (proposal 4.2): one line, stdout and the return value unchanged.
+const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${detail}`); } catch {} };
 
 function runChild(path, dir, event, timeoutMs, extraEnv = {}) {
   return new Promise(resolve => {
@@ -86,7 +88,7 @@ export async function decide(guard, event, { timeoutMs = checkTimeoutMs(), env =
     const path = join(guard.dir, CHECK_FILE);
     if (!existsSync(path) && existsSync(guard.dir)) return hasMatch(fm) ? { fire: true } : { fire: false, error: 'no-fact-reading' };
     const r = await runChild(path, guard.dir, event, timeoutMs, env);
-    if (r.spawnError) return { fire: false, error: 'spawn' };
+    if (r.spawnError) { dlog(guard?.id || 'check', 'spawn'); return { fire: false, error: 'spawn' }; }
     if (r.timedOut) return { fire: false, error: 'timeout' };
     const o = parseLine(r.out);
     if (o?.ok === false) {
@@ -97,7 +99,9 @@ export async function decide(guard, event, { timeoutMs = checkTimeoutMs(), env =
     if (o?.ok === true) return normalise(o.value);
     return { fire: false, error: r.code ? `exit:${r.code}` : 'no-result' };
   } catch (e) {
-    return { fire: false, error: clean('throw: ' + (e?.message ?? e)) };
+    const error = clean('throw: ' + (e?.message ?? e));
+    dlog(guard?.id || 'check', error);
+    return { fire: false, error };
   }
 }
 

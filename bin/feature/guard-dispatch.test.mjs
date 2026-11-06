@@ -189,9 +189,14 @@ T('dispatch: a drain that throws is an empty list', async () => {
 
 T('dispatch: readGuards throwing records dispatcher and fails open', async () => {
   const bank = mkbank();
-  const r = await go(bank, {}, { readGuards: () => { throw new Error('boom'); } });
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { r = await go(bank, {}, { readGuards: () => { throw new Error('boom'); } }); } finally { console.error = le; }
   assert.equal(r.reply, null);
   assert.deepEqual(kinds(bank), ['-:dispatcher:read-declarations']);
+  assert.equal(err.length, 1);
+  assert.match(err[0], /^bank guard: /);
+  assert.match(err[0], /read-declarations/);
 });
 
 T('dispatch: an unwritable signal store does not change the reply', async () => {
@@ -332,7 +337,22 @@ T('dispatch: a disabled-effect guard is targeted, records disabled-effect and fa
   try { r = await go(bank, AFTER); } finally { console.error = le; }
   assert.equal(r.reply, null);
   assert.ok(kinds(bank).includes('old-fix:error:disabled-effect:fix'));
-  assert.equal(err.join('\n'), '');
+  assert.equal(err.length, 1);
+  assert.match(err[0], /^bank guard: /);
+  assert.ok(err[0].includes('old-fix') && err[0].includes('disabled-effect'), err[0]);
+});
+
+T('dispatch: a check.mjs that throws logs a bank guard stderr line and keeps reply semantics', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r1, r2;
+  try { r1 = await go(bank); r2 = await go(bank); } finally { console.error = le; }
+  assert.match(r1.reply.systemMessage, /bad/);
+  assert.equal(r2.reply, null);
+  assert.ok(err.length >= 1);
+  for (const line of err) assert.match(line, /^bank guard: /);
+  assert.ok(err.some(l => l.includes('bad') && l.includes('check')), err.join('\n'));
 });
 
 
