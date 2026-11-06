@@ -1706,7 +1706,7 @@ function draw() {
     }
     return;
   }
-  const fs = S.files.filter(f => (!hd || !f.dead) && (!uc || f.curated === false) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+  const fs = S.files.filter(f => (!hd || !f.dead) && (!uc || (f.curated === false && workType(f.p) !== 'stub')) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
   const baseSort = list => list.sort((a, b) => {
     let diff = 0;
     if (s === 'name') {
@@ -1873,11 +1873,12 @@ function dash() {
   hdr.append(title, meta);
   d.append(hdr);
 
-  // Counts
-  const uncurated = S.files.filter(f => f.curated === false);
-  const openWork = S.files.filter(f => f.state === 'taken' || f.state === 'blocked');
+  // Counts (the dashboard honours the project filter; stubs are not logs)
+  const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
+  const uncurated = S.files.filter(f => pf(f) && f.curated === false && workType(f.p) !== 'stub');
+  const openWork = S.files.filter(pf).filter(f => f.state === 'taken' || f.state === 'blocked');
   const blockedCount = openWork.filter(f => f.state === 'blocked').length;
-  const deadKnowledge = S.files.filter(f => f.dead);
+  const deadKnowledge = S.files.filter(pf).filter(f => f.dead);
 
   // Stat cards
   const stats = el('div', null, 'dash-stats');
@@ -1965,9 +1966,9 @@ function dash() {
   // List 3: Recently modified (all files by mtime desc, max 6, name + mtime + scope chip)
   const s3 = el('div', null, 'dash-sec');
   const h3 = el('div', null, 'dash-sec-head');
-  h3.append(el('h3', 'Recently modified', 'dash-sec-title'), el('span', String(S.files.length), 'badge'));
+  h3.append(el('h3', 'Recently modified', 'dash-sec-title'), el('span', String(S.files.filter(pf).length), 'badge'));
   const l3 = el('div', null, 'dash-list');
-  const sortedRecent = [...S.files].sort((a, b) => -(a.mtime || '').localeCompare(b.mtime || '')).slice(0, 6);
+  const sortedRecent = S.files.filter(pf).sort((a, b) => -(a.mtime || '').localeCompare(b.mtime || '')).slice(0, 6);
   if (!sortedRecent.length) l3.append(el('div', 'none', 'dash-empty'));
   else {
     for (const f of sortedRecent) {
@@ -2047,7 +2048,7 @@ $('s').onchange = () => {
 };
 
 function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); semHits = null; draw(); };
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') { syncPj(); if (!cur) dash(); } semHits = null; draw(); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
