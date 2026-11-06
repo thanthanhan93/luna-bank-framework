@@ -1,10 +1,11 @@
-// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
+// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bank.mjs (hook startup cost).
 import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
+import { git } from '../infra/git.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, skillsHome } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR } from '../entity/layers.mjs';
@@ -75,6 +76,9 @@ if (existsSync(oc)) {
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
-// 9 check
+// 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
+const gp = process.env.BANK_GIT_HOOKS_DIR || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
+if (gp) for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+// 10 check
 const bad = existsSync(BANK) ? check() : 0;
 process.exit(conflicts || bad ? 1 : 0);
