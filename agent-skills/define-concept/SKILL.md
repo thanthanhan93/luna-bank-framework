@@ -21,11 +21,16 @@ Facts are yours to find (read the sources); decisions are the user's.
    - Necessary: drop a condition, and some out-case becomes in; if none does, the condition is redundant.
    - Sufficient: every in-case meets all conditions, every out-case fails at least one.
    - Unambiguous: two readers applying a condition to the same case reach the same verdict; a vague term gets one canonical word, its synonyms listed under Avoid.
+   - Parent and difference: name the parent concept, then the property that sets X apart from its siblings under that parent (Aristotle's genus and differentia).
    Done when every case from step 2 gets a verdict from the conditions alone, matching the user's.
 5. **Boundary scenarios.** Invent a scenario at the edge of each condition and of each neighbour, and put the verdict to the user; a scenario the conditions decide wrongly reopens step 4.
    Done when every condition and every neighbour has had a scenario.
 6. **Taxonomy.** Check the new concept and its neighbours together for MECE: mutually exclusive (no case satisfies two definitions) and collectively exhaustive (every case in the domain lands in one).
    A neighbour whose definition overlaps gets its line rewritten in its owner file, in the same change.
+   - One criterion per level: every case under the parent answers the same question, and each sibling is one answer (Porphyrian division).
+   - Two criteria that cross get separate facets, each MECE on its own, not one forced tree (Ranganathan's faceted classification).
+   - A property that holds only in a phase of the thing (a role) sits on a different axis from what it always is (a type); never make the two siblings (OntoClean rigidity only).
+   - Conditions that keep failing step 4: suspect two concepts under one word, and split it.
    Done when a table of concepts against distinguishing properties shows no shared row and no unplaced case.
 7. **Record.** Write the definition where the user names (a glossary, a spec, a proposal): one or two sentences saying what it is, the conditions, and Avoid terms.
    Keep it free of operational detail: limits, thresholds, names and procedure go to the document that applies the definition.
