@@ -377,6 +377,8 @@ git commit -m "feat(guard): ctx.state injection into check.mjs"
 
 ### Task 10: Fixture env, effect rule, ephemeral staging (pick `f4768f1`/`73c86db`/`713a4fa` semantics)
 
+Task 10: done 8a79e14 (deviations: staging test asserts the exact stage dir gone, not a global tmpdir scan — concurrent test processes flake a global scan; guard-edit.test.mjs multi-effect fixture fixed to return a declared effect, same pattern as picked 73c86db)
+
 **Files:**
 - Modify: `bin/feature/guard-check.mjs`
 
