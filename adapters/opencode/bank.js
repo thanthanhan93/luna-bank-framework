@@ -71,7 +71,7 @@ async function setup(ctx) {
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // ask: never throw (a throw turns a question into a block); the cached verdict makes permission.evaluate set effect 'ask'. Allow, empty, bad JSON, timeout, crash: the call proceeds.
-  // Only before-tool is routed: prompt, execute.after, compaction and turn end have no verified payload or reply channel on opencode (see the test header). Child sessions are guarded too. Reminders (additionalContext) are dropped: no channel.
+  // Only before-tool is routed for guards (block, ask); guard inject is not routed at any moment: the adapter does not route execute.after, prompt, compaction or turn end, and no reply channel is verified there. Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
