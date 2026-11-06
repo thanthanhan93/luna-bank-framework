@@ -46,5 +46,5 @@ Row L gains `read-only bug diagnosis (researcher)`; no other band row changes.
 
 ## Not checked
 
-- 9router group per band follows the `claude-9r` alias map in `~/.zshrc` (bank note `knowledge/global/claude-code-alias-to-9router-role.md`): haiku -> `role-fast`, sonnet -> `role-strong`, opus -> `role-specialist`; XL shares opus; which concrete model each combo routes to is unverified. The earlier `tier-*` names came from a stale `models.md` and are removed.
+- Combo members were read from the 9router DB on 2026-11-06 and can change; the order listed is the combo's order, and which member serves a given call is not checked.
 - No session eval ran: no eval case names `orchestrate` or a model band; `eval/run.mjs --dry` 35/35 and the unit tests pass.
