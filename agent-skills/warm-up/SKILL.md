@@ -1,6 +1,7 @@
 ---
 name: warm-up
 description: Use when the user asks to warm up, ping, or check which Claude role models (role-lead, role-strong, role-standard, role-fast) are alive or dead. Calls each role once with a one-word prompt and reports per-role status.
+disable-model-invocation: true
 ---
 
 # Warm-up: ping each role model

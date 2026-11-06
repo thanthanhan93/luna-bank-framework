@@ -1,6 +1,7 @@
 ---
 name: auto-mode
 description: Use only when the user says "auto mode" or invokes /auto-mode (this skill, not Claude Code's permission mode); run unattended to completion, asking only to merge or to take an irreversible or outward-facing action beyond the goal.
+disable-model-invocation: true
 ---
 # Auto mode
 
