@@ -24,6 +24,8 @@ An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md`
 
 ## Decisions so far
 
+- [PR 272 fix archaeology](01-pr272-fix-archaeology.md): old `fix` = engine-run shell command (3s timeout, digest-verified, result `ran`, stdout as synthetic inject); opencode route delivered nothing (stderr only); PR 291 disabled it for race conditions, hidden env mutations and silent failures inside hook lifecycles, violating guard condition 3.
+
 ## Not yet specified
 
 - Whether one guard can fire the self-producing effect and `inject` together, and how a ran-stdout folds into the reply where a channel exists.
