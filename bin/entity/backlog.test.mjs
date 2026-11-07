@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkput } from '../testkit.mjs';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
@@ -121,4 +123,48 @@ test('itemState: edge cases (no NaN age, commitMs 0, empty trigger, main entry o
   assert.match(zero.reason, /^\d+d$/);
   assert.deepEqual(itemState({ ...it, parked: true }, null, undefined, null).flags, ['parked']);
   assert.equal(itemState(it, link, undefined, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).reason, 'worktree missing');
+});
+
+const evalIn = (bank, code) => JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items, linkOf} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(" + code + "))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('items: kind from frontmatter, link fields, derived state from cache and worktrees; legacy link is idle checkout missing', () => {
+  const bank = tmp(), repo = mkrepo('it1'), wt = join(tmp(), 'wt'), cd = realpathSync(join(repo, '.git'));
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-it');
+  put(bank, 'work/p/backlog/a.md', '---\nkind: feat\n---\n# A\nIntent: x done\nTodo:\n');
+  put(bank, 'work/p/backlog/a.claim', `feat-it\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/b.md', '# B\nIntent: x done\nTodo:\n');
+  put(bank, 'work/p/backlog/b.claim', 'feat-old\n');
+  put(bank, 'work/p/backlog/c.md', '---\nkind: bogus\n---\n# C\nIntent: x done\nTodo:\n');
+  const out = JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(items('p')))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+  const by = id => out.find(x => x.id === id);
+  assert.equal(by('a').kind, 'feat'); assert.equal(by('a').state, 'in worktree'); assert.equal(by('a').checkout, cd);
+  assert.equal(by('b').state, 'idle'); assert.equal(by('b').reason, 'checkout missing'); assert.equal(by('b').owner, 'feat-old');
+  assert.equal(by('c').kind, ''); assert.equal(by('c').state, 'open'); assert.equal(by('c').pr, null);
+});
+
+test('items: states false skips cache and git reads (bogus checkout, no state field)', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/a.md', '---\nkind: fix\n---\n# A\nTodo:\n');
+  put(bank, 'work/p/backlog/a.claim', 'br\ncheckout: /nonexistent/bogus\nlinked: t\n');
+  const [a] = evalIn(bank, "items('p', { states: false })");
+  assert.equal(a.kind, 'fix'); assert.equal(a.checkout, '/nonexistent/bogus'); assert.equal(a.owner, 'br');
+  assert.equal('state' in a, false); assert.equal('pr' in a, false);
+});
+
+test('linkOf: null without link; legacy, CRLF, trailing spaces, empty line 1, branch-only', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/legacy.claim', 'old-br\n');
+  put(bank, 'work/p/backlog/crlf.claim', 'br\r\ncheckout: /x/.git\r\nlinked: 2026-11-01T00:00:00.000Z\r\n');
+  put(bank, 'work/p/backlog/sp.claim', '  br  \ncheckout: /x/.git   \nlinked: t  \n');
+  put(bank, 'work/p/backlog/empty.claim', '\ncheckout: /y\n');
+  put(bank, 'work/p/backlog/only.claim', 'br\n\n');
+  const r = evalIn(bank, "['none','legacy','crlf','sp','empty','only'].map(i => linkOf('p', i))");
+  assert.deepEqual(r, [
+    null,
+    { branch: 'old-br', checkout: '', linked: '' },
+    { branch: 'br', checkout: '/x/.git', linked: '2026-11-01T00:00:00.000Z' },
+    { branch: 'br', checkout: '/x/.git', linked: 't' },
+    { branch: '?', checkout: '/y', linked: '' },
+    { branch: 'br', checkout: '', linked: '' },
+  ]);
 });
