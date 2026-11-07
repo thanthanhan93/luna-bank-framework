@@ -22,6 +22,11 @@ Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6
 - With no proposal line on where the smoke bank is built, it invented a "Smoke bank" seam owned by the Claude Code slice, which made opencode and pi wait for Claude Code.
 - It took 20 minutes and 155K output tokens against 5 minutes and 38K for the old plan of the same size; tool calls ran 9 seconds of it.
 
+Second rerun on the slice-0 text (2026-11-07, sonnet at medium effort, same proposal, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun2-plan.md` in the bank):
+- Two facts became slice-0 probes, two design questions went to the proposal, and no seam was invented.
+- Its "Rules all slices follow" said each CLI slice builds its own smoke driver, but no CLI slice's true-after-merge line or `Estimate` held that work, so the live smoke ran first in the merge-gate slice, after the docs slice.
+- Both reruns wrote a rules section the level-1 template did not have, and the slice planner brief did not pass one on.
+
 ## Decisions
 
 - The definition, its four conditions and the placement order are in `writing-plans` "Large plans".
@@ -29,6 +34,7 @@ Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6
 - A fact no code, doc or proposal line gives becomes a probe task in slice 0; each slice that reads it is blocked by slice 0, and the result is written into the proposal with its source (user 2026-11-07: "proposal cũng ko thể đi chi tiết đc hết", "lỗi là probe thì nên làm luôn").
 - A slice holds at most what a flat plan holds; each slice carries an `Estimate`; a cut with no cut reason is a blocking review finding.
 - `Blocked by` names its reason, of a kind listed in `writing-plans` "Large plans".
+- The level-1 plan has a Rules section, passed to each slice planner as its Global Constraints; a rule that gives a slice work is also in that slice's true-after-merge line, so its `Estimate` counts it.
 - The level-1 review runs once with fixed blocking criteria; findings that belong to one slice become `For slice <N>:` lines for that slice's planner.
 
 Guard engine v2 cut by these rules (estimates from the slice-1 plan and the proposal's modules):
