@@ -110,15 +110,6 @@
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run turn-end --cli claude",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "PostToolUse": [
