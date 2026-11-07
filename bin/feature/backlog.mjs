@@ -5,9 +5,10 @@ import { git, project } from '../infra/git.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, okNewId, ID_MAX, ID_TYPES } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
+const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
 
 export function backlogCmd(proj, [verb, ...args]) {
@@ -16,7 +17,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (['--id', '--source', '--intent'].includes(args[i])) i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--source', '--intent', '--kind', '--parent'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -28,19 +29,22 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') {
-    if (!ID_TYPES.includes(a)) { console.error('usage: bank backlog add <fix|feat|discuss|spec|chore> "<title> (<=5 words)" [--id <id>] [--source <s>] --intent "<finish line>"'); return 2; }
-    const title = positional.slice(1).join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
+    const kind = flag('--kind');
+    if (!KINDS.includes(kind)) { console.error(`${ADD_USAGE}`); return 2; }
+    const title = positional.join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
     if (!title) { console.error('bank: backlog add: missing <title> (an argument starting with -- is read as a flag)'); return 2; }
     if (slug(title).split('-').filter(Boolean).length > 5) { console.error('title too long: <=5 words; put the sentence in --intent'); return 2; }
-    const id = flag('--id') || `${a}-${slug(title, ID_MAX - a.length - 1)}`; // a = the type token; slug cut so the whole id fits ID_MAX
+    const id = flag('--id') || slug(title, ID_MAX);
     if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
+    const parent = flag('--parent');
+    if (parent && !(okId(parent) && (isOpen(proj, parent) || doneChecker(proj)(parent)))) { console.error(`bank: backlog add: unknown --parent ${parent}; run backlog list`); return 2; }
     const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     const intent = (flag('--intent') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
     if (!intent) { console.error('bank: backlog add: missing --intent "<finish line>" (the Intent states a checkable finish line)'); return 2; }
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
     try {
-      writeFileSync(p(id), `---\ncreated: ${today()}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent: ${intent}\nTodo:\n`, { flag: 'wx' });
+      writeFileSync(p(id), `---\ncreated: ${today()}\nkind: ${kind}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent: ${intent}\n${parent ? `Parent: ${parent}\n` : ''}Todo:\n`, { flag: 'wx' });
     } catch (e) {
       if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
@@ -73,7 +77,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (verb === 'rename') {
     const b = positional[1];
-    if (!b || !okNewId(b) || !ID_TYPES.some(t => b.length > t.length + 1 && b.startsWith(t + '-'))) { console.error(`bank: backlog rename: <new-id> must start with ${ID_TYPES.join('|')}- and use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
+    if (!b || !okNewId(b) || !KINDS.some(t => b.length > t.length + 1 && b.startsWith(t + '-'))) { console.error(`bank: backlog rename: <new-id> must start with ${KINDS.join('|')}- and use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
     if (existsSync(p(b))) { console.error(`${b} exists; pick another <new-id>`); return 2; }
     const owner = ownerOf(proj, a); // the link file holds the branch, not the id: it moves with the item
     if (owner && owner !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${owner}; --force only if that session has no use of the old id`); return 1; }
@@ -126,7 +130,7 @@ export function backlogMain([sub, ...rest]) {
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
   if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop'].includes(verb)) {
-    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"');
+    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]');
     return 2;
   }
   try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }

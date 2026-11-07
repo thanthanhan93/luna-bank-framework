@@ -68,8 +68,8 @@ export const backlogOf = rel => {
 };
 export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
-export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
-export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
+export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of the kind list; an item's kind lives in frontmatter only
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug (no kind prefix; older ids keep theirs); the one owner of the id format
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
 export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
 export function items(proj) {
