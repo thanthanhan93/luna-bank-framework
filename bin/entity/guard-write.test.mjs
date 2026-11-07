@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank } from '../testkit.mjs';
+import { mkbank } from '../testkit.mjs';
 import { writeGuard } from './guard-write.mjs';
 import { readGuards } from './guard.mjs';
 
