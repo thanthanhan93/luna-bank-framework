@@ -62,9 +62,11 @@ test('decide: check.mjs returning true, false, and {fire, detail}', async () => 
   ]) assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('ls'), T), want, body);
 });
 
-test('decide: check.mjs result with rewrite is forwarded', async () => {
-  const g = mk({}, "export default () => ({fire: true, rewrite: {command: 'ls'}});");
-  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, rewrite: { command: 'ls' } });
+test('decide: effect and rewrite in a check result are dropped, not an error', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, detail: "d", effect: "inject", rewrite: { command: "ls" } });');
+  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, detail: 'd' });
+  const h = mk({}, 'export default () => ({ fire: true, effect: 123, rewrite: "x" });');
+  assert.deepEqual(await decide(h, BASH('x'), T), { fire: true });
 });
 
 test('decide: async check and sync check behave the same', async () => {
@@ -107,19 +109,9 @@ test('decide: no default export -> error no-export', async () => {
 });
 
 test('decide: bad return shapes -> error bad-return', async () => {
-  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})', "({fire: true, rewrite: 'x'})"]) {
+  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})']) {
     assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('x'), T), { fire: false, error: 'bad-return' }, body);
   }
-});
-
-test('decide: check.mjs returning {fire: true, effect: "inject", detail} forwards effect', async () => {
-  const g = mk({}, 'export default () => ({ fire: true, effect: "inject", detail: "warn" });');
-  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: true, effect: 'inject', detail: 'warn' });
-});
-
-test('decide: check.mjs returning invalid effect shape -> error bad-return', async () => {
-  const g = mk({}, 'export default () => ({ fire: true, effect: 123 });');
-  assert.deepEqual(await decide(g, BASH('ls'), T), { fire: false, error: 'bad-return' });
 });
 
 test('decide: timeout -> fire false, error timeout, group killed', async () => {
@@ -226,23 +218,10 @@ test('runFixtures: wrong outcome lists the fixture name', async () => {
   assert.deepEqual(await runFixtures(g), { pass: false, failed: ['fire', 'ok'] });
 });
 
-test('runFixtures: several declared effects, a fire that names no declared effect fails; naming one passes', async () => {
-  const fm = { effect: ['inject', 'block'] };
+test('runFixtures: a check naming an effect does not fail the fixture, the effect is not read', async () => {
   const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
-  const bare = mk(fm, 'export default e => e.tool_input.command.startsWith("git push");', fixtures);
-  assert.deepEqual(await runFixtures(bare), { pass: false, failed: ['fire'] });
-  const wrong = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "ask" });', fixtures);
-  assert.deepEqual(await runFixtures(wrong), { pass: false, failed: ['fire'] });
-  const named = mk(fm, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
-  assert.deepEqual(await runFixtures(named), { pass: true, failed: [] });
-});
-
-test('runFixtures: one declared effect, a check naming a different effect fails the fire fixture; naming the declared one passes', async () => {
-  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
-  const other = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "inject" });', fixtures);
-  assert.deepEqual(await runFixtures(other), { pass: false, failed: ['fire'] });
-  const same = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "block" });', fixtures);
-  assert.deepEqual(await runFixtures(same), { pass: true, failed: [] });
+  const g = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "inject" });', fixtures);
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
 });
 
 test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {

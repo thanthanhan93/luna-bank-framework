@@ -1,9 +1,9 @@
-import { check } from '../feature/check.mjs';
+import { checkWithFixtures } from '../feature/check.mjs';
 
 export default {
   needsBank: 1,
   stdin: false,
-  run() {
-    return check();
+  async run() {
+    return checkWithFixtures();
   },
 };

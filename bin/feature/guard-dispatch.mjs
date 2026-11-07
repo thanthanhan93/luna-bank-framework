@@ -1,16 +1,15 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
-// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check, reply, inject queue and the effect modules load by dynamic import.
+// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check and reply load by dynamic import. No queue: an inject replies at its moment or not at all.
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
-import { readGuards, EVENTS, EFFECTS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
+import { readGuards, CELLS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
 import { cacheRoot } from '../entity/cache.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
-import { effectPath, DISABLED_EFFECTS } from '../entity/guard-effects.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs'), QUEUE = () => import('./guard-inject-queue.mjs');
+const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs');
 
 const list = v => v == null ? [] : [].concat(v).map(String);
 const none = () => ({ reply: null, wrote: false });
@@ -30,15 +29,15 @@ function rec(x, r) {
   if (x.dead) return;
   if (!x.noProject) { x.noProject = true; if (proj(x) === '') write(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'no-project' }); }
   write(x, r);
-  // A disabled-effect guard is recorded but never told in the reply: its channel is the stderr diagnostic from `fail`.
+  // A quiet error (not-a-cell) is recorded but never told in the reply: its channel is the stderr diagnostic from `fail`.
   if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail);
 }
 const fail = (x, g, detail, quiet, err) => { rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet }); dlog(g.id, err ? `${detail}: ${err?.message ?? err}` : detail); };
 
-function fireOf(g, d, chosenEffect) {
+function fireOf(g, d, effect) {
   const body = String(g.body ?? '').trim();
   return {
-    id: g.id, effect: chosenEffect, version: g.version,
+    id: g.id, effect, version: g.version,
     message: d.detail ? `${body}\n${d.detail}` : body,
   };
 }
@@ -47,10 +46,10 @@ async function step(x, g, decide, timeoutMs) {
   try {
     rec(x, { guard: g.id, version: g.version, kind: 'run' });
     if (!g.fm) return fail(x, g, 'unreadable');
-    const declaredEffects = list(g.fm.effect);
-    const disabled = declaredEffects.find(e => DISABLED_EFFECTS.includes(e));
-    if (disabled) return fail(x, g, `disabled-effect:${disabled}`, true);
-    if (!declaredEffects.length || declaredEffects.some(e => !EFFECTS.includes(e))) return fail(x, g, 'unknown-effect');
+    const declared = list(g.fm.effect);
+    if (declared.length !== 1 || !Object.values(CELLS).flat().includes(declared[0])) return fail(x, g, 'unknown-effect');
+    const [effect] = declared;
+    if (!CELLS[x.m].includes(effect)) return fail(x, g, 'not-a-cell', true);
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
@@ -66,31 +65,17 @@ async function step(x, g, decide, timeoutMs) {
     const d = await decide(g, x.event, { timeoutMs, env });
     if (d.error) return fail(x, g, 'check');
     if (!d.fire) return null;
-    const chosenEffect = d.effect ?? (declaredEffects.length === 1 ? declaredEffects[0] : null);
-    if (!chosenEffect || !declaredEffects.includes(chosenEffect)) return fail(x, g, 'check');
-    return fireOf(g, d, chosenEffect);
+    return fireOf(g, d, effect);
   } catch (e) { return fail(x, g, 'crash', false, e); }
 }
 
-// An inject without a direct channel on this CLI either queues for the next prompt-submit (claude, pi) or has no channel (opencode).
-const direct = (x, f) => f.effect !== 'inject' || effectPath(x.m, 'inject', x.cli) !== 'none';
-
-async function flow(x, targeted, drained, lim) {
+async function flow(x, targeted, lim) {
   const { composeReply } = await REPLY();
-  const decide = targeted.length ? (await CHECK()).decide : null;
+  const { decide } = await CHECK();
   const timeoutMs = Math.floor(lim.DISPATCH_TIMEOUT_MS() * 0.75);
-  const found = (await Promise.all(targeted.map(g => step(x, g, decide, timeoutMs)))).filter(Boolean);
-  const shown = [];
-  for (const f of found) {
-    if (direct(x, f)) { shown.push(f); continue; }
-    if (effectPath('prompt-submit', 'inject', x.cli) !== 'none') {
-      const out = await (await QUEUE()).default(f, { bank: x.bank, project: proj(x), sid: x.sid, now: x.now });
-      if (out?.result === 'failed') fail(x, f, 'queue:' + out.detail);
-    } else fail(x, f, 'no-channel');
-  }
-  shown.push(...drained);
+  const shown = (await Promise.all(targeted.map(g => step(x, g, decide, timeoutMs)))).filter(Boolean);
   const reply = composeReply(x.m, shown).reply;
-  for (const f of shown) if (!f.drained) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect });
+  for (const f of shown) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect });
   const told = [...x.errs].filter(([id]) => lim.firstError(x.sid, id)).map(([id, detail]) => `guard ${id}: ${detail} (failed open; later errors are recorded only)`);
   return { reply: told.length ? { ...(reply ?? {}), systemMessage: told.join('\n') } : reply, wrote: x.wrote };
 }
@@ -99,18 +84,11 @@ async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
   catch (e) { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); dlog('dispatcher', `read-declarations: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
-  // An inject is always targeted: without a direct channel it queues for the next prompt-submit instead. Disabled and unknown-effect guards are targeted so their error is recorded.
-  const targeted = guards.filter(g => !g.fm || (list(g.fm.event).includes(x.m) && (!g.fm.cli || list(g.fm.cli).includes(x.cli)) && (list(g.fm.effect).some(e => DISABLED_EFFECTS.includes(e) || !EFFECTS.includes(e)) || list(g.fm.effect).some(e => e === 'inject' || effectPath(x.m, e, x.cli) !== 'none'))));
+  // Targeted by moment only: an unknown effect or a pair outside CELLS is targeted so its error is recorded.
+  const targeted = guards.filter(g => !g.fm || list(g.fm.event).includes(x.m));
+  if (!targeted.length) return none();
   const lim = await LIM();
-  let drained = [];
-  if (x.m === 'prompt-submit' && x.event.session_id) {
-    try {
-      const out = await (x.deps.drain ?? (await QUEUE()).drain)(x.sid, { bank: x.bank, project: proj(x), now: x.now });
-      drained = out.map(({ id, message }) => ({ id, effect: 'inject', message, drained: true }));
-    } catch (e) { drained = []; dlog('dispatcher', `drain: ${e?.message ?? e}`); }
-  }
-  if (!targeted.length && !drained.length) return none();
-  const p = flow(x, targeted, drained, lim);
+  const p = flow(x, targeted, lim);
   p.catch(() => {});
   try {
     const out = await lim.withDeadline(p, lim.DISPATCH_TIMEOUT_MS());
@@ -127,7 +105,7 @@ async function run(x) {
 
 export async function dispatch({ moment, cli, event, bank = BANK, now = new Date() } = {}, deps = {}) {
   const m = moment ?? MOMENT_OF[event?.hook_event_name];
-  if (!EVENTS.includes(m) || !CLIS.includes(cli) || !isObj(event)) return none();
+  if (!Object.hasOwn(CELLS, m) || !CLIS.includes(cli) || !isObj(event)) return none();
   const x = { m, cli, event, bank, now, deps, sid: String(event.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map() };
   try { return await run(x); } catch (e) { x.dead = true; dlog('dispatcher', `crash: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
 }

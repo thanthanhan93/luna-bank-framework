@@ -5,8 +5,8 @@ import { composeReply } from './guard-reply.mjs';
 import * as replyModule from './guard-reply.mjs';
 
 const f = (id, effect, message = 'm', extra = {}) => ({ id, effect, message, ...extra });
-const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'turn-end', 'pre-compact'];
-const EVENT = { 'prompt-submit': 'UserPromptSubmit', 'before-tool': 'PreToolUse', 'after-tool': 'PostToolUse', 'turn-end': 'Stop', 'pre-compact': 'PreCompact' };
+const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact'];
+const EVENT = { 'prompt-submit': 'UserPromptSubmit', 'before-tool': 'PreToolUse', 'after-tool': 'PostToolUse', 'pre-compact': 'PreCompact' };
 const deepFreeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deepFreeze); Object.freeze(o); } return o; };
 
 test('SILENT_EFFECTS and REPLY_EFFECTS exports are removed', () => {
@@ -14,7 +14,7 @@ test('SILENT_EFFECTS and REPLY_EFFECTS exports are removed', () => {
   assert.equal(replyModule.SILENT_EFFECTS, undefined);
 });
 
-test('MOMENT_OF values are exactly the five moments the composer knows', () => {
+test('MOMENT_OF values are exactly the four moments the composer knows', () => {
   assert.deepEqual(Object.values(MOMENT_OF).sort(), [...MOMENTS].sort());
 });
 
@@ -34,7 +34,7 @@ test('prompt-submit block: top-level decision block with id-prefixed reason', ()
 });
 
 test('inject alone: additionalContext with the id: message line under the moment\'s event', () => {
-  for (const m of ['prompt-submit', 'before-tool', 'after-tool']) {
+  for (const m of ['prompt-submit', 'after-tool']) {
     const { reply } = composeReply(m, [f('a', 'inject', 'x')]);
     assert.equal(reply.hookSpecificOutput.hookEventName, EVENT[m]);
     assert.equal(reply.hookSpecificOutput.additionalContext, 'a: x');
@@ -49,7 +49,7 @@ test('an unknown-effect fire at any moment composes no reply', () => {
 });
 
 test('block beats inject, and all messages are joined block first', () => {
-  const { reply } = composeReply('after-tool', [f('a', 'inject', 'I'), f('c', 'block', 'B')]);
+  const { reply } = composeReply('prompt-submit', [f('a', 'inject', 'I'), f('c', 'block', 'B')]);
   assert.deepEqual(reply, { decision: 'block', reason: 'c: B\na: I' });
 });
 
@@ -72,8 +72,9 @@ test('never allow: no combination of effects emits an allow', () => {
 
 test('message text: blank or non-string message gives no line, block gets a default reason', () => {
   for (const message of ['', '  ', undefined, 5]) {
-    assert.equal(composeReply('before-tool', [{ id: 'a', effect: 'inject', message }]).reply, null);
+    assert.equal(composeReply('prompt-submit', [{ id: 'a', effect: 'inject', message }]).reply, null);
   }
+  assert.equal(composeReply('before-tool', [{ id: 'a', effect: 'block', message: '' }]).reply.hookSpecificOutput.permissionDecisionReason, 'a: blocked');
   assert.equal(composeReply('prompt-submit', [f('a', 'block', '')]).reply.reason, 'a: blocked');
 });
 
@@ -85,9 +86,11 @@ test('message text: quotes, newlines and unicode pass through untouched', () => 
 });
 
 test('every message line starts with its guard id', () => {
-  const { reply } = composeReply('before-tool', [f('x1', 'inject', 'one'), f('z3', 'block', 'three')]);
+  const { reply } = composeReply('before-tool', [f('x1', 'block', 'one'), f('z3', 'block', 'three')]);
   const lines = reply.hookSpecificOutput.permissionDecisionReason.split('\n');
-  assert.deepEqual(lines, ['z3: three', 'x1: one']);
+  assert.deepEqual(lines, ['x1: one', 'z3: three']);
+  const inj = composeReply('prompt-submit', [f('x1', 'inject', 'one'), f('y2', 'inject', 'two')]).reply.hookSpecificOutput.additionalContext.split('\n');
+  assert.deepEqual(inj, ['x1: one', 'y2: two']);
 });
 
 test('malformed fires are skipped without throwing', () => {
@@ -100,4 +103,10 @@ test('malformed fires are skipped without throwing', () => {
 test('composeReply does not mutate its input', () => {
   const fires = deepFreeze([f('a', 'block', 'b'), f('c', 'inject', 'i')]);
   assert.doesNotThrow(() => composeReply('before-tool', fires));
+});
+
+test('CELLS is the envelope: before-tool inject and after-tool block compose no reply', () => {
+  assert.deepEqual(composeReply('before-tool', [f('a', 'inject', 'x')]), { reply: null, errors: [] });
+  assert.deepEqual(composeReply('after-tool', [f('a', 'block', 'x')]), { reply: null, errors: [] });
+  assert.deepEqual(composeReply('turn-end', [f('a', 'inject', 'x')]), { reply: null, errors: [] });
 });
