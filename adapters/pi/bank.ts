@@ -224,10 +224,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     } catch (e) { console.error('bank: input:', e instanceof Error ? e.message : e); return undefined; }
   });
 
-  // tool_result runs the after-tool guard: context, or a block reason (it arrives after the action), is appended as one text block; never sets isError.
+  // tool_result runs the after-tool guard: context, or a block reason (it arrives after the action), is appended as one text block; never sets isError; a failed call (isError) fires no after-tool guard.
   on('tool_result', async (event: ToolResultEvent, ctx?: Ctx): Promise<{ content: unknown[] } | undefined> => {
     try {
-      if (typeof event?.toolName !== 'string' || !Array.isArray(event.content)) return undefined;
+      if (typeof event?.toolName !== 'string' || !Array.isArray(event.content) || event.isError === true) return undefined;
       const sid = sidOf(ctx);
       if (!sid) return undefined;
       const tool = canonTool(event.toolName);

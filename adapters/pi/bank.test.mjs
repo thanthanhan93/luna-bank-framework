@@ -624,6 +624,20 @@ test('tool_result: failure modes and a missing session id return undefined', { s
   assert.equal(calls.length, 0);
 });
 
+test('tool_result: an isError result spawns nothing and returns undefined', { skip: !canTs }, async () => {
+  for (const mode of ['inject', 'topblock']) {
+    const calls = [];
+    const h = await setup(null, guardImpl(mode, calls)); has(h, 'tool_result');
+    assert.equal(await h.events.tool_result(resultEv({ isError: true }), h.ctx('s-r4')), undefined, mode);
+    assert.equal(calls.length, 0, mode);
+  }
+  const calls = [];
+  const h = await setup(null, guardImpl('inject', calls));
+  await h.events.tool_result(resultEv({ isError: false }), h.ctx('s-r5'));
+  await h.events.tool_result(resultEv({ isError: undefined }), h.ctx('s-r5'));
+  assert.equal(calls.length, 2); // only isError === true is skipped
+});
+
 const settleEv = (outcome = 'completed') => ({ type: 'agent_before_settle', outcome, entries: [], continue: false });
 
 test('agent_before_settle: block returns continue with one custom_message entry', { skip: !canTs }, async () => {
