@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { branch } from '../infra/git.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
+import { ageText } from '../infra/time.mjs';
 
 
 export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
@@ -106,4 +107,23 @@ export const itemLine = x => {
   const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
   const head = `- ${x.id}`;
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
+};
+// Lifecycle state of an item (seam `item state`), pure. Precedence: done > in review > in worktree > idle > open; the last three of those with a link only.
+// link { branch, checkout, linked } | null; cacheEntry = sync cache value | undefined; worktrees = worktrees(link.checkout) | null.
+export const itemState = (item, link, cacheEntry, worktrees) => {
+  const flags = [];
+  if (item.blocked) flags.push('blocked');
+  if (item.parked) flags.push(item.trigger ? `parked: when ${item.trigger}` : 'parked');
+  if (cacheEntry?.ghOk === false) { const t = Date.parse(cacheEntry.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
+  if (item.done) return { state: 'done', flags };
+  if (!link) return { state: 'open', flags };
+  if (cacheEntry?.prState === 'OPEN') return { state: 'in review', flags };
+  const wt = worktrees?.find(w => !w.main && w.branch === link.branch);
+  if (wt) return { state: 'in worktree', reason: ageText(Date.now() - wt.commitMs), flags };
+  const reason = !link.checkout || worktrees === null ? 'checkout missing'
+    : cacheEntry?.prState === 'CLOSED' ? 'closed PR'
+    : cacheEntry && cacheEntry.pr === null && cacheEntry.base ? `PR into ${cacheEntry.base}, not default`
+    : cacheEntry?.prState === 'MERGED' ? 'landing PR merged before link time'
+    : 'worktree missing';
+  return { state: 'idle', reason, flags };
 };

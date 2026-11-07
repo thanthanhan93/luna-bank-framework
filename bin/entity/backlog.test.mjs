@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -86,4 +86,39 @@ test('doneLine: evidence, plus the branch when given', () => {
   assert.equal(doneLine('docs/x.md'), 'Done: docs/x.md');
   assert.equal(doneLine('docs/x.md', ''), 'Done: docs/x.md');
   assert.equal(doneLine('docs/x.md', 'feat-de'), 'Done: docs/x.md, branch feat-de');
+});
+
+test('itemState: precedence done > in review > in worktree > idle (reasons) > open; flags', () => {
+  const it = { blocked: false, parked: false, trigger: '' };
+  const link = { branch: 'feat-a', checkout: '/r/.git', linked: '2026-11-01T00:00:00.000Z' };
+  const wt = [{ path: '/r', branch: 'main', main: true, commitMs: 0 }, { path: '/r/w', branch: 'feat-a', main: false, commitMs: Date.now() - 185 * 6e4 }];
+  const open = { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true };
+  assert.deepEqual(itemState({ ...it, done: true }, link, open, wt), { state: 'done', flags: [] });
+  assert.equal(itemState(it, link, open, null).state, 'in review');
+  assert.deepEqual(itemState(it, link, undefined, wt), { state: 'in worktree', reason: '3h05', flags: [] });
+  const idle = (c, w = []) => itemState(it, link, c, w);
+  assert.equal(idle(undefined, null).reason, 'checkout missing');
+  assert.equal(itemState(it, { branch: 'feat-old', checkout: '', linked: '' }, undefined, null).reason, 'checkout missing');
+  assert.equal(idle({ ...open, prState: 'CLOSED' }).reason, 'closed PR');
+  assert.equal(idle({ pr: null, prState: null, base: 'develop', at: open.at, ghOk: true }).reason, 'PR into develop, not default');
+  assert.equal(idle({ ...open, prState: 'MERGED' }).reason, 'landing PR merged before link time');
+  assert.equal(idle(undefined).reason, 'worktree missing');
+  assert.deepEqual(itemState(it, null, undefined, null), { state: 'open', flags: [] });
+  assert.deepEqual(itemState(it, null, open, wt), { state: 'open', flags: [] }); // null link + OPEN cache entry: no link means open
+  assert.deepEqual(itemState({ ...it, blocked: true, parked: true, trigger: 'ready' }, null, undefined, null).flags, ['blocked', 'parked: when ready']);
+  const stale = { ...open, prState: 'OPEN', ghOk: false, at: new Date(Date.now() - 3 * 3600e3).toISOString() };
+  assert.deepEqual(itemState(it, link, stale, wt).flags, ['gh as of 3h00']);
+});
+
+test('itemState: edge cases (no NaN age, commitMs 0, empty trigger, main entry on the branch)', () => {
+  const it = { blocked: false, parked: false, trigger: '' };
+  const link = { branch: 'feat-a', checkout: '/r/.git', linked: '' };
+  const bad = { pr: 7, prState: 'OPEN', base: 'main', ghOk: false };
+  assert.deepEqual(itemState(it, link, bad, null).flags, ['gh as of unknown']);
+  assert.deepEqual(itemState(it, link, { ...bad, at: 'nope' }, null).flags, ['gh as of unknown']);
+  const zero = itemState(it, link, undefined, [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: 0 }]);
+  assert.equal(zero.state, 'in worktree');
+  assert.match(zero.reason, /^\d+d$/);
+  assert.deepEqual(itemState({ ...it, parked: true }, null, undefined, null).flags, ['parked']);
+  assert.equal(itemState(it, link, undefined, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).reason, 'worktree missing');
 });
