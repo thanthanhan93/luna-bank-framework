@@ -54,15 +54,18 @@ One rule: create an item when a goal must outlive the current session.
 
 Evidence: 35 of 47 items done 2026-11-04..07 were created and done the same day (opus reviewer recount; findings problem 1 had 29 of 41 earlier the same day).
 
-### Kind replaces type
+### Kind is metadata
 
-Frontmatter `kind: change|decision` replaces the id type token `fix|feat|discuss|spec|chore`.
-- `change` ends when its link lands.
-- `decision` ends when its link lands (proposal or map PR).
+Frontmatter `kind: fix|feat|chore|decision` replaces the id type token `fix|feat|discuss|spec|chore`.
+- `fix`, `feat` and `chore` end when the link lands (a merged PR).
+- `decision` ends when its link lands (proposal or map PR) or by `backlog done --evidence`.
 - `backlog done <id> --evidence <path>` is available for any kind: a decision without PR, a merge outside GitHub, a parent, a stacked PR merged into another base.
   It writes the same `Done:` line as sync, with the branch when the item has a link.
-- The done rule is the same for both kinds.
-- New ids are the title slug; existing ids keep their prefix.
+- The done rule is the same for all kinds.
+- `spec` is dropped: editing a spec file is `fix`, `feat` or `chore`; settling spec content is `decision`.
+- `discuss` is renamed `decision`: the finish line is a recorded decision.
+- Ids are the title slug, with no type prefix; the kind is read from frontmatter only; existing ids keep their prefix, which carries no meaning.
+- `backlog add` takes `--kind <kind>` (required) instead of the positional type; item list lines show the kind beside the id.
 - orchestrate's entry gate refuses `kind: decision` instead of the `discuss` type.
 
 ### States: one lifecycle, derived, with precedence
@@ -122,14 +125,14 @@ How sync reads PR state:
 Wayfinder files stay in the repo under `docs/wayfinder/<topic>/` (rule unchanged).
 - **Map:** names its item in Notes (`Item: <id>`) and has no status of its own; the map item is done when its link lands, like any item.
   Open tickets are read from the ticket files.
-- **Open tickets at map PR:** when the map PR opens, each ticket still open becomes either a child item (`Parent: <map item>`, kind `change` if the ticket ends in a PR, else `decision`) or a link from the map's Out of scope section.
+- **Open tickets at map PR:** when the map PR opens, each ticket still open becomes either a child item (`Parent: <map item>`, kind `fix`, `feat` or `chore` if the ticket ends in a PR, else `decision`) or a link from the map's Out of scope section.
   So no open ticket is left untracked after the map item is done.
   Same rule as "a step that must run after merge becomes its own item before the PR opens".
 - **Ticket status is read from content:** resolved when it has a `## Resolution` section; out of scope when the map's Out of scope section links it; otherwise open.
   Frontmatter `status:`, `assignee:` and body `Claimed:` lines are dropped.
 - **Ticket claims:** a ticket file sits on the map item's branch, so another worktree cannot see a claim written there.
   Tickets worked in the map item's session need no claim.
-  A ticket worked in a parallel session gets a child item, kind `change`, with `Parent: <map item>` and its own link; that link is the claim.
+  A ticket worked in a parallel session gets a child item, kind `fix`, `feat` or `chore`, with `Parent: <map item>` and its own link; that link is the claim.
 - The wayfinder skill (`~/.agents/skills/wayfinder/SKILL.md:67`, assignee = "the dev") is a system skill the bank does not edit; the project rule on where wayfinder files live gains these lines.
 
 ### Proposal status
@@ -171,7 +174,7 @@ Existing `Status:` lines stay as history, unmigrated: 54 of the other 57 proposa
 | `<id>.claim` "taken" | Link; shown as in review, in worktree or idle |
 | `backlog done` after merge | Sync, on landing; by hand with `--evidence` for any kind: decision without PR, merge outside GitHub, parent, stacked PR merged into another base |
 | `backlog release` | Kept; used for idle links |
-| Item type token | `kind:` |
+| Item type token in the id | `kind:` frontmatter, values fix, feat, chore, decision; id is the title slug |
 | `Handoff:` + `handoff/<doc>.md` | Item `## Notes` |
 | `Slice:` | `Parent:` |
 | Wayfinder map `status:` | From its item |
@@ -214,6 +217,8 @@ Shared by both: link records the checkout, landing PR into the default branch on
 - Todo-gated done: 162 of 246 done items keep open lines.
 - Automatic removal of links with no PR: an offline or failed `gh` read looks like "no PR".
 - Automatic parent close: needs the full child set known.
+- Kind in the id prefix: the id cannot change after logs and `(backlog <id>)` tags cite it, so a wrong or changed kind could not be fixed; frontmatter keeps the kind editable and readable in list lines.
+- A two-value kind (change, decision): fix, feat and chore read better and keep today's vocabulary; all three share one lifecycle.
 
 ## Risks
 
@@ -229,7 +234,7 @@ Shared by both: link records the checkout, landing PR into the default branch on
 
 ## Migration (for the plan)
 
-- 24 open items gain `kind:`; 8 links keep their file; 246 done items and all logs untouched.
+- 24 open items gain `kind:` from their prefix (fix, feat, chore as is; discuss to decision); the migration script lists items with a `spec-` prefix or no prefix (10 today) for the user to pick a kind; 8 links keep their file; 246 done items and all logs untouched.
 - 5 handoff docs per the table above.
 - Wayfinder maps: add `Item:`, drop `status:`; tickets: drop `status:`, `assignee:`, `Claimed:`.
 - Code consumers of `bin/entity/backlog.mjs`: `bin/feature/{context,log-stub,git-guard,serve,backlog}.mjs`, `bin/feature/curate/commit.mjs`, `bin/entity/{log,ledger,log-list}.mjs`.
@@ -238,4 +243,5 @@ Shared by both: link records the checkout, landing PR into the default branch on
 - `eval/questions.mjs:299-301` asserts `[taken: feat-foreign]`; the plan names its replacement check.
 - The 8-link `checkout:` and `linked:` backfill.
 - Code: `backlog claim` refuses a detached HEAD; the link file gains `checkout:` and `linked:` lines, readers compare line 1 only; `backlog done` gains `--evidence <path>` and writes the `Done:` line.
+- Code: `ID_TYPES` (`bin/entity/backlog.mjs:68`) becomes the kind list; `backlog add` takes `--kind`.
 - A new ADR superseding the ADR 0034 sections listed in the header.
