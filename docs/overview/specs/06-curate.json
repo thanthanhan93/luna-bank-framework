@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "Quy trình Curate Tri thức & Rules (Curator Flow)",
+    "title": "NHO (remember): write path của /curate",
     "output": "docs/overview/06-curate.html",
     "animation": "trace",
     "quality_profile": "showcase",
@@ -18,78 +18,76 @@
   },
   "lanes": [
     {
-      "id": "user",
-      "label": "User (Cổng duyệt & Quyết định)",
-      "variant": "exception"
-    },
-    {
-      "id": "curator",
-      "label": "Curator Agent (agent-skills/curate)",
-      "variant": "normal"
-    },
-    {
       "id": "bank_cli",
       "label": "Bank CLI (bin/feature/curate/*.mjs)",
       "variant": "normal"
     },
     {
-      "id": "storage",
-      "label": "Lưu trữ Bank ($MEMORY_BANK)",
+      "id": "curator",
+      "label": "Agents (agent-skills/curate)",
       "variant": "normal"
+    },
+    {
+      "id": "storage",
+      "label": "Bank ($MEMORY_BANK)",
+      "variant": "normal"
+    },
+    {
+      "id": "user",
+      "label": "User (cổng duyệt)",
+      "variant": "exception"
     }
   ],
   "phases": [
     {
-      "id": "intake",
-      "label": "1. Intake & Trích xuất",
+      "id": "ph1",
+      "label": "1. Trích xuất",
       "fromCol": 0,
       "toCol": 1
     },
     {
-      "id": "grounding",
-      "label": "2. Kiểm định & Ghi song song",
+      "id": "ph2",
+      "label": "2. Ghi & soạn",
       "fromCol": 2,
       "toCol": 3,
       "variant": "emphasis"
     },
     {
-      "id": "approve",
-      "label": "3. Duyệt rule/skill, Commit & Ledger",
+      "id": "ph3",
+      "label": "3. Duyệt & commit",
       "fromCol": 4,
       "toCol": 5,
       "variant": "dashed"
     }
   ],
-  "groups": [
-    {
-      "id": "grp_ledger_slice",
-      "label": "Ledger slice mỗi layer ≤90 ngày, ≤20KB",
-      "lane": "storage",
-      "fromCol": 3,
-      "toCol": 3,
-      "variant": "security"
-    },
-    {
-      "id": "grp_rules_gate",
-      "label": "Cổng duyệt duy nhất cho rules & skills",
-      "lane": "user",
-      "fromCol": 4,
-      "toCol": 4,
-      "variant": "security"
-    }
-  ],
+  "groups": [],
   "mainPath": [
     "cli_prep",
     "extractor",
     "validate",
     "grep_inputs",
-    "writer_drafter",
-    "verify",
+    "drafter",
     "user_gate",
-    "commit_sync",
-    "bank_durable"
+    "commit_sync"
   ],
   "nodes": [
+    {
+      "id": "logs",
+      "lane": "storage",
+      "col": 0,
+      "type": "database",
+      "label": "Logs + stubs",
+      "sublabel": "session: logs, uncurated",
+      "tag": "bank:logs/",
+      "width": 140,
+      "sources": [
+        {
+          "path": "docs/map.md",
+          "line": 38,
+          "label": "prep pairs logs and stubs"
+        }
+      ]
+    },
     {
       "id": "cli_prep",
       "lane": "bank_cli",
@@ -98,7 +96,7 @@
       "label": "curate prep",
       "sublabel": "pair units, batch by budget",
       "tag": "bin/feature/curate/prep.mjs:16",
-      "width": 156,
+      "width": 140,
       "sources": [
         {
           "path": "bin/feature/curate/prep.mjs",
@@ -114,36 +112,14 @@
       ]
     },
     {
-      "id": "run_dir",
-      "lane": "storage",
-      "col": 0,
-      "type": "database",
-      "label": "Run dir .cache/curate/",
-      "sublabel": "units.json + prompts",
-      "tag": ".cache/curate/<run>",
-      "width": 156,
-      "sources": [
-        {
-          "path": "bin/entity/run.mjs",
-          "line": 1,
-          "label": "run id & dir owner"
-        },
-        {
-          "path": "docs/map.md",
-          "line": 47,
-          "label": "run dir files"
-        }
-      ]
-    },
-    {
       "id": "extractor",
       "lane": "curator",
       "col": 1,
       "type": "backend",
       "label": "Extractor Subagents",
       "sublabel": "1 batch = 1 subagent",
-      "tag": "agents/curate-extractor.md",
-      "width": 156,
+      "tag": "curate-extractor",
+      "width": 140,
       "sources": [
         {
           "path": "agent-skills/curate/SKILL.md",
@@ -162,12 +138,12 @@
     {
       "id": "validate",
       "lane": "bank_cli",
-      "col": 2,
+      "col": 1,
       "type": "backend",
       "label": "curate validate",
-      "sublabel": "claim ids, drops.json",
+      "sublabel": "claims fact | lesson",
       "tag": "bin/feature/curate/validate.mjs:10",
-      "width": 156,
+      "width": 140,
       "sources": [
         {
           "path": "bin/feature/curate/validate.mjs",
@@ -185,12 +161,12 @@
     {
       "id": "grep_inputs",
       "lane": "bank_cli",
-      "col": 3,
+      "col": 2,
       "type": "backend",
       "label": "curate grep + inputs",
       "sublabel": "grep facts + inputs",
-      "tag": "bin/feature/curate/{repo-grep,inputs}.mjs",
-      "width": 156,
+      "tag": "curate/{repo-grep,inputs}.mjs",
+      "width": 140,
       "sources": [
         {
           "path": "bin/feature/curate/repo-grep.mjs",
@@ -211,14 +187,59 @@
       ]
     },
     {
+      "id": "drafter",
+      "lane": "curator",
+      "col": 3,
+      "type": "backend",
+      "label": "Drafter",
+      "sublabel": "lesson -> rule | skill | skip",
+      "tag": "curate-drafter",
+      "width": 140,
+      "sources": [
+        {
+          "path": "agent-skills/curate/agents/curate-drafter.md",
+          "line": 35,
+          "label": "destination and skips",
+          "end_line": 40
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 35,
+          "label": "drafter role"
+        }
+      ]
+    },
+    {
+      "id": "writer",
+      "lane": "curator",
+      "col": 2,
+      "type": "backend",
+      "label": "Writer",
+      "sublabel": "fact -> knowledge note",
+      "tag": "curate-writer",
+      "width": 140,
+      "sources": [
+        {
+          "path": "agent-skills/curate/agents/curate-writer.md",
+          "line": 27,
+          "label": "skip reasons incl. user-ordered"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 34,
+          "label": "writer role"
+        }
+      ]
+    },
+    {
       "id": "ledger",
       "lane": "storage",
       "col": 3,
       "type": "database",
-      "label": "Decision Ledger",
+      "label": "Decisions ledger",
       "sublabel": "curate/decisions.jsonl",
       "tag": "bin/entity/ledger.mjs:152-161",
-      "width": 156,
+      "width": 140,
       "sources": [
         {
           "path": "bin/entity/ledger.mjs",
@@ -234,55 +255,24 @@
       ]
     },
     {
-      "id": "writer_drafter",
-      "lane": "curator",
-      "col": 4,
-      "type": "backend",
-      "label": "Writer + Drafter",
-      "sublabel": "notes + rule/skill drafts",
-      "tag": "curate-writer + curate-drafter",
-      "width": 156,
+      "id": "knowledge",
+      "lane": "storage",
+      "col": 2,
+      "type": "database",
+      "label": "KNOWLEDGE",
+      "sublabel": "knowledge/<scope>/<slug>.md",
+      "tag": "bin/entity/note.mjs:13",
+      "width": 140,
       "sources": [
         {
-          "path": "agent-skills/curate/SKILL.md",
-          "line": 51,
-          "end_line": 59,
-          "label": "step 6 write & draft"
+          "path": "bin/entity/note.mjs",
+          "line": 13,
+          "label": "isInvalid: invalid_at leaves INDEX and search"
         },
         {
-          "path": "agent-skills/curate/agents/curate-drafter.md",
-          "line": 35,
-          "end_line": 40,
-          "label": "drafter destination & skips"
-        },
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 29,
-          "end_line": 36,
-          "label": "roles"
-        }
-      ]
-    },
-    {
-      "id": "verify",
-      "lane": "bank_cli",
-      "col": 4,
-      "type": "backend",
-      "label": "curate verify",
-      "sublabel": "manifest + summary",
-      "tag": "bin/feature/curate/verify.mjs:70",
-      "width": 156,
-      "sources": [
-        {
-          "path": "bin/feature/curate/verify.mjs",
-          "line": 70,
-          "label": "verify"
-        },
-        {
-          "path": "agent-skills/curate/SKILL.md",
-          "line": 60,
-          "end_line": 66,
-          "label": "step 7 verify"
+          "path": "protocol/knowledge.md",
+          "line": 18,
+          "label": "Invalidate: add invalid_at"
         }
       ]
     },
@@ -291,10 +281,10 @@
       "lane": "user",
       "col": 4,
       "type": "security",
-      "label": "apply --show / --yes",
-      "sublabel": "y: rules; decline; veto notes",
+      "label": "User gate",
+      "sublabel": "apply --show / --yes",
       "tag": "bin/feature/curate/apply.mjs:284",
-      "width": 156,
+      "width": 140,
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
@@ -316,14 +306,58 @@
       ]
     },
     {
+      "id": "rules",
+      "lane": "storage",
+      "col": 4,
+      "type": "database",
+      "label": "RULES",
+      "sublabel": "rules/<scope>/<slug>.md",
+      "tag": "apply.mjs",
+      "width": 140,
+      "sources": [
+        {
+          "path": "bin/feature/curate/apply.mjs",
+          "line": 284,
+          "label": "apply copies approved drafts"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 81,
+          "label": "apply to rules/"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "lane": "storage",
+      "col": 5,
+      "type": "database",
+      "label": "SKILLS",
+      "sublabel": "skills/<scope>/<name>/",
+      "tag": "apply.mjs",
+      "width": 140,
+      "sources": [
+        {
+          "path": "bin/feature/curate/apply.mjs",
+          "line": 284,
+          "label": "apply copies approved drafts"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 81,
+          "label": "apply to skills/"
+        }
+      ]
+    },
+    {
       "id": "commit_sync",
-      "lane": "bank_cli",
+      "lane": "user",
       "col": 5,
       "type": "backend",
       "label": "curate commit",
       "sublabel": "curated stamp + sync",
       "tag": "bin/feature/curate/commit.mjs:66",
-      "width": 156,
+      "width": 140,
       "sources": [
         {
           "path": "bin/feature/curate/commit.mjs",
@@ -337,45 +371,27 @@
           "label": "step 9 commit"
         }
       ]
-    },
-    {
-      "id": "bank_durable",
-      "lane": "storage",
-      "col": 5,
-      "type": "database",
-      "label": "Kho Tri thức Hoàn tất",
-      "sublabel": "notes, rules, skills, ledger",
-      "tag": "curator.md, committed.txt",
-      "width": 156,
-      "sources": [
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 7,
-          "end_line": 28,
-          "label": "behaviour & durable state"
-        }
-      ]
     }
   ],
   "edges": [
     {
-      "id": "edge_prep_run",
-      "from": "cli_prep",
-      "to": "run_dir",
-      "label": "ghi units.json, batch prompts",
+      "id": "e1",
+      "from": "logs",
+      "to": "cli_prep",
+      "label": "đọc",
       "variant": "dashed",
       "role": "branch"
     },
     {
-      "id": "edge_prep_extract",
+      "id": "e2",
       "from": "cli_prep",
       "to": "extractor",
-      "label": "batches (budget 40000)",
+      "label": "batches",
       "variant": "emphasis",
       "role": "main"
     },
     {
-      "id": "edge_extract_validate",
+      "id": "e3",
       "from": "extractor",
       "to": "validate",
       "label": "batch-<k>.json",
@@ -383,84 +399,82 @@
       "role": "main"
     },
     {
-      "id": "edge_validate_grep",
+      "id": "e4",
       "from": "validate",
       "to": "grep_inputs",
-      "label": "claims-fact.json / drops.json",
+      "label": "claims-*.json",
       "variant": "emphasis",
       "role": "main"
     },
     {
-      "id": "edge_ledger_inputs",
+      "id": "e5",
+      "from": "grep_inputs",
+      "to": "drafter",
+      "label": "lesson claims + inputs",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "e6",
+      "from": "grep_inputs",
+      "to": "writer",
+      "label": "fact claims + grep hits",
+      "variant": "emphasis",
+      "role": "branch"
+    },
+    {
+      "id": "e7",
       "from": "ledger",
-      "to": "grep_inputs",
-      "label": "slices decisions-*",
+      "to": "drafter",
+      "label": "declined_before",
       "variant": "dashed",
       "role": "branch"
     },
     {
-      "id": "edge_grep_write",
-      "from": "grep_inputs",
-      "to": "writer_drafter",
-      "label": "grepped facts + inputs",
+      "id": "e8",
+      "from": "writer",
+      "to": "knowledge",
+      "label": "new | updated",
       "variant": "emphasis",
-      "role": "main"
+      "role": "branch"
     },
     {
-      "id": "edge_write_verify",
-      "from": "writer_drafter",
-      "to": "verify",
-      "label": "manifest.json + drafts.json",
-      "variant": "default",
-      "role": "main"
-    },
-    {
-      "id": "edge_verify_gate",
-      "from": "verify",
+      "id": "e9",
+      "from": "drafter",
       "to": "user_gate",
-      "label": "apply --show: drafts & notes",
+      "label": "drafts.json",
       "variant": "security",
       "role": "main"
     },
     {
-      "id": "edge_gate_write",
+      "id": "e10",
       "from": "user_gate",
-      "to": "writer_drafter",
-      "label": "--veto-notes: undo note",
-      "variant": "dashed",
-      "role": "return",
-      "fromSide": "bottom",
-      "toSide": "top"
+      "to": "rules",
+      "label": "--yes: rule",
+      "variant": "emphasis",
+      "role": "branch"
     },
     {
-      "id": "edge_gate_commit",
+      "id": "e11",
+      "from": "user_gate",
+      "to": "skills",
+      "label": "--yes: skill",
+      "variant": "emphasis",
+      "role": "branch"
+    },
+    {
+      "id": "e12",
+      "from": "user_gate",
+      "to": "ledger",
+      "label": "decline + reason",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e13",
       "from": "user_gate",
       "to": "commit_sync",
-      "label": "--yes <n> / --decline-reasons",
-      "variant": "emphasis",
-      "role": "main"
-    },
-    {
-      "id": "edge_gate_ledger",
-      "from": "user_gate",
-      "to": "ledger",
-      "label": "declines ghi ledger",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "edge_commit_ledger",
-      "from": "commit_sync",
-      "to": "ledger",
-      "label": "writer skips ghi ledger",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "edge_commit_durable",
-      "from": "commit_sync",
-      "to": "bank_durable",
-      "label": "1 commit + bank sync",
+      "label": "apply.json",
       "variant": "emphasis",
       "role": "main"
     }
@@ -468,32 +482,36 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "1. Chuẩn bị & Trích xuất (Step 1-3)",
+      "title": "1. Trích xuất (Step 1-3)",
       "items": [
-        "curate prep ghép logs + stubs theo session: thành units, bỏ qua live sessions và files đã curate (curated: khớp hash); ghi startCommit, không xóa gì, không commit",
-        "Cờ: --project p | --all, --budget N (mặc định BATCH_BUDGET = 40000 ký tự mỗi batch), --batch N (tùy chọn, giới hạn units mỗi batch), --latest N (chỉ N unit mới nhất), --skip-session <id> (bỏ session của orchestrator, id ≥ 8 ký tự)",
-        "curate-extractor (haiku, không override model) mỗi batch ghi batch-<k>.json với keep boolean; tối đa 10 subagent chạy cùng lúc, không có fallback single-context",
-        "validate kiểm tra batch JSON, gán claim ids, ghi claims-fact/claims-lesson/drops.json; batch hỏng in `failed: 2,5`, SendMessage cho extractor một lần rồi validate lại (fallback: spawn extractor mới)"
+        "curate prep ghép logs + stubs theo session: thành units, bỏ live sessions và file đã curate; chia batch theo BATCH_BUDGET = 40000 ký tự; không xóa gì, không commit",
+        "curate-extractor (haiku) một batch một subagent, tối đa 10 chạy cùng lúc, ghi batch-<k>.json",
+        "validate gán claim id, tách claims-fact.json, claims-lesson.json, drops.json; curate grep đối chiếu fact với repo, curate inputs ghi index, rules, skills và 3 ledger slice"
       ]
     },
     {
       "dot": "amber",
-      "title": "2. Grep, Inputs, Writer & Drafter (Step 4-7)",
+      "title": "2. Writer & Drafter (Step 6-7)",
       "items": [
-        "curate grep đối chiếu từng fact claim với repo của project (ungrepped: true khi không biết repo) ghi claims-fact-grepped.json; curate inputs ghi index.txt, rules.json, skills.txt và 3 ledger slices decisions-rule/skill/note.txt",
-        "Ledger curate/decisions.jsonl: mỗi layer (rule|note|skill) một slice, giới hạn 90 ngày, 20KB, mới nhất trước (SLICE_DAYS, SLICE_MAX)",
-        "Writer (một cho cả run) ghi knowledge notes (new | updated | skip với reason như in-repo, dup-note, thin, pointer) cùng writer/manifest.json; Drafter (một cho cả run) chọn rule, learned skill hoặc skip cho mỗi nhóm lesson, kèm decline_hint",
-        "verify bác bỏ receipt giả (mtime note trước started của run), claim id sai, draft rule/skill sai định dạng; warn khi sửa skill xóa quá nửa dòng (exit 0); ghi summary.txt"
+        "Writer (một cho cả run) ghi knowledge note new | updated hoặc skip với reason (in-repo, dup-note, thin, pointer, unstable, procedure, user-ordered), kèm writer/manifest.json",
+        "Drafter (một cho cả run) chọn rule, learned skill hoặc skip cho mỗi nhóm lesson; slice ledger 90 ngày, 20KB mỗi layer; lesson trùng entry đã decline vẫn được soạn, gắn declined_before",
+        "curate verify: bác receipt giả, claim id sai, draft sai định dạng; ghi summary.txt"
       ]
     },
     {
       "dot": "emerald",
-      "title": "3. Duyệt, Commit & Ledger (Step 8-9)",
+      "title": "3. Duyệt & commit (Step 8-9)",
       "items": [
-        "apply --show liệt kê writer manifest và drafts rule/skill (decline-hint:, declined-before: từ ledger); user duyệt y/n/e từng batch ≤10 draft",
-        "apply --yes <số|none> chép draft được duyệt vào rules/ hoặc skills/<scope>/<name>/SKILL.md; --decline-reasons (lý do của user, bắt buộc) ghi decline vào ledger; --veto-notes hoàn tác note: new xóa file, updated khôi phục từ startCommit",
-        "commit stamp curated: <run-id> <hash12> lên log (stub chỉ run-id), in bank check dạng cảnh báo (không dừng), ghi body.txt rồi bank sync: 1 commit toàn bank",
-        "commit ghi skip của writer và drafter vào ledger; committed.txt khiến chạy lại bị từ chối (idempotent sau sync lỗi)"
+        "apply --show liệt kê notes và drafts; apply --yes <số> chép draft được duyệt vào rules/ hoặc skills/<scope>/<name>/SKILL.md; draft bị decline cần lý do của user và vào curate/decisions.jsonl; --veto-notes hoàn tác note (new xóa file, updated khôi phục từ startCommit)",
+        "curate commit stamp curated: lên log, ghi skip của writer và drafter vào ledger, rồi bank sync: một commit; nothing deletes logs or stubs"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Invalidation",
+      "items": [
+        "Note không còn đúng: thêm invalid_at: <today>, giữ file; note rời INDEX và search (isInvalid trong bin/entity/note.mjs)",
+        "Dòng log (bank: <target>) mà file không còn trên đĩa (user ra lệnh xóa) không bị skip user-ordered (curate-writer.md)"
       ]
     }
   ]
