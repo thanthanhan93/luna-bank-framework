@@ -1,14 +1,18 @@
 # Orchestrate large plans
 
-Applies when the planner returned a level-1 plan or the claimed item has a `Slice:` header line. Templates and format: `writing-plans`, "Large plans".
+Applies when the plan is a level-1 plan or the claimed item has a `Slice:` header line. Definition, templates and format: `writing-plans`, "Large plans".
 
 ## Steps
 
-1. **Approve level 1:** show the user the slice list and seam table, then stop. Approved: step 2. Changes asked: revise call (M) with the user's words, then ask again. Slices rejected: flat plan, the "plan declined" path in SKILL.md step 2.
-2. **Items:** one backlog item per slice (`bank backlog add feat "<slice title>" --intent "<its true after merge>"`), each with a header line `Slice: <level-1 plan path> <slice number>`. Claim one per session as in SKILL.md step 2.
-3. **Plan per slice:** in a slice item's session, one planner (M) writes the slice plan, brief: slice entry, seam table, its Spec range; output: plan path only. Its `Plan:` line goes on the slice item. A slice's session starts after the slices it is blocked by have merged, so the planner reads real code.
+1. **Approve level 1:** first one `reviewer` (L, stance reviewer), brief: the goal in the user's words, the proposal path, the level-1 plan path and the `writing-plans` "Large plans" section to judge by. It blocks only on: a level-1 line that is false or fails a condition there; a proposal decision no slice owns; a contract a slice consumes with no seam row; a `Blocked by` with no reason; an `Estimate` over the flat-plan size; a line that needs a design choice. Each other finding names the one slice it belongs to.
+   Blocking findings: one revise call (M), no second review; a design choice: ask the user, the proposal changes first. Append each other finding to the level-1 plan as a `For slice <N>:` line.
+   Then show the user the slice list and seam table, and stop. Approved: step 2. Changes asked: revise call (M) with the user's words, then ask again. Slices rejected: flat plan, the "plan declined" path in SKILL.md step 2.
+2. **Items:** `Delivery: one PR per slice`: one backlog item per slice (`bank backlog add feat "<slice title>" --intent "<its true after merge>"`), each with a header line `Slice: <level-1 plan path> <slice number>`; claim one per session as in SKILL.md step 2.
+   `Delivery: one PR`: no slice items; the slices are stages of the claimed item on its one branch and worktree, each slice one Todo line of that item.
+3. **Plan per slice:** only after step 1 approval. One planner (M) writes the slice plan, brief: slice entry, seam table, its Spec range, its `For slice <N>:` lines; output: plan path only. The path goes on the slice item's `Plan:` line (one PR per slice) or on the slice's Todo line (one PR).
+   A slice's planner starts once the slices it is blocked by are done, so it reads real code: merged (one PR per slice); every task of those slices has a `Task <N>: done <sha>` line and the suite is green on the branch head (one PR).
 4. **Seam check, by you:** every Consumes and Produces for a seam in a slice plan equals the seam-table text. Mismatch: revise call (M) naming the line. Then the plan check in SKILL.md step 2.
 5. **Level-2 reviewer:** reads one slice plan, the seam table and its Spec range, never the merged plan; each finding cites `file:line` or a quoted line.
 6. **Slice verify:** grep that each seam the slice Produces exists in the code by exact name. Mismatch: step 7, not a revise toward the table.
 7. **Seam change:** fix the seam table first, then recheck every slice plan that uses it (step 4).
-8. **Resume:** re-spawn planners only for slices with no plan; slices with a plan go to step 4.
+8. **Resume:** re-spawn planners only for slices with no plan; slices with a plan go to step 4. One PR: the next slice is the first slice whose plan is missing or has a task with no `Task <N>: done` line.
