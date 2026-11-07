@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { repoRel } from './file-history.mjs';
 import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
@@ -77,4 +79,32 @@ test('fileSessions: path in both sections counts once, missing log dir, non-stub
   put(bank, `work/p/log/${d}-0905-real.md`, `session: s9\nfiles read:\n- ${root}/bin/x.mjs\n`);
   const r = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
   assert.deepEqual(r.map(e => [e.sid, e.kind, e.nFiles]), [['', 'modified', 2]]);
+});
+
+const whyBank = () => {
+  const bank = tmp(), put = mkput(0), d = today(), L = n => `work/p/log/${d}-${n}`;
+  put(bank, 'work/p/backlog/item-a.md', '# t\nIntent: from the item\nTodo:\n');
+  put(bank, L('0900-stub-aaaa0001.md'), 'session: s1\nbacklog: T - stub intent\nuser:\n- L1: ignored\n');
+  put(bank, L('0901-stub-aaaa0002.md'), 'session: s2\nuser:\n- L1: not this\n');
+  put(bank, L('0905-x.md'), 'session: s2\nDone:\n- y (backlog item-a)\n');
+  put(bank, L('0902-stub-aaaa0003.md'), 'session: s3\nuser:\n- L1: fix the parser\n');
+  put(bank, L('0903-stub-aaaa0004.md'), 'user turns: 0\n');
+  put(bank, L('0906-z.md'), 'Done:\n- w (backlog item-a)\n');
+  put(bank, L('0904-stub-aaaa0005.md'), 'session: s5\nbacklog: Only title\n');
+  put(bank, L('0907-stub-aaaa0006.md'), `session: s6\nbacklog: T - ${'x'.repeat(150)}\n`);
+  put(bank, L('0908-stub-aaaa0007.md'), 'session: s7\nuser:\n- L1: falls through\n');
+  put(bank, L('0909-q.md'), 'session: s7\nDone:\n- y (backlog item-gone)\n');
+  return bank;
+};
+const why = (bank, sid, name) => child(bank, 'whyOf', `whyOf('p', { sid: ${JSON.stringify(sid)}, text: ${JSON.stringify(readFileSync(join(bank, 'work/p/log', readdirSync(join(bank, 'work/p/log')).find(f => f.includes(name))), 'utf8'))} })`);
+
+test('whyOf: stub backlog intent, else paired log tag item intent, else first user turn, else empty', () => {
+  const bank = whyBank();
+  assert.equal(why(bank, 's1', 'aaaa0001'), 'stub intent');
+  assert.equal(why(bank, 's2', 'aaaa0002'), 'from the item');
+  assert.equal(why(bank, 's3', 'aaaa0003'), 'fix the parser');
+  assert.equal(why(bank, '', 'aaaa0004'), '');
+  assert.equal(why(bank, 's5', 'aaaa0005'), 'Only title');
+  assert.equal(why(bank, 's6', 'aaaa0006').length, 100);
+  assert.equal(why(bank, 's7', 'aaaa0007'), 'falls through');
 });

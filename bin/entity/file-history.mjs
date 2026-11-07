@@ -3,9 +3,10 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { mds, load2 } from '../infra/fs.mjs';
-import { isStub, stubFiles, stubBranch } from './stub.mjs';
-import { startedMs, closedMs, logOpenMs, sessionOf } from './log.mjs';
+import { mds, load2, clip } from '../infra/fs.mjs';
+import { isStub, stubFiles, stubBranch, stubBacklog, stubFirstUser } from './stub.mjs';
+import { startedMs, closedMs, logOpenMs, sessionOf, logBacklogId } from './log.mjs';
+import { itemIntent } from './backlog.mjs';
 
 // Repo-relative form of a path; pure string work, no fs or git. A path outside `root` stays as given (`~/` expanded).
 export function repoRel(p, root, home = homedir()) {
@@ -30,4 +31,21 @@ export function fileSessions(proj, rel, root) {
     if (!isMod && !rd.includes(rel)) return [];
     return [{ f, text, sid: sessionOf(text), openMs: startedMs(text) || closedMs(text) || logOpenMs(f), branch: stubBranch(text), kind: isMod ? 'modified' : 'read', nFiles: new Set([...mod, ...rd]).size + omitted }];
   });
+}
+
+// Why a session touched the file, clipped to 100 chars: stub backlog intent (title when no intent), else item intent of the non-stub log paired by session id, else first user turn; '' when none.
+export function whyOf(proj, e) {
+  const b = stubBacklog(e.text);
+  let w = b ? b.intent || b.title : '';
+  if (!w && e.sid) {
+    const dir = join(BANK, 'work', proj, 'log');
+    for (const f of mds(dir).filter(f => !isStub(f))) {
+      const t = load2(join(dir, f));
+      if (sessionOf(t) !== e.sid) continue;
+      const id = logBacklogId(t);
+      w = id ? itemIntent(proj, id) : '';
+      if (w) break;
+    }
+  }
+  return clip(w || stubFirstUser(e.text), 100);
 }
