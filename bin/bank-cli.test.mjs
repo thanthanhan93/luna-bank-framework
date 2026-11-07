@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | guard add --file <decl.json> [--restore] [--import] | guard edit <id> --file <decl.json> | guard remove <id> --class <not-expected|check-wrong|noisy> --reason <text> | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
 const signals = b => existsSync(join(b, 'work')) ? readdirSync(join(b, 'work'), { recursive: true }).filter(f => String(f).endsWith('.jsonl')) : [];
 const blockBank = () => { const b = mkbank(); const d = 'guards/global/no-rm/'; put(b, d + 'GUARD.md', `---\nid: no-rm\nbehaviour: never rm -rf\nfact: the shell command\nparent: user order\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nKhông chạy rm -rf "x"\nthứ hai é\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const PRE = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-0001', cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'rm -rf x' } });
-const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id> | add --file <decl.json> [--restore] [--import] | edit <id> --file <decl.json> | remove <id> --class <c> --reason <t>\n';
+const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id>\n';
 const silent = r => { assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, ''); };
 
 test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
@@ -162,7 +162,7 @@ test('bank guard run: missing bank is silent exit 0', () => {
 });
 
 test('bank guard: no sub or an unknown sub prints router usage to stderr and exits 2', () => {
-  for (const args of [['guard'], ['guard', 'bogus']]) {
+  for (const args of [['guard'], ['guard', 'bogus'], ['guard', 'add'], ['guard', 'edit', 'x'], ['guard', 'remove', 'x']]) {
     const r = run(mkbank(), tmp(), ...args);
     assert.equal(r.status, 2);
     assert.equal(r.stdout, '');

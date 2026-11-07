@@ -62,7 +62,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:work/<p>/docs/`: project work docs: plans always; proposals, specs, reports, design notes when the repo forbids docs.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:skills/`: learned skills `skills/<scope>/<name>/SKILL.md` (scope `global` | `<project>`; frontmatter `name` = folder, `description`, `source`, `created`). `skills/global/*` is linked into `skillsHome()` by `skills-sync`; `skills/<project>/*` is listed by `skillsOutput()` for that project only (never linked). `bank check` lints them via `lintSkills()`.
-- `bank:guards/`: guards `guards/<scope>/<id>/` (`GUARD.md`, optional `check.mjs`, `fixtures/`); read by `readGuards()` in `bin/entity/guard.mjs`, run by the dispatcher, edited only through `bank guard add|edit|remove`; per-session signals in `work/<project|global>/guards/<date>-<sid8>.jsonl`; removed guards in `guards/<scope>/.removed/<id>/<hash>/` (contract: `docs/spec/memory/guards.md`).
+- `bank:guards/`: guards `guards/<scope>/<id>/` (`GUARD.md`, optional `check.mjs`, `fixtures/`); read by `readGuards()` in `bin/entity/guard.mjs`, run by the dispatcher, edited by hand, then `bank check`; per-session signals in `work/<project|global>/guards/<date>-<sid8>.jsonl`; removed guards in `guards/<scope>/.removed/<id>/<hash>/` (contract: `docs/spec/memory/guards.md`).
 - `bank:curate/decisions.jsonl`: decision ledger (one bank-wide file), written by `curate apply` (declines) and `curate commit` (skips) through `recordDecisions()` with `layer` `rule|note|skill`, read by `curateInputs()` into the slices; not a rule file.
 - Format and budgets: `protocol/protocol.md` and reference files; `bank check` enforces them.
 
@@ -157,7 +157,7 @@ Entry points:
   - `ui`: loaded from `bin/cmd/ui.mjs` by dynamic import of `bin/feature/serve.mjs`.
   - `log-sweep`: `runSweep()` from `bin/feature/log-sweep.mjs` (`bin/cmd/log-sweep.mjs`); `--bg` spawns detached.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
-  - `guard`: `bank guard run <moment> --cli <claude|opencode|pi>` reads hook JSON on stdin, prints the reply JSON, exit 0 always (hot path, silence on failure; effects trimmed to `block` and `inject`: an `inject` with no direct path on the CLI queues in a per-session file and drains at the next prompt-submit into `additionalContext`); `list|show|add|edit|remove` are the management subs (`main()`, lazily loaded).
+  - `guard`: `bank guard run <moment> --cli <claude|opencode|pi>` reads hook JSON on stdin, prints the reply JSON, exit 0 always (hot path, silence on failure; effects trimmed to `block` and `inject`: an `inject` with no direct path on the CLI queues in a per-session file and drains at the next prompt-submit into `additionalContext`); `list|show` are the read subs (`main()`, lazily loaded).
   - `context-check`: `contextCheck()`; `git-guard`: `gitGuard()`.
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.

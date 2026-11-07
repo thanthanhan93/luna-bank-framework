@@ -1,6 +1,6 @@
 # Guard authoring
 
-The format of one bank file type: a guard folder `guards/<scope>/<id>/` - `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: `bank guard list|show|add|edit|remove`.
+The format of one bank file type: a guard folder `guards/<scope>/<id>/` - `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit by hand under `guards/`, then `bank check`; `bank guard list|show` only read.
 
 ## GUARD.md
 
@@ -21,7 +21,7 @@ match-path: <glob>                 # optional
 match-command: <regex>             # optional
 match-content: <regex>             # optional
 cli: <claude|opencode|pi>          # optional list; absent = all CLIs
-false-positive: <estimate>         # optional; marks the guard model-judged: remove skips its fixture rerun
+false-positive: <estimate>         # optional; marks the guard model-judged
 ---
 <message>
 ```
@@ -61,17 +61,12 @@ Direct paths per moment and CLI (`effect:late` reaches the agent after the actio
 
 `fixtures/<name>.json`: `{ "expect": "fire" | "pass", "event": { ...hook JSON... }, "env": { ...optional... } }`.
 
-- At least one `fire` and one `pass` fixture; `add` and `edit` rerun them, `remove` reruns the other guards' fixtures.
+- At least one `fire` and one `pass` fixture.
 - The file name must match `[a-z][a-z0-9-]*`; every `env` value is a string.
-- Fixture events carry synthetic secret-shaped strings; `add` refuses one matching the SECRETS patterns.
+- Fixture events carry synthetic secret-shaped strings.
 - A stateful check's fixtures run with a staged temporary `ctx.state.dir`.
 
 ## Commands
 
-The declaration file `decl.json` holds: `scope`, `id`, `fm` (the frontmatter as an object), `body`, `fixtures` (the fixture objects), optional `check` (the check.mjs source as one string) and, for `--import`, `registration`.
-
-- `bank guard list` - one row per guard: behaviour, effect, counts, coverage.
-- `bank guard show <id>` - the full declaration, message, witness, counts, CLI coverage.
-- `bank guard add --file <decl.json>` - refuses without a witness, with failing fixtures or a secrets match. `--restore` lets a removed id be added again (the declaration still comes from `--file`); `--import` writes a declaration for an unowned hook registration.
-- `bank guard edit <id> --file <decl.json>` - keeps the id and the signal history.
-- `bank guard remove <id> --class <not-expected|check-wrong|noisy> --reason <text> [--scope <scope>]` - moves the folder to `.removed/` and appends the removal record; removal is the off switch.
+- `bank guard list` - one row per guard: behaviour, effect, counts.
+- `bank guard show <id>` - the full declaration, message, witness, counts.

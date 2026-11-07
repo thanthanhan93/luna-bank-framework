@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, runT } from '../testkit.mjs';
+import { tmp, mkbank } from '../testkit.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { appendSignal, readSignals, signalDir } from '../entity/guard-signal.mjs';
 import { removeGuard } from '../entity/guard-removed.mjs';
@@ -306,19 +306,6 @@ test('edit: a verify failure leaves no staged folder and no .old', async () => {
   assert.deepEqual(stages(bank), []);
 });
 
-test('bank guard edit through the CLI: exit codes', async () => {
-  const bank = mkbank();
-  assert.equal(await seed(bank), 0);
-  const good = runT(bank, 'guard', 'edit', ID, '--file', put(mk({ body: 'Via CLI.\n' })));
-  assert.equal(good.status, 0, good.stderr);
-  assert.equal(live(bank).body, 'Via CLI.\n');
-  const before = guardMd(bank), files = listing(join(bank, 'guards', 'global'));
-  const bad = runT(bank, 'guard', 'edit', ID, '--file', put(mk({ body: 'x\n' }, { source: 'n/a' })));
-  assert.equal(bad.status, 2);
-  assert.match(bad.stderr, /source/);
-  assert.equal(guardMd(bank), before);
-  assert.deepEqual(listing(join(bank, 'guards', 'global')), files);
-});
 
 test('edit: an edit whose fixtures fail verify exits 2 naming the fixture, stored guard unchanged', async () => {
   const bank = mkbank();

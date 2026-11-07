@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkbank, runT } from '../testkit.mjs';
+import { tmp, mkbank } from '../testkit.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { today } from '../infra/time.mjs';
 import { GUARD_ID_MAX, readGuards, declVersion } from '../entity/guard.mjs';
@@ -296,16 +296,6 @@ test('edit: edit round trip preserves fixture env', async () => {
   assert.equal((await add(bank, d)).code, 0);
   const dir = join(bank, 'guards', 'global', 'never-force-push');
   assert.deepEqual(storedParts(dir).fixtures.find(f => f.name === 'fx-fire').env, { TEST_FIRE: '1' });
-});
-
-test('bank guard add through the CLI: exit codes', () => {
-  const bank = mkbank();
-  const good = runT(bank, 'guard', 'add', '--file', put(mk()));
-  assert.equal(good.status, 0, good.stderr);
-  assert.equal(readGuards(bank).length, 1);
-  const bad = runT(bank, 'guard', 'add', '--file', put(mk({ id: 'other-one' }, { id: 'other-one', source: 'n/a' })));
-  assert.equal(bad.status, 2);
-  assert.match(bad.stderr, /source/);
 });
 
 test('add: missing MEMORY_BANK ctx.bank exits 2 and creates nothing on disk', async () => {

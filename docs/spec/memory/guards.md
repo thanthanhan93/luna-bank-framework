@@ -84,8 +84,7 @@ Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mj
 
 Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`, `guard-add.mjs`, `guard-edit.mjs`, `guard-remove.mjs`.
 
-- **Commands are the only writers:** `bank guard list`, `show <id>`, `add`, `edit <id>`, `remove <id>` (usage and flags: `protocol/guard.md`, the owner). The agent hands `add` and `edit` the declaration and never edits stored files. `edit` keeps the id and the signal history and covers an effect change (inject to block).
-- **No enabled/disabled toggle.** `remove` is the off switch. Guards fire only on agent-work events, so `bank guard remove` in the user's own terminal always works.
+- Guards are edited by hand under guards/, then bank check; bank guard list and show <id> only read (usage: protocol/guard.md, the owner).
 - **Fail open.** A failing check, dispatcher or adapter lets the action through and is recorded; the user is told once per guard per session. Fail-closed (`on-error: closed`) is deferred until a guard needs it.
 - **Guard id everywhere:** every delivered message and every fire record carries the guard id.
 - **Add:** refuses without a witness (`source`) or with a failing test.

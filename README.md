@@ -24,7 +24,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
 | `context-check` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
-| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show\|add\|edit\|remove` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, Stop, PreCompact | each CLI adapter |
+| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, Stop, PreCompact | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |

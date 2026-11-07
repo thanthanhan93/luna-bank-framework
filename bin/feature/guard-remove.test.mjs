@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, tmp, putGuard, putSignals, runT } from '../testkit.mjs';
+import { mkbank, tmp, putGuard, putSignals } from '../testkit.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readRemoved, removedDir, REMOVED_LOG } from '../entity/guard-removed.mjs';
 import { today } from '../infra/time.mjs';
@@ -187,17 +187,6 @@ test('remove: record append failure after the move exits 1 and names the new fol
   assert.ok(!live(bank).includes('global/g-one'));
 }));
 
-test('remove via the CLI: bank guard remove <id> --class noisy --reason r exits 0, bank guard list no longer shows it, bank guard show <id> exits 2', { skip: !HAS_17B && 'needs task 17b (guard-list.mjs, guard-show.mjs)' }, () => {
-  const bank = mkbank();
-  putGuard(bank, 'global', 'g-one');
-  putGuard(bank, 'global', 'g-two');
-  const r = runT(bank, 'guard', 'remove', 'g-one', '--class', 'noisy', '--reason', 'r');
-  assert.equal(r.status, 0, r.stderr);
-  const list = runT(bank, 'guard', 'list');
-  assert.equal(list.status, 0, list.stderr);
-  assert.ok(!list.stdout.includes('g-one') && list.stdout.includes('g-two'), list.stdout);
-  assert.equal(runT(bank, 'guard', 'show', 'g-one').status, 2);
-});
 
 test('isJudged: false-positive present means model-judged', () => {
   assert.equal(isJudged({ fm: { 'false-positive': 'x' } }), true);
