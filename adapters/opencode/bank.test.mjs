@@ -125,10 +125,10 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: the only tool hook is the git-guard on execute.before, so reading a file triggers no context call', async () => {
+test('no read hook: the only tool hooks are execute.before and execute.after, so reading a file triggers no context call', async () => {
   const p = await load();
   assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context', 'prompt']);
-  assert.deepEqual(p.toolHooks, ['execute.before']);
+  assert.deepEqual(p.toolHooks, ['execute.before', 'execute.after']);
   assert.deepEqual(Object.keys(p.perms), ['evaluate']);
 });
 
