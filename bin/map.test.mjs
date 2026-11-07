@@ -212,6 +212,11 @@ test('infra move: paths split into infra/{roots,git,fs}; skill constants live in
   for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
 });
 
+test('guard authoring modules are deleted', () => {
+  const gone = ['bin/feature/guard-add.mjs', 'bin/feature/guard-edit.mjs', 'bin/feature/guard-remove.mjs', 'bin/entity/guard-write.mjs', 'bin/entity/guard-removed.mjs'];
+  for (const f of gone) assert.ok(!existsSync(resolve(root, f)), `${f} must not exist: guards are edited by hand, then bank check`);
+});
+
 test('graphFrom: static, dynamic and external specifiers', () => {
   const files = new Map([
     ['bin/a.mjs', "import { x } from './b.mjs';\nconst m = await import('./sub/c.mjs');\nimport fs from 'node:fs';\nimport '../outside.mjs';\n"],

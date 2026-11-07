@@ -2,7 +2,7 @@
 
 Contract for the guard layer: declaration, storage, moment by effect, lifecycle. Definition: `protocol/glossary.md` (Guard). Why and rejected options: [proposal](../../proposals/2026-11-01-guard-definition-and-management.md), [effect-model proposal](../../proposals/2026-11-06-guard-boundary-and-effect-model.md).
 
-The engine is built: dispatcher `bin/feature/guard-dispatch.mjs`, effect path table `bin/entity/guard-effects.mjs` (the one owner of effect delivery data), commands `bank guard list|show|add|edit|remove` (`bin/cmd/guard.mjs`), lint `bin/entity/guard-lint.mjs`, adapters `hooks/hooks.json`, `adapters/opencode/bank.js`, `adapters/pi/bank.ts`.
+The engine is built: dispatcher `bin/feature/guard-dispatch.mjs`, effect path table `bin/entity/guard-effects.mjs` (the one owner of effect delivery data), commands `bank guard list|show` (`bin/cmd/guard.mjs`), lint `bin/entity/guard-lint.mjs`, adapters `hooks/hooks.json`, `adapters/opencode/bank.js`, `adapters/pi/bank.ts`.
 This file is the contract it implements; the authoring spec a session writes against is `protocol/guard.md` (its owner). What is still open is in Planning.
 
 ## Scope
@@ -82,7 +82,7 @@ Per cell: the direct effect delivery path (`PATHS`, `bin/entity/guard-effects.mj
 
 ## Lifecycle
 
-Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`, `guard-add.mjs`, `guard-edit.mjs`, `guard-remove.mjs`.
+Built: `bin/cmd/guard.mjs` loads `bin/feature/guard-list.mjs`, `guard-show.mjs`.
 
 - Guards are edited by hand under guards/, then bank check; bank guard list and show <id> only read (usage: protocol/guard.md, the owner).
 - **Fail open.** A failing check, dispatcher or adapter lets the action through and is recorded; the user is told once per guard per session. Fail-closed (`on-error: closed`) is deferred until a guard needs it.
@@ -117,7 +117,7 @@ Only `block` and `inject` run. The rest are rejected by lint and at run time (`D
 
 ## Planning
 
-Built in this branch: the dispatcher per event (`bin/feature/guard-dispatch.mjs`); the effect descriptor table (`bin/entity/guard-effects.mjs`: path table, reply envelope, disabled list); the inject queue (`bin/feature/guard-inject-queue.mjs`); the adapters; `bank guard list|show|add|edit|remove` and `add --restore`/`--import` (`bin/feature/guard-add.mjs`); `bank check` lint of `GUARD.md` (`bin/feature/check.mjs` via `bin/entity/guard-lint.mjs`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder).
+Built in this branch: the dispatcher per event (`bin/feature/guard-dispatch.mjs`); the effect descriptor table (`bin/entity/guard-effects.mjs`: path table, reply envelope, disabled list); the inject queue (`bin/feature/guard-inject-queue.mjs`); the adapters; `bank guard list|show`; `bank check` lint of `GUARD.md` (`bin/feature/check.mjs` via `bin/entity/guard-lint.mjs`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder).
 Numbers set in code: check timeout default 2000 ms (`bin/feature/guard-check.mjs:19`, env `BANK_GUARD_CHECK_TIMEOUT_MS`); dispatch deadline default 4000 ms (`bin/feature/guard-limits.mjs:7`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`); queued-inject message cap 2000 chars (`bin/feature/guard-inject-queue.mjs:7`).
 
 Still open:
