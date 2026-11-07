@@ -57,6 +57,10 @@ Evidence: 35 of 47 items done 2026-11-04..07 were created and done the same day 
 ### Kind is metadata
 
 Frontmatter `kind: fix|feat|chore|decision` replaces the id type token `fix|feat|discuss|spec|chore`.
+- `fix`: restores intended behaviour.
+- `feat`: adds behaviour.
+- `chore`: changes no behaviour (docs, refactor, data).
+- `decision`: the finish line is a recorded decision.
 - `fix`, `feat` and `chore` end when the link lands (a merged PR).
 - `decision` ends when its link lands (proposal or map PR) or by `backlog done --evidence`.
 - `backlog done <id> --evidence <path>` is available for any kind: a decision without PR, a merge outside GitHub, a parent, a stacked PR merged into another base.
