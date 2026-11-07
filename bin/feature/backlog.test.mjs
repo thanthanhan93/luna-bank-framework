@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync, realpathSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
