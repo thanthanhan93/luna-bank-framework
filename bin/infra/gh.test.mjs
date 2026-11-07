@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const GH = join(dirname(fileURLToPath(import.meta.url)), 'gh.mjs');
 const BASE_PATH = '/usr/bin:/bin';
 
-// Fake `gh` on PATH: logs "$PWD $@" to $GH_LOG, sleeps $GH_SLEEP, prints $GH_OUT, exits $GH_RC.
+// Fake `gh` on PATH: logs "$PWD $@" to $GH_LOG, prints $GH_OUT, then sleeps $GH_SLEEP if set (else exits $GH_RC).
 const fake = () => {
   const dir = mkdtempSync(join(tmpdir(), 'gh-fake-'));
   const bin = join(dir, 'bin');
@@ -17,8 +17,8 @@ const fake = () => {
   writeFileSync(join(bin, 'gh'), [
     '#!/bin/sh',
     'echo "$PWD $@" >> "$GH_LOG"',
-    '[ -n "$GH_SLEEP" ] && exec sleep "$GH_SLEEP"',
     'printf "%s" "$GH_OUT"',
+    '[ -n "$GH_SLEEP" ] && exec sleep "$GH_SLEEP"',
     'exit "${GH_RC:-0}"',
     '',
   ].join('\n'));
@@ -53,7 +53,7 @@ test('prsByHead: nonzero exit, invalid json, non-array json and timeout give ok:
   assert.deepEqual(call('prsByHead', [f.cwd, 'feat-x'], { path, env: { GH_LOG: f.log, GH_OUT: OK, GH_RC: '1' } }), bad);
   assert.deepEqual(call('prsByHead', [f.cwd, 'feat-x'], { path, env: { GH_LOG: f.log, GH_OUT: 'not json', GH_RC: '0' } }), bad);
   assert.deepEqual(call('prsByHead', [f.cwd, 'feat-x'], { path, env: { GH_LOG: f.log, GH_OUT: '{"number":7}', GH_RC: '0' } }), bad);
-  assert.deepEqual(call('prsByHead', [f.cwd, 'feat-x'], { path, env: { GH_LOG: f.log, GH_SLEEP: '3', BANK_GH_TIMEOUT_MS: '200' } }), bad);
+  assert.deepEqual(call('prsByHead', [f.cwd, 'feat-x'], { path, env: { GH_LOG: f.log, GH_OUT: OK, GH_SLEEP: '3', BANK_GH_TIMEOUT_MS: '200' } }), bad);
 });
 
 test('prsByHead: gh missing from PATH gives ok:false', () => {
@@ -77,4 +77,5 @@ test('defaultBranch: reads defaultBranchRef.name; failure gives { ok: false }', 
   assert.equal(readFileSync(f.log, 'utf8').trim(), `${realpathSync(f.cwd)} repo view --json defaultBranchRef`);
   assert.deepEqual(call('defaultBranch', [f.cwd], { path, env: { GH_LOG: f.log, GH_OUT: out, GH_RC: '1' } }), { ok: false });
   assert.deepEqual(call('defaultBranch', [f.cwd], { path, env: { GH_LOG: f.log, GH_OUT: '{"defaultBranchRef":null}', GH_RC: '0' } }), { ok: false });
+  assert.deepEqual(call('defaultBranch', [f.cwd], { path, env: { GH_LOG: f.log, GH_OUT: out, GH_SLEEP: '3', BANK_GH_TIMEOUT_MS: '200' } }), { ok: false });
 });
