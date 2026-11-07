@@ -344,7 +344,7 @@ if (a[0] === 'guard') {
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
   const moment = a[2];
-  const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse' }[moment];
+  const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse', 'subagent-start': 'SubagentStart' }[moment];
   const out = { deny: { hookSpecificOutput: { ...h, permissionDecision: 'deny', permissionDecisionReason: 'g-one: no rm here' } },
     inject: { hookSpecificOutput: { hookEventName: hook, additionalContext: 'g-inj: remember x' } },
     pblock: { decision: 'block', reason: 'g-pb: no prompt' },
@@ -588,5 +588,37 @@ test('no guard call for an UNROUTED opencode moment: compaction and turn end spa
   p.emit(ev('session.execution.succeeded', REC_SID));
   await new Promise(f => setTimeout(f, 500)); // let the event loop drain before reading the log
   for (const m of moments) assert.equal(p.calls().filter(c => c.a[0] === 'guard' && c.a[2] === m).length, 0);
-  assert.equal(p.calls().filter(c => c.a[0] === 'guard' && !['before-tool', 'prompt-submit', 'after-tool'].includes(c.a[2])).length, 0);
+  assert.equal(p.calls().filter(c => c.a[0] === 'guard' && !['before-tool', 'prompt-submit', 'after-tool', 'subagent-start'].includes(c.a[2])).length, 0);
 }));
+
+// subagent-start moment: the first `context` hook call of a child session runs the guard; the inject rides only that first request (Claude injects at spawn time, once).
+// Payload hand-built on the recorded hook.context shape ({ sessionID, system }); a child session.get reply (parentID, agent) is not recorded.
+const ctxCall = async (p, sid) => { const e = { sessionID: sid, system: [] }; await p.hooks.context(e); return e.system; };
+const subCalls = p => p.calls().filter(c => c.a[2] === 'subagent-start');
+test('subagent-start: a child session first context call pushes the guard message and sends the canonical payload', () => withMode('inject', async p => {
+  const sys = await ctxCall(p, 'ses_child_a');
+  assert.deepEqual(sys.at(-1), { type: 'text', text: 'g-inj: remember x' });
+  const [c, ...rest] = subCalls(p);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(c.a, ['guard', 'run', 'subagent-start', '--cli', 'opencode']);
+  assert.deepEqual(JSON.parse(c.input), { hook_event_name: 'SubagentStart', session_id: 'ses_child_a', cwd: repo, agent_id: 'ses_child_a', agent_type: 'probe-cap' });
+}));
+test('subagent-start: the second context call of the same child runs no guard and pushes nothing', () => withMode('inject', async p => {
+  await ctxCall(p, 'ses_child_a');
+  const sys = await ctxCall(p, 'ses_child_a');
+  assert.equal(sys.some(x => x.text === 'g-inj: remember x'), false);
+  assert.equal(subCalls(p).length, 1);
+}));
+test('subagent-start: a main session never runs the guard', () => withMode('inject', async p => {
+  const sys = await ctxCall(p, REC_SID);
+  await ctxCall(p, REC_SID);
+  assert.equal(sys.some(x => x.text === 'g-inj: remember x'), false);
+  assert.equal(subCalls(p).length, 0);
+}));
+test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', async () => {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { process.env.BANK_ADAPTER_TIMEOUT_MS = '300'; try {
+    assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
+    assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
+    assert.equal(subCalls(p).length, 1);
+  } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});

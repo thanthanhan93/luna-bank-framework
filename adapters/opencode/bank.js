@@ -44,7 +44,7 @@ async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -72,6 +72,16 @@ async function setup(ctx) {
     if (t) e.system.push({ type: 'text', text: t });
     const g = guards.get(e.sessionID);
     if (g) e.system.push({ type: 'text', text: g });
+    // subagent-start inject: first request of a child session only (Claude injects once at spawn). Marked before the call so a concurrent or later request never re-runs it; any failure: nothing pushed.
+    try {
+      const s = await session(e.sessionID);
+      if (s.child && !subStarted.has(e.sessionID)) {
+        subStarted.add(e.sessionID);
+        const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
+        if (v.systemMessage) console.error(v.systemMessage);
+        if (v.context) e.system.push({ type: 'text', text: v.context });
+      }
+    } catch (err) { console.error('bank: guard:', err.message); }
   });
   // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md), inject appends to the prompt text.
   // Empty text, empty reply, bad JSON, timeout, crash: the prompt goes through.
@@ -91,7 +101,7 @@ async function setup(ctx) {
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
-  // Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
+  // Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject), subagent-start (inject, first context call of a child). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`; the adapter reads `agent` from `session.get`, not the event); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
