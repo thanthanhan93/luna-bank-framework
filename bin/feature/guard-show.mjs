@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards, CHECK_FILE } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
-import { SILENT, findGuard, tally, byVersion, eventsOf, clisOf } from '../entity/guard-view.mjs';
+import { SILENT, findGuard, tally, byVersion, eventsOf } from '../entity/guard-view.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { one } from '../infra/util.mjs';
@@ -15,7 +15,7 @@ const indent = text => {
   return t.trim() === '' ? ['  (empty)'] : t.split('\n').map(l => '  ' + l);
 };
 const fixtureCount = dir => { try { return readdirSync(join(dir, 'fixtures')).filter(f => f.endsWith('.json')).length; } catch { return 0; } };
-const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors} caps=${t.caps} pending=${t.pending} delivered=${t.delivered}`;
+const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors}`;
 const silentCounts = t => ` changed=${t.changed} unchanged=${t.unchanged} failed=${t.failed}`;
 
 export async function showLines(guard, recs) {
@@ -30,7 +30,6 @@ export async function showLines(guard, recs) {
     `fact: ${one(fm.fact ?? '')}`,
     `effect: ${effect}`,
     `agent sees fire: ${silent ? 'no' : 'yes'}`,
-    `cli: ${clisOf(fm).join(', ')}`,
     `created: ${one(fm.created ?? '')}`,
     `version: ${guard.version}`,
   ];

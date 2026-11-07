@@ -97,13 +97,14 @@ test('appendSignal: unicode round-trips', () => {
 
 test('appendSignal: refuses an empty or invalid record and writes nothing', () => {
   const bank = tmp();
-  for (const rec of [undefined, null, {}, { guard: '' }, { guard: 'g' }, { guard: 'g', kind: 'bogus' }, { guard: 'g', kind: 'run', result: 'weird' }])
+  for (const rec of [undefined, null, {}, { guard: '' }, { guard: 'g' }, { guard: 'g', kind: 'bogus' }, { guard: 'g', kind: 'run', result: 'weird' }, { guard: 'g', kind: 'pending' }, { guard: 'g', kind: 'delivered' }, { guard: 'g', kind: 'cap' }])
     assert.equal(appendSignal(rec, { bank, project: 'p', sid: 's', now: NOW }), false, JSON.stringify(rec));
   assert.equal(existsSync(join(bank, 'work')), false);
 });
 
 test('appendSignal: accepts every SIGNAL_KINDS entry', () => {
   const bank = tmp();
+  assert.deepEqual(SIGNAL_KINDS, ['run', 'fire', 'error', 'dispatcher']);
   for (const kind of SIGNAL_KINDS) assert.equal(appendSignal({ guard: 'g', version: 'v', kind }, { bank, project: 'p', sid: 's', now: NOW }), true, kind);
   assert.deepEqual(readSignals(bank).map(r => r.kind), SIGNAL_KINDS);
 });
@@ -148,6 +149,13 @@ test('readSignals: reads across projects, global and sessions in ts order', () =
   put(bank, 'q', '2026-11-01-bbbb.jsonl', r('2026-11-01T09:00:00.000Z', 'a'));
   put(bank, undefined, '2026-11-02-cccc.jsonl', r('2026-11-02T01:00:00.000Z', 'b'));
   assert.deepEqual(readSignals(bank).map(x => x.guard), ['a', 'b', 'c']);
+});
+
+test('readSignals: still returns old pending, delivered and cap records', () => {
+  const bank = tmp();
+  const r = (ts, kind) => JSON.stringify({ ts, guard: 'g', version: 'v', kind }) + '\n';
+  put(bank, 'p', '2026-11-02-old.jsonl', r('2026-11-02T00:00:00.000Z', 'pending') + r('2026-11-02T00:00:01.000Z', 'delivered') + r('2026-11-02T00:00:02.000Z', 'cap'));
+  assert.deepEqual(readSignals(bank).map(x => x.kind), ['pending', 'delivered', 'cap']);
 });
 
 test('readSignals: missing work, project without guards, empty file give []', () => {

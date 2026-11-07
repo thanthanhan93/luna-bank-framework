@@ -4,11 +4,11 @@ import { mkbank, putGuard, putSignals } from '../testkit.mjs';
 import { readGuards } from './guard.mjs';
 import { readSignals } from './guard-signal.mjs';
 import { today } from '../infra/time.mjs';
-import { SILENT, eventsOf, clisOf, findGuard, tally, byVersion } from './guard-view.mjs';
+import { SILENT, eventsOf, findGuard, tally, byVersion } from './guard-view.mjs';
 import * as view from './guard-view.mjs';
 
 test('guard-view exports only the list and show read model', () => {
-  assert.deepEqual(Object.keys(view).sort(), ['SILENT', 'byVersion', 'clisOf', 'eventsOf', 'findGuard', 'tally']);
+  assert.deepEqual(Object.keys(view).sort(), ['SILENT', 'byVersion', 'eventsOf', 'findGuard', 'tally']);
 });
 
 const NOW = new Date('2026-11-02T10:00:00Z');
@@ -20,13 +20,10 @@ test('SILENT: the silent effects', () => {
   assert.deepEqual(SILENT, ['snapshot', 'fix', 'rewrite']);
 });
 
-test('eventsOf and clisOf: string, list, absent', () => {
+test('eventsOf: string, list, absent', () => {
   assert.deepEqual(eventsOf({ event: 'before-tool' }), ['before-tool']);
   assert.deepEqual(eventsOf({ event: ['before-tool', 'after-tool'] }), ['before-tool', 'after-tool']);
   assert.deepEqual(eventsOf({}), []);
-  assert.deepEqual(clisOf({ cli: 'pi' }), ['pi']);
-  assert.deepEqual(clisOf({ cli: ['claude', 'pi'] }), ['claude', 'pi']);
-  assert.deepEqual(clisOf({}), ['claude', 'opencode', 'pi']);
 });
 
 test('findGuard: unknown id -> error unknown, path-shaped ids match nothing', () => {
@@ -51,7 +48,7 @@ test('findGuard: one match returns the guard; two scopes -> ambiguous with both 
 const SAMPLE = [
   rec('g', 'run'), rec('g', 'run'), rec('g', 'run'),
   rec('g', 'fire', { result: 'changed' }), rec('g', 'fire', { result: 'unchanged' }), rec('g', 'fire', { result: 'failed' }),
-  rec('g', 'error'), rec('g', 'cap'), rec('g', 'pending'), rec('g', 'delivered'),
+  rec('g', 'error'),
   rec('other', 'run'), rec('other', 'fire', { result: 'changed' }),
 ];
 
@@ -62,15 +59,20 @@ test('tally: counts each kind, splits fire results, last is the newest fire ts',
   await putSignals(b, 'p', SAMPLE.slice(6), { now: at(9) });
   await putSignals(b, 'p', [rec('g', 'run')], { now: at(20) });
   const t = tally(readSignals(b), 'g');
-  assert.deepEqual({ ...t, last: undefined }, { runs: 4, fires: 3, errors: 1, caps: 1, pending: 1, delivered: 1, changed: 1, unchanged: 1, failed: 1, last: undefined });
+  assert.deepEqual({ ...t, last: undefined }, { runs: 4, fires: 3, errors: 1, changed: 1, unchanged: 1, failed: 1, last: undefined });
   assert.equal(t.last, at(5).toISOString());
 });
 
 test('tally: empty, malformed and foreign records are skipped, zero counts and last \'\'', () => {
-  const zero = { runs: 0, fires: 0, errors: 0, caps: 0, pending: 0, delivered: 0, changed: 0, unchanged: 0, failed: 0, last: '' };
+  const zero = { runs: 0, fires: 0, errors: 0, changed: 0, unchanged: 0, failed: 0, last: '' };
   assert.deepEqual(tally([], 'g'), zero);
   assert.deepEqual(tally([null, 5, 'x', {}, { guard: 'g' }], 'g'), zero);
   assert.deepEqual(tally([rec('other', 'run')], 'g'), zero);
+});
+
+test('tally: old cap, pending and delivered records are skipped, not counted', () => {
+  const old = [rec('g', 'run'), rec('g', 'cap'), rec('g', 'pending'), rec('g', 'delivered')];
+  assert.deepEqual(tally(old, 'g'), { runs: 1, fires: 0, errors: 0, changed: 0, unchanged: 0, failed: 0, last: '' });
 });
 
 test('tally: a version filter counts only that version', () => {
