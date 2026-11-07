@@ -1,6 +1,6 @@
 // Guard lint: the one owner of the GUARD.md lint messages. Used by: bank check.
 import { basename } from 'node:path';
-import { CELLS, EVENTS, EFFECTS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX, GUARD_BODY_MAX } from './guard.mjs';
+import { CELLS, UNROUTED, EVENTS, EFFECTS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX, GUARD_BODY_MAX } from './guard.mjs';
 import { fieldProblems } from './note.mjs';
 import { hasMatch } from './guard-match.mjs';
 import { DATE_RE } from '../infra/time.mjs';
@@ -42,6 +42,7 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   const bad = [], warn = [], P = m => `${rel}: ${m}`;
   if (!fm) return { bad: fieldProblems(rel, fm, REQUIRED), warn };
   bad.push(...fieldProblems(rel, fm, REQUIRED));
+  if (fm.source != null && fm.source !== '') { const w = witnessProblem(fm.source); if (w) bad.push(P(`source is not a witness (${w})`)); }
 
   if (fm.id) {
     const id = String(fm.id);
@@ -74,6 +75,7 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
       if (!CELLS[event].includes(effect)) bad.push(P(`${event} ${effect} is not a routed cell`));
     }
   }
+  for (const u of UNROUTED) if (events.includes(u.moment) && effects.includes(u.effect)) warn.push(P(`${u.moment} ${u.effect} is not routed on ${u.cli}`));
 
   const text = String(body ?? '').trim();
   if (!text) bad.push(P('message body is empty'));

@@ -78,8 +78,8 @@ test('guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool
     assert.deepEqual(P(ok({ event, effect })).bad, [`${R}: ${event} ${effect} is not a routed cell`]);
 });
 
-test('guardProblems: every CELLS pair is accepted with no warn', () => {
-  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject'], ['pre-compact', 'block']])
+test('guardProblems: every routed CELLS pair is accepted with no warn', () => {
+  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject']])
     assert.deepEqual(P(ok({ event, effect })), { bad: [], warn: [] });
 });
 
@@ -139,4 +139,21 @@ test('witnessProblem: orders and quoted lessons are witnesses, the rest are not'
 
 test('guard-lint no longer forwards effectPath', () => {
   assert.equal(lint.effectPath, undefined);
+});
+
+test('guardProblems: a source that is not a witness is bad, a user order passes', () => {
+  assert.deepEqual(P(ok({ source: 'n/a' })).bad, [`${R}: source is not a witness (source must be a user order or a Lessons:/Failures: line with a user quote)`]);
+  assert.deepEqual(P(ok({ source: 'user order' })).bad, []);
+  assert.deepEqual(P(ok({ source: ['CORRECTS: "x"'] })).bad, [`${R}: source is not a witness (a CORRECTS line is not a witness)`]);
+});
+test('guardProblems: a missing source is the field error only, no witness line', () => {
+  const fm = ok(); delete fm.source;
+  assert.deepEqual(P(fm).bad, [`${R}: missing frontmatter field 'source'`]);
+});
+test('guardProblems: pre-compact block warns as unrouted on opencode, exit-safe (no bad)', () => {
+  assert.deepEqual(P(ok({ event: 'pre-compact', effect: 'block' })), { bad: [], warn: [`${R}: pre-compact block is not routed on opencode`] });
+});
+test('guardProblems: a guard on a routed cell has no warn; event list with pre-compact warns once', () => {
+  assert.deepEqual(P(ok({ event: 'prompt-submit', effect: 'block' })).warn, []);
+  assert.deepEqual(P(ok({ event: ['prompt-submit', 'pre-compact'], effect: 'block' })).warn, [`${R}: pre-compact block is not routed on opencode`]);
 });

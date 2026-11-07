@@ -592,6 +592,14 @@ test('check: lints guards of the current project and global only', () => {
   assert.doesNotMatch(r.stdout, /guards\/q\//);
 });
 
+test('check: a guard aimed at an unrouted cell prints a warn line and keeps exit 0', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1').replace('event: before-tool', 'event: pre-compact'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: guards\/global\/g1: pre-compact block is not routed on opencode$/m);
+});
+
 test('check: flags a secret in GUARD.md without echoing it', () => {
   const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
   guard(bank, 'global', 'g1', DECL('g1', `${key}\n`));
