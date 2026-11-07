@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubSec, stubBody, stubText } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubBacklog, stubFirstUser, stubSec, stubBody, stubText } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -117,4 +117,31 @@ test('renderFiles: same path edited three times (t7, t8, t8) gives one line with
   const snip = (t, n) => t.slice(0, n);
   const m = [{ path: '/a.ts', t: 7, L: 50, sub: false }, { path: '/a.ts', t: 8, L: 60, sub: false }, { path: '/a.ts', t: 8, L: 70, sub: false }];
   assert.equal(renderFiles(m, [], snip), 'files modified:\n- /a.ts t7 L50\n');
+});
+
+test('stubFiles / stubBranch / stubBacklog / stubFirstUser read what renderFiles and stubText write', () => {
+  const t = 'session: s1\nbranch: feat-x-1107\nbacklog: Title here - the intent - with dash\nuser turns: 2\nuser:\n- L1: fix the parser\n- L4 x: second\nfiles modified:\n- /r/a.ts t1 L3\n- /r/s.ts (sub)\n- (+4 omitted)\nfiles read:\n- /r/b.ts\n- (+2 omitted)\nCurator: x\n';
+  assert.deepEqual(stubFiles(t), { modified: [{ path: '/r/a.ts', t: 1, L: 3, sub: false }, { path: '/r/s.ts', t: null, L: null, sub: true }], read: ['/r/b.ts'], omitted: 6 });
+  assert.equal(stubBranch(t), 'feat-x-1107');
+  assert.deepEqual(stubBacklog(t), { title: 'Title here', intent: 'the intent - with dash' });
+  assert.equal(stubFirstUser(t), 'fix the parser');
+  assert.equal(stubBacklog('session: s\n'), null);
+  assert.deepEqual(stubFiles('session: s\n'), { modified: [], read: [], omitted: 0 });
+  assert.equal(stubBranch('session: s\n'), '');
+  assert.equal(stubFirstUser('session: s\n'), '');
+});
+
+test('stub readers: edge cases of the written format', () => {
+  assert.equal(stubFirstUser('user:\n- (+33 omitted)\n- L13 mid: merge X\n'), 'merge X');
+  assert.equal(stubFirstUser('user:\n- L13 mid: merge X\n'), 'merge X');
+  assert.equal(stubFirstUser('user:\n- (+3 omitted)\n'), '');
+  assert.equal(stubFirstUser('user:\n- L2: Sửa lỗi phân tích cú pháp - tiếng Việt\n'), 'Sửa lỗi phân tích cú pháp - tiếng Việt');
+  assert.deepEqual(stubBacklog('backlog: Just a title\n'), { title: 'Just a title', intent: '' });
+  assert.deepEqual(stubBacklog('backlog: T - a - b\n'), { title: 'T', intent: 'a - b' });
+  const f = stubFiles('files modified:\n- /r/my dir/a b.ts t2 L7\n- /r/t1 L2 x.ts t3 L9\n- /r/c t1 L2 d (sub)\nfiles read:\n- /r/read me.ts\n');
+  assert.deepEqual(f.modified, [{ path: '/r/my dir/a b.ts', t: 2, L: 7, sub: false }, { path: '/r/t1 L2 x.ts', t: 3, L: 9, sub: false }, { path: '/r/c t1 L2 d', t: null, L: null, sub: true }]);
+  assert.deepEqual(f.read, ['/r/read me.ts']);
+  assert.equal(f.omitted, 0);
+  assert.deepEqual(stubFiles('files modified:\n- (+5 omitted)\n- /a t1 L1\nfiles read:\n- (+2 omitted)\n'), { modified: [{ path: '/a', t: 1, L: 1, sub: false }], read: [], omitted: 7 });
+  assert.equal(stubBranch('branch: \n'), '');
 });

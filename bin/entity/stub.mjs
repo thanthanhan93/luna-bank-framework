@@ -39,6 +39,33 @@ export function stubSection(content, name) {
   return out;
 }
 
+// Readers: mirror what renderFiles, backlogLine and stubText write; this module is their only parser.
+const OMITTED_RE = /^- \(\+(\d+) omitted\)$/;
+// `files modified:` / `files read:` sections -> { modified: [{ path, t, L, sub }], read: [path], omitted } (omitted = sum of the `(+k omitted)` lines of both sections, not entries).
+export function stubFiles(content) {
+  let omitted = 0;
+  const entries = name => stubSection(content, name).filter(l => { const o = l.match(OMITTED_RE); if (o) omitted += +o[1]; return !o; }).map(l => l.slice(2));
+  const modified = entries('files modified').map(e => {
+    const p = e.match(/^(.*) t(\d+) L(\d+)$/);
+    if (p) return { path: p[1], t: +p[2], L: +p[3], sub: false };
+    return { path: e.replace(/ \(sub\)$/, ''), t: null, L: null, sub: / \(sub\)$/.test(e) };
+  });
+  return { modified, read: entries('files read'), omitted };
+}
+export const stubBranch = content => content.match(/^branch:[ \t]*(.*)$/m)?.[1].trim() ?? '';
+// `backlog: <title> - <intent>` -> { title, intent } split at the first ` - `; null without the line.
+export function stubBacklog(content) {
+  const v = content.match(/^backlog:[ \t]*(.*)$/m)?.[1];
+  if (v === undefined) return null;
+  const i = v.indexOf(' - ');
+  return i < 0 ? { title: v.trim(), intent: '' } : { title: v.slice(0, i).trim(), intent: v.slice(i + 3).trim() };
+}
+// First real `user:` turn without its `L<n>[ tag]: ` prefix; '' when none.
+export const stubFirstUser = content => {
+  const l = stubSection(content, 'user').find(x => !OMITTED_RE.test(x));
+  return l ? l.replace(/^- L\d+( \w+)?: /, '') : '';
+};
+
 // Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
 export function stubNoise(content) {
   const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
