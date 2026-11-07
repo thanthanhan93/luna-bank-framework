@@ -33,7 +33,7 @@ Two entities carry work state; every other work artifact is a document whose sta
   `backlog claim` will refuse a detached HEAD (new; today `claimKey` falls back to `dir:`, `bin/entity/backlog.mjs:9`).
   The `dir:<path>` key form (`bin/entity/backlog.mjs:9`) is dropped: no live claim uses it (`grep -l dir: */backlog/*.claim` → 0), and the main checkout is already refused.
   Readers compare only line 1 with the branch (`claimedBy`, `bin/entity/backlog.mjs:36-40`, compares the whole file today).
-  The 8 existing links get the `checkout:` and `linked:` lines by a one-time backfill; it writes `linked:` from the file's current mtime before rewriting it.
+  Every existing link (10 on 2026-11-07) gets the `checkout:` and `linked:` lines by a one-time backfill; it writes `linked:` from the file's current mtime before rewriting it.
 - **Documents:** plan, proposal, wayfinder map and tickets, work docs, handoff content (now inside the item).
 
 ### The link means ownership, never liveness
@@ -47,7 +47,7 @@ Two entities carry work state; every other work artifact is a document whose sta
 
 One rule: create an item when a goal must outlive the current session.
 - Work that lands within its session (PR merged, or decision recorded with no PR) needs no item: its log's Intent and the PR carry it.
-- The item is added when the session opens a PR it will not see merged, or stops with the finish line unmet; `/handoff` adds it if still missing.
+- The item is added and linked to the current branch (`backlog add`, then `backlog claim`) when the session opens a PR it will not see merged, or stops with the finish line unmet; `/handoff` does both if still missing.
 - An idea or follow-up found mid-session is an item once its finish line can be stated (`backlog add` already requires `--intent`).
 - A wayfinder map is one item of kind `decision`; its tickets are not items unless worked in a parallel session or still open when the map PR opens (see Wayfinder).
 - A level-1 plan delivered as one PR per slice: one item per slice with `Parent: <item id>`.
@@ -61,8 +61,7 @@ Frontmatter `kind: fix|feat|chore|decision` replaces the id type token `fix|feat
 - `feat`: adds behaviour.
 - `chore`: changes no behaviour (docs, refactor, data).
 - `decision`: the finish line is a recorded decision.
-- `fix`, `feat` and `chore` end when the link lands (a merged PR).
-- `decision` ends when its link lands (proposal or map PR) or by `backlog done --evidence`.
+- Every kind ends when its link lands (a merged PR: code, proposal or map), or by `backlog done --evidence`.
 - `backlog done <id> --evidence <path>` is available for any kind: a decision without PR, a merge outside GitHub, a parent, a stacked PR merged into another base.
   It writes the same `Done:` line as sync, with the branch when the item has a link.
 - The done rule is the same for all kinds.
@@ -119,7 +118,7 @@ How sync reads PR state:
 | Doc | Item | Action |
 |---|---|---|
 | `cds-morpheus/handoff/master.md` | `spec-cds-3730-v2-reps-estimate`, open | fold into Notes |
-| `morpheus-jobs/handoff/curate-missed-log-scope-recheck.md` | open item of that name | fold into Notes |
+| `morpheus-jobs/handoff/curate-missed-log-scope-recheck.md` | `curate-missed-log-scope-recheck-morpheus-jobs-log-a-b-gate-s`, open | fold into Notes |
 | `luna-bank-framework/handoff/main.md` | `feat-guard-engine-v2`, in `done/` | drop |
 | `luna-bank-framework/handoff/fix-paths-inject-routes-1106.md` | `fix-fix-paths-inject-routes`, in `done/` | drop |
 | `hermes-agent/handoff/main.md` | none: project orientation | move to a work doc `work/hermes-agent/docs/<date>-project-orientation-design.md` |
@@ -136,7 +135,7 @@ Wayfinder files stay in the repo under `docs/wayfinder/<topic>/` (rule unchanged
   Frontmatter `status:`, `assignee:` and body `Claimed:` lines are dropped.
 - **Ticket claims:** a ticket file sits on the map item's branch, so another worktree cannot see a claim written there.
   Tickets worked in the map item's session need no claim.
-  A ticket worked in a parallel session gets a child item, kind `fix`, `feat` or `chore`, with `Parent: <map item>` and its own link; that link is the claim.
+  A ticket worked in a parallel session gets a child item, kind by the rule above, with `Parent: <map item>` and its own link; that link is the claim.
 - The wayfinder skill (`~/.agents/skills/wayfinder/SKILL.md:67`, assignee = "the dev") is a system skill the bank does not edit; the project rule on where wayfinder files live gains these lines.
 
 ### Proposal status
@@ -221,7 +220,7 @@ Shared by both: link records the checkout, landing PR into the default branch on
 - Todo-gated done: 162 of 246 done items keep open lines.
 - Automatic removal of links with no PR: an offline or failed `gh` read looks like "no PR".
 - Automatic parent close: needs the full child set known.
-- Kind in the id prefix: the id cannot change after logs and `(backlog <id>)` tags cite it, so a wrong or changed kind could not be fixed; frontmatter keeps the kind editable and readable in list lines.
+- Kind in the id prefix: `backlog rename` exists, but a rename breaks the `(backlog <id>)` tags already in logs, so a wrong or changed kind could not be fixed cleanly; frontmatter keeps the kind editable and readable in list lines.
 - A two-value kind (change, decision): fix, feat and chore read better and keep today's vocabulary; all three share one lifecycle.
 
 ## Risks
@@ -238,14 +237,15 @@ Shared by both: link records the checkout, landing PR into the default branch on
 
 ## Migration (for the plan)
 
-- 24 open items gain `kind:` from their prefix (fix, feat, chore as is; discuss to decision); the migration script lists items with a `spec-` prefix or no prefix (10 today) for the user to pick a kind; 8 links keep their file; 246 done items and all logs untouched.
-- 5 handoff docs per the table above.
-- Wayfinder maps: add `Item:`, drop `status:`; tickets: drop `status:`, `assignee:`, `Claimed:`.
+- Every open item gains `kind:` from its prefix (fix, feat, chore as is; discuss to decision); the migration script lists items with a `spec-` prefix or no prefix (10 on 2026-11-07) for the user to pick a kind; links keep their file; done items and all logs untouched.
+- 5 handoff docs per the table above; the `Handoff:` line is stripped from every item, and the script lists items whose `Handoff:` target is not in the table (`chore-derive-entities-section-in-html` points at `luna-bank-framework/handoff/main.md`).
+- Wayfinder maps: add `Item:`, drop `status:`; a map whose named item exists in neither the open nor the `done/` backlog (`guard-self-producing-effects` names `feat-extract-graph-on-worktree-create`) is listed for the user: add a `decision` item for it, or rule its open tickets out of scope.
+- Tickets: drop `status:`, `assignee:`, `Claimed:`; a ticket with a closed, resolved or superseded `status:` and no `## Resolution` section (`subagent-management` 01-03) first gains one pointing to the map's Decisions so far; `## Resolution` matches as a heading prefix (`## Resolution (closed <date>)`).
 - Code consumers of `bin/entity/backlog.mjs`: `bin/feature/{context,log-stub,git-guard,serve,backlog}.mjs`, `bin/feature/curate/commit.mjs`, `bin/entity/{log,ledger,log-list}.mjs`.
 - Prompt sites: `protocol/protocol.md:63-65`, `protocol/backlog.md`, `protocol/handoff.md`, `protocol/glossary.md` Work section, `orchestrate/SKILL.md` steps 2 and 7 and lines 9, 18, 20, 40, `orchestrate/references/planning.md:3,10`, `handoff/SKILL.md`, `auto-mode/SKILL.md` step 7 row, `docs/spec/memory/README.md` backlog section, the bank rule on wayfinder file location.
-- Also: `bin/entity/handoff.mjs` (module removed), `bin/feature/serve.html` (handoff chip), `adapters/opencode/bank.js:2,164`, `agent-skills/user-invoked/log/SKILL.md:13`, `docs/map.md`, `docs/spec/memory/adapters.md`, `docs/overview/11-backlog-orchestrate.html`, `README.md`, `bin/registry.mjs` help text.
+- Also: `bin/entity/handoff.mjs` (module removed), `bin/feature/serve.html` (handoff chip; kind chip read from the id prefix at :1622, :1644), `adapters/opencode/bank.js:2,164`, `agent-skills/user-invoked/log/SKILL.md:13`, `docs/map.md`, `docs/spec/memory/adapters.md`, `docs/overview/11-backlog-orchestrate.html`, `README.md`, `bin/registry.mjs` help text.
 - `eval/questions.mjs:299-301` asserts `[taken: feat-foreign]`; the plan names its replacement check.
-- The 8-link `checkout:` and `linked:` backfill.
+- The `checkout:` and `linked:` backfill of every existing link.
 - Code: `backlog claim` refuses a detached HEAD; the link file gains `checkout:` and `linked:` lines, readers compare line 1 only; `backlog done` gains `--evidence <path>` and writes the `Done:` line.
-- Code: `ID_TYPES` (`bin/entity/backlog.mjs:68`) becomes the kind list; `backlog add` takes `--kind`.
+- Code: `ID_TYPES` (`bin/entity/backlog.mjs:68`) becomes the kind list; `backlog add` takes `--kind`; `backlog rename` drops its type-prefix check (`bin/feature/backlog.mjs:74`); the git-guard reminder text (`bin/feature/git-guard.mjs:67`) uses `--kind`.
 - A new ADR superseding the ADR 0034 sections listed in the header.
