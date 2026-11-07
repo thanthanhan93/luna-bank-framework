@@ -31,6 +31,7 @@ Replaces the checkpoints the table marks Option choice or Review round.
 | Step 2 resume mismatch, sha missing | Redo that task and every later one |
 | Step 2 resume mismatch, dirty tree | Another session may own it: write the final report and stop |
 | Step 2 fresh split approval | Review round on the plan, which holds the split |
+| `references/planning.md` step 1 level-1 approval | That step's one review and its revise call stand as approval; no review round |
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
 | Step 5 review triage and "max 2 rounds, then ask" | Not a multi-round loop: review once (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; no re-review |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
