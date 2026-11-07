@@ -15,6 +15,8 @@ const signals = b => existsSync(join(b, 'work')) ? readdirSync(join(b, 'work'), 
 const blockBank = () => { const b = mkbank(); const d = 'guards/global/no-rm/'; put(b, d + 'GUARD.md', `---\nid: no-rm\nbehaviour: never rm -rf\nfact: the shell command\nparent: user order\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nKhông chạy rm -rf "x"\nthứ hai é\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const PRE = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-0001', cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'rm -rf x' } });
 const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id>\n';
+const STOP = JSON.stringify({ hook_event_name: 'Stop', session_id: 'sess-0001', cwd: '/tmp' });
+const staleBank = () => { const b = mkbank(); const d = 'guards/global/late-note/'; put(b, d + 'GUARD.md', `---\nid: late-note\nbehaviour: remind at turn end\nfact: the turn end\nsource: user order\ncreated: ${today()}\nevent: turn-end\neffect: inject\nmatch-tool: Bash\n---\nlater\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const silent = r => { assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, ''); };
 
 test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
@@ -117,6 +119,13 @@ test('bank guard run before-tool prints the block reply with the guard id, exits
   const b = blockBank();
   assertDeny(guardRun(b, ['before-tool', '--cli', 'claude'], PRE));
   assert.ok(signals(b).length >= 1);
+});
+
+test('bank.mjs guard run turn-end (stale plugin cache): exit 0, no output, nothing written even when a guard declares turn-end', () => {
+  const b = staleBank();
+  silent(guardRun(b, ['turn-end', '--cli', 'claude'], STOP));
+  assert.deepEqual(signals(b), []);
+  assert.equal(existsSync(join(b, 'work')), false);
 });
 
 test('bank guard run: argument order is free', () => {

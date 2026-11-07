@@ -1,9 +1,8 @@
 // Reply composer: turns the fires of one hook event into one canonical reply. Used by: the guard dispatcher.
-// Carries only what the ENVELOPE table (guard-effects.mjs) allows per moment: block and inject.
+// Carries only what the CELLS map (entity/guard.mjs) allows per moment: block and inject.
 // Precedence: block over inject; a decision carries every message in its one reason.
 // Never `allow`: permissionDecision is only `deny` (block) or context injection, so a reminder cannot auto-approve a call.
-import { MOMENT_OF } from '../entity/guard.mjs';
-import { ENVELOPE } from '../entity/guard-effects.mjs';
+import { CELLS, MOMENT_OF } from '../entity/guard.mjs';
 import { hookOut } from '../infra/hook.mjs';
 
 const DEFAULT = { block: 'blocked' };
@@ -19,7 +18,7 @@ const line = (x) => {
 
 export function composeReply(moment, fires) {
   try {
-    const event = eventOf(moment), ok = ENVELOPE[moment];
+    const event = eventOf(moment), ok = Object.hasOwn(CELLS, moment) ? CELLS[moment] : undefined;
     if (!event || !ok || !Array.isArray(fires)) return NONE;
     const used = fires.filter(x => keep(x, ok));
     const blocks = used.filter(x => x.effect === 'block');

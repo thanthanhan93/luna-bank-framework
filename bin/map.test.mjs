@@ -684,3 +684,8 @@ test('checkTools: bin/ imports outside infra on synthetic input', () => {
   assert.equal(run("import '../bin/feature/f.mjs';\nawait import('../bin/bank.mjs');\n").length, 2);
   assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
 });
+
+test('guard engine v1 modules are deleted', () => {
+  const gone = ['bin/feature/guard-inject-queue.mjs', 'bin/entity/guard-effects.mjs'];
+  for (const f of gone) assert.ok(!existsSync(resolve(root, f)), `${f} must not exist: CELLS in bin/entity/guard.mjs replaced it`);
+});

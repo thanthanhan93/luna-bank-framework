@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { dispatch } from './guard-dispatch.mjs';
-import { injectFile } from './guard-inject-queue.mjs';
 
 const withEnv = async (vars, fn) => { const old = {}; for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; } try { return await fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
 // Each test: own TMPDIR (error markers, inject queues) and the limit env unset unless given.
@@ -30,10 +29,7 @@ T('dispatch: no guard for the event writes nothing and returns null', async () =
   assert.deepEqual(await go(bank), { reply: null, wrote: false });
   addGuard(bank, 'no-rm', BLOCK);
   assert.deepEqual(await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } }), { reply: null, wrote: false });
-  const b2 = mkbank();
-  addGuard(b2, 'oc', { ...BLOCK, cli: '[opencode]' });
-  assert.deepEqual(await go(b2), { reply: null, wrote: false });
-  noWork(bank); noWork(b2);
+  noWork(bank);
 });
 
 T('dispatch: unknown moment returns null and writes nothing', async () => {
@@ -125,32 +121,6 @@ T('dispatch: several inject guards join into one reply with every id', async () 
   for (const s of ['one', 'two', 'un\ndeux', 'trois é "q"']) assert.ok(c.includes(s), s);
 });
 
-const stop = (bank, extra) => go(bank, { event: STOP, args: { moment: 'turn-end' }, ...extra });
-
-T('dispatch: an inject on a CLI with no prompt channel records no-channel', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'g', { event: 'before-tool', effect: 'inject', 'match-tool': 'Bash', cli: '[opencode]' }, 'later', TRUE);
-  const r = await go(bank, { args: { cli: 'opencode' } });
-  assert.deepEqual(Object.keys(r.reply), ['systemMessage']);
-  assert.match(r.reply.systemMessage, /g: no-channel/);
-  assert.ok(kinds(bank).includes('g:error:no-channel'));
-  assert.equal(existsSync(injectFile('sess-aaaa1111')), false);
-  assert.ok(!readSignals(bank).some(x => x.guard === 'g' && x.kind === 'pending'));
-});
-
-T('dispatch: pending queued inject messages are delivered at prompt-submit even with no guard declared', async () => {
-  const bank = mkbank();
-  const args = { moment: 'prompt-submit' }, event = { hook_event_name: 'UserPromptSubmit' };
-  const { default: enqueue } = await import('./guard-inject-queue.mjs');
-  await enqueue({ id: 'g-x', message: 'm é', version: 'v' }, { sid: 'sess-aaaa1111', bank, project: 'p', now: NOW });
-  const r = await go(bank, { event, args });
-  assert.ok(r.reply, 'queued message delivered at prompt-submit');
-  const c = r.reply.hookSpecificOutput.additionalContext;
-  assert.ok(c.includes('g-x') && c.includes('m é'));
-  assert.equal(r.wrote, false);
-  assert.deepEqual(await go(bank, { event, args }), { reply: null, wrote: false });
-});
-
 T('dispatch: a relay effect guard is an unknown effect and is not dispatched', async () => {
   const bank = mkbank();
   addGuard(bank, 'r', { event: 'prompt-submit', effect: 'relay' }, 'queued msg', TRUE);
@@ -165,13 +135,6 @@ T('dispatch: an inject guard at after-tool keeps its direct delivery in the afte
   const r = await go(bank, AFTER);
   assert.ok(r.reply, 'direct inject reply at after-tool');
   assert.match(r.reply.hookSpecificOutput.additionalContext, /right now/);
-});
-
-T('dispatch: a drain that throws is an empty list', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'one', { ...PROMPT, effect: 'inject' }, 'hello', TRUE);
-  const r = await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } }, { drain: () => { throw new Error('boom'); } });
-  assert.match(r.reply.hookSpecificOutput.additionalContext, /hello/);
 });
 
 T('dispatch: readGuards throwing records dispatcher and fails open', async () => {
@@ -267,35 +230,6 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(kinds(bank).includes('bad-re:error:bad-regex:match-command'));
 });
 
-T('dispatch: guard with effect list uses effect returned by check.mjs', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'multi', { event: 'before-tool', effect: '[inject, block]' }, 'cap message',
-    'export default () => ({ fire: true, effect: "inject", detail: "80% limit" });');
-  const r = await go(bank);
-  assert.equal(r.reply?.hookSpecificOutput?.additionalContext, 'multi: cap message\n80% limit');
-  const fire = readSignals(bank).find(x => x.guard === 'multi' && x.kind === 'fire');
-  assert.equal(fire?.effect, 'inject');
-});
-
-T('dispatch: a multi-effect guard whose check chooses block fires block', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'multi-block', { event: 'before-tool', effect: '[block, inject]' }, 'no rm',
-    'export default () => ({ fire: true, effect: "block" });');
-  const r = await go(bank);
-  assert.ok(denied(r.reply));
-  const fire = readSignals(bank).find(x => x.guard === 'multi-block' && x.kind === 'fire');
-  assert.equal(fire?.effect, 'block');
-});
-
-T('dispatch: guard with effect list records error when check.mjs returns undeclared effect', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'multi-bad', { event: 'before-tool', effect: '[block]' }, 'msg',
-    'export default () => ({ fire: true, effect: "inject" });');
-  const r = await go(bank);
-  assert.equal(r.reply?.hookSpecificOutput?.permissionDecision, undefined);
-  assert.ok(kinds(bank).includes('multi-bad:error:check'));
-});
-
 T('dispatch: a single-effect guard fires the declared effect without a choice from check.mjs', async () => {
   const bank = mkbank();
   addGuard(bank, 'single', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'body', TRUE);
@@ -316,19 +250,6 @@ export default (event, ctx) => ({ fire: !!ctx?.state?.dir && existsSync(ctx.stat
   assert.equal(existsSync(join(bank, '.cache', 'guard-state', 'global', 'match-only')), false);
 });
 
-T('dispatch: a disabled-effect guard is targeted, records disabled-effect and fails open', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'old-fix', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash' }, 'legacy', TRUE);
-  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
-  let r;
-  try { r = await go(bank, AFTER); } finally { console.error = le; }
-  assert.equal(r.reply, null);
-  assert.ok(kinds(bank).includes('old-fix:error:disabled-effect:fix'));
-  assert.equal(err.length, 1);
-  assert.match(err[0], /^bank guard: /);
-  assert.ok(err[0].includes('old-fix') && err[0].includes('disabled-effect'), err[0]);
-});
-
 T('dispatch: a check.mjs that throws logs a bank guard stderr line and keeps reply semantics', async () => {
   const bank = mkbank();
   addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
@@ -342,5 +263,56 @@ T('dispatch: a check.mjs that throws logs a bank guard stderr line and keeps rep
   assert.ok(err.some(l => l.includes('bad') && l.includes('check')), err.join('\n'));
 });
 
-
-
+T('dispatch: a stale turn-end call is skipped even when a guard declares turn-end', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { event: 'turn-end', effect: 'inject' }, 'later', TRUE);
+  assert.deepEqual(await go(bank, { event: STOP, args: { moment: 'turn-end' } }), { reply: null, wrote: false });
+  noWork(bank);
+});
+T('dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { event: 'before-tool', effect: 'inject', 'match-tool': 'Bash' }, 'later', TRUE);
+  const r = await go(bank);
+  assert.equal(r.reply, null);
+  assert.ok(kinds(bank).includes('g:error:not-a-cell'));
+});
+T('dispatch: after-tool block is also outside CELLS', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { event: 'after-tool', effect: 'block', 'match-tool': 'Bash' }, 'late', TRUE);
+  const r = await go(bank, AFTER);
+  assert.equal(r.reply, null);
+  assert.ok(kinds(bank).includes('g:error:not-a-cell'));
+});
+T('dispatch: the cli field is ignored: a guard with cli [opencode] fires on claude', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { ...BLOCK, cli: '[opencode]' }, 'stop it', TRUE);
+  assert.ok(denied((await go(bank)).reply));
+});
+T('dispatch: a check that still returns effect or rewrite fires the declared effect', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', BLOCK, 'stop it', 'export default () => ({ fire: true, effect: "inject", rewrite: {} });');
+  const r = await go(bank);
+  assert.ok(denied(r.reply));
+  assert.ok(!kinds(bank).includes('g:error:check'));
+});
+T('dispatch: prompt-submit no longer drains a queue', async () => {
+  const bank = mkbank();
+  let called = false;
+  const drain = () => { called = true; return [{ id: 'old', message: 'stale queued text' }]; };
+  const r = await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } }, { drain });
+  assert.deepEqual(r, { reply: null, wrote: false });
+  assert.equal(called, false);
+});
+T('dispatch: the event reaches the check unchanged, agent_id included', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', BLOCK, 'stop it', "export default e => e.agent_id === 'sub1' && e.agent_type === 'critic';");
+  assert.ok(denied((await go(bank, { event: { agent_id: 'sub1', agent_type: 'critic' } })).reply));
+});
+T('dispatch: an effect outside every cell (fix) is an unknown-effect error and does not fire', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'old-fix', { event: 'after-tool', effect: 'fix', 'match-tool': 'Bash' }, 'legacy', TRUE);
+  const r = await go(bank, AFTER);
+  assert.ok(kinds(bank).includes('old-fix:error:unknown-effect'));
+  assert.ok(!kinds(bank).some(k => k.startsWith('old-fix:fire')));
+  assert.match(r.reply?.systemMessage ?? '', /old-fix/);
+});
