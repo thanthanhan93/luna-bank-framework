@@ -13,7 +13,7 @@ behaviour: <the one behaviour served>
 fact: <name of the fact the guard reads>
 source: <witness>
 created: YYYY-MM-DD
-event: <one or a list: prompt-submit, before-tool, after-tool, pre-compact>
+event: <one or a list: prompt-submit, before-tool, after-tool, pre-compact, subagent-start>
 effect: <exactly one: block, inject>
 match-tool: <tool name>            # optional; the four match keys below are the only match keys
 match-path: <glob>                 # optional
@@ -52,6 +52,7 @@ One declaration runs on every CLI, with these recorded exceptions:
 |---|---|---|---|
 | `prompt-submit` block | reason shown | reason lost (HTTP 500) | works |
 | `pre-compact` block | works | not routed | not on overflow |
+| `subagent-start` inject | works | works | not probed |
 | `after-tool` inject | works | shell tool errors recognised only | skips failed calls |
 | `agent_id`, `agent_type` | subagent only | child session | not sent |
 
@@ -62,13 +63,14 @@ Owner of the cells: `CELLS` and `UNROUTED` in `bin/entity/guard.mjs`.
 
 Two effects exist: `block` and `inject`.
 A guard declares exactly one.
-A guard's `event` and `effect` must form one of the five cells:
+A guard's `event` and `effect` must form one of the six cells:
 
 - `prompt-submit` with `block`.
 - `prompt-submit` with `inject`.
 - `before-tool` with `block`.
 - `after-tool` with `inject`.
 - `pre-compact` with `block`.
+- `subagent-start` with `inject`.
 
 `prompt-submit` is the only moment with both effects, so two guards cover it.
 `bank check` reports an (event, effect) pair outside these cells as an error, and a body over 2000 chars as an error.

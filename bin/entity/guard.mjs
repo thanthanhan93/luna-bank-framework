@@ -7,9 +7,9 @@ import { dirs } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
-export const CELLS = { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'] };
+export const CELLS = { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'], 'subagent-start': ['inject'] };
 export const UNROUTED = [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }];
-export const MOMENT_OF = { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact' };
+export const MOMENT_OF = { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact', SubagentStart: 'subagent-start' };
 export const EVENTS = Object.keys(CELLS);
 export const CLIS = ['claude', 'opencode', 'pi'];
 export const CHECK_FILE = 'check.mjs';

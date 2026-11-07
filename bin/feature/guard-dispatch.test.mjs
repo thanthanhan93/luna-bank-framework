@@ -137,6 +137,14 @@ T('dispatch: an inject guard at after-tool keeps its direct delivery in the afte
   assert.match(r.reply.hookSpecificOutput.additionalContext, /right now/);
 });
 
+T('dispatch: a subagent-start inject guard replies SubagentStart additionalContext', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'g', { event: 'subagent-start', effect: 'inject' }, 'child rule', TRUE);
+  const r = await go(bank, { event: { hook_event_name: 'SubagentStart' }, args: { moment: 'subagent-start' } });
+  assert.equal(r.reply.hookSpecificOutput.hookEventName, 'SubagentStart');
+  assert.match(r.reply.hookSpecificOutput.additionalContext, /g: child rule/);
+});
+
 T('dispatch: readGuards throwing records dispatcher and fails open', async () => {
   const bank = mkbank();
   const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));

@@ -79,13 +79,13 @@ test('guardProblems: ask, rewrite, snapshot, fix, continue and replace are unkno
     assert.deepEqual(P(ok({ effect })).bad, [`${R}: unknown effect '${effect}'`]);
 });
 
-test('guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject)', () => {
-  for (const [event, effect] of [['before-tool', 'inject'], ['after-tool', 'block'], ['pre-compact', 'inject']])
+test('guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject, subagent-start block)', () => {
+  for (const [event, effect] of [['before-tool', 'inject'], ['after-tool', 'block'], ['pre-compact', 'inject'], ['subagent-start', 'block']])
     assert.deepEqual(P(ok({ event, effect })).bad, [`${R}: ${event} ${effect} is not a routed cell`]);
 });
 
 test('guardProblems: every routed CELLS pair is accepted with no warn', () => {
-  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject']])
+  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject'], ['subagent-start', 'inject']])
     assert.deepEqual(P(ok({ event, effect })), { bad: [], warn: [] });
 });
 
