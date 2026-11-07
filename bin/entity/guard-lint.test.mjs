@@ -68,6 +68,12 @@ test('guardProblems: a key starting match that is not a match key is rejected', 
   assert.deepEqual(P(ok({ 'match-foo': 'x' })).bad, [`${R}: unknown match key 'match-foo'`]);
 });
 
+test('guardProblems: a leftover cli key is a warning, not an error', () => {
+  const r = P(ok({ cli: 'claude' }));
+  assert.deepEqual(r.bad, []);
+  assert.deepEqual(r.warn, [`${R}: cli is ignored: one declaration runs on every CLI`]);
+});
+
 test('guardProblems: ask, rewrite, snapshot, fix, continue and replace are unknown effects', () => {
   for (const effect of ['ask', 'rewrite', 'snapshot', 'fix', 'continue', 'replace'])
     assert.deepEqual(P(ok({ effect })).bad, [`${R}: unknown effect '${effect}'`]);
@@ -92,8 +98,8 @@ test('guardProblems: body over 2000 chars is bad, 2000 passes', () => {
   assert.deepEqual(P(ok(), 'x'.repeat(2001)).bad, [`${R}: message body is over 2000 characters`]);
 });
 
-test('guardProblems: parent, cli and false-positive are not read', () => {
-  assert.deepEqual(P(ok({ parent: 'bug', cli: ['vim'], 'false-positive': 'rare' })), { bad: [], warn: [] });
+test('guardProblems: parent and false-positive are not read', () => {
+  assert.deepEqual(P(ok({ parent: 'bug', 'false-positive': 'rare' })), { bad: [], warn: [] });
 });
 
 test('guardProblems: empty or blank message is a problem', () => {

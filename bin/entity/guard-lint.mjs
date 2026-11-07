@@ -77,6 +77,8 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   }
   for (const u of UNROUTED) if (events.includes(u.moment) && effects.includes(u.effect)) warn.push(P(`${u.moment} ${u.effect} is not routed on ${u.cli}`));
 
+  if ('cli' in fm) warn.push(P('cli is ignored: one declaration runs on every CLI'));
+
   const text = String(body ?? '').trim();
   if (!text) bad.push(P('message body is empty'));
   else if (text.length > GUARD_BODY_MAX) bad.push(P(`message body is over ${GUARD_BODY_MAX} characters`));
