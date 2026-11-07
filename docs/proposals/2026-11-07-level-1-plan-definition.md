@@ -16,11 +16,18 @@ The first real two-level run (guard engine v2, transcript `24e6b5fa`, 2026-11-06
 - The plan carried open questions and new design: the proposal handed the opencode `execute.after` probe to the plan, `agent_id` on Claude Code was unprobed, and the plan designed the cap table while the proposal still put the cap out of scope.
 - The slice-1 planner ran before level 1 passed review, and resume through the item's `Plan:` line did not reach `references/planning.md`.
 
+Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6`, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun-plan.md` in the bank):
+- The planner returned 8 open points instead of absorbing them; code line references fell from 34 to 6, and every `Blocked by` named a reason.
+- It still cut 8 slices, two of 2 tasks and one of 3 with no cut reason (Docs 3 and Merge gate 2 together are 5), because the review blocked only an estimate over the limit.
+- With the opencode smoke method unknown, it invented a "Smoke bank" seam that made opencode and pi wait for Claude Code.
+- It took 20 minutes and 155K output tokens against 5 minutes and 38K for the old plan of the same size; tool calls ran 9 seconds of it.
+
 ## Decisions
 
 - The definition, its four conditions and the placement order are in `writing-plans` "Large plans".
-- A point not settled when the plan is written goes back to the proposal, which changes first; the plan cites it.
-- A slice holds at most what a flat plan holds; each slice carries an `Estimate`.
+- A design choice, or a proposal line that is wrong or contradicts another, goes back to the proposal, which changes first; the plan cites it.
+- A fact no code, doc or proposal line gives becomes a probe task in slice 0; each slice that reads it is blocked by slice 0, and the result is written into the proposal with its source (user 2026-11-07: "proposal cũng ko thể đi chi tiết đc hết", "lỗi là probe thì nên làm luôn").
+- A slice holds at most what a flat plan holds; each slice carries an `Estimate`; a cut with no cut reason is a blocking review finding.
 - `Blocked by` names its reason, a seam or a shared file.
 - The level-1 review runs once with fixed blocking criteria; findings that belong to one slice become `For slice <N>:` lines for that slice's planner.
 
@@ -28,24 +35,26 @@ Guard engine v2 cut by these rules (estimates from the slice-1 plan and the prop
 
 | # | Slice | Estimate | Blocked by |
 |-|-|-|-|
+| 0 | Probes | 4 | none |
 | 1 | Management out | 6 | none |
 | 2 | Engine core | 7 | 1 (`guard-lint.mjs`) |
 | 3 | Bank check + Claude Code | 6 | 1 (Witness lint), 2 (Unrouted, Fixture runner, Dispatcher, Reply) |
-| 4 | opencode | 5 | 2 (Unrouted, Dispatcher, Reply) |
-| 5 | pi + tool-call cap | 8 | 2 (Dispatcher, Reply, Check contract), 3 (`bank check` fixture rerun), 4 (`adapters.md`, `adapters/opencode/bank.js`) |
+| 4 | opencode | 5 | 0 (failed-tool field on `execute.after`, opencode smoke method), 2 (Unrouted, Dispatcher, Reply) |
+| 5 | pi + tool-call cap | 8 | 0 (`agent_id` from a Claude Code subagent, `agent_id` on opencode `execute.after` for a child session), 2 (Dispatcher, Reply, Check contract), 3 (`bank check` fixture rerun), 4 (`adapters.md`, `adapters/opencode/bank.js`) |
 
-Slices 3 and 4 run in parallel after slice 2. Before this level 1 is written, the proposal settles the opencode failed-call probe, the opencode smoke method, the `agent_id` probe and the cap design.
+Slices 0 and 1 run in parallel; slices 3 and 4 run in parallel after slice 2.
+Of the rerun's 8 open points, the four facts above are slice-0 probes; the four about the cap (where its guards live, its table and counters, the `SubagentHandback` exemption, the cap smoke case) are design and go to the proposal before this level 1 is written.
 
 ## Rejected
 
 - Purpose "a finished slice is never redone": it allows one task per slice and has no counter-force; each cut costs a planner, a review and a seam to keep identical.
 - Cutting at "more than one session can hold": not measurable before the work; replaced by `Estimate`.
-- Keeping the not-yet-plannable part rough: vague; an unsettled point goes back to the proposal.
+- Keeping the not-yet-plannable part rough: vague; a design choice goes to the proposal, a missing fact to a slice-0 probe.
+- Every open point back to the proposal: a proposal cannot reach every detail, and a probe needs no user decision (user 2026-11-07).
 - The predictive test "if this line were wrong, would another slice's plan change?": a reviewer without level-2 detail cannot check it; the four conditions are properties of the line.
 - At most 6 slices: a number with no reason behind it.
 - At most 160 lines: the 111-line guard v2 plan was under it and still full of level-2 detail.
 - A separate 6-task slice limit: no measurement behind it, and it differed from the 8-task flat-plan limit for the same format.
 - A `Files:` field per slice: pulls level 1 back to file level; a shared file is named as the reason of a `Blocked by`.
 - A dedicated level-1 reviewer agent: fixing the review brief is enough.
-- Ordering probe slices first: research belongs to the proposal.
 - A third cut reason "two unrelated results in one slice": a judgement call that splits off two-task slices; guard v2 slice 5 (pi + cap) is accepted as one slice.
