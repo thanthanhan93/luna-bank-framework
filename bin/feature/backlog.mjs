@@ -1,12 +1,10 @@
-// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs; handoff paths in bin/entity/handoff.mjs.
+// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, project } from '../infra/git.mjs';
-import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { claimKey, linkText, doneLine, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
-import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -89,13 +87,6 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   const prev = ownerOf(proj, a);
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
-  const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
-  const rmHandoff = () => {
-    const nm = handoffName(proj, hl, prev); // Handoff: line inside this project's handoff dir wins, else the claim branch
-    const h = handoffPath(proj, nm), hasH = nm && existsSync(h);
-    if (hasH) rmSync(h, { force: true });
-    return hasH;
-  };
   if (verb === 'release') {
     rmSync(c(a), { force: true });
     console.log(`released ${a}${prev ? ` (${prev})` : ''}`);
@@ -104,8 +95,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   if (verb === 'drop') {
     rmSync(p(a), { force: true });
     rmSync(c(a), { force: true });
-    const hasH = rmHandoff();
-    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}${hasH ? ' (handoff removed)' : ''}`);
+    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
     return 0;
   }
   if (verb === 'done') {
@@ -119,8 +109,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     renameSync(p(a), dest);
     if (ev) appendFileSync(dest, `\n${doneLine(ev, prev)}\n`); // after the move: never into the open item
     rmSync(c(a), { force: true });
-    const hasH = rmHandoff();
-    console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
+    console.log(`done ${a} -> ${rel}`);
     console.log(DONE_REMINDER);
     return 0;
   }

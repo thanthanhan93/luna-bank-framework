@@ -152,55 +152,26 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   assert.equal(dr.status, 0); assert.match(dr.stdout, /released do-x/);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.md')), true);
-  // drop deletes item, claim, handoff; guard applies
+  // drop deletes item and claim; guard applies
   run(bank, wt, 'backlog', 'claim', 'do-x');
-  put(bank, `work/bl1/handoff/${br}.md`, 'h\n');
   assert.equal(run(bank, wt2, 'backlog', 'drop', 'do-x').status, 1);
   const dd = run(bank, wt, 'backlog', 'drop', 'do-x');
   assert.equal(dd.status, 0); assert.match(dd.stdout, /dropped do-x/);
-  for (const f of ['backlog/do-x.md', 'backlog/do-x.claim', `handoff/${br}.md`]) assert.equal(existsSync(join(bank, 'work/bl1', f)), false);
+  for (const f of ['backlog/do-x.md', 'backlog/do-x.claim']) assert.equal(existsSync(join(bank, 'work/bl1', f)), false);
   put(bank, 'work/bl1/backlog/do-x.md', '# do x\n');
 
   // done moves to dated file and removes claim
   run(bank, wt, 'backlog', 'claim', 'do-x');
-  const cur = br;
-  put(bank, `work/bl1/handoff/${cur}.md`, 'h\n'); put(bank, 'work/bl1/handoff/keep-me.md', 'k\n');
   const today = localToday();
   const dn = run(bank, wt, 'backlog', 'done', 'do-x');
   const sameDay = localToday() === today; // local date rolled between calls: skip date-dependent assertions (flake)
   assert.equal(dn.status, 0); if (sameDay) assert.match(dn.stdout, new RegExp(`done do-x -> done/do-x-${today}\\.md`));
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
-  assert.equal(existsSync(join(bank, `work/bl1/handoff/${cur}.md`)), false); // owner's handoff removed
-  assert.equal(existsSync(join(bank, 'work/bl1/handoff/keep-me.md')), true); // others survive
 
-  // slash-branch claim: --force removes that branch's handoff
+  // slash-branch claim: --force done succeeds
   run(bank, repo, 'backlog', 'add', '--kind', 'fix', 'Sl', '--intent', 'x done'); put(bank, 'work/bl1/backlog/sl.claim', 'feat/x');
-  put(bank, 'work/bl1/handoff/feat/x.md', 'h\n');
   assert.equal(run(bank, repo, 'backlog', 'done', 'sl', '--force').status, 0);
-  assert.equal(existsSync(join(bank, 'work/bl1/handoff/feat/x.md')), false);
-
-  // Handoff: line wins over claim-branch name (done and drop); outside handoff dir deletes nothing; no line falls back to branch
-  const hf = (id, line) => { put(bank, `work/bl1/backlog/${id}.md`, `# ${id}\n${line}\n`); run(bank, wt, 'backlog', 'claim', id); };
-  hf('hd-a', 'Handoff: work/bl1/handoff/other-name.md'); put(bank, 'work/bl1/handoff/other-name.md', 'h\n'); put(bank, `work/bl1/handoff/${br}.md`, 'b\n');
-  const hdn = run(bank, wt, 'backlog', 'done', 'hd-a');
-  assert.equal(hdn.status, 0); assert.match(hdn.stdout, /\(handoff removed\)/);
-  assert.equal(existsSync(join(bank, 'work/bl1/handoff/other-name.md')), false);
-  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), true); // branch-named doc untouched when line names another
-  hf('hd-b', 'Handoff: work/bl1/handoff/drop-name.md'); put(bank, 'work/bl1/handoff/drop-name.md', 'h\n');
-  assert.equal(run(bank, wt, 'backlog', 'drop', 'hd-b').status, 0);
-  assert.equal(existsSync(join(bank, 'work/bl1/handoff/drop-name.md')), false);
-  for (const bad of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/handoff/../x.md', 'work/bl1/handoff/sub/x.md']) {
-    put(bank, 'knowledge/x.md', 'k\n'); put(bank, 'work/other/handoff/x.md', 'o\n'); put(bank, 'work/bl1/x.md', 'p\n'); put(bank, 'work/bl1/handoff/sub/x.md', 's\n');
-    hf('hd-c', `Handoff: ${bad}`);
-    assert.equal(run(bank, wt, 'backlog', 'done', 'hd-c').status, 0);
-    for (const k of ['knowledge/x.md', 'work/other/handoff/x.md', 'work/bl1/x.md', 'work/bl1/handoff/sub/x.md']) assert.equal(existsSync(join(bank, k)), true, `${bad} deleted ${k}`);
-    assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false); // fell back to branch name
-    put(bank, `work/bl1/handoff/${br}.md`, 'b\n'); rmSync(join(bank, `work/bl1/backlog/done/hd-c-${today}.md`), { force: true }); // reset
-  }
-  hf('hd-d', 'no handoff line'); // fallback: branch name
-  assert.equal(run(bank, wt, 'backlog', 'done', 'hd-d').status, 0);
-  assert.equal(existsSync(join(bank, `work/bl1/handoff/${br}.md`)), false);
 
   // done again same day same id -> exit 2 no overwrite
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
@@ -515,4 +486,18 @@ test('backlog done --evidence: odd paths pass through; missing value exits 2 and
   }
   assert.equal(run(bank, repo, 'backlog', 'done', 'tw', '--evidence', 'one.md', '--evidence', 'two.md', '--project', 'de3').status, 0);
   assert.match(rd('tw-'), /^Done: one\.md$/m);
+});
+
+test('backlog drop and done leave work/<p>/handoff/ untouched', () => {
+  const bank = tmp(), repo = mkrepo('hd1'), wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-hd');
+  put(bank, 'work/hd1/backlog/a-one.md', '# A\nIntent: x done\nTodo:\n');
+  put(bank, 'work/hd1/backlog/b-two.md', '# B\nIntent: x done\nHandoff: work/hd1/handoff/b.md\nTodo:\n');
+  put(bank, 'work/hd1/handoff/feat-hd.md', 'h\n'); put(bank, 'work/hd1/handoff/b.md', 'h\n');
+  assert.equal(run(bank, wt, 'backlog', 'claim', 'a-one', '--project', 'hd1').status, 0);
+  const d = run(bank, wt, 'backlog', 'drop', 'a-one', '--project', 'hd1');
+  assert.doesNotMatch(d.stdout, /handoff/);
+  const dn = run(bank, wt, 'backlog', 'done', 'b-two', '--project', 'hd1');
+  assert.doesNotMatch(dn.stdout, /handoff/);
+  for (const f of ['feat-hd.md', 'b.md']) assert.equal(existsSync(join(bank, 'work/hd1/handoff', f)), true, f);
 });

@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4cb3bbd24c7d6cc04764e6169074b8c17f57568c"
+      "revision": "3e1c2bb0c60f6263b8bce09fdae4da9a481b2182"
     },
     "legend": {
       "entries": {
@@ -853,31 +853,12 @@
       ]
     },
     {
-      "id": "bin_entity_handoff_mjs",
-      "type": "cloud",
-      "label": "handoff.mjs",
-      "sublabel": "owns handoff doc path…",
-      "pos": [
-        718,
-        690
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/entity/handoff.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_entity_layers_mjs",
       "type": "cloud",
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        944,
+        718,
         690
       ],
       "size": [
@@ -896,8 +877,8 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        40,
-        740
+        944,
+        690
       ],
       "size": [
         214,
@@ -915,7 +896,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        266,
+        40,
         740
       ],
       "size": [
@@ -934,7 +915,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        492,
+        266,
         740
       ],
       "size": [
@@ -953,7 +934,7 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        718,
+        492,
         740
       ],
       "size": [
@@ -972,7 +953,7 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        944,
+        718,
         740
       ],
       "size": [
@@ -991,8 +972,8 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        40,
-        790
+        944,
+        740
       ],
       "size": [
         214,
@@ -1010,7 +991,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        266,
+        40,
         790
       ],
       "size": [
@@ -1029,7 +1010,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
+        266,
         790
       ],
       "size": [
@@ -1048,7 +1029,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
+        492,
         790
       ],
       "size": [
@@ -1391,7 +1372,6 @@
         "bin_entity_guard_signal_mjs",
         "bin_entity_guard_view_mjs",
         "bin_entity_guard_mjs",
-        "bin_entity_handoff_mjs",
         "bin_entity_layers_mjs",
         "bin_entity_ledger_mjs",
         "bin_entity_log_list_mjs",
