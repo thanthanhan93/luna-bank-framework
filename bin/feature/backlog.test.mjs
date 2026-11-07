@@ -481,3 +481,38 @@ test('backlog add: a title starting with a kind word keeps it in the slug', () =
   const bank = tmp(), repo = mkrepo('ak2');
   assert.equal(run(bank, repo, 'backlog', 'add', 'fix the thing', '--kind', 'fix', '--intent', 'x done').stdout.trim(), 'fix-the-thing');
 });
+
+test('backlog done --evidence: writes the Done: line, with the branch when linked', () => {
+  const bank = tmp(), repo = mkrepo('de1'), wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-de');
+  put(bank, 'work/de1/backlog/linked-one.md', '# L\nIntent: x done\nTodo:\n');
+  put(bank, 'work/de1/backlog/free-one.md', '# F\nIntent: x done\nTodo:\n');
+  assert.equal(run(bank, wt, 'backlog', 'claim', 'linked-one', '--project', 'de1').status, 0);
+  assert.equal(run(bank, wt, 'backlog', 'done', 'linked-one', '--evidence', 'docs/x.md', '--project', 'de1').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'done', 'free-one', '--evidence', 'docs/y.md', '--project', 'de1').status, 0);
+  const dir = join(bank, 'work/de1/backlog/done'), rd = p => readFileSync(join(dir, readdirSync(dir).find(n => n.startsWith(p))), 'utf8');
+  assert.match(rd('linked-one-'), /^Done: docs\/x\.md, branch feat-de$/m);
+  assert.match(rd('free-one-'), /^Done: docs\/y\.md$/m);
+});
+test('backlog done without --evidence still moves the item and writes no Done: line', () => {
+  const bank = tmp(), repo = mkrepo('de2');
+  put(bank, 'work/de2/backlog/plain.md', '# P\nIntent: x done\nTodo:\n');
+  assert.equal(run(bank, repo, 'backlog', 'done', 'plain', '--project', 'de2').status, 0);
+  const dir = join(bank, 'work/de2/backlog/done');
+  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^Done:/m);
+});
+test('backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins', () => {
+  const bank = tmp(), repo = mkrepo('de3');
+  for (const id of ['sp', 'no', 'tw']) put(bank, `work/de3/backlog/${id}.md`, '# T\nIntent: x done\nTodo:\n');
+  const dir = join(bank, 'work/de3/backlog/done'), rd = p => readFileSync(join(dir, readdirSync(dir).find(n => n.startsWith(p))), 'utf8');
+  assert.equal(run(bank, repo, 'backlog', 'done', 'sp', '--evidence', 'my docs/a, b.md', '--project', 'de3').status, 0);
+  assert.match(rd('sp-'), /^Done: my docs\/a, b\.md$/m);
+  for (const argv of [['--evidence'], ['--evidence', '--force'], ['--evidence', '--docs/x.md']]) {
+    const r = run(bank, repo, 'backlog', 'done', 'no', ...argv, '--project', 'de3');
+    assert.equal(r.status, 2, argv.join(' '));
+    assert.match(r.stderr, /bank: backlog done: --evidence needs a path/);
+    assert.ok(existsSync(join(bank, 'work/de3/backlog/no.md')));
+  }
+  assert.equal(run(bank, repo, 'backlog', 'done', 'tw', '--evidence', 'one.md', '--evidence', 'two.md', '--project', 'de3').status, 0);
+  assert.match(rd('tw-'), /^Done: one\.md$/m);
+});

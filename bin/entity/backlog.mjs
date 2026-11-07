@@ -33,6 +33,8 @@ export const closedTargets = (p, todos) => {
 };
 // Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only; a legacy one-line link still resolves.
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
+// Done line (seam `Done line`, evidence form): `Done: <evidence>[, branch <branch>]`, no trailing newline; sync writes `Done: PR <n> merged <date>, branch <branch>`.
+export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
 export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
 // id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {

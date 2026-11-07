@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -80,4 +80,10 @@ test('parentOf: trailing spaces, CRLF, empty body and a valueless Parent: line',
   assert.equal(parentOf({ body: '' }), null);
   assert.equal(parentOf({ body: '# T\nParent:\nTodo:\n' }), null);
   assert.equal(parentOf({ body: '# T\nParent:   \nTodo:\n' }), null);
+});
+
+test('doneLine: evidence, plus the branch when given', () => {
+  assert.equal(doneLine('docs/x.md'), 'Done: docs/x.md');
+  assert.equal(doneLine('docs/x.md', ''), 'Done: docs/x.md');
+  assert.equal(doneLine('docs/x.md', 'feat-de'), 'Done: docs/x.md, branch feat-de');
 });

@@ -1,11 +1,11 @@
 // backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs; handoff paths in bin/entity/handoff.mjs.
-import { existsSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, project } from '../infra/git.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
+import { claimKey, linkText, doneLine, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
@@ -17,7 +17,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (['--id', '--source', '--intent', '--kind', '--parent'].includes(args[i])) i++; continue; }
+    if (args[i].startsWith('--')) { if (['--id', '--source', '--intent', '--kind', '--parent', '--evidence'].includes(args[i])) i++; continue; }
     positional.push(args[i]);
   }
   const a = positional[0];
@@ -110,11 +110,14 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (verb === 'done') {
     const id = a;
+    const ev = flag('--evidence'); // first --evidence wins; a value starting with -- is a flag, not a path
+    if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
     const date = today();
     const rel = join('done', `${id}-${date}.md`), dest = join(d, rel);
     if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);
+    if (ev) appendFileSync(dest, `\n${doneLine(ev, prev)}\n`); // after the move: never into the open item
     rmSync(c(a), { force: true });
     const hasH = rmHandoff();
     console.log(`done ${a} -> ${rel}${hasH ? ' (handoff removed)' : ''}`);
