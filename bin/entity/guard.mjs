@@ -1,4 +1,4 @@
-// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version) and of the event and effect names.
+// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version) and of the cell map (the routed moment and effect pairs) and the effect names.
 import { join } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -7,14 +7,17 @@ import { dirs } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
-export const MOMENT_OF = { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', Stop: 'turn-end', PreCompact: 'pre-compact' };
-export const EVENTS = Object.values(MOMENT_OF);
+export const CELLS = { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'] };
+export const UNROUTED = [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }];
+export const MOMENT_OF = { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact' };
+export const EVENTS = Object.keys(CELLS);
 export const CLIS = ['claude', 'opencode', 'pi'];
 export const CHECK_FILE = 'check.mjs';
 export const GUARD_ID_MAX = 60;
 export const GUARD_ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const MATCH_KEYS = ['match-tool', 'match-path', 'match-command', 'match-content'];
-export const EFFECTS = ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'replace'];
+export const EFFECTS = ['block', 'inject'];
+export const GUARD_BODY_MAX = 2000;
 export const guardsDir = (bank = BANK) => join(bank, 'guards');
 export const declVersion = raw => createHash('sha256').update(String(raw).replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
 

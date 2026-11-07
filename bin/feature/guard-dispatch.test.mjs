@@ -127,19 +127,6 @@ T('dispatch: several inject guards join into one reply with every id', async () 
 
 const stop = (bank, extra) => go(bank, { event: STOP, args: { moment: 'turn-end' }, ...extra });
 
-T('dispatch: an inject with no direct channel queues for the next prompt-submit', async () => {
-  const bank = mkbank();
-  addGuard(bank, 'g', { event: 'turn-end', effect: 'inject' }, 'later é', TRUE);
-  const r1 = await stop(bank);
-  assert.equal(r1.reply, null);
-  const pending = readSignals(bank).find(x => x.guard === 'g' && x.kind === 'pending');
-  assert.equal(pending?.effect, 'inject');
-  const r2 = await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } });
-  assert.match(r2.reply.hookSpecificOutput.additionalContext, /later é/);
-  assert.ok(readSignals(bank).some(x => x.guard === 'g' && x.kind === 'delivered' && x.effect === 'inject'));
-  assert.deepEqual(await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } }), { reply: null, wrote: false });
-});
-
 T('dispatch: an inject on a CLI with no prompt channel records no-channel', async () => {
   const bank = mkbank();
   addGuard(bank, 'g', { event: 'before-tool', effect: 'inject', 'match-tool': 'Bash', cli: '[opencode]' }, 'later', TRUE);

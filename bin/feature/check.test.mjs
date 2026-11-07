@@ -522,7 +522,7 @@ test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
 
 // GUARD.md lint (guards layer: in LAYERS, not in CONTEXT_LAYERS)
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
-const WARN_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
+const BAD_CELL_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
 const guard = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
 
 test('check: a valid guard passes and the context size loop ignores the guards layer', () => {
@@ -567,12 +567,12 @@ test('check: empty GUARD.md is reported, no crash', () => {
   assert.match(r.stdout, /^guards\/global\/g1: /m);
 });
 
-test('check: a lint warning prints as a warn line and keeps exit 0', () => {
+test('check: a pair outside CELLS prints as an error line and exits 1', () => {
   const bank = tmp();
-  guard(bank, 'global', 'g1', WARN_DECL);
+  guard(bank, 'global', 'g1', BAD_CELL_DECL);
   const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /^warn: guards\/global\/g1: /m);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: before-tool inject is not a routed cell/m);
 });
 
 test('check: .removed folders are not linted', () => {
@@ -610,7 +610,7 @@ test('check ok with no guards dir', () => {
 });
 
 // Dispatcher absence (guards.md:64) and unowned hooks (guards.md:121)
-const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', 'effect: inject', ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
+const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', `effect: ${o.effect ?? 'block'}`, ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
 const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
 const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
 const settings = (home, rel, obj) => put(home, rel, JSON.stringify(obj));

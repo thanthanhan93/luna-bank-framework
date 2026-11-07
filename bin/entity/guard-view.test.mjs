@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkbank, putGuard, putSignals } from '../testkit.mjs';
-import { readGuards, EFFECTS } from './guard.mjs';
+import { readGuards } from './guard.mjs';
 import { readSignals } from './guard-signal.mjs';
 import { today } from '../infra/time.mjs';
 import { SILENT, eventsOf, clisOf, findGuard, tally, byVersion } from './guard-view.mjs';
@@ -16,10 +16,8 @@ const at = min => new Date(NOW.getTime() + min * 60000);
 const bank = () => mkbank();
 const rec = (guard, kind, extra = {}) => ({ guard, version: 'v1', kind, ...extra });
 
-test('SILENT: every silent effect is a declared effect', () => {
-  const declared = Array.isArray(EFFECTS) ? EFFECTS : Object.keys(EFFECTS);
+test('SILENT: the silent effects', () => {
   assert.deepEqual(SILENT, ['snapshot', 'fix', 'rewrite']);
-  for (const e of SILENT) assert.ok(declared.includes(e), e);
 });
 
 test('eventsOf and clisOf: string, list, absent', () => {

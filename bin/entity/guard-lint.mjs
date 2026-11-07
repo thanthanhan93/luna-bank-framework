@@ -1,12 +1,11 @@
 // Guard lint: the one owner of the GUARD.md lint messages. Used by: bank check.
 import { basename } from 'node:path';
-import { EVENTS, EFFECTS, CLIS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX } from './guard.mjs';
+import { CELLS, EVENTS, EFFECTS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX, GUARD_BODY_MAX } from './guard.mjs';
 import { fieldProblems } from './note.mjs';
 import { hasMatch } from './guard-match.mjs';
-import { effectPath, DISABLED_EFFECTS } from './guard-effects.mjs';
 import { DATE_RE } from '../infra/time.mjs';
 
-const REQUIRED = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
+const REQUIRED = ['id', 'behaviour', 'fact', 'source', 'created', 'event', 'effect'];
 const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
 
 function checkWitnessLine(line) {
@@ -52,9 +51,6 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   }
   if (fm.created && !DATE_RE.test(String(fm.created))) bad.push(P(`created '${fm.created}' must be YYYY-MM-DD`));
 
-  const raw = list(fm.effect);
-  for (const e of raw) if (DISABLED_EFFECTS.includes(e)) bad.push(P(`effect '${e}' is disabled; kept effects: block, inject`));
-
   const names = (key, known) => {
     const vs = list(fm[key]);
     if (Array.isArray(fm[key]) && vs.length === 0) bad.push(P(`${key} list is empty`));
@@ -63,8 +59,7 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   };
   const events = names('event', EVENTS);
   const effects = names('effect', EFFECTS);
-  const cliList = names('cli', CLIS);
-  const clis = fm.cli == null || fm.cli === '' ? CLIS : cliList;
+  if (list(fm.effect).length > 1) bad.push(P(`more than one effect (${list(fm.effect).join(', ')}); a guard has exactly one`));
 
   for (const k of Object.keys(fm)) if (k.startsWith('match') && !MATCH_KEYS.includes(k)) bad.push(P(`unknown match key '${k}'`));
   for (const k of ['match-command', 'match-content']) {
@@ -76,23 +71,12 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
 
   for (const event of events) {
     for (const effect of effects) {
-      if (DISABLED_EFFECTS.includes(effect)) continue;
-      if (!clis.length) continue;
-      // inject on a CLI with a prompt-submit route queues there instead of having no path.
-      const queues = c => effect === 'inject' && effectPath('prompt-submit', 'inject', c) !== 'none';
-      const paths = clis.map(c => (effectPath(event, effect, c) === 'none' && queues(c)) ? 'queued' : effectPath(event, effect, c));
-      if (paths.every(p => p === 'none')) {
-        bad.push(P(`${event} ${effect} has no path on any targeted CLI (${clis.join(', ')})`));
-        continue;
-      }
-      clis.forEach((c, i) => {
-        if (paths[i] === 'none') warn.push(P(`${event} ${effect} has no path on ${c}; the guard does not run there`));
-        if (paths[i] === 'queued') warn.push(P(`inject is queued on ${c}, delivered at the next prompt-submit`));
-        if (paths[i] === 'late') warn.push(P(`${event} ${effect} arrives after the action, cannot prevent it (${c})`));
-      });
+      if (!CELLS[event].includes(effect)) bad.push(P(`${event} ${effect} is not a routed cell`));
     }
   }
 
-  if (!String(body ?? '').trim()) bad.push(P('message body is empty'));
+  const text = String(body ?? '').trim();
+  if (!text) bad.push(P('message body is empty'));
+  else if (text.length > GUARD_BODY_MAX) bad.push(P(`message body is over ${GUARD_BODY_MAX} characters`));
   return { bad, warn };
 }

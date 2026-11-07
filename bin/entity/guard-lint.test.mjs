@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EVENTS } from './guard.mjs';
 import * as lint from './guard-lint.mjs';
 import { guardProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
 const R = 'guards/global/no-force-push';
-const ok = (o = {}) => ({ id: 'no-force-push', behaviour: 'no force push', fact: 'push command', parent: 'bug', source: 'user order', created: today(), event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force', ...o });
+const ok = (o = {}) => ({ id: 'no-force-push', behaviour: 'no force push', fact: 'push command', source: 'user order', created: today(), event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force', ...o });
 const P = (fm, body = 'Do not force push.\n', hasCheck = false) => guardProblems(R, fm, body, hasCheck);
 const noMatch = o => { const fm = ok(o); delete fm['match-command']; return fm; };
 
@@ -19,8 +18,8 @@ test('guardProblems: no frontmatter is one problem and nothing else', () => {
 });
 
 test('guardProblems: each missing field is named in table order', () => {
-  const fields = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
-  assert.deepEqual(P({}).bad.slice(0, 8), fields.map(f => `${R}: missing frontmatter field '${f}'`));
+  const fields = ['id', 'behaviour', 'fact', 'source', 'created', 'event', 'effect'];
+  assert.deepEqual(P({}).bad.slice(0, 7), fields.map(f => `${R}: missing frontmatter field '${f}'`));
 });
 
 test('guardProblems: id must equal the folder name, be a slug and fit the length cap', () => {
@@ -37,22 +36,19 @@ test('guardProblems: created must be YYYY-MM-DD', () => {
   }
 });
 
-test('guardProblems: unknown event, effect and cli values are named', () => {
+test('guardProblems: unknown event and effect values are named', () => {
   assert.deepEqual(P(ok({ event: 'startup' })).bad, [`${R}: unknown event 'startup'`]);
   assert.deepEqual(P(ok({ effect: 'explode' })).bad, [`${R}: unknown effect 'explode'`]);
-  assert.deepEqual(P(ok({ cli: 'vim' })).bad, [`${R}: unknown cli 'vim'`]);
 });
 
-test('guardProblems: empty event, effect or cli list is a problem', () => {
+test('guardProblems: empty event or effect list is a problem', () => {
   assert.deepEqual(P(ok({ event: [] })).bad, [`${R}: event list is empty`]);
   assert.deepEqual(P(ok({ effect: [] })).bad, [`${R}: effect list is empty`]);
-  assert.deepEqual(P(ok({ cli: [] })).bad, [`${R}: cli list is empty`]);
 });
 
 test('guardProblems: event and effect lists are accepted', () => {
-  const r = P(ok({ event: ['before-tool', 'after-tool'], effect: ['block'] }), 'x\n', true);
+  const r = P(ok({ event: ['before-tool'], effect: ['block'] }), 'x\n', true);
   assert.deepEqual(r.bad, []);
-  assert.ok(r.warn.includes(`${R}: after-tool block arrives after the action, cannot prevent it (claude)`));
 });
 
 test('guardProblems: neither match nor check.mjs is rejected, either one alone passes', () => {
@@ -72,67 +68,32 @@ test('guardProblems: a key starting match that is not a match key is rejected', 
   assert.deepEqual(P(ok({ 'match-foo': 'x' })).bad, [`${R}: unknown match key 'match-foo'`]);
 });
 
-test('guardProblems: a disabled effect is bad, same message for each disabled effect', () => {
-  assert.deepEqual(P(ok({ effect: 'fix' })).bad, [`${R}: effect 'fix' is disabled; kept effects: block, inject`]);
-  assert.deepEqual(P(ok({ effect: ['ask', 'snapshot'] })).bad, [
-    `${R}: effect 'ask' is disabled; kept effects: block, inject`,
-    `${R}: effect 'snapshot' is disabled; kept effects: block, inject`,
-  ]);
+test('guardProblems: ask, rewrite, snapshot, fix, continue and replace are unknown effects', () => {
+  for (const effect of ['ask', 'rewrite', 'snapshot', 'fix', 'continue', 'replace'])
+    assert.deepEqual(P(ok({ effect })).bad, [`${R}: unknown effect '${effect}'`]);
 });
 
-test('guardProblems: disabled check reads raw effect values before the known-name check', () => {
-  assert.deepEqual(P(ok({ effect: ['fix', 'explode'] })).bad, [
-    `${R}: effect 'fix' is disabled; kept effects: block, inject`,
-    `${R}: unknown effect 'explode'`,
-  ]);
+test('guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject)', () => {
+  for (const [event, effect] of [['before-tool', 'inject'], ['after-tool', 'block'], ['pre-compact', 'inject']])
+    assert.deepEqual(P(ok({ event, effect })).bad, [`${R}: ${event} ${effect} is not a routed cell`]);
 });
 
-test('guardProblems: pair with no path on any targeted CLI is bad', () => {
-  const r = P(ok({ event: 'prompt-submit', effect: 'block', cli: ['opencode'] }));
-  assert.deepEqual(r.bad, [`${R}: prompt-submit block has no path on any targeted CLI (opencode)`]);
-  assert.deepEqual(r.warn, []);
+test('guardProblems: every CELLS pair is accepted with no warn', () => {
+  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject'], ['pre-compact', 'block']])
+    assert.deepEqual(P(ok({ event, effect })), { bad: [], warn: [] });
 });
 
-test('guardProblems: pair that only some targeted CLIs lack is a warn per CLI', () => {
-  const r = P(ok({ event: 'pre-compact', effect: 'block' }));
-  assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.warn, [`${R}: pre-compact block has no path on opencode; the guard does not run there`]);
+test('guardProblems: more than one effect is bad even when each pair is a cell', () => {
+  assert.deepEqual(P(ok({ event: 'prompt-submit', effect: ['block', 'inject'] })).bad, [`${R}: more than one effect (block, inject); a guard has exactly one`]);
 });
 
-test('guardProblems: opencode after-tool inject warns it has no path; opencode before-tool block does not', () => {
-  const r = P(ok({ event: 'after-tool', effect: 'inject' }));
-  assert.deepEqual(r.bad, []);
-  assert.ok(r.warn.includes(`${R}: after-tool inject has no path on opencode; the guard does not run there`), r.warn.join('\n'));
-  assert.deepEqual(P(ok({ cli: ['opencode'] })), { bad: [], warn: [] });
-  assert.deepEqual(P(ok({ event: 'after-tool', effect: 'inject', cli: ['opencode'] })).bad, [`${R}: after-tool inject has no path on any targeted CLI (opencode)`]);
+test('guardProblems: body over 2000 chars is bad, 2000 passes', () => {
+  assert.deepEqual(P(ok(), 'x'.repeat(2000)).bad, []);
+  assert.deepEqual(P(ok(), 'x'.repeat(2001)).bad, [`${R}: message body is over 2000 characters`]);
 });
 
-test('guardProblems: inject with no path on a queueing CLI warns it is delivered at the next prompt-submit', () => {
-  for (const cli of ['claude', 'pi']) {
-    const r = P(ok({ event: 'turn-end', effect: 'inject', cli: [cli] }));
-    assert.deepEqual(r, { bad: [], warn: [`${R}: inject is queued on ${cli}, delivered at the next prompt-submit`] });
-  }
-});
-
-test('guardProblems: inject on opencode has no path on any targeted CLI at any moment', () => {
-  for (const event of EVENTS) {
-    assert.deepEqual(P(ok({ event, effect: 'inject', cli: ['opencode'] })).bad, [`${R}: ${event} inject has no path on any targeted CLI (opencode)`]);
-  }
-});
-
-test('guardProblems: before-tool inject warns it arrives after the action, queues on pi, and opencode has no path', () => {
-  const r = P(ok({ effect: 'inject' }));
-  assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.warn, [
-    `${R}: before-tool inject arrives after the action, cannot prevent it (claude)`,
-    `${R}: before-tool inject has no path on opencode; the guard does not run there`,
-    `${R}: inject is queued on pi, delivered at the next prompt-submit`,
-  ]);
-});
-
-test('guardProblems: after-tool block warns it arrives after the action', () => {
-  const r = P(ok({ event: 'after-tool', cli: ['claude'] }));
-  assert.deepEqual(r, { bad: [], warn: [`${R}: after-tool block arrives after the action, cannot prevent it (claude)`] });
+test('guardProblems: parent, cli and false-positive are not read', () => {
+  assert.deepEqual(P(ok({ parent: 'bug', cli: ['vim'], 'false-positive': 'rare' })), { bad: [], warn: [] });
 });
 
 test('guardProblems: empty or blank message is a problem', () => {
@@ -146,10 +107,9 @@ test('guardProblems: message with quotes, newlines and unicode is accepted', () 
 });
 
 test('guardProblems: problem order is stable', () => {
-  const r = P(noMatch({ created: 'x', cli: 'vim' }), '');
+  const r = P(noMatch({ created: 'x' }), '');
   assert.deepEqual(r.bad, [
     `${R}: created 'x' must be YYYY-MM-DD`,
-    `${R}: unknown cli 'vim'`,
     `${R}: neither a match key nor check.mjs`,
     `${R}: message body is empty`,
   ]);

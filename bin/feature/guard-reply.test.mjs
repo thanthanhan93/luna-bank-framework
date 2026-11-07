@@ -5,8 +5,8 @@ import { composeReply } from './guard-reply.mjs';
 import * as replyModule from './guard-reply.mjs';
 
 const f = (id, effect, message = 'm', extra = {}) => ({ id, effect, message, ...extra });
-const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'turn-end', 'pre-compact'];
-const EVENT = { 'prompt-submit': 'UserPromptSubmit', 'before-tool': 'PreToolUse', 'after-tool': 'PostToolUse', 'turn-end': 'Stop', 'pre-compact': 'PreCompact' };
+const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact'];
+const EVENT = { 'prompt-submit': 'UserPromptSubmit', 'before-tool': 'PreToolUse', 'after-tool': 'PostToolUse', 'pre-compact': 'PreCompact' };
 const deepFreeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deepFreeze); Object.freeze(o); } return o; };
 
 test('SILENT_EFFECTS and REPLY_EFFECTS exports are removed', () => {
@@ -14,7 +14,7 @@ test('SILENT_EFFECTS and REPLY_EFFECTS exports are removed', () => {
   assert.equal(replyModule.SILENT_EFFECTS, undefined);
 });
 
-test('MOMENT_OF values are exactly the five moments the composer knows', () => {
+test('MOMENT_OF values are exactly the four moments the composer knows', () => {
   assert.deepEqual(Object.values(MOMENT_OF).sort(), [...MOMENTS].sort());
 });
 
