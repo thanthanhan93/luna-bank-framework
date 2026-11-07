@@ -38,7 +38,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 ## Done
 
 - Tests and checks pass; PR open; after it opened, review the PR diff once as step 5 does, fix real defects, `git fetch`, merge `origin/main`, re-run step 4, `git push` to the PR branch (update the PR body when the diff changed or a finding goes there); no second review.
-- A task needing more than 3 fix calls for its own tests and checks (review-round fixes excluded): final report, stop.
+- A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
 
 ## Still asks
