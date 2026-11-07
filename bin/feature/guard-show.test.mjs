@@ -20,14 +20,14 @@ async function capture(fn) {
     return { code, out: out.join('\n'), err: err.join('\n') };
   } finally { console.log = log; console.error = error; }
 }
-const show = (b, id, recs = []) => showLines(readGuards(b).find(g => g.id === id), recs, { bank: b, home: tmp() });
+const show = (b, id, recs = []) => showLines(readGuards(b).find(g => g.id === id), recs);
 
-test('show: prints the full block in order: id, scope, behaviour, witness, parent, event, fact, effect, created, version, counts, coverage, message', async () => {
+test('show: prints the block in order: id, scope, behaviour, witness, event, fact, effect, created, version, tests, counts, message', async () => {
   const b = mkbank();
-  putGuard(b, 'global', 'alpha', { fm: { fact: 'a fact', parent: 'bug', source: '[one, two]', event: '[before-tool, after-tool]', effect: 'inject', 'false-positive': 'rare' }, body: 'the message', fixtures: { a: {}, b: {} } });
+  putGuard(b, 'global', 'alpha', { fm: { fact: 'a fact', source: '[one, two]', event: '[before-tool, after-tool]', effect: 'inject' }, body: 'the message', fixtures: { a: {}, b: {} } });
   await putSignals(b, 'global', [sig('alpha', 'run'), sig('alpha', 'fire')], { now: NOW });
   const lines = await show(b, 'alpha', readSignals(b));
-  const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'parent:', 'event:', 'fact:', 'effect:', 'agent sees fire:', 'cli:', 'created:', 'version:', 'false-positive:', 'tests:', 'counts (all versions):', 'counts v', 'coverage claude:', 'coverage opencode:', 'coverage pi:', 'parent coverage:', 'message:'];
+  const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'event:', 'fact:', 'effect:', 'agent sees fire:', 'cli:', 'created:', 'version:', 'tests:', 'counts (all versions):', 'counts v', 'message:'];
   const at = keys.map(k => lines.findIndex(l => l.startsWith(k)));
   assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((k, i) => at[i] < 0)));
   assert.deepEqual([...at].sort((x, y) => x - y), at);
@@ -50,7 +50,7 @@ test('show: counts are split by declaration version and the current one is marke
     { guard: 'alpha', version: 'aaaaaaaa', kind: 'fire', ts: '2026-11-01T00:00:01.000Z' },
     { guard: 'alpha', version: g.version, kind: 'run', ts: '2026-11-02T00:00:00.000Z' },
   ];
-  const lines = await showLines(g, recs, { bank: b, home: tmp() });
+  const lines = await showLines(g, recs);
   assert.ok(lines.includes('counts (all versions): runs=2 fires=1 errors=0 caps=0 pending=0 delivered=0'));
   const v = lines.filter(l => l.startsWith('counts v'));
   assert.equal(v.length, 2);
@@ -58,17 +58,12 @@ test('show: counts are split by declaration version and the current one is marke
   assert.ok(v[1].startsWith(`counts v${g.version} (current): runs=1 fires=0`), v[1]);
 });
 
-test('show: per-CLI coverage lines for claude, opencode and pi', async () => {
+test('show: no parent, false-positive or coverage output, cli line kept', async () => {
   const b = mkbank();
-  putGuard(b, 'global', 'alpha', { fm: { cli: '[claude]', parent: 'bug' } });
+  putGuard(b, 'global', 'alpha', { fm: { cli: '[claude]', parent: 'bug', 'false-positive': 'rare' } });
   const lines = await show(b, 'alpha');
   assert.ok(lines.includes('cli: claude'));
-  assert.ok(lines.includes('coverage claude: runs'));
-  const oc = lines.find(l => l.startsWith('coverage opencode:')), pi = lines.find(l => l.startsWith('coverage pi:'));
-  for (const [l, c] of [[oc, 'opencode'], [pi, 'pi']]) {
-    assert.ok(l.includes('does not run'), l);
-    assert.ok(l.includes(`uncovered on ${c}`) || l.includes('parent text covers'), l);
-  }
+  assert.ok(!lines.some(l => /^(parent|false-positive|coverage|parent coverage)\b/.test(l)), lines.join('\n'));
 });
 
 test('show: a silent guard prints agent sees fire: no, the message and changed/failed counts', async () => {
