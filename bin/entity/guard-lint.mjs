@@ -1,12 +1,10 @@
-// Guard lint: the one owner of the GUARD.md lint messages. Forwards effectPath from guard-effects.mjs (the one owner of the effect delivery table) - the named forwarding point guard-view.mjs imports through. Used by: bank check, guard add.
+// Guard lint: the one owner of the GUARD.md lint messages. Used by: bank check.
 import { basename } from 'node:path';
 import { EVENTS, EFFECTS, CLIS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX } from './guard.mjs';
 import { fieldProblems } from './note.mjs';
 import { hasMatch } from './guard-match.mjs';
 import { effectPath, DISABLED_EFFECTS } from './guard-effects.mjs';
 import { DATE_RE } from '../infra/time.mjs';
-
-export { effectPath };
 
 const REQUIRED = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
 const list = v => v == null || v === '' ? [] : [].concat(v).map(String);

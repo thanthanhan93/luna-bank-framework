@@ -176,3 +176,7 @@ test('witnessProblem: orders and quoted lessons are witnesses, the rest are not'
   for (const s of ['', 'n/a', 'CORRECTS: "x"', 'Lessons: no quote here', 'Failures: CORRECTS "x"', undefined]) assert.notEqual(lint.witnessProblem(s), '', String(s));
   for (const s of ['user order', 'User order: "x"', 'Lessons: user said "run tests first"', 'Failures: user: “curly quote”', ['Lessons:', '"q"']]) assert.equal(lint.witnessProblem(s), '', String(s));
 });
+
+test('guard-lint no longer forwards effectPath', () => {
+  assert.equal(lint.effectPath, undefined);
+});
