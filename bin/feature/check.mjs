@@ -160,8 +160,12 @@ export function checkData() {
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
-  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) {
-    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
+  for (const g of readGuards(BANK)) if (skillScopes.includes(g.scope)) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
+    const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
+    if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));
+    if (existsSync(fx)) for (const f of readdirSync(fx).filter(f => f.endsWith('.json')).sort()) scan(`${rel}/fixtures/${f}`, load2(join(fx, f)));
   }
   // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;
   // parseLedgerLines is pure so check may call it). Secret scan stays on the raw lines.

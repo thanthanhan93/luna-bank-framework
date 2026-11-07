@@ -609,6 +609,26 @@ test('check: flags a secret in GUARD.md without echoing it', () => {
   assert.doesNotMatch(r.stdout, /AKIAABCD/);
 });
 
+test('check: flags a secret in a guard check.mjs without echoing it', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  guard(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/check.mjs', `export default () => '${key}';\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /guards\/global\/g1\/check\.mjs:1: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
+test('check: flags a secret in a guard fixture without echoing it', () => {
+  const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+  guard(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/fixtures/f.json', `{"expect":"fire","event":{"x":"${key}"}}\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /guards\/global\/g1\/fixtures\/f\.json:1: possible secret \(aws key\)/);
+  assert.doesNotMatch(r.stdout, /AKIAABCD/);
+});
+
 test('check ok with no guards dir', () => {
   const bank = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
