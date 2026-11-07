@@ -20,12 +20,14 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
-| backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done` | yes | yes |
+| backlog & claims | `work/<project>/backlog/<id>.md`, atomic `.claim` per branch; `backlog list\|add\|claim\|release\|drop\|done\|rename` | yes | yes |
+| `context off\|on\|status` | switch SessionStart output blocks on or off; `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
 | `context-check` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
 | **Session end: capture** | | | |
+| `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
 | `/handoff` | handoff doc to bank `work/<project>/handoff/<branch>.md`, linked from claimed item | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |

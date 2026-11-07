@@ -1,7 +1,144 @@
 # Changelog
-<!-- covered through: 59023af -->
+<!-- covered through: cfa05b0 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-11-07 · guard subagent-start
+### Added
+- guard: sixth cell, subagent-start inject, runs on the SubagentStart hook (7a8690f)
+- opencode: subagent-start inject on a child session's first context call (fd04d64)
+
+## 2026-11-07 · tool-cap guards
+### Added
+- guard: `tool-cap-block` blocks a tool call at the per-type cap, `tool-cap-warn` injects a warning at 80 percent, per agent_id; curate-writer cap 100 (24ce62c, 729ab87, 100f96c)
+- opencode: after-tool inject and prompt-submit block/inject now route through `execute.after` and `session.hook('prompt')`; child sessions send `agent_id` and `agent_type` (b620bed, 086e855, 1609cb1)
+- check: lints guard witness shape, warns on an unrouted guard cell, reruns guard fixtures, scans guard scripts for secrets (0527dc8, 8f56a27, 6765b7c)
+### Changed
+- guard: lint errors on an event/effect pair outside the supported cells; bank guard router drops add, edit and remove (f1184b6, fd608d1)
+- pi: after-tool guard skips error results; no `ask` verdict (280e1d5, cab9571)
+### Fixed
+- guard: `dispatcherAbsence` asks every before-tool guard, no cli filter (959f8d9)
+
+## 2026-11-07 · planning review rounds
+### Changed
+- orchestrate: plans over 8 tasks use a two-level plan; level-1 plan gets one review round; slices share one PR, each ends green (101eac0, b83a117)
+- orchestrate: missing facts become slice-0 probes; level-1 Rules section goes to slice planners (ffa9131, 4aa488f)
+- auto-mode: one review round per plan; code review at step 5 only, round 2 only after blocking findings (e655948, d2a8573)
+
+## 2026-11-06 · guard engine v2
+### Added
+- guard: a check may choose its effect; one guard may declare several effects (231687d, 55a57bf)
+- guard: `ctx.state` injection and ephemeral state staging for `check.mjs`; fixture env support (427de0e, 8a79e14)
+- guard: dispatcher drains the inject queue; the relay effect is removed (9932bdd)
+- guard: stderr diagnostics on fail-open paths and inject queue I/O failure (bd2ab2a, f872829)
+- check: `hookAllow` suppresses known-foreign settings hooks (a271dc3)
+- guard: `pull-main` is now an owned inject guard, no detached children (c696ac0)
+- setup: git hooks run graphify extract in new worktrees and after merge (574a154, be1dda5)
+### Fixed
+- guard: PATHS lists pi inject routes at prompt-submit and after-tool (a8d6875)
+
+## 2026-11-06 · orchestrate auto trigger
+### Changed
+- skills: `orchestrate` is model-invocable, with an entry gate for clear tasks (0053508)
+- skills: `warm-up` and `auto-mode` are command-only (5b23da7)
+
+## 2026-11-06 · pick-model skill
+### Changed
+- skills: `pick-model` owns the model bands; 9router column follows role ladder fast, standard, strong, specialist (bdd1ed5, 03b5159)
+
+## 2026-11-06 · define-concept taxonomy
+### Changed
+- skills: `define-concept` names division methods for taxonomy; division criterion must be total (c0beea2, 291210e)
+
+## 2026-11-06 · roles, rules, ui
+### Added
+- skills: `warm-up` pings each role model (0c33296)
+- skills: `clean-rules` sweep covers bank learned skills; new `settle-decision` skill (7e21c54, 0e22eae)
+- protocol: file-boundary standard for triggered behaviour, naming standard and lean imperative body for rule and skill files (0e22eae, 478ce1d, 1bf0b0b)
+- ui: filename rows with content sublines, backlog type chips, faster `/api/state` (499f9b8)
+### Changed
+- agents: thinker and reviewer are separate roles; orchestrate and auto-mode use them separately (1ff1075)
+
+## 2026-11-05 · session analysis
+### Added
+- skills: `session-analysis` computes 9 cost and waste signals per agent by script; report offers directions to pick (8928c66, 012fd50, aa4ef3c)
+### Changed
+- curate: report lists rule and skill draft groups separately (dedbf15)
+- agents: report cap in agent files, nested spawns banned, `permission.task` deny blocks them in opencode (ec061fc, d5b96bc)
+
+## 2026-11-04 · log witness
+### Changed
+- protocol: log Failures need a source tag; self Lessons need a recorded miss (fd09fd5)
+
+## 2026-11-02 · guard engine
+### Added
+- guard: declared guards (`guards/<scope>/<id>/GUARD.md`), one dispatcher per hook event, adapters, `guard list|show|run` commands (7ec20e9)
+- pull-main: fast-forwards the main checkout after a PR merge command (81c4826, 6ff690f)
+- backlog: `rename` moves an item and its claim to a typed id (0f39cec)
+- opencode: dumps and records the `execute.after` payload (f615e14)
+- orchestrate: two-level plan for plans over 8 tasks (fab4b89)
+
+## 2026-11-02 · curate drafter fixes
+### Added
+- curate: extractor emits a user quote as evidence; drafter accepts it and untagged Failures evidence (242fd5b, cec105a)
+- curate: drafter files already-covered lessons under skip `covered`; ledger accepts it (ca19275, 835234c)
+### Changed
+- curate: recurring-by-nature situation meets the recurrence condition with one witness (5191693)
+### Fixed
+- curate: malformed `drafts.json` and `manifest.json` reported to stderr (bbb917b)
+- check: malformed skill overrides settings file is reported (51fe452)
+- timeouts: bank git, opencode export, pi adapter, search and git-guard read env overrides (7d732f5, 4c87aea)
+
+## 2026-11-01 · episodic capture
+### Added
+- log-sweep: SessionStart `log-sweep --bg` stubs sessions that never ended; opencode and pi spawn it too (d1ba4b7, d752d16, 522be60, 0bb729c)
+- log-stub: stub lists files modified and read (4 KB cap) and the claimed backlog item; always rewritten, reopens a closed stub (6213e1c, 69476cf, f586868)
+- log-stub: `started:` and `closed:` from first and last record time; dead-cwd walk-up and branch fallback (7266289, 9e4d9c9)
+- recent: orders stubs by closed/started (bd342ac)
+- secrets: env-style assignment rule (319983e)
+### Changed
+- log-stub: assistant final text dropped from the stub (7428c9f)
+- logs: noise stubs excluded from counts and nudge (66c70f7)
+
+## 2026-11-01 · context works and switch
+### Added
+- context: `context works` carries claimed item, backlog list with Intent line, uncurated count and recent logs; `context rules` emits rules only (c217d1f, e8759e3, 9500660)
+- context: `bank context off|on|status` switches SessionStart output blocks (a67467a)
+- opencode, pi: inject `context works` after rules (6b731a1, a7aa088)
+- recent: one line per session log with open/closed state, times and backlog Intent (3954277)
+- ui: Check and Session context cards with live on/off switches; skills grouped by scope (dc9f605, 2fe2caa)
+- check: readable output with summary, ERROR/WARN sections, SIZE table (180328d)
+- check: warns when rules bodies pass 10000 chars, skill descriptions pass 10000, rules + index + skills pass 20000 (19b4255, aebc642, 1c76725)
+- backlog: `add` requires `--intent` stating a checkable finish line; typed ids `<type>-<slug>`, title at most 5 words (32960c8, 17d42b5)
+- skills: `define-concept` user-invoked skill (62b09cc)
+- opencode: git-guard on `tool.execute.before` (57bd374)
+- setup: rerun updates the installed Claude plugin (1076925)
+- hooks: SessionEnd runs log-stub then `sync --bg` in one hook (8acfc88)
+### Changed
+- context: rules load in full, no shed pass (1cca575)
+- hooks: curate ask nudge dropped from works hook (be16507)
+- protocol: log update on PR merged, log-close only when the user ends the session; `backlog done` prints a reminder (0e93eaf, a0cde57)
+- orchestrate: brief edge cases, reviewer verify line (9d6230e)
+### Fixed
+- context-guard: ignores token usage older than the last PreCompact (43a0f94)
+- curate: commit prints check output as a note, no budget split (729bbf1)
+- check: skill budget honours `skillOverrides`, block-scalar descriptions, skips `disable-model-invocation` skills (7b6f689, 7a7f4e7)
+- sync: first sync into an empty remote pushes; unborn branch syncs (511dc03, f464a62)
+- git-guard: detects verbs after git global options (0b45a29)
+- log-stub: `/clear`-only session writes no stub; `curated:` kept on count-only rewrite (53020f8, 9f87823)
+- adapters: no bank injects nothing (11fe448)
+- backlog: `--id` over 60 chars rejected (c93900d)
+- uninstall: removes the pi extension link (c8df75d)
+- curate: skill drafts need summary at most 80 chars; validate before side effects, exit 2 on bad args (1f4d94d, 276980b)
+
+## 2026-10-31 · curate skill route
+### Added
+- curate: drafter picks rule, learned skill or skip per group; apply, verify and commit handle skill drafts and skips (3c2b5b4, b0c32db, c2964cb, 903cddd)
+- hooks: skip glossary, protocol and index on resume (b2fc0c2)
+- ui: shows skills layer, parked state, stub chip (b4d5d25)
+- opencode, pi: `BANK_DUMP_EVENTS` records real events (0b1e3d0)
+### Fixed
+- curate: verify rejects control chars, U+2028/U+2029 and quote-mixing in skill descriptions (f4ffec8, c98892e)
 
 ## 2026-10-31 · auto mode skill
 ### Added
