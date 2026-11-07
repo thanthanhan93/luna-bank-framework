@@ -24,11 +24,11 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
 bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|rename|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
-agent-skills/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/curate/agents/`
+agent-skills/user-invoked/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/user-invoked/curate/agents/`
 bin/cmd/curate.mjs                        # curate command, loads the dispatcher bin/feature/curate/index.mjs + shared bin/feature/curate/lib.mjs + one module per subcommand in bin/feature/curate/<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs; bin/infra/util.mjs is the shared leaf (readJson/writeJson/one)
-agent-skills/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
-agent-skills/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
-agent-skills/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
+agent-skills/user-invoked/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
+agent-skills/user-invoked/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
+agent-skills/user-invoked/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
 tools/session-audit.mjs                   # token-waste audit of Claude Code sessions: growth by source, base, cache rebuilds, subagents, waste signals; fork-transcript guard (dead fork copies detected and skipped; --forks resolves a session to the live copy); --json
 agent-skills/session-audit/SKILL.md       # /session-audit, user-invoked only; runs tools/session-audit.mjs and interprets by token-turns

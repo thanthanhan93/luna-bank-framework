@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { HOME, ROOT } from '../infra/roots.mjs';
 import {
   SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
   skillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
-  skillIndexLine, firstDescLine, readSkillOverrides,
+  skillIndexLine, firstDescLine, readSkillOverrides, frameworkSkills, skillLines,
 } from './skill.mjs';
 
 const mkSkill = (bank, name) => {
@@ -15,6 +15,12 @@ const mkSkill = (bank, name) => {
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\nbody\n`);
   return d;
+};
+
+const mkFw = (fw, rel) => {
+  const d = join(fw, rel);
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, 'SKILL.md'), `---\nname: x\ndescription: d\n---\nbody\n`);
 };
 
 test('constants: SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR', () => {
@@ -233,8 +239,32 @@ test('skillsWarnings collision check covers only the scopes passed', () => {
 
 test('skillsWarnings flags a learned skill named like a framework skill', () => {
   const bank = tmp(), framework = tmp(); mkSkill(bank, 'dup');
-  mkdirSync(join(framework, 'dup'));
+  mkFw(framework, 'grp/dup');
   assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system: tmp(), framework }), ['skills/global/dup: same name as a system or framework skill']);
+});
+
+test('frameworkSkills lists leaf skills only: no group folders, no walk into a skill root', () => {
+  const fw = tmp();
+  for (const r of ['g1/a', 'g2/b', 'c']) mkFw(fw, r);
+  mkdirSync(join(fw, 'g1/a/agents'), { recursive: true }); writeFileSync(join(fw, 'g1/a/agents/x.md'), 'x');
+  mkFw(fw, 'g1/a/agents/inner');
+  assert.deepEqual(frameworkSkills(fw).map(([n, d]) => [n, d]).sort(), [['a', join(fw, 'g1/a')], ['b', join(fw, 'g2/b')], ['c', join(fw, 'c')]]);
+});
+
+test('skillLines lists a nested framework skill with owner framework', () => {
+  const fw = tmp(); mkFw(fw, 'grp/nested');
+  const out = skillLines({ frameworkDir: fw, skillsHome: tmp(), systemDir: tmp() }, tmp(), 'p');
+  assert.deepEqual(out, [`nested | framework | ${join(fw, 'grp/nested/SKILL.md')} | d`]);
+});
+
+test('real agent-skills: top level holds only group folders, leaf names are unique', () => {
+  for (const e of readdirSync(FRAMEWORK_SKILLS_DIR, { withFileTypes: true })) {
+    assert.ok(e.isDirectory(), `${e.name}: not a folder`);
+    assert.ok(!existsSync(join(FRAMEWORK_SKILLS_DIR, e.name, 'SKILL.md')), `${e.name}: group folder holds SKILL.md`);
+  }
+  const names = frameworkSkills().map(([n]) => n);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+  assert.ok(names.includes('orchestrate') && names.includes('curate'));
 });
 
 test('skillsWarnings silent with no skills dir', () => {

@@ -99,7 +99,7 @@ function setup(arm) {
 function outPath(sb, c) { return `${sb}/.cache/curate/pilot-${c.arm}/batch-${c.id}.json`; }
 function extractorFiles(sb, c) { // decision 13: system prompt = agent body (no frontmatter), user prompt = task lines; units in a file the agent Reads
   const d = dirname(outPath(sb, c)), sys = join(d, `${c.id}.system.md`), uf = join(d, `batch-${c.id}.prompt.md`);
-  writeFileSync(sys, readFileSync(join(REPO, 'agent-skills/curate/agents/curate-extractor.md'), 'utf8').replace(/^---[\s\S]*?---\n/, ''));
+  writeFileSync(sys, readFileSync(join(REPO, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8').replace(/^---[\s\S]*?---\n/, ''));
   writeFileSync(uf, c.units.map(u => unitText(sb, u)).join('\n'));
   return { sys, prompt: `bank=${sb}\nrepo=${REPO}\nproject=${PROJECT}\nout=${outPath(sb, c)}\nunits=${uf}\n` };
 }

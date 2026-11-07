@@ -8,7 +8,7 @@ Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, ta
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
 - Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 13 cases x 2 models x 2 repeats = 52 planned calls).
-- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
+- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/user-invoked/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).
