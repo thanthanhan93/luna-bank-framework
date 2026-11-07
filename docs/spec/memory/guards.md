@@ -75,7 +75,7 @@ Where a block reason lands is a CLI limit, not a parity gap.
 - The prompt-submit block reason reaches the user on Claude Code and is lost on opencode (`UnexpectedStatus: 500`) and pi.
 - A pre-compact block reason never reaches the model.
 - opencode pre-compact block is not routed: the throw kills the run.
-- pi pre-compact on `overflow` is not routed (`adapters/pi/bank.ts:205`).
+- pi pre-compact on `overflow` is not routed (`adapters/pi/bank.ts:204`).
 - Claude Code auto-compact is unverified; the smoke covers manual `/compact` only.
 - pi without a UI (`-p`) does not show the failure notice; the signal still records the error.
 
