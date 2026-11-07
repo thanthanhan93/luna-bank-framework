@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
+      "revision": "4cb3bbd24c7d6cc04764e6169074b8c17f57568c"
     },
     "legend": {
       "entries": {
@@ -1119,13 +1119,32 @@
       ]
     },
     {
+      "id": "bin_infra_gh_mjs",
+      "type": "security",
+      "label": "gh.mjs",
+      "sublabel": "Infra: the one owner of spawning…",
+      "pos": [
+        718,
+        890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/gh.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_git_mjs",
       "type": "security",
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        718,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1143,7 +1162,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        40,
+        266,
         940
       ],
       "size": [
@@ -1162,7 +1181,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        266,
+        492,
         940
       ],
       "size": [
@@ -1181,7 +1200,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1200,8 +1219,8 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1219,7 +1238,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1393,6 +1412,7 @@
         "bin_infra_env_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",
+        "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
         "bin_infra_roots_mjs",
