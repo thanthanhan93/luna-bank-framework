@@ -202,7 +202,7 @@ Where the thinkers split, the smaller change was taken:
 
 Round 3: a red-team review (opus, sonnet) found the Todo-gated done rule, the one-merged-PR premise, link removal on `gh` failure, the missing checkout lookup and parent closure; two thinkers (opus, sonnet) settled them.
 Splits, smaller change taken:
-- Done rule same for both kinds (sonnet) over Todo-gated for `decision` (opus).
+- Done rule same for all kinds (sonnet) over Todo-gated for `decision` (opus).
 - Parent nudge (sonnet) over auto-close with a waiting state (opus).
 - No automatic link removal (opus) over removal when the branch ref is gone (sonnet).
 
