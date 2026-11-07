@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { rmSync, readFileSync, existsSync, readdirSync, unlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
@@ -214,23 +214,60 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   assert.equal(readFileSync(join(bank, 'work/blgone/backlog/keep-item.md'), 'utf8'), '# Keep Item\n');
 });
 
-test('backlog: concurrent claimants, context output, sort, tags, cap, detached HEAD, unavailable', () => {
+test('backlog claim: link file has branch, checkout and linked lines; a one-line legacy link still resolves', () => {
+  const bank = tmp(), repo = mkrepo('lk1'), wt = join(tmp(), 'wt');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-lk');
+  put(bank, 'work/lk1/backlog/the-item.md', '# The item\nIntent: x done\nTodo:\n');
+  assert.equal(run(bank, wt, 'backlog', 'claim', 'the-item', '--project', 'lk1').status, 0);
+  const [l1, l2, l3] = readFileSync(join(bank, 'work/lk1/backlog/the-item.claim'), 'utf8').split('\n');
+  assert.equal(l1, 'feat-lk');
+  assert.equal(l2, `checkout: ${realpathSync(join(repo, '.git'))}`);
+  assert.match(l3, /^linked: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /the-item.*\[taken: feat-lk\]/);
+  assert.match(run(bank, wt, 'backlog', 'claim', 'the-item', '--project', 'lk1').stdout, /claimed the-item by feat-lk/);
+  put(bank, 'work/lk1/backlog/old-item.md', '# Old\nIntent: x done\nTodo:\n');
+  put(bank, 'work/lk1/backlog/old-item.claim', 'feat-old\n'); // written by the old code
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /old-item.*\[taken: feat-old\]/);
+  assert.match(run(bank, wt, 'backlog', 'claim', 'old-item', '--project', 'lk1').stdout, /old-item taken by feat-old/);
+});
+
+test('backlog claim: detached HEAD and non-git cwd are refused, no link written', () => {
+  const bank = tmp(), repo = mkrepo('lk2'), dwt = join(tmp(), 'dwt');
+  g(repo, 'worktree', 'add', '-q', '--detach', dwt);
+  put(bank, 'work/lk2/backlog/the-item.md', '# T\nIntent: x done\nTodo:\n');
+  const r = run(bank, dwt, 'backlog', 'claim', 'the-item', '--project', 'lk2');
+  assert.equal(r.status, 1); assert.match(r.stderr, /detached HEAD/);
+  assert.equal(existsSync(join(bank, 'work/lk2/backlog/the-item.claim')), false);
+  assert.equal(run(bank, tmp(), 'backlog', 'claim', 'the-item', '--project', 'lk2').status, 1);
+});
+
+test('context works: a detached-HEAD worktree does not mark an unclaimed item as claimed by this branch', () => {
+  const bank = tmp(), repo = mkrepo('lk3'), dwt = join(tmp(), 'dwt');
+  g(repo, 'worktree', 'add', '-q', '--detach', dwt);
+  put(bank, 'work/lk3/backlog/free-item.md', '# F\nIntent: x done\nTodo:\n');
+  const r = run(bank, dwt, 'context', 'works', '--project', 'lk3');
+  assert.doesNotMatch(r.stdout, /Claimed by this branch/);
+});
+
+test('backlog: concurrent claimants, context output, sort, tags, cap, unavailable', () => {
   const bank = tmp(), repo = mkrepo('bl2');
 
-  // concurrent claimants: 8 processes started at once (one shell, `&` + wait), different non-git cwds -> keys dir:<cwd> differ
+  // concurrent claimants: 8 processes started at once (one shell, `&` + wait), each in its own linked worktree on branch feat-r0..feat-r7
   put(bank, 'work/bl2/backlog/race-item.md', '# Race\n');
-  const cwds = Array.from({ length: 8 }, () => tmp());
-  const sh = cwds.map(cwd => `(cd '${cwd}' && node '${SCRIPT}' backlog claim race-item --project bl2 > '${cwd}/out' 2>&1; echo $? > '${cwd}/rc') &`).join(' ') + ' wait';
+  const cwds = Array.from({ length: 8 }, (_, i) => { const wt = join(tmp(), 'wt'); g(repo, 'worktree', 'add', '-q', wt, '-b', `feat-r${i}`); return wt; });
+  const outs = tmp();
+  const sh = cwds.map((cwd, i) => `(cd '${cwd}' && node '${SCRIPT}' backlog claim race-item --project bl2 > '${outs}/out${i}' 2>&1; echo $? > '${outs}/rc${i}') &`).join(' ') + ' wait';
   execFileSync('sh', ['-c', sh], { env: { ...process.env, MEMORY_BANK: bank } });
-  const procs = cwds.map(cwd => ({ status: Number(readFileSync(join(cwd, 'rc'), 'utf8')), stdout: readFileSync(join(cwd, 'out'), 'utf8') }));
+  const procs = cwds.map((_, i) => ({ status: Number(readFileSync(join(outs, `rc${i}`), 'utf8')), stdout: readFileSync(join(outs, `out${i}`), 'utf8') }));
   assert.equal(procs.filter(p => p.status === 0).length, 1);
   const lost = procs.filter(p => p.status === 1);
   assert.equal(lost.length, 7);
-  for (const l of lost) assert.match(l.stdout, /race-item taken by dir:/);
+  for (const l of lost) assert.match(l.stdout, /race-item taken by feat-r/);
   // late claimant after a claim exists (per rule race-test-late-claimant)
-  const late = run(bank, tmp(), 'backlog', 'claim', 'race-item', '--project', 'bl2');
+  const lateWt = join(tmp(), 'wt'); g(repo, 'worktree', 'add', '-q', lateWt, '-b', 'feat-late');
+  const late = run(bank, lateWt, 'backlog', 'claim', 'race-item', '--project', 'bl2');
   assert.equal(late.status, 1);
-  assert.match(late.stdout, /race-item taken by dir:/);
+  assert.match(late.stdout, /race-item taken by feat-r/);
 
   // unreadable backlog dir -> backlog: unavailable, exit 0
   const unbank = tmp(), unrepo = mkrepo('unreadable');
@@ -271,15 +308,6 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, detached H
   assert.match(capCtx, /…5 more \(backlog list\)/);
   const capLines = capCtx.split('\n').filter(l => l.startsWith('- item-'));
   assert.equal(capLines.length, 30);
-
-  // detached HEAD session sees its own dir:<cwd> claim in full, not as taken
-  const dheadRepo = mkrepo('bldhead');
-  const dwt = join(tmp(), 'dwt'); g(dheadRepo, 'worktree', 'add', '-q', '--detach', dwt);
-  run(bank, dheadRepo, 'backlog', 'add', 'feat', 'DHead Task', '--project', 'bldhead', '--intent', 'x done');
-  assert.equal(run(bank, dwt, 'backlog', 'claim', 'feat-dhead-task', '--project', 'bldhead').status, 0);
-  const dheadCtx = run(bank, dwt, 'context', 'works').stdout;
-  assert.match(dheadCtx, /Claimed by this branch: work\/bldhead\/backlog\/feat-dhead-task\.md/);
-  assert.doesNotMatch(dheadCtx, /\[taken: dir:/);
 });
 
 test('context: claimed item filters out [x] lines', () => {

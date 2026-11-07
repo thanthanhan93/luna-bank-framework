@@ -5,7 +5,7 @@ import { git, project } from '../infra/git.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, okNewId, ID_MAX, ID_TYPES } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, slug, okId, okNewId, ID_MAX, ID_TYPES } from '../entity/backlog.mjs';
 import { handoffPath, handoffName } from '../entity/handoff.mjs';
 
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -52,8 +52,10 @@ export function backlogCmd(proj, [verb, ...args]) {
     const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
     // two sessions in the same linked worktree); upgrade: per-session key
     if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return 1; }
-    const me = claimKey(), t = join(d, `.tmp-${process.pid}-${Date.now()}`);
-    writeFileSync(t, me + '\n');
+    const me = claimKey();
+    if (!me) { console.error(`bank: backlog: ${a}: no branch (detached HEAD or not a git checkout); create a branch, then claim ${a}`); return 1; }
+    const t = join(d, `.tmp-${process.pid}-${Date.now()}`);
+    writeFileSync(t, linkText(me, cd));
     try {
       linkSync(t, c(a));
       if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
@@ -61,7 +63,7 @@ export function backlogCmd(proj, [verb, ...args]) {
       return 0;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      const owner = existsSync(c(a)) ? load2(c(a)).trim() : '';
+      const owner = ownerOf(proj, a);
       if (owner === me) { console.log(`claimed ${a} by ${me}`); return 0; }
       console.log(`${a} taken by ${owner}`);
       return 1;
@@ -73,7 +75,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     const b = positional[1];
     if (!b || !okNewId(b) || !ID_TYPES.some(t => b.length > t.length + 1 && b.startsWith(t + '-'))) { console.error(`bank: backlog rename: <new-id> must start with ${ID_TYPES.join('|')}- and use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
     if (existsSync(p(b))) { console.error(`${b} exists; pick another <new-id>`); return 2; }
-    const owner = load2(c(a)).trim(); // the claim file holds the branch, not the id: it moves with the item
+    const owner = ownerOf(proj, a); // the link file holds the branch, not the id: it moves with the item
     if (owner && owner !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${owner}; --force only if that session has no use of the old id`); return 1; }
     rmSync(c(b), { force: true }); // leftover claim of a finished item
     renameSync(p(a), p(b));
@@ -81,7 +83,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     console.log(`renamed ${a} -> ${b}${owner ? ` (${owner})` : ''}`);
     return 0;
   }
-  const prev = load2(c(a)).trim();
+  const prev = ownerOf(proj, a);
   if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
   const hl = load2(p(a)).match(/^Handoff:[ \t]*(\S+)/m)?.[1] || ''; // read before the item is moved/removed
   const rmHandoff = () => {

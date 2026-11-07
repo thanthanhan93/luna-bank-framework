@@ -1,12 +1,12 @@
 // Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { git, branch } from '../infra/git.mjs';
+import { branch } from '../infra/git.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 
 
-export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
+export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
 // ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
@@ -31,12 +31,15 @@ export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
-// id of the open item whose claim content equals owner, else '' (leftover claim without an open item = unclaimed)
+// Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only; a legacy one-line link still resolves.
+export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
+export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
+// id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
   const d = bdir(proj);
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const f = ents.find(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
-    && readFileSync(join(d, f), 'utf8').trim() === owner);
+    && ownerOf(proj, f.slice(0, -6)) === owner);
   return f ? f.slice(0, -6) : '';
 };
 const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
@@ -78,8 +81,7 @@ export function items(proj) {
     const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
     const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
-    const cfile = claimPath(proj, id);
-    const owner = fs.includes(`${id}.claim`) ? (load2(cfile).trim() || '?') : '';
+    const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
