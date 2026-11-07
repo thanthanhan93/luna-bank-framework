@@ -1,7 +1,6 @@
 # Proposal: work layer rework
 
 - Date: 2026-11-07
-- Status: proposed
 - Item: discuss-rework-work-layer-entities
 - Evidence: `docs/research/work-layer-rework/findings.md` (entities, counts, code lines, 11 verified problems, external systems).
 - Supersedes on acceptance: ADR 0034 sections "Status is derived", "Claim", "Done", "Session start", "Who writes", "Work without an item" (`docs/adr/0034-backlog-replaces-state.md:32-38`), through a new ADR.
@@ -12,7 +11,7 @@ The user, 2026-11-07: "backlog lifecycle - create, close, done, close log - is e
 
 Root cause: no unit of work has one definition and one state machine, and status is set by hand in several stores.
 - An item is created at 6 sites with no shared rule, and plays three roles: idea for later, session ticket, PR (findings problems 1, 2).
-- A claim records a branch but reads as "someone is working". Of the 7 live claims on 2026-11-07, 2 point at merged PRs (morpheus-jobs PR 3777, yenpham-store-management PR 9) and 1 at an open PR with no worktree (luna-bank-framework PR 301).
+- A claim records a branch but reads as "someone is working". Of the 8 live claims on 2026-11-07, 2 point at merged PRs (morpheus-jobs PR 3777, yenpham-store-management PR 9) and 1 at an open PR with no worktree (luna-bank-framework PR 301).
 - PR merge closes nothing; `backlog done`, `log-close`, worktree removal and handoff removal are four manual steps.
 - Wayfinder maps, wayfinder tickets and proposals each carry their own hand-set status, which drifts from items (findings problems 5, 8).
 
@@ -28,12 +27,13 @@ Two entities carry work state; every other work artifact is a document whose sta
 | Session log | What one session did and learned | `protocol/log.md` (unchanged) |
 
 - **Link:** the item's `<id>.claim` file: same atomic `linkSync`.
-  Line 1 is the owning branch; line 2 is `checkout: <absolute git common dir>`; the link time is the file's mtime.
+  Line 1 is the owning branch; line 2 is `checkout: <absolute git common dir>`; line 3 is `linked: <ISO time>`.
   It is part of the item, not a separate entity.
-  `backlog claim` refuses a detached HEAD and an item in `done/` (already: `bin/feature/backlog.mjs`).
+  `backlog claim` refuses an item in `done/` (already true).
+  `backlog claim` will refuse a detached HEAD (new; today `claimKey` falls back to `dir:`, `bin/entity/backlog.mjs:9`).
   The `dir:<path>` key form (`bin/entity/backlog.mjs:9`) is dropped: no live claim uses it (`grep -l dir: */backlog/*.claim` → 0), and the main checkout is already refused.
   Readers compare only line 1 with the branch (`claimedBy`, `bin/entity/backlog.mjs:36-40`, compares the whole file today).
-  The 7 existing links get the `checkout:` line by a one-time backfill.
+  The 8 existing links get the `checkout:` and `linked:` lines by a one-time backfill; it writes `linked:` from the file's current mtime before rewriting it.
 - **Documents:** plan, proposal, wayfinder map and tickets, work docs, handoff content (now inside the item).
 
 ### The link means ownership, never liveness
@@ -47,18 +47,19 @@ Two entities carry work state; every other work artifact is a document whose sta
 
 One rule: create an item when a goal must outlive the current session.
 - Work that lands within its session (PR merged, or decision recorded with no PR) needs no item: its log's Intent and the PR carry it.
-- A session that ends with its PR open or its finish line unmet adds and links an item (`/handoff` already does this).
+- The item is added when the session opens a PR it will not see merged, or stops with the finish line unmet; `/handoff` adds it if still missing.
 - An idea or follow-up found mid-session is an item once its finish line can be stated (`backlog add` already requires `--intent`).
 - A wayfinder map is one item of kind `decision`; its tickets are not items unless worked in a parallel session (see Wayfinder).
 - A level-1 plan delivered as one PR per slice: one item per slice with `Parent: <item id>`.
 
-Evidence: 34 of 46 items done 2026-11-04..07 were created and done the same day (opus reviewer recount; findings problem 1 had 29 of 41 earlier the same day).
+Evidence: 35 of 47 items done 2026-11-04..07 were created and done the same day (opus reviewer recount; findings problem 1 had 29 of 41 earlier the same day).
 
 ### Kind replaces type
 
 Frontmatter `kind: change|decision` replaces the id type token `fix|feat|discuss|spec|chore`.
 - `change` ends when its link lands.
-- `decision` ends when its link lands (proposal or map PR), or by `backlog done <id> --evidence <path>` when no PR exists.
+- `decision` ends when its link lands (proposal or map PR).
+- `backlog done <id> --evidence <path>` is available for any kind: a decision without PR, a merge outside GitHub, a parent, a stacked PR merged into another base.
 - The done rule is the same for both kinds.
 - New ids are the title slug; existing ids keep their prefix.
 - orchestrate's entry gate refuses `kind: decision` instead of the `discuss` type.
@@ -76,18 +77,20 @@ The lifecycle state is the first row that matches:
 | 1 | done | item file in `done/` |
 | 2 | in review | link; a landing PR is open |
 | 3 | in worktree | link; the recorded checkout has a worktree on the branch; shown with the age of its last commit |
-| 4 | idle | link; none of the above; shown with its reason (closed PR, PR merged into a non-default base, checkout or worktree missing) |
+| 4 | idle | link; none of the above; shown with its reason (closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing) |
 | 5 | open | no link |
 
-Flags beside the state: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `) as today, and `gh as of <age>` when the last PR read failed.
+Flags beside the state: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `) as today, and `gh as of <age>` when a `gh` read failed.
+Until sync runs, a landed link shows its last state.
+"Checkout missing" is an idle reason only.
 
 Transitions:
-- **Link landed:** sync removes the link and moves the item to `done/`, writing `Done: PR <n> merged <date>` into it.
+- **Link landed:** sync removes the link and moves the item to `done/`, writing `Done: PR <n> merged <date>, branch <branch>` into it, so session start can list worktrees of done items.
   Open Todo lines do not block it; sync prints their count, and session-start context lists open Todo lines left in items done in the last 2 days.
 - **Todo lines** are steps done on the branch before merge; never write merge or `backlog done` steps; a step that must run after merge becomes its own item before the PR opens.
   Evidence: 162 of 246 done items keep open `- [ ]` lines, mostly merge or `backlog done` steps (`grep -l '^- \[ \]' */backlog/done/*.md`, 2026-11-07).
 - **Idle link:** nothing removes a link automatically except landing; an idle link is released by hand (`backlog release`); session-start context lists idle links as cleanup.
-- **Sync** changes state only on a PR answer `gh` returned in this run; a `gh` error, timeout, or missing checkout changes nothing and sets the `gh as of <age>` flag.
+- **Sync** changes state only on a PR answer `gh` returned in this run; a `gh` error or timeout changes nothing and sets the `gh as of <age>` flag; a missing checkout changes nothing and shows as an idle reason.
 - **Concurrent syncs:** a missing source file or an existing `done/` file counts as already done.
 - **By hand:** `backlog add`, `backlog claim`, `backlog done --evidence`, `backlog release`, `backlog drop`, Todo edits.
 - **Parent:** a parent item (one named by another item's `Parent:`) follows the same rules.
@@ -117,6 +120,9 @@ How sync reads PR state:
 Wayfinder files stay in the repo under `docs/wayfinder/<topic>/` (rule unchanged).
 - **Map:** names its item in Notes (`Item: <id>`) and has no status of its own; the map item is done when its link lands, like any item.
   Open tickets are read from the ticket files.
+- **Open tickets at map PR:** when the map PR opens, each ticket still open becomes either a child item (`Parent: <map item>`, kind `change` if the ticket ends in a PR, else `decision`) or a link from the map's Out of scope section.
+  So no open ticket is left untracked after the map item is done.
+  Same rule as "a step that must run after merge becomes its own item before the PR opens".
 - **Ticket status is read from content:** resolved when it has a `## Resolution` section; out of scope when the map's Out of scope section links it; otherwise open.
   Frontmatter `status:`, `assignee:` and body `Claimed:` lines are dropped.
 - **Ticket claims:** a ticket file sits on the map item's branch, so another worktree cannot see a claim written there.
@@ -161,7 +167,7 @@ Existing `Status:` lines stay as history, unmigrated: 54 of the other 57 proposa
 | Today | After |
 |---|---|
 | `<id>.claim` "taken" | Link; shown as in review, in worktree or idle |
-| `backlog done` after merge | Sync, on landing; by hand only for a decision without PR |
+| `backlog done` after merge | Sync, on landing; by hand with `--evidence` for any kind: decision without PR, merge outside GitHub, parent, stacked PR merged into another base |
 | `backlog release` | Kept; used for idle links |
 | Item type token | `kind:` |
 | `Handoff:` + `handoff/<doc>.md` | Item `## Notes` |
@@ -169,7 +175,7 @@ Existing `Status:` lines stay as history, unmigrated: 54 of the other 57 proposa
 | Wayfinder map `status:` | From its item |
 | Wayfinder ticket `status:`, `assignee:`, `Claimed:` | From content; parallel work via child item |
 | Proposal `Status:` | Merged = accepted; `Superseded by:` |
-| git-guard "worktree has no claimed item" reminder | Kept, reworded to "no linked item" |
+| git-guard "worktree has no claimed item" reminder | Kept, reworded: "this worktree has no linked item: add and link one if its PR will not merge in this session" |
 | protocol "backlog add before a worktree" | Replaced by the creation rule |
 
 ## Options considered
@@ -221,12 +227,13 @@ Shared by both: link records the checkout, landing PR into the default branch on
 
 ## Migration (for the plan)
 
-- 23 open items gain `kind:`; 7 links keep their file; 245 done items and all logs untouched.
+- 24 open items gain `kind:`; 8 links keep their file; 246 done items and all logs untouched.
 - 5 handoff docs per the table above.
 - Wayfinder maps: add `Item:`, drop `status:`; tickets: drop `status:`, `assignee:`, `Claimed:`.
 - Code consumers of `bin/entity/backlog.mjs`: `bin/feature/{context,log-stub,git-guard,serve,backlog}.mjs`, `bin/feature/curate/commit.mjs`, `bin/entity/{log,ledger,log-list}.mjs`.
 - Prompt sites: `protocol/protocol.md:63-65`, `protocol/backlog.md`, `protocol/handoff.md`, `protocol/glossary.md` Work section, `orchestrate/SKILL.md` steps 2 and 7 and lines 9, 18, 20, 40, `orchestrate/references/planning.md:3,10`, `handoff/SKILL.md`, `auto-mode/SKILL.md` step 7 row, `docs/spec/memory/README.md` backlog section, the bank rule on wayfinder file location.
 - Also: `bin/entity/handoff.mjs` (module removed), `bin/feature/serve.html` (handoff chip), `adapters/opencode/bank.js:2,164`, `agent-skills/user-invoked/log/SKILL.md:13`, `docs/map.md`, `docs/spec/memory/adapters.md`, `docs/overview/11-backlog-orchestrate.html`, `README.md`, `bin/registry.mjs` help text.
 - `eval/questions.mjs:299-301` asserts `[taken: feat-foreign]`; the plan names its replacement check.
-- The 7-link `checkout:` backfill.
+- The 8-link `checkout:` and `linked:` backfill.
+- Code: `backlog claim` refuses a detached HEAD; the link file gains `checkout:` and `linked:` lines, readers compare line 1 only.
 - A new ADR superseding the ADR 0034 sections listed in the header.
