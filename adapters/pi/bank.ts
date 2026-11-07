@@ -51,7 +51,6 @@ type BlockResult = { block: boolean; reason: string };
 type Verdict = { kind: 'block' | 'none'; text: string; context?: string; systemMessage?: string };
 type InputEvent = { text: string; images?: unknown[]; source: 'interactive' | 'rpc' | 'extension' };
 type ToolResultEvent = { toolName: string; input?: Record<string, unknown>; content: { type: string; text?: string }[]; isError?: boolean };
-type SettleEvent = { outcome: 'completed' | 'aborted' | 'error' };
 type CompactEvent = { reason?: 'manual' | 'threshold' | 'overflow' };
 
 // Claude-style tool name for the guard payload: bash (any case, or shell) is Bash, else first letter upper-cased.
@@ -237,19 +236,6 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
       const text = v.kind === 'block' ? v.text : v.kind === 'none' ? v.context : undefined;
       return text ? { content: [...event.content, { type: 'text', text }] } : undefined;
     } catch (e) { console.error('bank: tool_result:', e instanceof Error ? e.message : e); return undefined; }
-  });
-
-  // turn-end guard: the dispatcher has no reply channel at turn-end (its reply envelope is empty), so no fire reaches this handler; the run proceeds unchanged.
-  on('agent_before_settle', async (event: SettleEvent, ctx?: Ctx): Promise<{ continue: true; entries: unknown[] } | undefined> => {
-    try {
-      if (event?.outcome !== 'completed') return undefined;
-      const sid = sidOf(ctx);
-      if (!sid) return undefined;
-      const v = await runGuard(bankFn, 'turn-end', { hook_event_name: 'Stop', session_id: sid, cwd: process.cwd(), stop_hook_active: false });
-      if (v.systemMessage) tell(ctx, v.systemMessage);
-      if (v.kind !== 'block') return undefined;
-      return { continue: true, entries: [{ type: 'custom_message', customType: 'bank-guard', content: v.text, display: true }] };
-    } catch (e) { console.error('bank: agent_before_settle:', e instanceof Error ? e.message : e); return undefined; }
   });
 
   // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —

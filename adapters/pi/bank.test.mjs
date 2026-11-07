@@ -525,8 +525,8 @@ test('non-string toolName spawns nothing', { skip: !canTs }, async () => {
   assert.equal(h.calls.length, 0);
 });
 
-// Task 16b: input, tool_result, agent_before_settle and session_before_compact route to `bank guard run <moment> --cli pi`.
-// Not recorded from a real pi run, still hand-built: input, tool_result, agent_before_settle, session_before_compact (and session_compact).
+// Task 16b: input, tool_result and session_before_compact route to `bank guard run <moment> --cli pi`.
+// Not recorded from a real pi run, still hand-built: input, tool_result, session_before_compact (and session_compact).
 // Each test builds its event by swapping fields of a recorded envelope (`{ ...EV.tool_call, type: 'tool_result', content: [...], isError: false }`
 // and so on; the field set follows pi's types.d.ts). The live check is task 24 (two-turn smoke per CLI).
 REPLY.inject = JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'g-one: remember X' } });
@@ -638,28 +638,10 @@ test('tool_result: an isError result spawns nothing and returns undefined', { sk
   assert.equal(calls.length, 2); // only isError === true is skipped
 });
 
-const settleEv = (outcome = 'completed') => ({ type: 'agent_before_settle', outcome, entries: [], continue: false });
-
-test('agent_before_settle: block returns continue with one custom_message entry', { skip: !canTs }, async () => {
-  const calls = [];
-  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'agent_before_settle');
-  assert.deepEqual(await h.events.agent_before_settle(settleEv(), h.ctx('s-s1')),
-    { continue: true, entries: [{ type: 'custom_message', customType: 'bank-guard', content: 'g-one: keep going', display: true }] });
-  assert.deepEqual(calls[0].args, ['guard', 'run', 'turn-end', '--cli', 'pi']);
-  assert.deepEqual(calls[0].input, { hook_event_name: 'Stop', session_id: 's-s1', cwd: process.cwd(), stop_hook_active: false });
-});
-
-test('agent_before_settle: an aborted or errored run spawns nothing', { skip: !canTs }, async () => {
-  const calls = [];
-  const h = await setup(null, guardImpl('topblock', calls)); has(h, 'agent_before_settle');
-  for (const outcome of ['aborted', 'error']) assert.equal(await h.events.agent_before_settle(settleEv(outcome), h.ctx('s-s2')), undefined, outcome);
-  assert.equal(calls.length, 0);
-});
-
-test('agent_before_settle: no reply (cap reached) or failure returns undefined', { skip: !canTs }, async () => {
-  await failTable('agent_before_settle', settleEv(), h => h.ctx('s-s3'));
-  const h = await setup(null, guardImpl('topblock', [])); has(h, 'agent_before_settle');
-  assert.equal(await h.events.agent_before_settle(settleEv(), undefined), undefined); // no session id
+test('no agent_before_settle handler: turn end has no guard moment, agent_settled stays', { skip: !canTs }, async () => {
+  const h = await setup();
+  assert.equal(h.events.agent_before_settle, undefined);
+  assert.equal(typeof h.events.agent_settled, 'function');
 });
 
 test('session_before_compact: block returns cancel, still writes the pi compaction stub and clears the context warning', { skip: !canTs }, async () => {
@@ -705,7 +687,7 @@ test('session_compact still only writes the stub', { skip: !canTs }, async () =>
   assert.equal(calls.length, 0);
 });
 
-test('guard dispatcher timeout: all four events fail open', { skip: !canTs }, async () => {
+test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, async () => {
   const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
     process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
@@ -717,10 +699,9 @@ test('guard dispatcher timeout: all four events fail open', { skip: !canTs }, as
     const events = {};
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
-    for (const n of ['input', 'tool_result', 'agent_before_settle', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
+    for (const n of ['input', 'tool_result', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
     assert.equal(await events.input(inputEv('hi'), ctx), undefined);
     assert.equal(await events.tool_result(resultEv(), ctx), undefined);
-    assert.equal(await events.agent_before_settle(settleEv(), ctx), undefined);
     assert.equal(await events.session_before_compact({ reason: 'threshold' }, ctx), undefined);
   } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
 });
