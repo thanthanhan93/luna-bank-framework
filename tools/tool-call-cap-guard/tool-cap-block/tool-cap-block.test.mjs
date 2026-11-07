@@ -53,7 +53,7 @@ test('SubagentHandback is not counted', async () => {
 
 test('cap table by type, no env', async () => {
   const types = [['critic', 50], ['luna-bank:critic', 50], ['researcher', 50], ['Explore', 50], ['implementer', 60],
-    ['general-purpose', 60], ['curate-drafter', 60], ['zzz-unknown', 60], [undefined, 60]];
+    ['general-purpose', 60], ['curate-drafter', 60], ['curate-writer', 100], ['zzz-unknown', 60], [undefined, 60]];
   for (const [type, cap] of types) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
     for (let i = 1; i < cap; i++) assert.equal((await run(ev(id, type), dir)).fire, false, `${type} attempt ${i}`);

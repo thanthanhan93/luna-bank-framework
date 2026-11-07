@@ -4,7 +4,7 @@
 import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CAPS = { critic: 50, 'luna-bank:critic': 50, researcher: 50, Explore: 50, implementer: 60, 'general-purpose': 60, 'curate-drafter': 60 };
+const CAPS = { critic: 50, 'luna-bank:critic': 50, researcher: 50, Explore: 50, implementer: 60, 'general-purpose': 60, 'curate-drafter': 60, 'curate-writer': 100 };
 const DEFAULT_CAP = 60;
 const WARN_FRACTION = 0.8;
 const valid = n => Number.isInteger(n) && n > 0;
