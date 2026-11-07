@@ -39,9 +39,9 @@ match-content: <regex>             # optional
 ## Stateful guard
 
 A guard that counts or remembers keeps its files in `ctx.state.dir` and decides in `check.mjs`.
-Worked example: `tools/tool-call-cap-guard/tool-cap-block/` (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once).
+Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`, which loads the framework from `BANK_FRAMEWORK`.
 Such a guard fails open on any error and writes nothing for a session it does not apply to.
-A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins.
+A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
 
 ## CLI limits
