@@ -43,6 +43,15 @@ export const claimedBy = (proj, owner) => {
   return f ? f.slice(0, -6) : '';
 };
 const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
+// Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` line; null without it.
+export const parentOf = item => {
+  for (const l of (item.body || '').split(/\r?\n/)) {
+    if (/^Todo:/.test(l)) return null;
+    const m = l.match(/^Parent:[ \t]*(\S+)/);
+    if (m) return m[1];
+  }
+  return null;
+};
 // { id, title, intent } of the open item claimed by branch b, else null. No item for a missing branch: '', '?' and 'HEAD' are placeholders, not branch names.
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;
@@ -85,7 +94,8 @@ export function items(proj) {
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
-    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(p?.body || ''), body: p?.body || '' };
+    const body = p?.body || '';
+    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body };
   });
 }
 export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)

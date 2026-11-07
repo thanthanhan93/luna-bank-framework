@@ -77,7 +77,7 @@ export function backlogCmd(proj, [verb, ...args]) {
   }
   if (verb === 'rename') {
     const b = positional[1];
-    if (!b || !okNewId(b) || !KINDS.some(t => b.length > t.length + 1 && b.startsWith(t + '-'))) { console.error(`bank: backlog rename: <new-id> must start with ${KINDS.join('|')}- and use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
+    if (!b || !okNewId(b)) { console.error(`bank: backlog rename: <new-id> must use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
     if (existsSync(p(b))) { console.error(`${b} exists; pick another <new-id>`); return 2; }
     const owner = ownerOf(proj, a); // the link file holds the branch, not the id: it moves with the item
     if (owner && owner !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${owner}; --force only if that session has no use of the old id`); return 1; }

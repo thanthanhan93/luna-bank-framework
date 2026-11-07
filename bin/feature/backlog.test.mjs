@@ -46,7 +46,7 @@ test('backlog rename: moves item and claim, rejects bad or taken new id, other o
   const bank = tmp(), repo = mkrepo('blren'), bd = join(bank, 'work/blren/backlog');
   put(bank, 'work/blren/backlog/old-topic.md', '# Old topic\nIntent: x done\nTodo:\n');
   put(bank, 'work/blren/backlog/feat-taken.md', '# Taken\n');
-  for (const bad of ['topic', 'feat-', '../feat-x', 'feat-Upper', 'feat-taken']) {
+  for (const bad of ['../feat-x', 'feat-Upper', 'feat-taken']) {
     assert.equal(run(bank, repo, 'backlog', 'rename', 'old-topic', bad).status, 2, bad);
   }
   assert.equal(run(bank, repo, 'backlog', 'rename', 'missing', 'feat-x').status, 2);
@@ -65,6 +65,16 @@ test('backlog rename: moves item and claim, rejects bad or taken new id, other o
   put(bank, 'work/blren/backlog/old-two.md', '# Two\n');
   assert.equal(run(bank, repo, 'backlog', 'rename', 'old-two', 'chore-two').status, 0);
   assert.equal(existsSync(join(bd, 'chore-two.claim')), false);
+});
+
+test('backlog rename: any slug is accepted (no kind prefix check), bad or taken ids still exit 2', () => {
+  const bank = tmp(), repo = mkrepo('rn1');
+  put(bank, 'work/rn1/backlog/old-topic.md', '# Old topic\nIntent: x done\nTodo:\n');
+  put(bank, 'work/rn1/backlog/taken-one.md', '# T\n');
+  for (const bad of ['../x', 'Upper', 'taken-one', 'a'.repeat(61)]) assert.equal(run(bank, repo, 'backlog', 'rename', 'old-topic', bad).status, 2, bad);
+  const r = run(bank, repo, 'backlog', 'rename', 'old-topic', 'new-topic');
+  assert.equal(r.status, 0); assert.match(r.stdout, /renamed old-topic -> new-topic/);
+  assert.equal(existsSync(join(bank, 'work/rn1/backlog/new-topic.md')), true);
 });
 
 test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () => {
