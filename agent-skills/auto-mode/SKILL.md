@@ -12,12 +12,9 @@ A push or PR to the item's own branch is within the goal.
 
 Run `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below.
 
-## Evaluation rounds
+## Option choice
 
-Replaces the checkpoints the table marks Option choice or Review round.
-- **Option choice:** spawn two `thinker` agents on different models (M and L), given the user's goal in their words and observed constraints; take the highest ranked approach; split ranking or tie: the smaller change; note it in the report.
-- **Review round:** spawn `reviewer` (M and L), given the artifact path and the user's goal in their words; apply a finding when it fixes a factual error, fixes a contradiction, or serves the goal.
-- Repeat review rounds until a round has zero findings left to apply; cap 8 rounds per artifact, then continue with the last version and note it in the report.
+Replaces the checkpoints the table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words and observed constraints; take the highest ranked approach; split ranking or tie: the smaller change; note it in the report.
 
 ## Checkpoints
 
@@ -30,8 +27,8 @@ Replaces the checkpoints the table marks Option choice or Review round.
 | Step 2 plan check design choice | Option choice on the plan |
 | Step 2 resume mismatch, sha missing | Redo that task and every later one |
 | Step 2 resume mismatch, dirty tree | Another session may own it: write the final report and stop |
-| Step 2 fresh split approval | Review round on the plan, which holds the split |
-| `planning.md` step 1, show level 1 and stop | That step's one review round stands as approval; no Review round; continue at step 2 |
+| Step 2 fresh split approval | The plan's one review (step 2, or `planning.md` step 5 for a slice plan) stands as approval; continue at step 3 |
+| `planning.md` step 1, show level 1 and stop | That step's one review stands as approval; continue at step 2 |
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
 | Step 5 review triage and "max 2 rounds, then ask" | Not a multi-round loop: review once (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; no re-review |

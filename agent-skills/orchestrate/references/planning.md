@@ -12,7 +12,7 @@ Applies when the plan is a level-1 plan or the claimed item has a `Slice:` heade
 3. **Plan per slice:** only after step 1 approval. One planner (M) writes the slice plan, brief: slice entry, seam table, its Spec range, its `For slice <N>:` lines; output: plan path only. The path goes on the slice item's `Plan:` line (one PR per slice) or on the slice's Todo line (one PR).
    A slice's planner starts once the slices it is blocked by are done, so it reads real code: merged (one PR per slice); every task of those slices has a `Task <N>: done <sha>` line and the suite is green on the branch head (one PR).
 4. **Seam check, by you:** every Consumes and Produces for a seam in a slice plan equals the seam-table text. Mismatch: revise call (M) naming the line. Then the plan check in SKILL.md step 2.
-5. **Level-2 reviewer:** reads one slice plan, the seam table and its Spec range, never the merged plan; each finding cites `file:line` or a quoted line.
+5. **Level-2 reviewer:** one `reviewer` (M, stance reviewer) reads one slice plan, the seam table and its Spec range, never the merged plan; each finding cites `file:line` or a quoted line. Its `[high]` findings go to one revise call (M), no second review.
 6. **Slice verify:** grep that each seam the slice Produces exists in the code by exact name. Mismatch: step 7, not a revise toward the table.
 7. **Seam change:** fix the seam table first, then recheck every slice plan that uses it (step 4).
 8. **Resume:** re-spawn planners only for slices with no plan; slices with a plan go to step 4. One PR: the next slice is the first slice whose plan is missing or has a task with no `Task <N>: done` line.
