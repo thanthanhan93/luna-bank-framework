@@ -26,8 +26,8 @@ Search eval on `eval/search-queries*.jsonl`, n=102 scored queries, k=5, run by t
 
 - Hybrid recall@20 is 0.80, so recall@5 has about 5pp of headroom.
 - Search returns hits for 9 of 9 negative queries, so it has no absence signal; `bin/feature/search.mjs:14` states `MIN_COS` cannot separate positives from negatives.
-- The opus thinker reports that 23 of 123 expected paths in the fixtures are missing or invalidated, and that of 31 hybrid misses, 10 expect gone or invalidated notes, 3 expect notes that moved scope, and 18 are real ranking misses.
-- The main session did not re-check the 23-of-123 and 31-miss split.
+- 23 of 123 expected paths in the fixtures are missing or invalidated (12 missing + 11 invalidated) [measured, verified by the reviewer].
+- Of 31 hybrid misses, 10 expect gone or invalidated notes, 3 expect notes that moved scope, and 18 are real ranking misses [measured, verified by the reviewer].
 
 ## Ranked ideas
 
@@ -36,7 +36,7 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 ### Step 0. Repair the search eval fixtures
 
 - Source: none outside; it is the precondition for judging every retrieval idea below.
-- Luna today: `eval/search-queries*.jsonl` expect paths that no longer exist or are invalidated (thinker claim, not re-checked).
+- Luna today: `eval/search-queries*.jsonl` expect paths that no longer exist or are invalidated (23 of 123 paths, see Measured baseline) [measured].
 - Gain: rankings and reranker spikes are measured against live notes, not rotten fixtures.
 - Cost/risk: low; dropping rows shrinks an already small set.
 - Size: S.
@@ -45,11 +45,13 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 
 ### 1. Propose-only neighbour check at write time, fed by the uncollapsed INDEX
 
-- Source: Hindsight consolidator compares a new item to its nearest neighbours and answers merge or keep, defaulting to keep on a bad reply (`hindsight_api/engine/consolidation/consolidator.py:168-212`) [code-read].
+- Source: Hindsight consolidator compares a new item to its nearest neighbours and answers merge or keep, defaulting to keep on a bad reply (`hindsight-api-slim/hindsight_api/engine/consolidation/consolidator.py:168-212`) [code-read].
 - Source: Graphiti resolves contradictions at write time and invalidates the older edge (`graphiti_core/utils/maintenance/edge_operations.py:715-785`) [code-read].
 - Source: A-Mem shows a new note its 5 nearest neighbours and suggests links or neighbour updates (`memory_layer.py:757-832`) [code-read].
 - Luna today: `bin/feature/curate/inputs.mjs:24` writes `index.txt` from `indexOutput`, which collapses to one clipped line per scope when rows exceed `INDEX_MAX` (`bin/feature/context.mjs:73,79`).
 - Luna today: the writer's `dup-note` skip reason relies on that `index=` input (`agent-skills/user-invoked/curate/agents/curate-writer.md:29`), so it sees slugs, not summaries, once the bank is over the cap.
+- Distinction from idea 2: idea 1's first step feeds the curate writer the uncollapsed INDEX (`index.txt`, writer input); idea 2 changes the INDEX shown at SessionStart (session context).
+- Both fix the same collapse at `bin/feature/context.mjs:79` for different readers.
 - Gain: the writer can see which existing note a new fact duplicates, updates or contradicts, instead of relying on a witnessed `CORRECTS` line.
 - Cost/risk: one extra search per fact claim; any label stays a proposal, since knowledge changes only via /curate approval or user order.
 - Size: S for the uncollapsed input, M for neighbours.
@@ -60,7 +62,9 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 ### 2. INDEX keeps a priority order instead of collapsing everything
 
 - Source: agentmemory injects pinned slots first at SessionStart and PreCompact (`src/functions/context.ts:71-88`) [code-read]; Signet uses a `critical:` prefix [doc].
-- Luna today: over `INDEX_MAX`=120 rows, `indexOutput` collapses every scope to a slug list (`bin/feature/context.mjs:73,79`); live global notes alone (141, thinker count) exceed the cap, so SessionStart shows no summaries.
+- Luna today: over `INDEX_MAX`=120 rows, `indexOutput` collapses every scope to a slug list (`bin/feature/context.mjs:73,79`); live global notes alone (141) [measured, verified by the reviewer] exceed the cap, so SessionStart shows no summaries.
+- Distinction from idea 1: idea 2 changes the INDEX shown at SessionStart (session context); idea 1's first step feeds the curate writer the uncollapsed INDEX (`index.txt`, writer input).
+- Both fix the same collapse at `bin/feature/context.mjs:79` for different readers.
 - Gain: the agent sees summaries for the notes most likely to apply, which is the INDEX's purpose.
 - Cost/risk: an order key must be chosen; harm from collapse is inferred, not measured.
 - Size: S.
@@ -72,8 +76,10 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 - Source: agentmemory memories carry `supersedes`, `isLatest`, `forgetAfter`, and a `contradicts` edge type (`src/types.ts:149-153,324`) [code-read].
 - Source: Graphiti keeps `valid_at`/`invalid_at` plus `expired_at` per edge [code-read].
 - Luna today: `invalid_at` is a date with no pointer to a replacement; `CORRECTS` is free text in a log (`protocol/log.md:29`).
-- Luna today: 108 note files in the bank carry `invalid_at` [measured, main-session count]; the thinker counts 98 of 131 project notes invalidated with 8 pointing to a replacement.
-- Gain: search and readers can follow a dead note to the live one; 3 eval misses are notes that moved.
+- Luna today: 108 note files in the bank carry `invalid_at` [measured, main-session count]; the thinker counts 98 of 131 project notes invalidated; its count of 8 pointing to a replacement is a thinker count, not reproduced (the reviewer's grep for superseded/replaced/moved-to found 0).
+- Gain: search and readers can follow a dead note to the live one.
+- Dependency: the writer-filled `superseded_by:` depends on idea 1's supersede label (blocked by idea 1's M step); a hand-filled field works without it.
+- Note: the 3 eval misses on notes that moved scope are re-pointed by step 0, so they are not a gain of this idea.
 - Cost/risk: a new optional frontmatter field and a `bank check` link lint; no backfill.
 - Size: S-M.
 - First step: add the optional field, have the writer fill it when idea 1 labels a claim supersede, and let search follow it to the live note.
@@ -81,7 +87,7 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 
 ### 4. Rerank the top-20 with a cross-encoder, MMR as a variant
 
-- Source: Hindsight cross-encoder rerank with recency and temporal multiplicative boosts (`engine/search/reranking.py:37-46`) [code-read].
+- Source: Hindsight cross-encoder rerank with recency and temporal multiplicative boosts (`hindsight-api-slim/hindsight_api/engine/search/reranking.py:37-46`) [code-read].
 - Source: Graphiti named rerankers RRF, MMR, cross-encoder, node-distance, episode-mentions (`graphiti_core/search/search_config_recipes.py:34-143`) [code-read].
 - Source: Signet local mxbai-rerank-xsmall cross-encoder [doc].
 - Luna today: RRF with k=60 and nothing after the merge (`bin/feature/search.mjs:13`); `MIN_COS` cannot separate positives from negatives (`bin/feature/search.mjs:14`).
@@ -95,7 +101,8 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 
 - Source: Signet prospective hints, generated at write time [doc].
 - Luna today: no equivalent; the 18 real ranking misses are mostly paraphrase, cross-language and exact-term misses (thinker analysis).
-- Gain: recall on cross-language queries, where rg recall@5 is 0.04 (`kind:cross-lang`, n=24) [measured].
+- Gain: recall on cross-language queries; measured `kind:cross-lang` recall@5 is FTS 0.00 and hybrid 0.71 (reviewer ran `node eval/search.mjs --k 5`) [measured].
+- Hints mainly help the FTS channel; hybrid already reaches 0.71.
 - Cost/risk: write-path cost per note; an LLM-written field nobody reviews.
 - Size: M.
 - First step: hand-write hints for the 18 missed notes, rerun the eval, and adopt a writer-emitted `aliases:` field only if they hit.
@@ -121,6 +128,7 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 - Gain: removes "the user must remember to curate".
 - Cost/risk: LLM spend; Letta applies without the user, which conflicts with Luna's approval gate, so any adoption stays propose-only.
 - Size: L.
+- Changes the rank: moves up if curate backlog lag (uncurated logs piling up) is measured as a real cost.
 - First step: add the Letta step and compaction triggers, the review pass, and the LangMem debounce as options to the tracked item; no new item.
 
 ### 8. Recall by time and by file
@@ -128,7 +136,11 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 - Tracked: `feat-episodic-recall-by-time-and-by-file`.
 - Source: Hindsight occurred interval per fact and a temporal channel; OpenViking `since` parameter; agentmemory file index; claude-mem PreToolUse file context [doc; Hindsight columns code-read].
 - Luna today: `bank search` has no date or file filter; `bank recent` is separate.
+- Gain: answers "what happened around time T / to file F" without reading logs by hand.
+- Cost/risk: new index over logs/stubs plus a search channel; blocked on the topic-1 proposal in `feat-episodic-recall-by-time-and-by-file`.
+- Size: M-L.
 - First step: none now; the tracked item is blocked on its own proposal.
+- Changes the rank: stays last until the topic-1 proposal lands.
 
 ## Disagreement between the thinkers
 
@@ -164,10 +176,10 @@ Ranking follows the opus thinker; the main session verified its Luna-side code c
 - Line numbers cited "per the mechanics report" come from earlier subagent reads and were not re-opened.
 - That the collapsed INDEX hurts answers is inferred, not measured.
 - Whether ollama can serve a cross-encoder locally is unchecked.
-- Whether the curate writer can run `bank search` itself is unverified.
+- `agent-skills/user-invoked/curate/agents/curate-writer.md:4` disallows only NotebookEdit and Agent, so Bash is allowed; whether `bank search` works inside a curate run is unverified.
 - No source tested whether auto-derived lessons are trustworthy.
 - All benchmark scores (LongMemEval, LoCoMo and similar) are vendor claims.
-- The 23-of-123 fixture count, the 31-miss split and the 141 live global note count are thinker numbers not re-checked by the main session.
+- The thinker's count of 8 notes pointing to a replacement was not reproduced.
 
 ## Suggested backlog items
 
