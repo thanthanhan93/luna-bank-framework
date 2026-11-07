@@ -1,27 +1,35 @@
 ---
 name: auto-mode
-description: Use only when the user says "auto mode" or invokes /auto-mode (this skill, not Claude Code's permission mode); run unattended to completion, asking only to merge or to take an irreversible or outward-facing action beyond the goal.
+description: Use only when the user says "auto mode" or invokes /auto-mode (this skill, not Claude Code's permission mode); run unattended from idea or research to PR, asking only to merge or to take an irreversible or outward-facing action beyond the goal.
 disable-model-invocation: true
 ---
 # Auto mode
 
 The user switched you to unattended: run the goal to completion.
 Active from invoke to the final report or until the user says stop; outside auto mode these behaviours are not default.
-Invoking auto mode is the user's ask for thinker option selection and reviewer checks, and it suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
+Invoking auto mode is the user's ask for research, thinker option selection and reviewer checks, and it suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
 A push or PR to the item's own branch is within the goal.
 
-Run `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below.
+Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; skip its Entry gate.
+
+## Idea phase
+
+Runs when the goal is not yet a concrete change: an idea, a wish, a `discuss` item, a choice between approaches, or no checkable finish line. A concrete change with a finish line skips to `orchestrate`.
+1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
+2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
+3. Option choice with the report path in each thinker's prompt. Winner needs no file change (settle a decision, do nothing): final report with the winner and report path, stop.
+4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `discuss` item: rewrite its Intent to the winner's finish line), then worktree and claim; then an M Agent writes the proposal there (path per `orchestrate` step 2): winner, rejected approaches with one reason each, report path. One `reviewer` (L, stance reviewer) checks it against the user's goal; its `[high]` findings go to one revise call (M). Continue at `orchestrate` step 2 planning on that proposal.
 
 ## Option choice
 
-Replaces the checkpoints the table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words and observed constraints; take the highest ranked approach; split ranking or tie: the smaller change; note it in the report.
+Replaces the checkpoints the table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words, observed constraints and the Idea phase report when one exists; both top picks are the same approach: take it; they differ or tie: the smaller change; note it in the report. A thinker's research request that can flip the ranking: one `researcher` (M) on it, then rerun Option choice once with its report.
 
 ## Checkpoints
 
 | `orchestrate` stops for | Auto mode |
 |---|---|
-| Blocking ambiguity, plain clarification | Option choice on the readings; take the winner |
-| Scope gate | Run it; its step 1 decision goes to the next row |
+| Blocking ambiguity, plain clarification | Idea phase steps 1 and 3 on the readings; take the winner |
+| Scope gate | Idea phase step 1 replaces it |
 | Step 1 option decision | Option choice on the options; take the winner |
 | Step 2 several items given | Take the item the goal names, else the first |
 | Step 2 plan check design choice | Option choice on the plan |
@@ -30,6 +38,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 | Step 2 fresh split approval | The plan's one review (step 2, or `planning.md` step 5 for a slice plan) stands as approval; continue at step 3 |
 | `planning.md` step 1, show level 1 and stop | That step's one review stands as approval; continue at step 2 |
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
+| `planning.md` step 1 wrong proposal line, step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
 | Step 5 review triage and "max 2 rounds, then ask" | Same review (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; round 2 only when round 1 had blocking findings, on the fixed diff; blocking findings left after round 2: fix call, then name them in the final report instead of asking |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
@@ -37,7 +46,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 
 ## Done
 
-- Tests and checks pass; PR open after step 5's review; no review after the PR opens.
+- Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
 - A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
 

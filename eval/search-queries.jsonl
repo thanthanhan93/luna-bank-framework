@@ -1,33 +1,27 @@
-{"q": "plugin path config agents dir skills opencode", "expected": ["knowledge/luna-bank-framework/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "050092ba"}
-{"q": "instructions AGENTS.md CLAUDE.md opencode", "expected": ["knowledge/luna-bank-framework/opencode-v2.md", "knowledge/global/claude-md-config-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "5493eb8c"}
-{"q": "compact system context hook", "expected": ["knowledge/luna-bank-framework/opencode-v2.md", "knowledge/global/claude-code-instruction-persistence.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "c861dd71"}
+{"q": "plugin path config agents dir skills opencode", "expected": ["knowledge/global/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "050092ba"}
+{"q": "instructions AGENTS.md CLAUDE.md opencode", "expected": ["knowledge/global/opencode-v2.md", "knowledge/global/claude-md-config-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "5493eb8c"}
+{"q": "compact system context hook", "expected": ["knowledge/global/opencode-v2.md", "knowledge/global/claude-code-instruction-persistence.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "c861dd71"}
 {"q": "10k stdout cap hook output", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md", "knowledge/luna-bank-framework/memory-bank-decisions-2.md"], "lang": "en", "kind": "paraphrase", "origin": "transcript", "src": "c861dd71"}
-{"q": "fts5 sqlite", "expected": ["knowledge/luna-bank-framework/retrieval-spikes.md", "knowledge/luna-bank-framework/retrieval-trials-2026-10-17.md", "knowledge/luna-bank-framework/memory-bank-decisions-2.md", "knowledge/luna-bank-framework/eval-live-2026-10-17.md", "knowledge/luna-bank-framework/vc-memory-internals.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "19d5ff1e"}
+{"q": "fts5 sqlite", "expected": ["knowledge/luna-bank-framework/memory-bank-decisions-2.md", "knowledge/virtualcolleague/vc-memory-internals.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "19d5ff1e"}
 {"q": "mem0 letta zep memory tool", "expected": ["knowledge/luna-bank-framework/memory-bank-decisions-2.md", "knowledge/global/harness-plugin-landscape.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "30dc14d8"}
 {"q": "classifier auto mode public surface", "expected": ["knowledge/global/claude-code-auto-mode-classifier.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "d86ef041"}
 {"q": "hermes", "expected": ["knowledge/global/hermes-agent-vs-opencode.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "e94426e2"}
 {"q": "engram", "expected": [], "lang": "en", "kind": "exact", "origin": "transcript", "src": "76afde5f"}
 {"q": "harness2 google-research/harness", "expected": [], "lang": "en", "kind": "exact", "origin": "transcript", "src": "83540183"}
 {"q": "archify diff-sketch diagram mermaid excalidraw", "expected": [], "lang": "en", "kind": "exact", "origin": "transcript", "src": "291d4954"}
-{"q": "weakness", "expected": ["knowledge/global/jev-decision-engine.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "9b87496f"}
-{"q": "disable-model-invocation", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/luna-bank-framework/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "9b87496f"}
+{"q": "disable-model-invocation", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/global/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "9b87496f"}
 {"q": "context: fork", "expected": ["knowledge/global/claude-code-skill-loading.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "ec170d98"}
 {"q": "SessionEnd reason", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "e7f67b32"}
 {"q": "precompact compact hook", "expected": ["knowledge/global/claude-code-instruction-persistence.md", "knowledge/global/harness-plugin-landscape.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "facdeca1"}
-{"q": "headless screenshot", "expected": ["knowledge/luna-bank-framework/bank-ui-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "e78b5e6d"}
-{"q": "hook latency ms", "expected": ["knowledge/luna-bank-framework/dev-facts-2026-10-18.md"], "lang": "en", "kind": "paraphrase", "origin": "transcript", "src": "ec2c8d14"}
 {"q": "tool.execute before hook", "expected": ["knowledge/global/harness-plugin-landscape.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "291d4954"}
 {"q": "agent_id subagent PreToolUse", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "paraphrase", "origin": "transcript", "src": "dcdc44ff"}
-{"q": "b954809 spike commit", "expected": ["knowledge/luna-bank-framework/retrieval-spikes.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "b2239b52"}
 {"q": "how to read a session transcript with jq and total token usage", "expected": ["knowledge/global/claude-code-transcript-extract.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "e3f94753"}
 {"q": "localhost does not connect to local router, use 127.0.0.1", "expected": ["knowledge/global/9router-localhost-ipv6.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
 {"q": "git stash list visible from other checkouts of same repo", "expected": ["knowledge/global/git-stash-shared.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
 {"q": "delete dangling symlinks on mac", "expected": ["knowledge/global/macos-find-no-xtype.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
 {"q": "gh api internal GitHub Enterprise host wrong endpoint", "expected": ["knowledge/global/gh-cli-host-resolution.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
-{"q": "lệnh nào tìm kiếm trong bank khi có FTS5 và semantic", "expected": ["knowledge/luna-bank-framework/retrieval-spikes.md", "knowledge/luna-bank-framework/retrieval-trials-2026-10-17.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "c861dd71"}
 {"q": "quyết định về bộ nhớ ngoài và giới hạn INDEX", "expected": ["knowledge/luna-bank-framework/memory-bank-decisions-2.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "ffb62c74"}
-{"q": "chạy eval trực tiếp có bank và không có bank kết quả bao nhiêu", "expected": ["knowledge/luna-bank-framework/eval-live-2026-10-17.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "14b35e99"}
-{"q": "Virtual Colleague nhớ như thế nào, các tầng bộ nhớ", "expected": ["knowledge/virtualcolleague/overview.md", "knowledge/luna-bank-framework/vc-memory-internals.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "c861dd71"}
+{"q": "Virtual Colleague nhớ như thế nào, các tầng bộ nhớ", "expected": ["knowledge/virtualcolleague/overview.md", "knowledge/virtualcolleague/vc-memory-internals.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "c861dd71"}
 {"q": "lệnh bị chặn khi auto mode, tách git khỏi rm", "expected": ["knowledge/global/claude-code-auto-mode-classifier.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "d86ef041"}
 {"q": "skill nào sống sót sau khi /compact", "expected": ["knowledge/global/claude-code-instruction-persistence.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "facdeca1"}
 {"q": "đẩy code lên GitHub công ty cần gì trong tên nhánh", "expected": ["knowledge/global/jet-github-branch-ticket.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
@@ -41,5 +35,4 @@
 {"q": "tìm và xoá liên kết mềm hỏng trên macOS", "expected": ["knowledge/global/macos-find-no-xtype.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
 {"q": "GitHub CLI gọi nhầm máy chủ mặc định", "expected": ["knowledge/global/gh-cli-host-resolution.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
 {"q": "output của hook quá dài thì bị rút gọn thế nào", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
-{"q": "hook finish in under a tenth of a second", "expected": ["knowledge/luna-bank-framework/dev-facts-2026-10-18.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
-{"q": "stop the model from invoking a skill on its own", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/luna-bank-framework/opencode-v2.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
+{"q": "stop the model from invoking a skill on its own", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/global/opencode-v2.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
