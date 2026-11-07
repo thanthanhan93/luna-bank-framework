@@ -17,9 +17,9 @@ The first real two-level run (guard engine v2, transcript `24e6b5fa`, 2026-11-06
 - The slice-1 planner ran before level 1 passed review, and resume through the item's `Plan:` line did not reach `references/planning.md`.
 
 Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6`, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun-plan.md` in the bank):
-- The planner returned 8 open points instead of absorbing them; code line references fell from 34 to 6, and every `Blocked by` named a reason.
+- The planner returned 8 open points instead of absorbing them; `path:line` references outside the proposal fell from 34 to 10 (into code files: 26 to 2), and every `Blocked by` named a reason.
 - It still cut 8 slices, two of 2 tasks and one of 3 with no cut reason (Docs 3 and Merge gate 2 together are 5), because the review blocked only an estimate over the limit.
-- With the opencode smoke method unknown, it invented a "Smoke bank" seam that made opencode and pi wait for Claude Code.
+- With no proposal line on where the smoke bank is built, it invented a "Smoke bank" seam owned by the Claude Code slice, which made opencode and pi wait for Claude Code.
 - It took 20 minutes and 155K output tokens against 5 minutes and 38K for the old plan of the same size; tool calls ran 9 seconds of it.
 
 ## Decisions
@@ -28,22 +28,23 @@ Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6
 - A design choice, or a proposal line that is wrong or contradicts another, goes back to the proposal, which changes first; the plan cites it.
 - A fact no code, doc or proposal line gives becomes a probe task in slice 0; each slice that reads it is blocked by slice 0, and the result is written into the proposal with its source (user 2026-11-07: "proposal cũng ko thể đi chi tiết đc hết", "lỗi là probe thì nên làm luôn").
 - A slice holds at most what a flat plan holds; each slice carries an `Estimate`; a cut with no cut reason is a blocking review finding.
-- `Blocked by` names its reason, a seam or a shared file.
+- `Blocked by` names its reason, of a kind listed in `writing-plans` "Large plans".
 - The level-1 review runs once with fixed blocking criteria; findings that belong to one slice become `For slice <N>:` lines for that slice's planner.
 
 Guard engine v2 cut by these rules (estimates from the slice-1 plan and the proposal's modules):
 
 | # | Slice | Estimate | Blocked by |
 |-|-|-|-|
-| 0 | Probes | 4 | none |
+| 0 | Probes | 3 | none |
 | 1 | Management out | 6 | none |
 | 2 | Engine core | 7 | 1 (`guard-lint.mjs`) |
 | 3 | Bank check + Claude Code | 6 | 1 (Witness lint), 2 (Unrouted, Fixture runner, Dispatcher, Reply) |
 | 4 | opencode | 5 | 0 (failed-tool field on `execute.after`, opencode smoke method), 2 (Unrouted, Dispatcher, Reply) |
-| 5 | pi + tool-call cap | 8 | 0 (`agent_id` from a Claude Code subagent, `agent_id` on opencode `execute.after` for a child session), 2 (Dispatcher, Reply, Check contract), 3 (`bank check` fixture rerun), 4 (`adapters.md`, `adapters/opencode/bank.js`) |
+| 5 | pi + tool-call cap | 8 | 0 (`agent_id` on opencode `execute.after` for a child session), 2 (Dispatcher, Reply, Check contract), 3 (`bank check` fixture rerun), 4 (`adapters.md`, `adapters/opencode/bank.js`) |
 
 Slices 0 and 1 run in parallel; slices 3 and 4 run in parallel after slice 2.
-Of the rerun's 8 open points, the four facts above are slice-0 probes; the four about the cap (where its guards live, its table and counters, the `SubagentHandback` exemption, the cap smoke case) are design and go to the proposal before this level 1 is written.
+Of the rerun's 8 open points, the three facts above are slice-0 probes, and `agent_id` from a Claude Code subagent is cited from `docs/spec/memory/guards.md:53` with no probe.
+The four about the cap (where its guards live, its table and counters, the `SubagentHandback` exemption, the cap smoke case) and where the smoke bank and its `pull-main` copy are built are design: they go to the proposal before this level 1 is written.
 
 ## Rejected
 
