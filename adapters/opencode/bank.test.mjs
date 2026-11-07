@@ -127,7 +127,7 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
 
 test('no read hook: the only tool hook is the git-guard on execute.before, so reading a file triggers no context call', async () => {
   const p = await load();
-  assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
+  assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context', 'prompt']);
   assert.deepEqual(p.toolHooks, ['execute.before']);
   assert.deepEqual(Object.keys(p.perms), ['evaluate']);
 });
@@ -333,7 +333,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // Guard engine, before-tool moment (task 15). Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
 // NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet (task 24's live run dumps them with BANK_DUMP_EVENTS), so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
 // NOT ROUTED on opencode: session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
-// A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
+// A guard on those events does not run on opencode; `bank check` warns. Prompt-submit is routed (tests at the end of this file). Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
 // The adapter emits only deny (no ask kind): a stale ask reply degrades to no verdict.
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
@@ -365,10 +365,10 @@ async function stubPlugin() {
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
   writeFileSync(join(root, 'bin/bank.mjs'), STUB);
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
-  const log = process.env.STUB_LOG, tools = {}, perms = {};
-  await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+  const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {};
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, calls };
+  return { tools, perms, hooks, calls };
 }
 async function withMode(mode, fn) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
@@ -491,4 +491,34 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   assert.equal(p.calls().length, 0);
   await exec(p, 'read', { filePath: '/x' });
   assert.equal(p.calls().length, 1);
+}));
+
+// prompt-submit moment: session.hook('prompt') payload { sessionID, messageID, prompt: { text }, metadata, delivery } (docs/research/cli-effect-parity/opencode.md:42; NOT RECORDED, hand-built).
+const prompt = (p, text, sid = REC_SID) => { assert.equal(typeof p.hooks.prompt, 'function'); const e = { sessionID: sid, messageID: 'm1', prompt: { text }, metadata: {}, delivery: 'immediate' }; return p.hooks.prompt(e).then(() => e); };
+test('prompt-submit block: the prompt hook throws the reply reason; the dispatcher gets the canonical payload', () => withMode('pblock', async p => {
+  await assert.rejects(prompt(p, 'hello SMOKE'), /g-pb: no prompt/);
+  const c = p.calls().find(x => x.a[2] === 'prompt-submit');
+  assert.deepEqual(c.a, ['guard', 'run', 'prompt-submit', '--cli', 'opencode']);
+  const i = JSON.parse(c.input);
+  assert.equal(i.hook_event_name, 'UserPromptSubmit'); assert.equal(i.prompt, 'hello SMOKE'); assert.equal(i.session_id, REC_SID);
+}));
+test('prompt-submit block wins: the throw leaves the prompt text unchanged', () => withMode('pblock', async p => {
+  const e = { sessionID: REC_SID, messageID: 'm1', prompt: { text: 'hello SMOKE' }, metadata: {}, delivery: 'immediate' };
+  assert.equal(typeof p.hooks.prompt, 'function');
+  await assert.rejects(p.hooks.prompt(e), /g-pb: no prompt/);
+  assert.equal(e.prompt.text, 'hello SMOKE');
+}));
+test('prompt-submit inject: additionalContext is appended to e.prompt.text, original text kept first', () => withMode('inject', async p => {
+  const e = await prompt(p, 'hello');
+  assert.equal(e.prompt.text, 'hello\n\ng-inj: remember x');
+}));
+test('prompt-submit: allow leaves the prompt unchanged', () => withMode('allow', async p => {
+  assert.equal((await prompt(p, 'hello')).prompt.text, 'hello');
+}));
+test('prompt-submit: crash, garbage and hang let the prompt through unchanged', async () => {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { process.env.BANK_ADAPTER_TIMEOUT_MS = '300'; try { assert.equal((await prompt(p, 'hello')).prompt.text, 'hello'); } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});
+test('prompt-submit: empty or missing prompt text spawns no guard', () => withMode('pblock', async p => {
+  await prompt(p, ''); await p.hooks.prompt({ sessionID: REC_SID }).catch(() => {});
+  assert.equal(p.calls().length, 0);
 }));

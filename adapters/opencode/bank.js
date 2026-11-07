@@ -69,10 +69,25 @@ async function setup(ctx) {
     const g = guards.get(e.sessionID);
     if (g) e.system.push({ type: 'text', text: g });
   });
+  // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md), inject appends to the prompt text.
+  // Empty text, empty reply, bad JSON, timeout, crash: the prompt goes through.
+  await ctx.session.hook('prompt', async e => {
+    let blocked;
+    try {
+      const text = e.prompt?.text;
+      if (typeof text !== 'string' || !text) return;
+      dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
+      const s = await session(e.sessionID);
+      const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
+      if (v.systemMessage) console.error(v.systemMessage);
+      if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
+      if (v.context) e.prompt.text = text + '\n\n' + v.context;
+    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+  });
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
-  // Guard inject is not routed here. Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
+  // Routed: before-tool and prompt (block), prompt and execute.after (inject, Task 4). Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
