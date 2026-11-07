@@ -662,9 +662,16 @@ test('check: two sessions, one with a record, count one missing', () => {
   assert.match(r.stdout, /no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest ffff0000\)/);
 });
 
-test('check: a guard with a cli list or without before-tool is not asked for a record', () => {
+test('check: a before-tool guard is asked for a record even with a leftover cli key', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext({ cli: 'claude' }));
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, ABSENT);
+});
+
+test('check: a guard without before-tool is not asked for a record', () => {
+  const bank = tmp();
   guard(bank, 'global', 'g2', gtext({ event: 'prompt-submit' }).replace('id: g1', 'id: g2'));
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   const r = run(bank, tmp(), 'check');
