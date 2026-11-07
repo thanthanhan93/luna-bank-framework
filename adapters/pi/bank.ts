@@ -43,12 +43,12 @@ type Ctx = {
   sessionManager: { getSessionId: () => string; getSessionFile?: () => string | undefined };
   getContextUsage?: () => { tokens?: number } | undefined;
   hasUI?: boolean;
-  ui?: { confirm: (title: string, message: string) => Promise<boolean>; notify?: (message: string, type?: string) => void };
+  ui?: { notify?: (message: string, type?: string) => void };
 };
 type BeforeAgentStartEvent = { systemPrompt: string };
 type ToolCallEvent = { toolName: string; input?: Record<string, unknown> }; // pi names the field toolName (ToolCallEventBase)
 type BlockResult = { block: boolean; reason: string };
-type Verdict = { kind: 'block' | 'ask' | 'none'; text: string; context?: string; systemMessage?: string };
+type Verdict = { kind: 'block' | 'none'; text: string; context?: string; systemMessage?: string };
 type InputEvent = { text: string; images?: unknown[]; source: 'interactive' | 'rpc' | 'extension' };
 type ToolResultEvent = { toolName: string; input?: Record<string, unknown>; content: { type: string; text?: string }[]; isError?: boolean };
 type SettleEvent = { outcome: 'completed' | 'aborted' | 'error' };
@@ -59,7 +59,7 @@ const canonTool = (name: string): string => /^(shell|bash)$/i.test(name) ? 'Bash
 // pi names the file key `path`, the canonical payload `file_path`; bash input passes through.
 const canonInput = (tool: string, input: Record<string, unknown> | undefined): Record<string, unknown> =>
   tool === 'Bash' || !input ? { ...input } : Object.fromEntries(Object.entries(input).map(([k, v]) => [k === 'path' ? 'file_path' : k, v]));
-// Reply JSON of `bank guard run`: a top-level {decision:'block', reason} (after-tool, turn-end, pre-compact, prompt-submit block) or hookSpecificOutput
+// Reply JSON of `bank guard run`: a top-level {decision:'block', reason} (after-tool, pre-compact, prompt-submit block) or hookSpecificOutput
 // deny blocks, anything else (empty, non-JSON, no hookSpecificOutput) is none.
 const replyOf = (out: string): Verdict => {
   let top: { decision?: unknown; reason?: unknown; systemMessage?: unknown } | undefined;
@@ -76,7 +76,7 @@ const replyOf = (out: string): Verdict => {
   const named = (x: unknown): string | undefined => typeof x === 'string' && x ? x : undefined;
   const reason = named(hso?.permissionDecisionReason) ?? named(top?.reason) ?? 'guard: blocked (no reason given)';
   const context = named(hso?.additionalContext);
-  const kind = hso?.permissionDecision === 'deny' || top?.decision === 'block' ? 'block' : hso?.permissionDecision === 'ask' ? 'ask' : 'none';
+  const kind = hso?.permissionDecision === 'deny' || top?.decision === 'block' ? 'block' : 'none';
   return { kind, text: reason, ...(context ? { context } : {}), ...(sys ? { systemMessage: sys } : {}) };
 };
 
@@ -279,11 +279,6 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
       const g = replyOf(gitOut);
       if (g.kind === 'block') return { block: true, reason: g.text };
       if (v.kind === 'block') return { block: true, reason: v.text };
-      if (v.kind === 'ask') {
-        if (!ctx?.hasUI || !ctx.ui) return { block: true, reason: `${v.text} (no UI to confirm)` };
-        try { if (await ctx.ui.confirm('Guard', v.text) === true) return undefined; } catch { /* unanswered question is not consent */ }
-        return { block: true, reason: v.text };
-      }
       return undefined;
     } catch (e) { console.error('bank: tool_call:', e instanceof Error ? e.message : e); return undefined; }
   });

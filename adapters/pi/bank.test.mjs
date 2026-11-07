@@ -411,7 +411,7 @@ test('session_start spawns log-sweep --bg: an idle pi session under HOME gets a 
   assert.match(s, /^session: pi-sweep-1234$/m);
 });
 
-// Task 16a: tool_call routes to `bank guard run before-tool --cli pi` next to git-guard (block, ask).
+// Task 16a: tool_call routes to `bank guard run before-tool --cli pi` next to git-guard (block).
 // Not recorded from a real pi run, still hand-built: tool_call of a non-bash tool (names `edit`, `read`, `write`, `grep` and the
 // `path` to `file_path` key rename are a hand-built table), tool_call with ctx.ui / ctx.hasUI, and a stub reply per verdict.
 // Only the bash tool_call is recorded (fixtures/tool_call.json). The stub replies are the canonical hook JSON pinned by bin/feature/guard-reply.test.mjs.
@@ -463,29 +463,13 @@ test('tool name normalisation table', { skip: !canTs }, async () => {
   assert.deepEqual(calls.map(c => c.input.tool_name), Object.values(want));
 });
 
-test('guard ask with UI: confirm true lets the call through, false blocks', { skip: !canTs }, async () => {
-  const h = await setup(null, guardImpl('ask', []));
-  const seen = [];
-  const mk = ok => ctxUi(h, 's-g6', { hasUI: true, confirm: async (title, message) => { seen.push([title, message]); return ok; } });
-  assert.equal(await h.events.tool_call(bashCall('ls'), mk(true)), undefined);
-  assert.deepEqual(await h.events.tool_call(bashCall('ls'), mk(false)), { block: true, reason: 'g-one: sure?' });
-  assert.deepEqual(seen, [['Guard', 'g-one: sure?'], ['Guard', 'g-one: sure?']]);
-});
-
-test('guard ask without UI blocks with the no-UI note', { skip: !canTs }, async () => {
+test('guard ask reply is none: the call proceeds, no confirm, no block', { skip: !canTs }, async () => {
   const h = await setup(null, guardImpl('ask', []));
   let asked = 0;
-  const confirm = async () => { asked++; return true; };
-  const want = { block: true, reason: 'g-one: sure? (no UI to confirm)' };
-  assert.deepEqual(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g7', { hasUI: false, confirm })), want);
-  assert.deepEqual(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g7', { hasUI: undefined, confirm })), want);
+  const confirm = async () => { asked++; return false; };
+  assert.equal(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g6', { hasUI: true, confirm })), undefined);
+  assert.equal(await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g6', { hasUI: false, confirm })), undefined);
   assert.equal(asked, 0);
-});
-
-test('guard ask: a throwing confirm blocks', { skip: !canTs }, async () => {
-  const h = await setup(null, guardImpl('ask', []));
-  const res = await h.events.tool_call(bashCall('ls'), ctxUi(h, 's-g8', { hasUI: true, confirm: async () => { throw new Error('ui gone'); } }));
-  assert.deepEqual(res, { block: true, reason: 'g-one: sure?' });
 });
 
 test('guard failure modes all let the call through', { skip: !canTs }, async () => {
