@@ -8,7 +8,8 @@ import { parse } from '../infra/frontmatter.mjs';
 import { today } from '../infra/time.mjs';
 import { GUARD_ID_MAX, readGuards, declVersion } from '../entity/guard.mjs';
 import { removeGuard, readRemoved } from '../entity/guard-removed.mjs';
-import { witnessProblem, renderFm, guardText, declProblems, writeGuard, gateOf, storedParts, readDeclFile } from '../entity/guard-write.mjs';
+import { renderFm, guardText, declProblems, writeGuard, gateOf, storedParts, readDeclFile } from '../entity/guard-write.mjs';
+import { witnessProblem } from '../entity/guard-lint.mjs';
 import { main, verifyOf } from './guard-add.mjs';
 
 const CHECK = 'export default e => /--force/.test(e.tool_input?.command ?? "");\n';

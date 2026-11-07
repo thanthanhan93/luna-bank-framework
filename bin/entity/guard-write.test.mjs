@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank } from '../testkit.mjs';
-import { witnessProblem, writeGuard } from './guard-write.mjs';
+import { writeGuard } from './guard-write.mjs';
 import { readGuards } from './guard.mjs';
 
 const CHECK = 'export default e => /--force/.test(e.tool_input?.command ?? "");\n';
@@ -11,18 +11,6 @@ const FIRE = { name: 'force-push', expect: 'fire', event: { tool_name: 'Bash', t
 const PASS = { name: 'plain-push', expect: 'pass', event: { tool_name: 'Bash', tool_input: { command: 'git push' } } };
 const FM = { id: 'race-guard', behaviour: 'never race', fact: 'race facts', parent: 'user order', source: 'user order: "race"', event: 'before-tool', effect: 'block' };
 const mk = (o = {}, fm = {}) => ({ scope: 'global', id: 'race-guard', body: 'Never race.\n', check: CHECK, fixtures: [FIRE, PASS], ...o, fm: { ...FM, ...fm } });
-
-test('witnessProblem: list witness refuses if any line is CORRECTS', () => {
-  const badList = ['user order: x', 'Lessons: CORRECTS y'];
-  assert.equal(witnessProblem(badList), 'a CORRECTS line is not a witness');
-});
-
-test('witnessProblem: list witness accepts if at least one valid witness and no CORRECTS', () => {
-  const goodList = ['user order: x', 'Lessons: some context note without quote'];
-  assert.equal(witnessProblem(goodList), '');
-  const goodLessons = ['Lessons: "user quote here"', 'context line'];
-  assert.equal(witnessProblem(goodLessons), '');
-});
 
 test('writeGuard: concurrent exclusive adds with same id in different scopes -> one succeeds, one EEXIST', async () => {
   const bank = mkbank();

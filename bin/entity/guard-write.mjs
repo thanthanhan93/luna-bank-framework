@@ -7,7 +7,7 @@ import { today } from '../infra/time.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { cacheRoot, ensureCache } from './cache.mjs';
 import { GUARD_FILE, CHECK_FILE, GUARD_ID_RE, GUARD_ID_MAX, readGuards, declVersion, guardsDir } from './guard.mjs';
-import { guardProblems } from './guard-lint.mjs';
+import { guardProblems, witnessProblem } from './guard-lint.mjs';
 
 const SCOPE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FIXTURE_RE = /^[a-z\d][a-z\d-]*$/;
@@ -15,34 +15,6 @@ const CTRL = /[\u0000-\u001f\u007f]/;
 const QUOTED = /^(["']).*\1$/s;
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code }, extra);
-
-function checkWitnessLine(line) {
-  const s = String(line ?? '').trim();
-  if (!s) return 'empty';
-  if (/CORRECTS/.test(s)) return 'corrects';
-  if (/^user order\b/i.test(s)) return 'ok';
-  if (/^(Lessons|Failures):/.test(s) && /["“]/.test(s)) return 'ok';
-  return 'not-witness';
-}
-
-// '' = ok, else the problem text. source is a string or a list of lines.
-export function witnessProblem(source) {
-  if (Array.isArray(source)) {
-    if (!source.length) return 'source is empty';
-    const joined = source.map(x => String(x ?? '')).join(' ').trim();
-    if (!joined) return 'source is empty';
-    const verdicts = source.map(checkWitnessLine);
-    if (verdicts.includes('corrects')) return 'a CORRECTS line is not a witness';
-    if (verdicts.includes('ok')) return '';
-    return witnessProblem(joined);
-  }
-  const s = String(source ?? '').trim();
-  if (!s) return 'source is empty';
-  if (/^user order\b/i.test(s)) return '';
-  if (/CORRECTS/.test(s)) return 'a CORRECTS line is not a witness';
-  if (/^(Lessons|Failures):/.test(s) && /["“]/.test(s)) return '';
-  return 'source must be a user order or a Lessons:/Failures: line with a user quote';
-}
 
 // One scalar value as the text that `parse` reads back unchanged; { bad } names the reason, never the value.
 function scalar(v) {

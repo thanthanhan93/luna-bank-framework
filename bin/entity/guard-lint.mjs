@@ -11,6 +11,34 @@ export { effectPath };
 const REQUIRED = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
 const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
 
+function checkWitnessLine(line) {
+  const s = String(line ?? '').trim();
+  if (!s) return 'empty';
+  if (/CORRECTS/.test(s)) return 'corrects';
+  if (/^user order\b/i.test(s)) return 'ok';
+  if (/^(Lessons|Failures):/.test(s) && /["“]/.test(s)) return 'ok';
+  return 'not-witness';
+}
+
+// '' = ok, else the problem text. source is a string or a list of lines.
+export function witnessProblem(source) {
+  if (Array.isArray(source)) {
+    if (!source.length) return 'source is empty';
+    const joined = source.map(x => String(x ?? '')).join(' ').trim();
+    if (!joined) return 'source is empty';
+    const verdicts = source.map(checkWitnessLine);
+    if (verdicts.includes('corrects')) return 'a CORRECTS line is not a witness';
+    if (verdicts.includes('ok')) return '';
+    return witnessProblem(joined);
+  }
+  const s = String(source ?? '').trim();
+  if (!s) return 'source is empty';
+  if (/^user order\b/i.test(s)) return '';
+  if (/CORRECTS/.test(s)) return 'a CORRECTS line is not a witness';
+  if (/^(Lessons|Failures):/.test(s) && /["“]/.test(s)) return '';
+  return 'source must be a user order or a Lessons:/Failures: line with a user quote';
+}
+
 // Lint one guard. rel = guards/<scope>/<id>, fm = parsed frontmatter or null, hasCheck = check.mjs exists.
 // Every message starts with `${rel}: `; warn strings carry no `warn: ` prefix.
 export function guardProblems(rel, fm, body, hasCheck = false) {

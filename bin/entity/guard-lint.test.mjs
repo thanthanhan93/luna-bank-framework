@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EVENTS } from './guard.mjs';
+import * as lint from './guard-lint.mjs';
 import { guardProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
@@ -154,3 +155,24 @@ test('guardProblems: problem order is stable', () => {
   ]);
 });
 
+
+test('witnessProblem is owned by guard-lint', () => {
+  assert.equal(typeof lint.witnessProblem, 'function');
+});
+
+test('witnessProblem: list witness refuses if any line is CORRECTS', () => {
+  const badList = ['user order: x', 'Lessons: CORRECTS y'];
+  assert.equal(lint.witnessProblem(badList), 'a CORRECTS line is not a witness');
+});
+
+test('witnessProblem: list witness accepts if at least one valid witness and no CORRECTS', () => {
+  const goodList = ['user order: x', 'Lessons: some context note without quote'];
+  assert.equal(lint.witnessProblem(goodList), '');
+  const goodLessons = ['Lessons: "user quote here"', 'context line'];
+  assert.equal(lint.witnessProblem(goodLessons), '');
+});
+
+test('witnessProblem: orders and quoted lessons are witnesses, the rest are not', () => {
+  for (const s of ['', 'n/a', 'CORRECTS: "x"', 'Lessons: no quote here', 'Failures: CORRECTS "x"', undefined]) assert.notEqual(lint.witnessProblem(s), '', String(s));
+  for (const s of ['user order', 'User order: "x"', 'Lessons: user said "run tests first"', 'Failures: user: “curly quote”', ['Lessons:', '"q"']]) assert.equal(lint.witnessProblem(s), '', String(s));
+});
