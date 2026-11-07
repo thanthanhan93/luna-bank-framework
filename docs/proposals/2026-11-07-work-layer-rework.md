@@ -49,7 +49,7 @@ One rule: create an item when a goal must outlive the current session.
 - Work that lands within its session (PR merged, or decision recorded with no PR) needs no item: its log's Intent and the PR carry it.
 - The item is added when the session opens a PR it will not see merged, or stops with the finish line unmet; `/handoff` adds it if still missing.
 - An idea or follow-up found mid-session is an item once its finish line can be stated (`backlog add` already requires `--intent`).
-- A wayfinder map is one item of kind `decision`; its tickets are not items unless worked in a parallel session (see Wayfinder).
+- A wayfinder map is one item of kind `decision`; its tickets are not items unless worked in a parallel session or still open when the map PR opens (see Wayfinder).
 - A level-1 plan delivered as one PR per slice: one item per slice with `Parent: <item id>`.
 
 Evidence: 35 of 47 items done 2026-11-04..07 were created and done the same day (opus reviewer recount; findings problem 1 had 29 of 41 earlier the same day).
@@ -60,6 +60,7 @@ Frontmatter `kind: change|decision` replaces the id type token `fix|feat|discuss
 - `change` ends when its link lands.
 - `decision` ends when its link lands (proposal or map PR).
 - `backlog done <id> --evidence <path>` is available for any kind: a decision without PR, a merge outside GitHub, a parent, a stacked PR merged into another base.
+  It writes the same `Done:` line as sync, with the branch when the item has a link.
 - The done rule is the same for both kinds.
 - New ids are the title slug; existing ids keep their prefix.
 - orchestrate's entry gate refuses `kind: decision` instead of the `discuss` type.
@@ -80,7 +81,7 @@ The lifecycle state is the first row that matches:
 | 4 | idle | link; none of the above; shown with its reason (closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing) |
 | 5 | open | no link |
 
-Flags beside the state: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `) as today, and `gh as of <age>` when a `gh` read failed.
+Flags beside the state: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `) as today, and `gh as of <age>` when this link's last `gh` read failed.
 Until sync runs, a landed link shows its last state.
 "Checkout missing" is an idle reason only.
 
@@ -91,10 +92,11 @@ Transitions:
   Evidence: 162 of 246 done items keep open `- [ ]` lines, mostly merge or `backlog done` steps (`grep -l '^- \[ \]' */backlog/done/*.md`, 2026-11-07).
 - **Idle link:** nothing removes a link automatically except landing; an idle link is released by hand (`backlog release`); session-start context lists idle links as cleanup.
 - **Sync** changes state only on a PR answer `gh` returned in this run; a `gh` error or timeout changes nothing and sets the `gh as of <age>` flag; a missing checkout changes nothing and shows as an idle reason.
+  The idle reason shows only when no cached open PR exists; a cached in-review state stays.
 - **Concurrent syncs:** a missing source file or an existing `done/` file counts as already done.
 - **By hand:** `backlog add`, `backlog claim`, `backlog done --evidence`, `backlog release`, `backlog drop`, Todo edits.
 - **Parent:** a parent item (one named by another item's `Parent:`) follows the same rules.
-  When every child is done, session-start context prints `<id>: all children done`; the parent closes by its own landing PR or by `backlog done`.
+  When every child is done, session-start context prints `<id>: all children done`; the parent closes by its own landing PR or by `backlog done --evidence`.
   No automatic close.
 
 How sync reads PR state:
@@ -192,7 +194,7 @@ Two thinkers (opus, sonnet) chose independently from the same findings file; bot
 
 Where the thinkers split, the smaller change was taken:
 - Link: opus kept the atomic claim file; sonnet made the branch name equal the item id. Kept the file: JET repos reject a push whose branch lacks a Jira key (`knowledge/global/jet-github-branch-ticket.md` in the bank).
-- Wayfinder tickets: sonnet made every ticket a child item; opus kept tickets in the repo. Kept them in the repo, with a child item only for parallel work.
+- Wayfinder tickets: sonnet made every ticket a child item; opus kept tickets in the repo. Kept them in the repo, with a child item only for parallel work or a ticket still open when the map PR opens.
 - Creation rule: sonnet created an item per PR or decision; opus only for goals that outlive a session. Took opus's rule: it answers "how many items to create" and matches the same-day data.
 
 Round 3: a red-team review (opus, sonnet) found the Todo-gated done rule, the one-merged-PR premise, link removal on `gh` failure, the missing checkout lookup and parent closure; two thinkers (opus, sonnet) settled them.
@@ -235,5 +237,5 @@ Shared by both: link records the checkout, landing PR into the default branch on
 - Also: `bin/entity/handoff.mjs` (module removed), `bin/feature/serve.html` (handoff chip), `adapters/opencode/bank.js:2,164`, `agent-skills/user-invoked/log/SKILL.md:13`, `docs/map.md`, `docs/spec/memory/adapters.md`, `docs/overview/11-backlog-orchestrate.html`, `README.md`, `bin/registry.mjs` help text.
 - `eval/questions.mjs:299-301` asserts `[taken: feat-foreign]`; the plan names its replacement check.
 - The 8-link `checkout:` and `linked:` backfill.
-- Code: `backlog claim` refuses a detached HEAD; the link file gains `checkout:` and `linked:` lines, readers compare line 1 only.
+- Code: `backlog claim` refuses a detached HEAD; the link file gains `checkout:` and `linked:` lines, readers compare line 1 only; `backlog done` gains `--evidence <path>` and writes the `Done:` line.
 - A new ADR superseding the ADR 0034 sections listed in the header.
