@@ -332,18 +332,21 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 
 // Guard engine, before-tool moment (task 15). Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
 // NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet (task 24's live run dumps them with BANK_DUMP_EVENTS), so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
-// NOT ROUTED on opencode (no verified payload or reply channel, no recorded fixture; docs/spec/memory/guards.md "Verify live"): session.hook('prompt') (block UNVERIFIED),
-// tool.hook('execute.after') (fix UNVERIFIED), session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
+// NOT ROUTED on opencode: session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
 // A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
-// Ask without a UI: opencode's own headless auto-reject (probe C) is not testable here; the adapter only emits effect 'ask'. An ask whose evaluate resource differs from the hook key is never asked (fail open).
+// The adapter emits only deny (no ask kind): a stale ask reply degrades to no verdict.
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
 if (a[0] === 'guard') {
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
+  const moment = a[2];
+  const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse' }[moment];
   const out = { deny: { hookSpecificOutput: { ...h, permissionDecision: 'deny', permissionDecisionReason: 'g-one: no rm here' } },
-    ask: { hookSpecificOutput: { ...h, permissionDecision: 'ask', permissionDecisionReason: 'g-one: sure?' } },
+    inject: { hookSpecificOutput: { hookEventName: hook, additionalContext: 'g-inj: remember x' } },
+    pblock: { decision: 'block', reason: 'g-pb: no prompt' },
+    askreply: { hookSpecificOutput: { ...h, permissionDecision: 'ask', permissionDecisionReason: 'g-one: sure?' } },
     system_msg: { systemMessage: 'guard g-broken: error occurred', hookSpecificOutput: {} },
     allow: {}, noreason: { hookSpecificOutput: { ...h, permissionDecision: 'deny' } } }[m];
   if (m === 'garbage') process.stdout.write('not json {');
@@ -404,10 +407,14 @@ test('tool name normalisation table', () => withMode('allow', async p => {
   assert.deepEqual(p.calls().map(c => JSON.parse(c.input).tool_name), rows.map(r => r[1]));
 }));
 
-test('guard ask: execute.before does not throw; permission.evaluate sets effect ask with the message', () => withMode('ask', async p => {
+test('guard ask reply: execute.before treats an ask decision as no verdict (no ask kind)', () => withMode('askreply', async p => {
   await exec(p, 'shell', { command: 'rm x' });
   const e = await evalPerm(p, 'shell', 'rm x');
-  assert.equal(e.effect, 'ask'); assert.equal(e.message, 'g-one: sure?');
+  assert.equal(e.effect, 'allow'); assert.equal(e.message, undefined);
+}));
+test('guard inject reply at before-tool: no throw, no verdict, evaluate leaves the call alone', () => withMode('inject', async p => {
+  await exec(p, 'shell', { command: 'rm x' });
+  assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
 }));
 
 test('guard deny path: permission.evaluate sets deny for the matching call when the throw was swallowed', () => withMode('deny', async p => {
@@ -432,7 +439,7 @@ test('permission.evaluate consumes the verdict: a second evaluate for the same c
 
 test('a later execute.before replaces the stale verdict', async () => {
   let p;
-  await withMode('ask', async q => { p = q; await exec(p, 'shell', { command: 'rm x' }); });
+  await withMode('deny', async q => { p = q; await exec(p, 'shell', { command: 'rm x' }).catch(() => {}); });
   // same plugin instance, next call answered by the stub in allow mode (the stub reads STUB_MODE per spawn)
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = 'allow'; process.env.STUB_LOG = join(t(), 'log2');

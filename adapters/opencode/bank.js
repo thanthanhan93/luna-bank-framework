@@ -24,11 +24,12 @@ const dump = (kind, data) => {
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
 const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);
-// reply text -> {kind:'block'|'ask'|'none', text, systemMessage}
+// reply text -> {kind:'block'|'none', text, context?, systemMessage?}
 const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { kind: 'none' }; } const h = r?.hookSpecificOutput;
   const sys = typeof r?.systemMessage === 'string' && r.systemMessage ? r.systemMessage : undefined;
   const d = h?.permissionDecision ?? (r?.decision === 'block' ? 'deny' : undefined), text = h?.permissionDecisionReason ?? r?.reason ?? 'guard: blocked (no reason given)';
-  return { kind: d === 'deny' ? 'block' : d === 'ask' ? 'ask' : 'none', text, ...(sys ? { systemMessage: sys } : {}) }; };
+  const context = typeof h?.additionalContext === 'string' && h.additionalContext ? h.additionalContext : undefined;
+  return { kind: d === 'deny' ? 'block' : 'none', text, ...(context ? { context } : {}), ...(sys ? { systemMessage: sys } : {}) }; };
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
@@ -70,8 +71,8 @@ async function setup(ctx) {
   });
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
-  // ask: never throw (a throw turns a question into a block); the cached verdict makes permission.evaluate set effect 'ask'. Allow, empty, bad JSON, timeout, crash: the call proceeds.
-  // Only before-tool is routed for guards (block, ask); guard inject is not routed at any moment: the adapter does not route execute.after, prompt, compaction or turn end, and no reply channel is verified there. Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
+  // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
+  // Guard inject is not routed here. Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
@@ -89,18 +90,18 @@ async function setup(ctx) {
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
       const v = verdictOf(guardOut);
       if (v.systemMessage) console.error(v.systemMessage);
-      if (v.kind === 'none') return;
+      if (v.kind !== 'block') return;
       verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
-      if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
+      blocked = new Error(v.text); throw blocked;
     } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
   });
-  // Deny path and ask path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
+  // Deny path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
   await ctx.permission.hook('evaluate', async e => {
     dump('hook.permission.evaluate', { sessionID: e.sessionID, action: e.action, resources: e.resources, effect: e.effect });
     const v = verdicts.get(e.sessionID);
     if (!v || canonTool(e.action) !== v.tool || !(e.resources ?? []).includes(v.resource)) return;
     verdicts.delete(e.sessionID);
-    e.effect = v.kind === 'block' ? 'deny' : 'ask';
+    e.effect = 'deny';
     e.message = v.text;
   });
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
