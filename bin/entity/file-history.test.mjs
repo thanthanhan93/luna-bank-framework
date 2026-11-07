@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { repoRel } from './file-history.mjs';
+import { repoRel, fileScore, FILE_LINES_MAX } from './file-history.mjs';
+import { cap } from '../infra/fs.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,4 +108,51 @@ test('whyOf: stub backlog intent, else paired log tag item intent, else first us
   assert.equal(why(bank, 's5', 'aaaa0005'), 'Only title');
   assert.equal(why(bank, 's6', 'aaaa0006').length, 100);
   assert.equal(why(bank, 's7', 'aaaa0007'), 'falls through');
+});
+
+test('fileScore: modified +2, narrow session +2 (<=3) or +1 (<=8)', () => {
+  assert.equal(fileScore({ kind: 'modified', nFiles: 3 }), 4);
+  assert.equal(fileScore({ kind: 'modified', nFiles: 8 }), 3);
+  assert.equal(fileScore({ kind: 'read', nFiles: 3 }), 2);
+  assert.equal(fileScore({ kind: 'read', nFiles: 9 }), 0);
+});
+
+const stubAt = (n, started, body) => `---\nstarted: ${started}\n---\n${body}`;
+const lineRe = /^ {2}\d\d-\d\d \d\d:\d\d {2}/;
+
+test('fileLines: ranked by score then newest, line shape', () => {
+  const bank = tmp(), put = mkput(0), root = '/r', d = today();
+  const broad = Array.from({ length: 8 }, (_, i) => `- ${root}/bin/f${i}.mjs t1 L1`).join('\n');
+  put(bank, `work/p/log/${d}-0900-stub-aaaa0001.md`, stubAt(1, `${d}T09:00:00Z`, `session: s1\nbranch: b-1\nbacklog: T - stub intent\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
+  put(bank, `work/p/log/${d}-1000-stub-aaaa0002.md`, stubAt(2, `${d}T10:00:00Z`, `session: s2\nbranch: b-2\nfiles read:\n- ${root}/bin/x.mjs\n`));
+  put(bank, `work/p/log/${d}-1100-stub-aaaa0003.md`, stubAt(3, `${d}T11:00:00Z`, `session: s3\nbranch: b-3\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n${broad}\n`));
+  const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /^ {2}\d\d-\d\d \d\d:\d\d {2}b-1 {2}modified {2}stub intent$/);
+  assert.match(lines[1], / {2}b-3 {2}modified$/); // tie at score 2: newest first
+  assert.match(lines[2], / {2}b-2 {2}read$/);
+});
+
+test('fileLines: tie on score orders newest first; missing branch prints ?; empty why has no trailing space', () => {
+  const bank = tmp(), put = mkput(0), root = '/r', d = today();
+  put(bank, `work/p/log/${d}-0900-stub-aaaa0001.md`, stubAt(1, `${d}T09:00:00Z`, `session: s1\nbranch: old\nfiles read:\n- ${root}/bin/x.mjs\n`));
+  put(bank, `work/p/log/${d}-1000-stub-aaaa0002.md`, stubAt(2, `${d}T10:00:00Z`, `session: s2\nfiles read:\n- ${root}/bin/x.mjs\n`));
+  const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^ {2}\d\d-\d\d \d\d:\d\d {2}\? {2}read$/);
+  assert.match(lines[1], / {2}old {2}read$/);
+  assert.ok(lines.every(l => l === l.trimEnd()));
+  assert.deepEqual(child(bank, 'fileLines', `fileLines('p', 'nope.md', '/r')`), []);
+});
+
+test('fileLines: at most FILE_LINES_MAX lines, whole text under cap', () => {
+  const bank = tmp(), put = mkput(0), root = '/r', d = today();
+  for (let i = 0; i < 10; i++) {
+    const mm = String(i).padStart(2, '0');
+    put(bank, `work/p/log/${d}-09${mm}-stub-aaaa00${mm}.md`, stubAt(i, `${d}T09:${mm}:00Z`, `session: s${i}\nbranch: b-${i}\nbacklog: T - ${'w'.repeat(100)}\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
+  }
+  const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
+  assert.equal(lines.length, FILE_LINES_MAX);
+  assert.ok(lines.every(l => lineRe.test(l)));
+  assert.equal(cap(lines.join('\n')), lines.join('\n'));
 });

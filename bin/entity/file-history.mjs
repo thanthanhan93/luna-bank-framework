@@ -49,3 +49,19 @@ export function whyOf(proj, e) {
   }
   return clip(w || stubFirstUser(e.text), 100);
 }
+
+export const FILE_LINES_MAX = 8;
+
+// Rank of a session for a file: modified +2; few files in the session +2 (<=3) or +1 (<=8).
+export const fileScore = e => (e.kind === 'modified' ? 2 : 0) + (e.nFiles <= 3 ? 2 : e.nFiles <= 8 ? 1 : 0);
+
+const z = n => String(n).padStart(2, '0');
+const stamp = d => `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+
+// Lines `  MM-DD HH:MM  <branch|?>  modified|read  <why>` (local time) for the sessions touching `rel`: score desc, then newest; first FILE_LINES_MAX.
+export function fileLines(proj, rel, root) {
+  return fileSessions(proj, rel, root)
+    .sort((a, b) => fileScore(b) - fileScore(a) || b.openMs - a.openMs)
+    .slice(0, FILE_LINES_MAX)
+    .map(e => { const w = whyOf(proj, e); return `  ${stamp(new Date(e.openMs))}  ${e.branch || '?'}  ${e.kind}${w ? '  ' + w : ''}`; });
+}
