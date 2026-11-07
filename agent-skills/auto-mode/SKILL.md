@@ -31,13 +31,13 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 | `planning.md` step 1, show level 1 and stop | That step's one review stands as approval; continue at step 2 |
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
-| Step 5 review triage and "max 2 rounds, then ask" | Not a multi-round loop: review once (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; no re-review |
+| Step 5 review triage and "max 2 rounds, then ask" | Same review (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; round 2 only when round 1 had blocking findings, on the fixed diff; blocking findings left after round 2: fix call, then name them in the final report instead of asking |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
 | Step 7 ask the user to run `/handoff` or `backlog done` | Name that follow-up in the final report |
 
 ## Done
 
-- Tests and checks pass; PR open; after it opened, review the PR diff once as step 5 does, fix real defects, `git fetch`, merge `origin/main`, re-run step 4, `git push` to the PR branch (update the PR body when the diff changed or a finding goes there); no second review.
+- Tests and checks pass; PR open after step 5's review; no review after the PR opens.
 - A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
 
