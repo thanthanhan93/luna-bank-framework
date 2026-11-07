@@ -45,7 +45,8 @@ Format owner: `protocol/guard.md` (frontmatter schema, body). The engine reads: 
   - Own timeout below the adapter's (opencode `BANK_ADAPTER_TIMEOUT_MS`, `adapters/opencode/bank.js:13`, has an env override; pi reads the same `BANK_ADAPTER_TIMEOUT_MS` through `timeoutMs()` in `adapters/pi/bank.ts`).
   - Timeout, unreadable declaration and unresolved project fail open and are recorded.
   - A dispatcher that cannot start writes nothing, so it is detected by absence: no dispatcher line in a session whose events had guards for that session's CLI.
-  - Built coverage is narrower: `bank check` (`dispatcherAbsence`, `bin/feature/check.mjs:77`) checks only guards whose `event` includes `before-tool` and that have no `cli` field (slice 3: the `cli` filter goes), against closed sessions since the guard's `created` date that have no signal file. There is no session-start report. Other events are not checked for absence.
+  - Built coverage is narrower: `bank check` (`dispatcherAbsence`, `bin/feature/check.mjs:78`) checks only guards whose `event` includes `before-tool`, against closed sessions since the guard's `created` date that have no signal file. There is no session-start report. Other events are not checked for absence.
+  - `bank check` (not `bank setup`) lints each guard (witness shape of `source`), scans `check.mjs` and fixtures for secrets, warns on an `UNROUTED` cell, and reruns fixtures.
   - Never registered with Claude Code `onFailure: "block"`.
 - Hooks fire in Claude Code subagents too (input carries `agent_id`).
 
