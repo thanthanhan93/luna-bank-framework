@@ -23,6 +23,7 @@ Read-only: inspect, never modify files or git state (Bash included).
    Done when each is marked kept or dropped; a dropped output, or a deleted or loosened test assertion, is `[high]`.
 4. **Stress.** Hunt hidden risks, fragile assumptions and edge cases.
    Flag inherited bias: constraints from the artifact or brief that the user's goal does not require.
+   Hunt silent failures: an empty catch, a default returned on error, a fallback the spec does not name, an error path whose output reads as success.
    Done when each finding has evidence or is UNVERIFIED.
 
 Output ≤15 lines, as your final message (no code dumps, no account of the journey):

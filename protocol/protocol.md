@@ -61,7 +61,7 @@
 `backlog/`:
 - Write:
   - Before creating a worktree or writing a proposal for work not yet in the backlog: `node "${BANK_BIN}" backlog add <type> "<title>" --intent "<finish line>"` (type per `backlog.md`), then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree. Other new topic: `backlog add` only when the Intent can state a checkable finish line; name the id and Intent in the same turn's reply to the user.
-  - After each log write with a claimed backlog item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it.
+  - After each log write with a claimed backlog item, and before work turns away from an unfinished claimed item, Read `${BANK_REF}/backlog.md` and update that item's Todo per it, and its `Handoff:` line when a handoff doc exists.
 - Change: only through backlog commands (`backlog.md`). Close it when its PR merges or the user approves: `node "${BANK_BIN}" backlog done <id>`. Delete on user order: `backlog drop <id>`.
 
 ### Handoff doc
