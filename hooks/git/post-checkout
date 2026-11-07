@@ -1,0 +1,9 @@
+#!/bin/sh
+# Installed by `bank setup` as a symlink in the shared git hooks dir.
+# New worktree (old ref = all zeros): build the graphify code graph and wait for it, so the graph exists when `git worktree add` returns.
+# Fail-open: a missing graphify or a failed extract never blocks the checkout.
+[ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
+command -v graphify >/dev/null 2>&1 || exit 0
+cd "$(git rev-parse --show-toplevel)" || exit 0
+graphify extract . --code-only --no-viz >/dev/null 2>&1
+exit 0

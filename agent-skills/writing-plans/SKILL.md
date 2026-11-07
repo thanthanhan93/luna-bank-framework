@@ -27,17 +27,36 @@ If the spec covers multiple independent subsystems, propose separate plans: one 
 
 A plan of more than 8 tasks is written as a level-1 plan, then one level-2 plan per slice. A plan of 8 tasks or fewer stays flat.
 
-- **Level 1:** at most 160 lines. A slice list of at most 6 slices, each with a one-line checkable "true after merge". A seam table of only the contracts that cross a slice boundary: name, exact signature or shape, producing slice, consuming slices.
-- **Level 2:** one plan per slice, at most 6 tasks, in the format below. Each task's Produces and Consumes for a seam copy the seam-table text verbatim.
+- **Level 1:** fixes every decision two or more slices share: which slices exist, what each leaves true, their order, the contracts between them, and the rules all of them follow. Each slice is then planned, built and reviewed alone, and a finding inside one slice changes only that slice's plan.
+  A line belongs in level 1 iff all hold:
+  1. Traced: it carries out a proposal decision (cite path:lines) or is the slicing, order, contracts or delivery of the slices; any fact it adds is read from the current code, a doc or a proposal line, or names the slice-0 probe that establishes it; it adds no design choice.
+  2. Shared: two or more slices read it, or it orders slices.
+  3. Stable: written in paths, exported names, CLI commands and shapes; no code line numbers.
+  4. Checkable: true or false on the branch head when its slice ends.
+  Place each draft line by the first question answered yes; a line that needs a fact no code, doc or proposal line gives also gets a probe task in slice 0:
+  1. Needs a design choice, or the proposal is wrong or contradicts itself: stop and return the question, the proposal changes first.
+  2. Restates a repo rule or a proposal line: cite it.
+  3. Read by two or more slices, or orders them: level 1.
+  4. Else: the level-2 plan of the slice that uses it.
+- **Slices:** each has an `Estimate` in tasks, one per behaviour in its true-after-merge line, sized per "Task right-sizing"; a slice holds at most what a flat plan holds. Cut only where the estimate passes that, or where a later part's tasks cannot be written before an earlier part's code or probe result exists. `Blocked by` names its reason, a seam, a file both slices edit or a probed fact: no reason, no edge.
+  A rule that gives a slice work is also in that slice's true-after-merge line, so its `Estimate` counts it.
+  Slice 0 exists only when a fact needs probing: one probe task per fact; true after merge: each fact is a proposal line with its source. A slice that reads a probed fact is blocked by slice 0 (that fact). A probe task's steps are the command, its recorded output and the proposal line it writes; it has no test.
+- **Level 2:** one plan per slice, in the format below. Each task's Produces and Consumes for a seam copy the seam-table text verbatim. A slice plan over the flat-plan size splits into two slice plans on the same seams; a seam added or changed reopens level 1.
 - **Write:** one task per write call for a level-1 and a level-2 plan alike, never the whole plan in one write.
 
 Level-1 templates:
 
 ```markdown
+Delivery: one PR | one PR per slice
+
+## Rules
+- <rule all slices follow> (<proposal path:lines or repo rule>)
+
 ## Slices
 1. <name> - true after merge: <one checkable line>
    Spec: <path:lines>
-   Blocked by: none | <slice numbers>
+   Estimate: <n> tasks
+   Blocked by: none | <slice> (<seam name, shared file or probed fact>), ...
 
 ## Seams
 | Name | Signature or shape | Produced by | Consumed by |
@@ -156,6 +175,7 @@ A plan is the set of decisions the implementer cannot make alone. A plan longer 
 
 - Task completed: `Task <N>: done <commit7>` (optional note in parens, e.g. a redo's fix sha).
 - A decision made during execution that later tasks depend on: `Ruling: Task <N>: <what changed and why>`, naming the later tasks it binds.
+- A level-1 review finding that belongs to one slice, on the level-1 plan: `For slice <N>: <finding>`; that slice's planner receives it.
 
 A done line is history; a Ruling is binding. A task dispatch that consumes a task with Rulings must carry them to the implementer.
 

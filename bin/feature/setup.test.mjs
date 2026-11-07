@@ -137,3 +137,32 @@ test('bank resolved via config link; MEMORY_BANK overrides', () => {
   const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
   assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
 });
+
+test('git hooks: post-checkout and post-merge linked into the hooks dir, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'hooks/git');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const h of ['post-checkout', 'post-merge']) {
+    const p = join(home, '.git-hooks', h); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, h)));
+  }
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.git-hooks/m);
+});
+
+test('post-checkout hook: extracts synchronously in a new worktree, fail-open without graphify', () => {
+  const root = tmp(), main = join(root, 'main'), wt = join(root, 'wt'), stubs = join(root, 'stubs'), marker = join(root, 'extracted');
+  mkdirSync(stubs, { recursive: true });
+  // slow stub: marker appears only after the extract finishes; `git worktree add` must wait for it
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\nsleep 1\necho "$@" > ${marker}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
+  const g = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  g(root, 'init', '-q', '-b', 'main', main);
+  g(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  const hook = join(dirname(SCRIPT), '..', 'hooks/git/post-checkout');
+  spawnSync('ln', ['-s', hook, join(main, '.git/hooks/post-checkout')]);
+  const r = g(main, 'worktree', 'add', '-q', wt, '-b', 'w'); assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(marker), 'extract finished before worktree add returned');
+  assert.match(readFileSync(marker, 'utf8'), /extract \. --code-only --no-viz/);
+  // fail-open: no graphify on PATH
+  const wt2 = join(root, 'wt2'), p = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'w2'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: cleanPath() } });
+  assert.equal(p.status, 0, p.stderr);
+});

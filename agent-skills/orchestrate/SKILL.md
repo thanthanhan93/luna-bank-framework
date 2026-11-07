@@ -1,7 +1,6 @@
 ---
 name: orchestrate
-description: Run this session as coordinator for building any project - delegate, pick models, worktree per backlog item plus one per parallel task, review, PR + report. User invokes /orchestrate; pair with /goal for the done condition.
-disable-model-invocation: true
+description: Use when the user orders a change to this project's files (code, skill, spec, doc) with a checkable finish line, or says go on a named backlog item; never for questions, research, comparisons or discussion.
 ---
 # Orchestrate
 
@@ -10,21 +9,21 @@ Main keeps decisions, plans, subagent conclusions; edits, even <20 lines, go to 
 On invoke: read handoff doc or bank backlog item `work/<project>/backlog/<id>.md` user named, then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
+## Entry gate (when you started this skill yourself)
+
+Skip when the user typed `/orchestrate`.
+Otherwise pass all three before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
+1. The prompt orders a change; a described wish is not an order.
+2. The change lands in this project's files and ends in a PR.
+3. A finish line checkable true/false exists: a named backlog item of type `fix|feat|chore|spec`, a handoff, or an Intent you can state from the prompt (`protocol/backlog.md`).
+
+Questions, research, comparisons, check/decide, brainstorm, grill, `discuss` items and bank-data edits fail the gate.
+
 ## Reply discipline (every step)
 
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). One message per event: batch agent notifications into one reply, never one message per notification. Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
-## Models (set `model` on every Agent call)
-| Band | Role | Claude Code (model alias) | opencode (model ref) |
-|---|---|---|---|
-| S | search, read, summarise, logs (`Explore`); implement & test well-defined task (`implementer`) | haiku | `glm-5p3-flash`, `claude-haiku-5-5`, `gpt-5.6-luna` |
-| M | complex or uncertain implement (`implementer`); proposal and plan (`writing-plans`); review (`reviewer`) of code and docs | sonnet | same pool as S |
-| L | design trade-offs; approach selection (`thinker`); plan review (`reviewer`) | opus | `glm-5p3`, `gpt-5.6-terra` |
-| XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` |
-
-Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
-Non-default model (alternates, 9router, Lumen, agent-name mapping): read `references/models.md`.
-opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. These refs are Lumen-backed: need an active Lumen work context (`gpt-5.6-luna`/`gpt-5.6-terra` also exist as `jet-helix/openai/*` - not Lumen-backed, do not use).
+Set `model` on every Agent call; band S/M/L/XL and model refs: `pick-model` skill.
 
 ## Loop per request
 
@@ -33,8 +32,8 @@ Scope gate only on user request (explore/research/settle approach first): S-tier
 1. Decision between options for user: brief (today, finding, options), ask numbered questions; run 2 `thinker` agents (M + L) only if user asks. Plain clarification questions: ask directly. No split, worktrees or file edits until user answers.
 2. Split into tasks. Input = one backlog item (its Todo list) or ad-hoc request (`bank backlog add <type> "<title>" --intent "<finish line>"` first, type per protocol/backlog.md, so also one item; name the id and Intent in your next reply to the user); several items given: ask user to pick one or open one session per item. Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge; claim item from there (`bank backlog claim <id>`) before work starts.
    Find plan: the item's `Plan:` line (path relative to `$MEMORY_BANK`), or the plan path named in the handoff. Item with a `Slice:` header line and no `Plan:` line: read `references/planning.md`.
-   No plan: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`; item is a concrete change: skip the proposal. Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only; `reviewer` (L, stance reviewer) reviews it against item (level-1 plan: it reads the proposal plus the level-1 plan), its `[high]` findings go to one revise call (M).
-   Planner returned a level-1 plan: read `references/planning.md` and follow it instead of the plan check and flat split below.
+   No plan: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`; item is a concrete change: skip the proposal. Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only; flat plan: `reviewer` (L, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
+   Plan is a level-1 plan (it has a `## Slices` section), returned by the planner or found by `Plan:`: read `references/planning.md` and follow it instead of the plan check and flat split below.
    Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief), each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names, or copies a seam-table line verbatim. Gap, oversized task or mismatch: revise call (M); design choice: ask user.
    With plan: one plan task = one Agent call; exception: small same-shape tasks (the same narrow edit repeated across files, no test worth its own review gate) batch into one Agent call - one brief pastes each batched task verbatim, verified and reviewed as one diff. Plan declined: split each todo into calls per the same task-size cap; map each call to files it touches and calls it depends on.
    Calls with disjoint files and no dependency (with plan: `Blocked by` all done - dispatch by frontier, not waves) become separate tasks, run parallel; rest stay in one task, sequential in plan or dependency order. Sequential task runs in item's worktree; each parallel task gets own branch + worktree `.worktrees/<item-slug>-<task>` from item branch's HEAD.
