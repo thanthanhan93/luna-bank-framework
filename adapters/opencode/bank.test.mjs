@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { UNROUTED } from '../../bin/entity/guard.mjs';
 
 const t = () => tmp('bank-oc-');
 // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -366,10 +367,12 @@ async function stubPlugin() {
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
   writeFileSync(join(root, 'bin/bank.mjs'), STUB);
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
-  const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {};
-  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+  const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
+  const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+  const emit = e => { q.push(e); wake?.(); };
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, hooks, calls };
+  return { tools, perms, hooks, calls, emit };
 }
 async function withMode(mode, fn) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
@@ -558,4 +561,13 @@ test('after-tool: a result without a content array does not throw', () => withMo
 test('after-tool: git-guard is not run (one guard spawn, no git-guard spawn)', () => withMode('inject', async p => {
   await after(p, 'shell', { command: 'git checkout -b x' });
   assert.deepEqual(p.calls().map(x => x.a[2]), ['after-tool']);
+}));
+test('no guard call for an UNROUTED opencode moment: compaction and turn end spawn no `guard run`', () => withMode('deny', async p => {
+  const moments = UNROUTED.filter(u => u.cli === 'opencode').map(u => u.moment);
+  assert.deepEqual(moments, ['pre-compact']);
+  await p.hooks.compaction({ sessionID: REC_SID });
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await new Promise(f => setTimeout(f, 500)); // let the event loop drain before reading the log
+  for (const m of moments) assert.equal(p.calls().filter(c => c.a[0] === 'guard' && c.a[2] === m).length, 0);
+  assert.equal(p.calls().filter(c => c.a[0] === 'guard' && !['before-tool', 'prompt-submit', 'after-tool'].includes(c.a[2])).length, 0);
 }));
