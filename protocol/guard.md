@@ -25,6 +25,7 @@ match-content: <regex>             # optional
 
 - Required: `id`, `behaviour`, `fact`, `source`, `created`, `event`, `effect`; the lint rejects the rest of a broken declaration.
 - `source` is a witness (glossary `Guard`: Witness).
+- A leftover `cli:` key is ignored: one declaration runs on every CLI, and `bank check` warns about it.
 - At least one `match-*` key or a `check.mjs` must be present. The `match-*` keys AND with each other; a list inside one key is any-of; an inline list splits on every comma, so a regex holding a comma goes in a YAML block list; regexes take no flags, so a multi-line command needs `(^|\n)`.
 
 ## check.mjs(event, ctx)
@@ -34,6 +35,28 @@ match-content: <regex>             # optional
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
 - It runs in an isolated child process whose stdout and stderr are discarded. Timeout: `BANK_GUARD_CHECK_TIMEOUT_MS` (default 2000 ms). Any failure fails open and is recorded.
+
+## Stateful guard
+
+A guard that counts or remembers keeps its files in `ctx.state.dir` and decides in `check.mjs`.
+Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`, which loads the framework from `BANK_FRAMEWORK`.
+Such a guard fails open on any error and writes nothing for a session it does not apply to.
+A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
+Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
+
+## CLI limits
+
+One declaration runs on every CLI, with these recorded exceptions:
+
+| Cell or field | Claude Code | opencode | pi |
+|---|---|---|---|
+| `prompt-submit` block | reason shown | reason lost (HTTP 500) | works |
+| `pre-compact` block | works | not routed | not on overflow |
+| `after-tool` inject | works | shell tool errors recognised only | skips failed calls |
+| `agent_id`, `agent_type` | subagent only | child session | not sent |
+
+A guard that reads `agent_id` therefore never fires on pi.
+Owner of the cells: `CELLS` and `UNROUTED` in `bin/entity/guard.mjs`.
 
 ## Effects
 
