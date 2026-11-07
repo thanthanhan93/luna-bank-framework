@@ -81,7 +81,7 @@ Transitions, applied by `bank backlog sync`:
 How sync reads PR state:
 - `gh pr list --head <branch> --state all`, by PR, not by git ancestry, so squash and rebase merges count.
 - Per project, from that project's checkout: `gh` uses the repo's remote and is logged in to `github.com` and `github.je-labs.com`.
-  A project with no checkout on this machine (e.g. `cds-morpheus`) is not synced; its linked items show `unsynced`.
+  A project with no checkout on this machine (e.g. `cds-morpheus`) has no worktree here, so its links are orphans and are removed.
 - It runs in the background at session start and on demand, and reads only linked items (7 today); session-start context shows the cached result with its age.
 
 ### Handoff folds into the item
@@ -101,6 +101,7 @@ How sync reads PR state:
 
 Wayfinder files stay in the repo under `docs/wayfinder/<topic>/` (rule unchanged).
 - **Map:** names its item in Notes (`Item: <id>`) and has no status of its own; it is done when its item is done.
+  The map item's Todo holds one line per open ticket, marked `[x]` when the ticket resolves; a merged map PR with open ticket lines returns the item to open (rule under States), so the item reaches done only when no ticket is open.
 - **Ticket status is read from content:** resolved when it has a `## Resolution` section; out of scope when the map's Out of scope section links it; otherwise open.
   Frontmatter `status:`, `assignee:` and body `Claimed:` lines are dropped.
 - **Ticket claims:** a ticket file sits on the map item's branch, so another worktree cannot see a claim written there.
