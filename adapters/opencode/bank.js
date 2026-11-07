@@ -52,11 +52,13 @@ async function setup(ctx) {
     try {
       const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
       dump('session.get', res);
-      if (d) { s = { dir: d, child: !!res.parentID }; sessions.set(sid, s); return s; }
+      if (d) { s = { dir: d, child: !!res.parentID, agent: res.agent }; sessions.set(sid, s); return s; }
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
   const dir = async sid => (await session(sid)).dir;
+  // A child session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither.
+  const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}) } : {};
   await ctx.session.hook('context', async e => {
     dump('hook.context', { sessionID: e.sessionID });
     let t = sys.get(e.sessionID);
@@ -90,18 +92,18 @@ async function setup(ctx) {
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
   // Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
-  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
+  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`; the adapter reads `agent` from `session.get`, not the event); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
     try {
       const tool = canonTool(e.tool), input = e.input ?? {};
       if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
       dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
-      const cwd = await dir(e.sessionID);
+      const s = await session(e.sessionID), cwd = s.dir;
       verdicts.delete(e.sessionID);
       const [gitOut, guardOut] = await Promise.all([
         tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
-        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
+        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
       ]);
       let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
@@ -119,8 +121,8 @@ async function setup(ctx) {
       const tool = canonTool(e.tool), input = e.input ?? {};
       if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
       dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
-      const cwd = await dir(e.sessionID);
-      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
+      const s = await session(e.sessionID), cwd = s.dir;
+      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
       if (v.systemMessage) console.error(v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
     } catch (err) { console.error('bank: guard:', err.message); }

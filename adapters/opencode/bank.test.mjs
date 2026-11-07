@@ -369,7 +369,7 @@ async function stubPlugin() {
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
   const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   return { tools, perms, hooks, calls, emit };
@@ -389,6 +389,18 @@ test('guard run before-tool: shell call sends the canonical payload with tool_na
   assert.equal(rest.length, 0);
   assert.deepEqual(c.a, ['guard', 'run', 'before-tool', '--cli', 'opencode']);
   assert.deepEqual(JSON.parse(c.input), { hook_event_name: 'PreToolUse', session_id: REC_SID, cwd: repo, tool_name: 'Bash', tool_input: { command: 'ls' } });
+}));
+
+test('child session: execute.before sends agent_id and agent_type, main session sends neither', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_a');
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_noagent');
+  const [c, m, n] = p.calls().map(x => JSON.parse(x.input));
+  assert.equal(c.agent_id, 'ses_child_a');
+  assert.equal(c.agent_type, 'probe-cap');
+  assert.equal('agent_id' in m || 'agent_type' in m, false);
+  assert.equal(n.agent_id, 'ses_child_noagent');
+  assert.equal('agent_type' in n, false);
 }));
 
 test('guard block: execute.before throws the reply reason verbatim', () => withMode('deny', async p => {
@@ -531,6 +543,13 @@ test('prompt-submit: empty or missing prompt text spawns no guard', () => withMo
 // ERR is the failed-shell shape from the 2026-11-07 probe: status stays 'completed', result.metadata.exit is 1 (a passing call has 0).
 const ERR = { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 1 } } };
 const after = (p, tool, input, extra = {}, sid = REC_SID) => { assert.equal(typeof p.tools['execute.after'], 'function'); const e = { tool, sessionID: sid, input, status: 'completed', result: { content: [{ type: 'text', text: 'out' }] }, ...extra }; return p.tools['execute.after'](e).then(() => e); };
+test('child session: execute.after sends agent_id and agent_type, main session sends neither', () => withMode('allow', async p => {
+  await after(p, 'shell', { command: 'ls' }, {}, 'ses_child_a');
+  await after(p, 'shell', { command: 'ls' }, {}, REC_SID);
+  const [c, m] = p.calls().map(x => JSON.parse(x.input));
+  assert.deepEqual([c.hook_event_name, c.agent_id, c.agent_type], ['PostToolUse', 'ses_child_a', 'probe-cap']);
+  assert.equal('agent_id' in m || 'agent_type' in m, false);
+}));
 test('after-tool inject: a successful call gets the context pushed as a text part; the payload is canonical', () => withMode('inject', async p => {
   const e = await after(p, 'shell', { command: 'echo smoke-ok' });
   assert.deepEqual(e.result.content.at(-1), { type: 'text', text: 'g-inj: remember x' });
