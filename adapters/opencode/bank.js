@@ -20,7 +20,7 @@ const dump = (kind, data) => {
   try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
 };
 
-// Guard engine helpers (before-tool moment). verdictOf is duplicated in adapters/pi/bank.ts on purpose (process boundary: no shared import between single-file adapters); keep them identical.
+// Guard engine helpers (before-tool and after-tool moments). verdictOf is duplicated in adapters/pi/bank.ts on purpose (process boundary: no shared import between single-file adapters); keep them identical.
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
 const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);
@@ -30,6 +30,8 @@ const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { 
   const d = h?.permissionDecision ?? (r?.decision === 'block' ? 'deny' : undefined), text = h?.permissionDecisionReason ?? r?.reason ?? 'guard: blocked (no reason given)';
   const context = typeof h?.additionalContext === 'string' && h.additionalContext ? h.additionalContext : undefined;
   return { kind: d === 'deny' ? 'block' : 'none', text, ...(context ? { context } : {}), ...(sys ? { systemMessage: sys } : {}) }; };
+// Failed call marker, probed 2026-11-07 on the shell tool: execute.after status stays 'completed', a failing call has result.metadata.exit = 1 (passing: 0). Other tools carry no exit: not probed.
+const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.result.metadata.exit !== 0;
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
@@ -87,7 +89,7 @@ async function setup(ctx) {
   // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
   // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
   // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
-  // Routed: before-tool and prompt (block), prompt and execute.after (inject, Task 4). Child sessions are guarded too. Guard reminders (additionalContext) are dropped.
+  // Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
   // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`); the bash tool is `shell` there.
   await ctx.tool.hook('execute.before', async e => {
     let blocked;
@@ -109,6 +111,19 @@ async function setup(ctx) {
       verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
       blocked = new Error(v.text); throw blocked;
     } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+  });
+  // after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
+  await ctx.tool.hook('execute.after', async e => {
+    try {
+      if (isErrorResult(e) || !Array.isArray(e.result?.content)) return;
+      const tool = canonTool(e.tool), input = e.input ?? {};
+      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
+      dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
+      const cwd = await dir(e.sessionID);
+      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
+      if (v.systemMessage) console.error(v.systemMessage);
+      if (v.context) e.result.content.push({ type: 'text', text: v.context });
+    } catch (err) { console.error('bank: guard:', err.message); }
   });
   // Deny path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
   await ctx.permission.hook('evaluate', async e => {
