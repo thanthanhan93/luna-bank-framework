@@ -39,6 +39,7 @@ A plan of more than 8 tasks is written as a level-1 plan, then one level-2 plan 
   3. Read by two or more slices, or orders them: level 1.
   4. Else: the level-2 plan of the slice that uses it.
 - **Slices:** each has an `Estimate` in tasks, one per behaviour in its true-after-merge line, sized per "Task right-sizing"; a slice holds at most what a flat plan holds. Cut only where the estimate passes that, or where a later part's tasks cannot be written before an earlier part's code or probe result exists. `Blocked by` names its reason, a seam, a file both slices edit or a probed fact: no reason, no edge.
+  A rule that gives a slice work is also in that slice's true-after-merge line, so its `Estimate` counts it.
   Slice 0 exists only when a fact needs probing: one probe task per fact; true after merge: each fact is a proposal line with its source. A slice that reads a probed fact is blocked by slice 0 (that fact). A probe task's steps are the command, its recorded output and the proposal line it writes; it has no test.
 - **Level 2:** one plan per slice, in the format below. Each task's Produces and Consumes for a seam copy the seam-table text verbatim. A slice plan over the flat-plan size splits into two slice plans on the same seams; a seam added or changed reopens level 1.
 - **Write:** one task per write call for a level-1 and a level-2 plan alike, never the whole plan in one write.
@@ -47,6 +48,9 @@ Level-1 templates:
 
 ```markdown
 Delivery: one PR | one PR per slice
+
+## Rules
+- <rule all slices follow> (<proposal path:lines or repo rule>)
 
 ## Slices
 1. <name> - true after merge: <one checkable line>
