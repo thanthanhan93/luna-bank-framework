@@ -19,13 +19,15 @@ The first real two-level run (guard engine v2, transcript `24e6b5fa`, 2026-11-06
 Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6`, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun-plan.md` in the bank):
 - The planner returned 8 open points instead of absorbing them; `path:line` references outside the proposal fell from 34 to 10 (into code files: 26 to 2), and every `Blocked by` named a reason.
 - It still cut 8 slices, two of 2 tasks and one of 3 with no cut reason (Docs 3 and Merge gate 2 together are 5), because the review blocked only an estimate over the limit.
-- With no proposal line on where the smoke bank is built, it invented a "Smoke bank" seam owned by the Claude Code slice, which made opencode and pi wait for Claude Code.
+- It put the smoke bank in a "Smoke bank" seam owned by the Claude Code slice, which made opencode and pi wait for Claude Code.
 - It took 20 minutes and 155K output tokens against 5 minutes and 38K for the old plan of the same size; tool calls ran 9 seconds of it.
 
 Second rerun on the slice-0 text (2026-11-07, sonnet at medium effort, same proposal, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun2-plan.md` in the bank):
 - Two facts became slice-0 probes, two design questions went to the proposal, and no seam was invented.
 - Its "Rules all slices follow" said each CLI slice builds its own smoke driver, but no CLI slice's true-after-merge line or `Estimate` held that work, so the live smoke ran first in the merge-gate slice, after the docs slice.
 - Both reruns wrote a rules section the level-1 template did not have, and the slice planner brief did not pass one on.
+
+Third rerun on the Rules text (same setup, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun3-plan.md` in the bank): every CLI slice carries its own two-turn live smoke in its true-after-merge line and `Estimate`, and the Claude Code slice builds the shared smoke kit the later CLI slices reuse, in the proposal's CLI order.
 
 ## Decisions
 
@@ -50,7 +52,8 @@ Guard engine v2 cut by these rules (estimates from the slice-1 plan and the prop
 
 Slices 0 and 1 run in parallel; slices 3 and 4 run in parallel after slice 2.
 Of the rerun's 8 open points, the three facts above are slice-0 probes, and `agent_id` from a Claude Code subagent is cited from `docs/spec/memory/guards.md:53` with no probe.
-The four about the cap (where its guards live, its table and counters, the `SubagentHandback` exemption, the cap smoke case) and where the smoke bank and its `pull-main` copy are built are design: they go to the proposal before this level 1 is written.
+The four about the cap (where its guards live, its table and counters, the `SubagentHandback` exemption, the cap smoke case) are design: they go to the proposal before this level 1 is written.
+Which slice builds the smoke bank and its `pull-main` copy is slicing, decided in level 1.
 
 ## Rejected
 
