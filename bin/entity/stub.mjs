@@ -70,7 +70,9 @@ function fitSection(name, lines, budget, maxKeep = Infinity) {
 }
 // files modified: / files read: sections. modified = [{ path, t, L, sub }] (t = user-turn index, L = transcript line, both null for a `_sub` write); read = paths. snip(text, n) clips and redacts.
 export function renderFiles(modified, read, snip) {
-  const mod = fitSection('files modified', modified.map(m => m.sub ? `- ${snip(m.path, 200)} (sub)` : `- ${snip(m.path, 200)} t${m.t} L${m.L}`), FILES_CAP);
+  const byPath = new Map(); // one entry per path, first-occurrence order; the first main-session entry replaces a (sub) one
+  for (const m of modified) { const k = snip(m.path, 200), cur = byPath.get(k); if (!cur || (cur.sub && !m.sub)) byPath.set(k, m); }
+  const mod = fitSection('files modified', [...byPath].map(([p, m]) => m.sub ? `- ${p} (sub)` : `- ${p} t${m.t} L${m.L}`), FILES_CAP);
   const rd = fitSection('files read', [...new Set(read.map(p => snip(p, 200)))].map(p => `- ${p}`), FILES_CAP - Buffer.byteLength(mod), READ_MAX);
   return (modified.length ? mod : '') + (read.length ? rd : '');
 }

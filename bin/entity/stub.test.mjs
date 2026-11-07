@@ -102,3 +102,19 @@ test('stubNoise / extractSignals: files modified, files read and backlog: lines 
   const logged = mk(1, 2).replace('session left no log', 'session wrote a log; transcript for signals only');
   assert.equal(stubNoise(logged), true);
 });
+
+test('renderFiles: one modified line per path, first t<k> L<n> kept, main entry beats (sub)', () => {
+  const snip = (t, n) => t.slice(0, n);
+  const m = [
+    { path: '/a.ts', t: 1, L: 3, sub: false }, { path: '/b.ts', t: null, L: null, sub: true },
+    { path: '/a.ts', t: 4, L: 20, sub: false }, { path: '/b.ts', t: 2, L: 9, sub: false }, { path: '/c.ts', t: null, L: null, sub: true },
+    { path: '/c.ts', t: null, L: null, sub: true },
+  ];
+  assert.equal(renderFiles(m, [], snip), 'files modified:\n- /a.ts t1 L3\n- /b.ts t2 L9\n- /c.ts (sub)\n');
+});
+
+test('renderFiles: same path edited three times (t7, t8, t8) gives one line with the t7 pointer', () => {
+  const snip = (t, n) => t.slice(0, n);
+  const m = [{ path: '/a.ts', t: 7, L: 50, sub: false }, { path: '/a.ts', t: 8, L: 60, sub: false }, { path: '/a.ts', t: 8, L: 70, sub: false }];
+  assert.equal(renderFiles(m, [], snip), 'files modified:\n- /a.ts t7 L50\n');
+});
