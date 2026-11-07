@@ -189,7 +189,8 @@ Run against the spec yourself, no subagent:
 3. Type consistency: names and signatures match across tasks.
 4. Edges: every Blocked by names a task whose Produces covers the Consumes; shared-file tasks block each other.
 5. Review Focus: each line has its test in the owning task; an empty section means you checked and found none, not that you skipped it.
-6. Proportion: a plan several times longer than its spec is a transcript of the program. Replace bodies with signatures, test names and assertions; keep each step unambiguous.
+6. Existing tests: for each behaviour a task changes, grep the tests that exercise it; name each one whose expectation changes and its fix in that task, and check each new test's input reaches the code it asserts on (a matcher or guard clause can return first).
+7. Proportion: a plan several times longer than its spec is a transcript of the program. Replace bodies with signatures, test names and assertions; keep each step unambiguous.
 
 Fix inline and move on.
 
