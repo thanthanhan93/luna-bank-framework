@@ -75,7 +75,7 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
   } catch {}
   const budget = skillBudgetChars();
   if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
-  const taken = new Set([...dirs(system), ...dirs(framework)]);
+  const taken = new Set([...dirs(system), ...frameworkSkills(framework).map(([n]) => n)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;
 };
@@ -121,6 +121,9 @@ function skillDirs(dir) {
   walk(dir, 0);
   return out;
 }
+
+// Leaf skills of the framework dir as [name, dirPath]: skills sit in group folders, so the walk owns the layout.
+export const frameworkSkills = (dir = FRAMEWORK_SKILLS_DIR) => skillDirs(dir);
 
 const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 

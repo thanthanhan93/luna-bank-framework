@@ -81,7 +81,7 @@ function summarize(recs, models, cases) {
 async function main() {
   const argv = process.argv.slice(2), flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const models = flag('models', 'haiku,sonnet').split(','), repeat = +flag('repeat', 2), jobs = +flag('jobs', 4), cap = +flag('cap', 15), dry = argv.includes('--dry');
-  const only = flag('only', '') ? flag('only').split(',') : null, agentsDir = flag('agents-dir', join(REPO, 'agent-skills/curate/agents'));
+  const only = flag('only', '') ? flag('only').split(',') : null, agentsDir = flag('agents-dir', join(REPO, 'agent-skills/user-invoked/curate/agents'));
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));
   if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models haiku,sonnet] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
   const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
