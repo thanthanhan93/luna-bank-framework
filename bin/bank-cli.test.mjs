@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
@@ -84,11 +84,11 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const recBadMissingBank = runT(missing, 'recent', '--days', '0');
   assert.equal(recBadMissingBank.status, 2);
-  assert.equal(recBadMissingBank.stderr, 'usage: bank.mjs recent [--days N]\n');
+  assert.equal(recBadMissingBank.stderr, 'usage: bank.mjs recent [--days N | --file <path>]\n');
 
   const recBad = run(b, repo, 'recent', '--days', '0');
   assert.equal(recBad.status, 2);
-  assert.equal(recBad.stderr, 'usage: bank.mjs recent [--days N]\n');
+  assert.equal(recBad.stderr, 'usage: bank.mjs recent [--days N | --file <path>]\n');
 
   const recOk = run(b, repo, 'recent', '--days', '1');
   assert.equal(recOk.status, 0);

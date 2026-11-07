@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { today } from '../infra/time.mjs';
 import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
 
 
@@ -142,4 +143,39 @@ test('recent: order is open time desc, same minute by name desc, in both recent 
   assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
   const l = block(run(bank, repo, 'context', 'works').stdout);
   assert.ok(ordered(l), `context order: ${l}`);
+});
+
+const FILE_USAGE = 'usage: bank.mjs recent [--days N | --file <path>]\n';
+const fileStub = (bank, d, files) => put(bank, `work/cur/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: gone-1107\nbacklog: T - ship the thing\nfiles modified:\n- ${files} t1 L1\n`);
+
+test('recent --file: worktree path of a removed worktree and repo-relative input find the session with its Intent', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/.worktrees/gone-1107/docs/proposals/x.md`);
+  const rel = run(bank, repo, 'recent', '--file', 'docs/proposals/x.md');
+  assert.equal(rel.status, 0); assert.equal(rel.stderr, '');
+  assert.match(rel.stdout, /modified {2}ship the thing/);
+  assert.match(rel.stdout, /^recent --file docs\/proposals\/x\.md \(cur; best first: modified, narrow sessions; local times\):$/m);
+  const abs = run(bank, repo, 'recent', '--file', `${repo}/docs/proposals/x.md`);
+  assert.equal(abs.status, 0);
+  assert.equal(abs.stdout.split('\n').find(l => /modified/.test(l)), rel.stdout.split('\n').find(l => /modified/.test(l)));
+  const none = run(bank, repo, 'recent', '--file', 'nothing/here.md');
+  assert.equal(none.status, 0); assert.match(none.stdout, /no sessions touched this file/);
+});
+
+test('recent: --file usage errors and no repo', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  for (const a of [['--file'], ['--file', 'a', '--days', '2'], ['--days', '2', '--file', 'a'], ['--file', 'a', 'b']]) {
+    const r = run(bank, repo, 'recent', ...a);
+    assert.equal(r.status, 2, a.join(' ')); assert.equal(r.stderr, FILE_USAGE);
+  }
+  const nr = run(bank, tmp(), 'recent', '--file', 'a.md');
+  assert.equal(nr.status, 1); assert.match(nr.stderr, /not in a git repo/);
+});
+
+test('recent --file: output is read-only', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/docs/proposals/x.md`);
+  gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
+  assert.equal(run(bank, repo, 'recent', '--file', 'docs/proposals/x.md').status, 0);
+  assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
 });
