@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
+      "revision": "e6c91600393eac84c28f13d03f6525a925bf8d4f"
     },
     "legend": {
       "entries": {
@@ -758,12 +758,31 @@
       ]
     },
     {
+      "id": "bin_entity_file_history_mjs",
+      "type": "cloud",
+      "label": "file-history.mjs",
+      "sublabel": "File-history entity: path…",
+      "pos": [
+        718,
+        640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/file-history.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_guard_lint_mjs",
       "type": "cloud",
       "label": "guard-lint.mjs",
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
-        718,
+        944,
         640
       ],
       "size": [
@@ -782,8 +801,8 @@
       "label": "guard-match.mjs",
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
-        944,
-        640
+        40,
+        690
       ],
       "size": [
         214,
@@ -801,7 +820,7 @@
       "label": "guard-signal.mjs",
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
-        40,
+        266,
         690
       ],
       "size": [
@@ -820,7 +839,7 @@
       "label": "guard-view.mjs",
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
-        266,
+        492,
         690
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "guard.mjs",
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
-        492,
+        718,
         690
       ],
       "size": [
@@ -858,7 +877,7 @@
       "label": "handoff.mjs",
       "sublabel": "owns handoff doc path…",
       "pos": [
-        718,
+        944,
         690
       ],
       "size": [
@@ -877,8 +896,8 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        944,
-        690
+        40,
+        740
       ],
       "size": [
         214,
@@ -896,7 +915,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        40,
+        266,
         740
       ],
       "size": [
@@ -915,7 +934,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        266,
+        492,
         740
       ],
       "size": [
@@ -934,7 +953,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        492,
+        718,
         740
       ],
       "size": [
@@ -953,7 +972,7 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        718,
+        944,
         740
       ],
       "size": [
@@ -972,8 +991,8 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        944,
-        740
+        40,
+        790
       ],
       "size": [
         214,
@@ -991,7 +1010,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        40,
+        266,
         790
       ],
       "size": [
@@ -1010,7 +1029,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        266,
+        492,
         790
       ],
       "size": [
@@ -1029,7 +1048,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
+        718,
         790
       ],
       "size": [
@@ -1048,7 +1067,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
+        944,
         790
       ],
       "size": [
@@ -1367,6 +1386,7 @@
         "bin_entity_backlog_mjs",
         "bin_entity_cache_mjs",
         "bin_entity_context_switch_mjs",
+        "bin_entity_file_history_mjs",
         "bin_entity_guard_lint_mjs",
         "bin_entity_guard_match_mjs",
         "bin_entity_guard_signal_mjs",
