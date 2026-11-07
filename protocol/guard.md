@@ -52,7 +52,7 @@ One declaration runs on every CLI, with these recorded exceptions:
 |---|---|---|---|
 | `prompt-submit` block | reason shown | reason lost (HTTP 500) | works |
 | `pre-compact` block | works | not routed | not on overflow |
-| `subagent-start` inject | works | works | not probed |
+| `subagent-start` inject | works | first model request of a child session | no child marker (probed 2026-11-07), not routed |
 | `after-tool` inject | works | shell tool errors recognised only | skips failed calls |
 | `agent_id`, `agent_type` | subagent only | child session | not sent |
 

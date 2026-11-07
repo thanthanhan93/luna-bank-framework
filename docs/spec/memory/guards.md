@@ -52,7 +52,7 @@ Format owner: `protocol/guard.md` (frontmatter schema, body). The engine reads: 
 
 ## Moments
 
-Canonical moments: `prompt-submit`, `before-tool`, `after-tool`, `pre-compact`.
+Canonical moments: `prompt-submit`, `before-tool`, `after-tool`, `pre-compact`, `subagent-start`.
 
 ### Cells
 
@@ -67,6 +67,7 @@ Reply form is canonical Claude Code hook JSON; adapters translate.
 | before-tool block | `PreToolUse` `permissionDecision:"deny"` | throw in `execute.before` | `tool_call` `{block,reason}` |
 | after-tool inject | `PostToolUse` `additionalContext` | push `{type:'text'}` to `e.result.content` | append to `content` |
 | pre-compact block | `PreCompact` `decision:"block"` | not routed (limit) | `session_before_compact` `{cancel:true}` |
+| subagent-start inject | `SubagentStart` `additionalContext` | first `context` hook call of a child session, appended to `e.system` | not routed (no child marker) |
 
 ### Recorded CLI limits
 
@@ -76,6 +77,7 @@ Where a block reason lands is a CLI limit, not a parity gap.
 - A pre-compact block reason never reaches the model.
 - opencode pre-compact block is not routed: the throw kills the run.
 - pi pre-compact on `overflow` is not routed (`adapters/pi/bank.ts:204`).
+- pi subagent-start inject is not routed: pi gives a child session no marker (probed 2026-11-07); see `protocol/guard.md` CLI limits.
 - Claude Code auto-compact is unverified; the smoke covers manual `/compact` only.
 - pi without a UI (`-p`) does not show the failure notice; the signal still records the error.
 
