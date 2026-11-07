@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7032112c262102730345d39f58c75125dbea4576"
+      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
     },
     "legend": {
       "mode": "hidden"
@@ -29,7 +29,7 @@
     },
     {
       "id": "bank_cli",
-      "label": "Bank CLI (bin/curate*.mjs)",
+      "label": "Bank CLI (bin/feature/curate/*.mjs)",
       "variant": "normal"
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "id": "approve",
-      "label": "3. Duyệt, Commit & Ledger",
+      "label": "3. Duyệt rule/skill, Commit & Ledger",
       "fromCol": 4,
       "toCol": 5,
       "variant": "dashed"
@@ -63,7 +63,7 @@
   "groups": [
     {
       "id": "grp_ledger_slice",
-      "label": "Ledger slices ≤90 ngày, ≤20KB",
+      "label": "Ledger slice mỗi layer ≤90 ngày, ≤20KB",
       "lane": "storage",
       "fromCol": 3,
       "toCol": 3,
@@ -71,7 +71,7 @@
     },
     {
       "id": "grp_rules_gate",
-      "label": "Cổng duyệt duy nhất cho rules",
+      "label": "Cổng duyệt duy nhất cho rules & skills",
       "lane": "user",
       "fromCol": 4,
       "toCol": 4,
@@ -96,21 +96,20 @@
       "col": 0,
       "type": "backend",
       "label": "curate prep",
-      "sublabel": "pair units, batch prompts",
-      "tag": "bin/curate-prep.mjs:10-101",
+      "sublabel": "pair units, batch by budget",
+      "tag": "bin/feature/curate/prep.mjs:16",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-prep.mjs",
-          "line": 10,
-          "end_line": 101,
+          "path": "bin/feature/curate/prep.mjs",
+          "line": 16,
           "label": "prep"
         },
         {
           "path": "agent-skills/curate/SKILL.md",
           "line": 28,
-          "end_line": 37,
-          "label": "steps 1-2"
+          "end_line": 33,
+          "label": "step 1 prep"
         }
       ]
     },
@@ -121,14 +120,18 @@
       "type": "database",
       "label": "Run dir .cache/curate/",
       "sublabel": "units.json + prompts",
-      "tag": "curate-prep.mjs:90-91",
+      "tag": ".cache/curate/<run>",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-prep.mjs",
-          "line": 60,
-          "end_line": 91,
-          "label": "noise list & startCommit"
+          "path": "bin/entity/run.mjs",
+          "line": 1,
+          "label": "run id & dir owner"
+        },
+        {
+          "path": "docs/map.md",
+          "line": 47,
+          "label": "run dir files"
         }
       ]
     },
@@ -145,13 +148,13 @@
         {
           "path": "agent-skills/curate/SKILL.md",
           "line": 34,
-          "end_line": 38,
-          "label": "step 3 extract"
+          "end_line": 39,
+          "label": "step 2 extract"
         },
         {
           "path": "agent-skills/curate/agents/curate-extractor.md",
-          "line": 29,
-          "end_line": 40,
+          "line": 31,
+          "end_line": 34,
           "label": "keep boolean"
         }
       ]
@@ -162,21 +165,20 @@
       "col": 2,
       "type": "backend",
       "label": "curate validate",
-      "sublabel": "claim ids, drops.json; failed: 2,5",
-      "tag": "bin/curate-validate.mjs:49-67",
+      "sublabel": "claim ids, drops.json",
+      "tag": "bin/feature/curate/validate.mjs:10",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-validate.mjs",
-          "line": 49,
-          "end_line": 67,
+          "path": "bin/feature/curate/validate.mjs",
+          "line": 10,
           "label": "batch validation"
         },
         {
           "path": "agent-skills/curate/SKILL.md",
-          "line": 39,
-          "end_line": 42,
-          "label": "step 4 validate"
+          "line": 40,
+          "end_line": 44,
+          "label": "step 3 validate"
         }
       ]
     },
@@ -187,20 +189,24 @@
       "type": "backend",
       "label": "curate grep + inputs",
       "sublabel": "grep facts + inputs",
-      "tag": "curate-{grep,inputs}.mjs",
+      "tag": "bin/feature/curate/{repo-grep,inputs}.mjs",
       "width": 156,
       "sources": [
         {
-          "path": "agent-skills/curate/SKILL.md",
-          "line": 43,
-          "end_line": 48,
-          "label": "steps 5-6 grep & inputs"
+          "path": "bin/feature/curate/repo-grep.mjs",
+          "line": 230,
+          "label": "repoGrep"
         },
         {
-          "path": "bin/curate-inputs.mjs",
-          "line": 54,
-          "end_line": 69,
-          "label": "drafter inputs"
+          "path": "bin/feature/curate/inputs.mjs",
+          "line": 17,
+          "label": "curateInputs"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 45,
+          "end_line": 50,
+          "label": "steps 4-5 grep & inputs"
         }
       ]
     },
@@ -210,15 +216,20 @@
       "col": 3,
       "type": "database",
       "label": "Decision Ledger",
-      "sublabel": "decisions.jsonl",
-      "tag": "bin/curate-ledger.mjs:121-171",
+      "sublabel": "curate/decisions.jsonl",
+      "tag": "bin/entity/ledger.mjs:152-161",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-ledger.mjs",
-          "line": 142,
-          "end_line": 171,
+          "path": "bin/entity/ledger.mjs",
+          "line": 152,
+          "end_line": 181,
           "label": "sliceFor caps"
+        },
+        {
+          "path": "docs/map.md",
+          "line": 67,
+          "label": "ledger"
         }
       ]
     },
@@ -228,21 +239,27 @@
       "col": 4,
       "type": "backend",
       "label": "Writer + Drafter",
-      "sublabel": "notes & rule drafts",
-      "tag": "curate-writer + drafter",
+      "sublabel": "notes + rule/skill drafts",
+      "tag": "curate-writer + curate-drafter",
       "width": 156,
       "sources": [
         {
           "path": "agent-skills/curate/SKILL.md",
-          "line": 49,
-          "end_line": 56,
-          "label": "step 7 write"
+          "line": 51,
+          "end_line": 59,
+          "label": "step 6 write & draft"
         },
         {
           "path": "agent-skills/curate/agents/curate-drafter.md",
+          "line": 35,
+          "end_line": 40,
+          "label": "drafter destination & skips"
+        },
+        {
+          "path": "docs/spec/memory/curator.md",
           "line": 29,
-          "end_line": 35,
-          "label": "drafter skips"
+          "end_line": 36,
+          "label": "roles"
         }
       ]
     },
@@ -253,14 +270,19 @@
       "type": "backend",
       "label": "curate verify",
       "sublabel": "manifest + summary",
-      "tag": "bin/curate-verify.mjs:19-227",
+      "tag": "bin/feature/curate/verify.mjs:70",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-verify.mjs",
-          "line": 19,
-          "end_line": 100,
-          "label": "manifest checks"
+          "path": "bin/feature/curate/verify.mjs",
+          "line": 70,
+          "label": "verify"
+        },
+        {
+          "path": "agent-skills/curate/SKILL.md",
+          "line": 60,
+          "end_line": 66,
+          "label": "step 7 verify"
         }
       ]
     },
@@ -271,19 +293,24 @@
       "type": "security",
       "label": "apply --show / --yes",
       "sublabel": "y: rules; decline; veto notes",
-      "tag": "bin/curate-apply.mjs:77-130",
+      "tag": "bin/feature/curate/apply.mjs:284",
       "width": 156,
       "sources": [
         {
+          "path": "bin/feature/curate/apply.mjs",
+          "line": 284,
+          "label": "apply"
+        },
+        {
           "path": "agent-skills/curate/SKILL.md",
-          "line": 62,
-          "end_line": 71,
+          "line": 67,
+          "end_line": 79,
           "label": "step 8 apply"
         },
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 90,
-          "end_line": 96,
+          "line": 94,
+          "end_line": 98,
           "label": "approval"
         }
       ]
@@ -295,19 +322,18 @@
       "type": "backend",
       "label": "curate commit",
       "sublabel": "curated stamp + sync",
-      "tag": "bin/curate-commit.mjs:65-179",
+      "tag": "bin/feature/curate/commit.mjs:66",
       "width": 156,
       "sources": [
         {
-          "path": "bin/curate-commit.mjs",
-          "line": 116,
-          "end_line": 165,
-          "label": "ledger skips, check, sync"
+          "path": "bin/feature/curate/commit.mjs",
+          "line": 66,
+          "label": "commit"
         },
         {
           "path": "agent-skills/curate/SKILL.md",
-          "line": 73,
-          "end_line": 74,
+          "line": 80,
+          "end_line": 83,
           "label": "step 9 commit"
         }
       ]
@@ -318,15 +344,15 @@
       "col": 5,
       "type": "database",
       "label": "Kho Tri thức Hoàn tất",
-      "sublabel": "notes, rules, ledger",
-      "tag": "curator.md:40-51, committed.txt",
+      "sublabel": "notes, rules, skills, ledger",
+      "tag": "curator.md, committed.txt",
       "width": 156,
       "sources": [
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 40,
-          "end_line": 51,
-          "label": "durable state and completion"
+          "line": 7,
+          "end_line": 28,
+          "label": "behaviour & durable state"
         }
       ]
     }
@@ -344,7 +370,7 @@
       "id": "edge_prep_extract",
       "from": "cli_prep",
       "to": "extractor",
-      "label": "batches --batch N (mặc định 3)",
+      "label": "batches (budget 40000)",
       "variant": "emphasis",
       "role": "main"
     },
@@ -442,32 +468,32 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "1. Chuẩn bị & Trích xuất (Step 1-4)",
+      "title": "1. Chuẩn bị & Trích xuất (Step 1-3)",
       "items": [
-        "curate prep ghép logs + stubs theo session: thành units, bỏ qua live sessions và files đã curate (curated: khớp hash); ghi startCommit, không snapshot, không xóa gì",
-        "Cờ: --project p | --all, --batch N (mặc định 3), --latest N, --skip-session <id>; noise stub được liệt kê, chỉ được stamp ở commit",
-        "curate-extractor subagent (haiku, không override model) mỗi batch ghi batch-<k>.json với keep boolean",
-        "validate kiểm tra batch JSON, gán claim ids, ghi claims-fact/claims-lesson/drops.json; batch hỏng in `failed: 2,5` và được respawn"
+        "curate prep ghép logs + stubs theo session: thành units, bỏ qua live sessions và files đã curate (curated: khớp hash); ghi startCommit, không xóa gì, không commit",
+        "Cờ: --project p | --all, --budget N (mặc định BATCH_BUDGET = 40000 ký tự mỗi batch), --batch N (tùy chọn, giới hạn units mỗi batch), --latest N (chỉ N unit mới nhất), --skip-session <id> (bỏ session của orchestrator, id ≥ 8 ký tự)",
+        "curate-extractor (haiku, không override model) mỗi batch ghi batch-<k>.json với keep boolean; tối đa 10 subagent chạy cùng lúc, không có fallback single-context",
+        "validate kiểm tra batch JSON, gán claim ids, ghi claims-fact/claims-lesson/drops.json; batch hỏng in `failed: 2,5`, SendMessage cho extractor một lần rồi validate lại (fallback: spawn extractor mới)"
       ]
     },
     {
       "dot": "amber",
-      "title": "2. Ledger, Ghi song song & Kiểm định (Step 5-7)",
+      "title": "2. Grep, Inputs, Writer & Drafter (Step 4-7)",
       "items": [
-        "grep đối chiếu từng fact claim với repo của project (ungrepped: true khi không biết repo); inputs ghi index.txt, rules.json, skills.txt và các ledger slices",
-        "Ledger slice giới hạn cứng: 90 ngày, 20KB, mới nhất trước, nguyên dòng (SLICE_DAYS, SLICE_MAX) — subagent không bao giờ đọc quá tải",
-        "Writer ghi knowledge notes (new | updated | skip với reason in-repo|dup-note|thin|pointer); Drafter viết rule nháp, skip no-evidence/user-ordered, kèm decline_hint",
-        "verify bác bỏ receipt giả (mtime note trước started của run), claim id bịa/trùng/thiếu, frontmatter sai; ghi summary.txt"
+        "curate grep đối chiếu từng fact claim với repo của project (ungrepped: true khi không biết repo) ghi claims-fact-grepped.json; curate inputs ghi index.txt, rules.json, skills.txt và 3 ledger slices decisions-rule/skill/note.txt",
+        "Ledger curate/decisions.jsonl: mỗi layer (rule|note|skill) một slice, giới hạn 90 ngày, 20KB, mới nhất trước (SLICE_DAYS, SLICE_MAX)",
+        "Writer (một cho cả run) ghi knowledge notes (new | updated | skip với reason như in-repo, dup-note, thin, pointer) cùng writer/manifest.json; Drafter (một cho cả run) chọn rule, learned skill hoặc skip cho mỗi nhóm lesson, kèm decline_hint",
+        "verify bác bỏ receipt giả (mtime note trước started của run), claim id sai, draft rule/skill sai định dạng; warn khi sửa skill xóa quá nửa dòng (exit 0); ghi summary.txt"
       ]
     },
     {
       "dot": "emerald",
       "title": "3. Duyệt, Commit & Ledger (Step 8-9)",
       "items": [
-        "apply --show liệt kê writer manifest và drafts (decline-hint:, declined-before: từ ledger); --yes <số> chép rules được duyệt; --decline-reasons ghi decline vào ledger",
-        "--veto-notes hoàn tác note của writer: new xóa file, updated khôi phục từ startCommit",
-        "commit stamp curated: <run-id> <hash12> lên log (stub chỉ run-id), in bank check dạng cảnh báo (không bao giờ dừng; RULES_MAX=100 chỉ warn), ghi body.txt rồi bank sync",
-        "commit ghi skip của writer vào decision ledger; committed.txt khiến chạy lại bị từ chối (idempotent sau sync lỗi)"
+        "apply --show liệt kê writer manifest và drafts rule/skill (decline-hint:, declined-before: từ ledger); user duyệt y/n/e từng batch ≤10 draft",
+        "apply --yes <số|none> chép draft được duyệt vào rules/ hoặc skills/<scope>/<name>/SKILL.md; --decline-reasons (lý do của user, bắt buộc) ghi decline vào ledger; --veto-notes hoàn tác note: new xóa file, updated khôi phục từ startCommit",
+        "commit stamp curated: <run-id> <hash12> lên log (stub chỉ run-id), in bank check dạng cảnh báo (không dừng), ghi body.txt rồi bank sync: 1 commit toàn bank",
+        "commit ghi skip của writer và drafter vào ledger; committed.txt khiến chạy lại bị từ chối (idempotent sau sync lỗi)"
       ]
     }
   ]
