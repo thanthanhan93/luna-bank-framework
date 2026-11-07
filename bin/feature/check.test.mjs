@@ -800,3 +800,52 @@ test('check: no settings files gives no settings warns', () => {
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /settings\.json/);
 });
+
+// Fixture rerun (bin/cmd/check.mjs only, never checkData)
+const CHECK = 'export default e => e.tool_input?.command === "x";\n';
+const fx = (expect, command) => JSON.stringify({ expect, event: { tool_name: 'Bash', tool_input: { command } } });
+const CHECK_DECL = () => DECL('g1').replace(/match-command: .*\n/, '');
+const checkGuard = (bank, scope = 'global') => {
+  guard(bank, scope, 'g1', CHECK_DECL());
+  put(bank, `guards/${scope}/g1/check.mjs`, CHECK);
+};
+test('check: a guard whose fixtures pass prints no fixtures failed and exits 0', () => {
+  const bank = tmp();
+  checkGuard(bank);
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'x'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'y'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+test('check: a failing fixture prints an ERROR line naming it and exits 1', () => {
+  const bank = tmp();
+  checkGuard(bank);
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'y'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'y'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: fixtures failed: fire$/m);
+  assert.match(r.stdout, /^bank check: 1 error/m);
+});
+test('check: a guard with check.mjs and no fixtures fails with no-fixtures', () => {
+  const bank = tmp();
+  checkGuard(bank);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /fixtures failed: no-fixtures/);
+});
+test('check: a match-only guard is not rerun', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+test('check: fixtures of a guard in another project scope are not rerun', () => {
+  const bank = tmp();
+  checkGuard(bank, 'q');
+  put(bank, 'guards/q/g1/fixtures/fire.json', fx('fire', 'y'));
+  const r = run(bank, mkrepo('p'), 'check');
+  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
