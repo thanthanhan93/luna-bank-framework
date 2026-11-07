@@ -8,7 +8,6 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { showLines, main } from './guard-show.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
-const DAY = '2026-11-02';
 const sig = (guard, kind, extra = {}) => ({ guard, version: 'ffffffff', kind, ...extra });
 
 async function capture(fn) {
@@ -29,7 +28,7 @@ test('show: prints the block in order: id, scope, behaviour, witness, event, fac
   const lines = await show(b, 'alpha', readSignals(b));
   const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'event:', 'fact:', 'effect:', 'agent sees fire:', 'cli:', 'created:', 'version:', 'tests:', 'counts (all versions):', 'counts v', 'message:'];
   const at = keys.map(k => lines.findIndex(l => l.startsWith(k)));
-  assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((k, i) => at[i] < 0)));
+  assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((_, i) => at[i] < 0)));
   assert.deepEqual([...at].sort((x, y) => x - y), at);
   assert.equal(lines[0], 'id: alpha');
   assert.ok(lines.includes('witness: one | two'));
