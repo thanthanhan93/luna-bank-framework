@@ -56,7 +56,7 @@ test('items: parses title, todos, owner, blocked, parked, trigger; skips README,
   put(bank, 'work/p/backlog/orphan.claim', 'feat-z\n');
   put(bank, 'work/p/backlog/done/e-2026-10-01.md', '# E\n');
   const href = new URL('./backlog.mjs', import.meta.url).href;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; console.log(JSON.stringify([items('p').map(({ body, ...x }) => x).sort((x, y) => x.id.localeCompare(y.id)), items('none')]))`], {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; console.log(JSON.stringify([items('p', { states: false }).map(({ body, kind, checkout, linked, ...x }) => x).sort((x, y) => x.id.localeCompare(y.id)), items('none')]))`], {
     cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
   });
   assert.equal(r.status, 0, r.stderr);
