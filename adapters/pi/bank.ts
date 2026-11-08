@@ -134,7 +134,7 @@ export function childDepth(argv: string[]): number {
 }
 
 export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: string[] = process.argv): void {
-  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): rules only, no stub; Decision in work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md
+  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): `context subagent --cli pi` only, no stub; see docs/spec/memory/adapters.md (pi section)
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
@@ -156,15 +156,11 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);
     if (cached === undefined) {
-      if (child) cached = [await bankFn(['context', 'rules', '--global'])].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
-      else {
-      const [glossary, protocol, rules, works, index, skills] = await Promise.all([
-        bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
-        bankFn(['context', 'rules', '--global']), bankFn(['context', 'works']),
-        bankFn(['context', 'index']), bankFn(['context', 'skills']),
-      ]);
-      cached = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
-      }
+      const parts = child
+        ? [['context', 'subagent', '--cli', 'pi']]
+        : [['context', 'glossary'], ['context', 'protocol'], ['context', 'rules', '--global'], ['context', 'works'], ['context', 'index'], ['context', 'skills']];
+      const outs = await Promise.all(parts.map(args => bankFn(args)));
+      cached = outs.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');

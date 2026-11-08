@@ -35,7 +35,7 @@ async function setup(execImpl, bankImpl, usage, argv) {
   return { events, calls, ctx, run };
 }
 
-const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:' };
+const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:', subagent: 'SUBAGENT CTX' };
 const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
@@ -62,11 +62,21 @@ test('childDepth reads --pstack-depth from argv, 0 when missing or invalid', { s
   assert.equal(childDepth(['--pstack-depth', 'x']), 0);
 });
 
-test('pstack child first run appends only the rules part', { skip: !canTs }, async () => {
-  const h = await setup(cannedExec(), undefined, undefined, ['pi', '--mode', 'rpc', '--pstack-depth', '1']);
+// Hand-built child argv, not recorded from a real run: pstack builds it at pstack-claude/plugins/pstack/pi/agents.ts:133-142;
+// live probe 2026-11-08 saw `--pstack-depth 1` in process.argv (CODING_STANDARDS.md:17 review finding).
+const CHILD_ARGV = ['pi', '--mode', 'rpc', '--pstack-depth', '1'];
+
+test('pstack child first run appends only the subagent context', { skip: !canTs }, async () => {
+  const h = await setup(cannedExec(), undefined, undefined, CHILD_ARGV);
   const res = await h.run('s-child');
-  assert.equal(res.systemPrompt, 'BASE\n\nGLOBAL RULE');
-  assert.deepEqual(h.calls.map(c => c.args.slice(1)), [['context', 'rules', '--global']]);
+  assert.equal(res.systemPrompt, 'BASE\n\nSUBAGENT CTX');
+  assert.deepEqual(h.calls.map(c => c.args.slice(1)), [['context', 'subagent', '--cli', 'pi']]);
+});
+
+test('pstack child with empty subagent output leaves the prompt unchanged', { skip: !canTs }, async () => {
+  const h = await setup(() => ({ stdout: '' }), undefined, undefined, CHILD_ARGV);
+  const res = await h.run('s-child-empty');
+  assert.equal(res.systemPrompt, 'BASE');
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -325,6 +335,16 @@ test("compaction leaves a 'pi compaction' stub and clears the guard warning", { 
     assert.match(s, /# Log stub \(pi compaction\)/);
     const res = await h.run('s-compaction'); // guard entry cleared: the warning is gone from the prompt
     assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
+  });
+});
+
+test('pstack child compaction leaves no stub', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup(null, undefined, undefined, ['--pstack-depth=1']);
+  await withCwd(env.repo, async () => {
+    h.events.session_compact({}, h.ctx('child-compact', env.file));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
   });
 });
 
