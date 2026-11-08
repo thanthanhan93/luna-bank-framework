@@ -10,7 +10,7 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - When the user says to use subagents for this run, skip this skill.
 
 ## Before launch
-- Pick the model by the `pick-model` skill's band for the call and pass its 9router group as `--model 9router/<group>`.
+- Pick the model by the `pick-model` skill's band for the call; the launch sets its 9router ref.
   - When the agent's screen shows `No active credentials` for that group, close it and launch again on the next stronger group (`pick-model`'s 9router order), and name the failed group to the user in the final report.
 - Sequential task, plan, proposal: use the item worktree.
 - Parallel task: use `git worktree add` under `.worktrees/` from the item branch's HEAD, and pass it to the launch as `path:<worktree>`.
@@ -26,9 +26,7 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - Implement or fix call: run `implementer-brief` first; it owns the brief content, including the plan task and `Ruling:` paste (orchestrate step 3).
 - Do not retell settled context: point at files on disk (item, proposal, rulings, plan task path).
 - Tell the agent what to read first: implement and fix, `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/agents/implementer.md`; plan, the `writing-plans` skill; proposal, the item and the rulings it builds on.
-- Budget, verbatim, with the cap (implementer, plan and proposal agent: 60): "You have a fixed tool-call budget. When it is spent, every further tool call is blocked. Plan to finish inside it. When blocked or near the end, report what is done and what remains, then stop: do not retry blocked calls. Budget: 60 tool calls."
 - Write boundary: implement and fix, the files its plan task lists; plan or proposal, that plan or proposal path.
-- Ownership line, verbatim: "The coordinator owns the item, its Todo, the session log and every `bank backlog` command: run none, and write no bank file outside your write boundary."
 - Plan brief: tell the agent to skip writing the item's `Plan:` line.
 - Implement, fix and proposal: commit the work.
 - Update its Orca card comment at implementing, done and blocker:
@@ -40,17 +38,15 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - Mandatory last line, printed as the final output: `REPORT: <red evidence | full-suite exit code | sha or file path>`.
 
 ## Launch
+- Write the brief to a file outside the repo and the bank: `/tmp/orca-brief-<task>.txt`.
+- `<ref>` is the 9router ref of the call's band in `pick-model` (`9router/role-fast` for band S, `9router/role-strong` for L).
 ```
-orca agent launch \
-  --agent opencode \
-  --surface terminal \
+orca terminal create \
   --worktree path:<worktree> \
-  --model <ref> \
-  --prompt "<brief>" \
+  --command "BANK_DISPATCH=1 OPENCODE_CONFIG_CONTENT='{\"model\":\"<ref>\",\"agents\":{\"build\":{\"model\":\"<ref>\"}}}' opencode --standalone --prompt \"\$(cat <brief file>)\"" \
   --json
 ```
-- Take the handle from `result.outcome.handle`; `result.outcome.kind` must be `terminal`, else stop and tell the user.
-- Read the screen once after the launch: when the "Lumen Work Context" picker is open, send Escape (`--text $'\x1b'`, no `--enter`); when the brief still sits unsent in the input (`[Pasted`), then send Enter (`--text $'\r'`).
+- Take the handle from `result.terminal.handle`.
 - Parallel tasks: launch every task of the frontier before the first wait.
 
 ## Collect
@@ -67,7 +63,6 @@ orca agent launch \
 - Run the tests yourself in the task's worktree and judge by exit code, as orchestrate's verify step says.
 - Plan write: write the item's `Plan:` line yourself.
 - Fix or revise call with the task's agent still open: send the error lines or review findings to it, once: `orca terminal send --terminal <handle> --text "<lines>" --enter`.
-  - When the screen shows the "Lumen Work Context" picker, send Escape first (`--text $'\x1b'`, no `--enter`).
 - Fix call with no open agent for the work (merge conflict, review findings after the task's terminal closed): launch a new agent with the fix brief.
 
 ## After

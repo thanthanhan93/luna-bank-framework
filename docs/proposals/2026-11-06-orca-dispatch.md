@@ -92,10 +92,9 @@ The skill creates parallel-task worktrees with `git worktree add` under `.worktr
 
 ### 5. Hooks, guards and session records on a dispatched session
 
-An Orca-launched opencode session is top-level (not a child session), so it gets the full session-start inject, the before/after-tool guards, git-guard, and a stub per turn end (legitimate curate input: implement work; carries `item:` when launched in the item worktree, a parallel task worktree does not claim, so its stubs carry none).
-It loses `subagent-start` (`tool-call-inject`) and the `agent_id`-keyed `tool-cap-warn` and `tool-cap-block`, plus `disallowedTools`.
-The brief carries the `tool-call-inject` budget text with the role's cap (implementer 60) and the write boundary.
-The hard cap stays lost, bounded by the card and `--timeout-ms`.
+An Orca-launched opencode session carries the session marker (`BANK_DISPATCH=1`, launched with `--standalone`): the adapter treats it as a child session, so it gets the `subagent` context group, `subagent-start` (`tool-call-inject`), the `agent_id`-keyed `tool-cap-warn` and `tool-cap-block`, and leaves no stub; it also gets the before/after-tool guards and git-guard.
+It loses `disallowedTools`.
+The brief carries the write boundary.
 One `backlog sync --bg` per dispatched session is accepted.
 The session also gets the protocol and works inject (`adapters/opencode/bank.js:64-76`): it sees the claimed item in full (`bin/feature/context.mjs:67`) and receives the session-owner duties to write a log, update the item's Todo and run `backlog add`/`claim` (`protocol/protocol.md:56,63-64`), which Claude Code subagents never receive (`hooks/hooks.json:90-95`).
 The brief therefore states that the coordinator owns the item, its Todo, the session log and every `bank backlog` command: the agent runs none and writes no bank file outside its write boundary.
@@ -149,7 +148,6 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 - **Edit the framework orchestrate and curate skills to dispatch via Orca**: puts Orca commands into the default path every user of the framework runs; the separate skill carries them instead.
 - **All calls, including review, to Orca**: review reports are judgment text the coordinator needs whole, and triage needs its context.
 - **`orchestration worker-start` / `worker_done` for the return path**: unproven for an opencode worker and couples to the supervised coordinator role (report Decision Q1).
-- **Session marker read by the adapter and guards**: code in two layers, `agent launch` has no env channel, no observed runaway (report Decision Q2).
 - **Repeatable `--skip-session` / run marker for curate**: the launch is not known to expose the opencode session id; a marker is a new stub-format contract (report Decision Q3).
 - **Suppress `backlog sync` for dispatched sessions**: no observed load (report Decision Q4).
 
@@ -157,7 +155,6 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 - **User wants curate on cards and a probe shows the launch exposes the opencode session id**: curate dispatch returns with a repeatable `--skip-session` (report Decision Q3).
 - **The bank plugin does not load, or its inject is lost on a later turn, in an Orca session**: the whole dispatch reverts to subagents.
-- **A dispatched agent overruns its budget or loops**: add a session marker read by the adapter (report Decision Q2).
 - **`gh` rate-limit or overlapping sync failures from per-session `backlog sync --bg`**: add a lock in `backlog-sync.mjs` (report Decision Q4).
 - **The Lumen gateway rejects or misattributes requests from the written `default` entry**: Orca dispatch needs a person to pick the ticket; if that blocks the use, fall back to subagents.
 - **The final screen line is truncated or scrolls away in the opencode TUI, or `tui-idle` fires mid-turn**: probe `worker-start`/`worker_done`, else a report file in the worktree.
@@ -165,7 +162,7 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 ## Changes to ship
 
-1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, the coordinator-owns-backlog line in the brief (decision 5), task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
+1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, write boundary in the brief, task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
 2. Done 2026-11-08 (Evidence, "Live smoke"): one live smoke of the full cycle before merge, on a throwaway backlog item claimed in a real worktree so the item, its `.claim` and the log dir could be checked without touching live work.
    The skill reaches `~/.claude/skills/` only via `bank setup` from the main checkout after merge, so the smoke loads it from the branch by a temporary symlink `~/.claude/skills/orca-dispatch -> <worktree>/agent-skills/orchestration/orca-dispatch` (and the opencode skills dir if opencode is the coordinator), removed after the smoke.
    Merge and `bank setup` follow a passing smoke.
