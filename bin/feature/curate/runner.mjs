@@ -56,7 +56,11 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
     '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${real(f)})`), scope('Edit', runDir), scope('Write', runDir)];
 }
 
-export const runnerEnv = (env = process.env) => ({ ...bgEnv(env), ANTHROPIC_BASE_URL: env.NINEROUTER_URL, ANTHROPIC_API_KEY: env.NINEROUTER_KEY });
+// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
+export function runnerEnv(env = process.env) {
+  const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
+  return { ...rest, ...(env.NINEROUTER_URL && { ANTHROPIC_BASE_URL: env.NINEROUTER_URL }), ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }) };
+}
 
 // stdout of `--output-format json` is an array of events; the entry with type 'result' carries the outcome.
 export function parseResult(stdout) {
