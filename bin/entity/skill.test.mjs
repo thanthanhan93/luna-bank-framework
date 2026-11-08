@@ -237,7 +237,7 @@ test('readSkillOverrides reports a malformed settings file on stderr and skips i
   writeFileSync(file, '{not json');
   const orig = process.stderr.write;
   let captured = '';
-  process.stderr.write = (s, ...r) => { captured += String(s); return true; };
+  process.stderr.write = (s, ..._r) => { captured += String(s); return true; };
   let out;
   try { out = readSkillOverrides({}, home, cwd); } finally { process.stderr.write = orig; }
   assert.deepEqual(out, {});
