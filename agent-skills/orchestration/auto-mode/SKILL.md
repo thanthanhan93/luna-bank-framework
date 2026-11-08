@@ -25,7 +25,7 @@ Runs when the goal is not yet a concrete change: an idea, a wish, a `decision` i
 
 ## Option choice
 
-Replaces the checkpoints the table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words, observed constraints and the Idea phase report when one exists; both top picks are the same approach: take it; they differ or tie: the smaller change; note it in the report. A thinker's research request that can flip the ranking: one `researcher` (M) on it, then rerun Option choice once with its report.
+Replaces the checkpoints the table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words, observed constraints and the Idea phase report when one exists; both top picks are the same approach: take it; they differ or tie on a fix (the goal names a defect or recorded miss): the smaller change; on a build, redesign or extension: the approach that meets more of the user's stated goal by the thinkers' reasons, the smaller change only when still tied; note the pick and the disagreement in the report. A thinker's research request that can flip the ranking: one `researcher` (M) on it, then rerun Option choice once with its report.
 
 ## Checkpoints
 
