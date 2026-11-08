@@ -25,5 +25,5 @@ export function newRunId(bank, stamp, project) {
 export const readUnits = (bank, run) => readJson(unitsPath(bank, run));
 
 // units.json schema; field order is the file's key order.
-export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, files, started, startCommit }) =>
-  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, files, started, startCommit });
+export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, files, started, startCommit, staged }) =>
+  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });
