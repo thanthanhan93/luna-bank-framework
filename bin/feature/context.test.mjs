@@ -53,6 +53,7 @@ test('glossary: `context glossary` prints protocol/glossary.md once, alone; no b
 
 test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
   const fw = tmp(), bank = tmp(); cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true }); // framework copy without protocol/
+  cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'protocol/protocol.md')}\n`);
   const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol');

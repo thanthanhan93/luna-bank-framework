@@ -86,6 +86,7 @@ test('check: `protocol` size equals the chars `context protocol` prints for the 
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
   const fw = tmp(), bank = tmp(), binDir = new URL('..', import.meta.url).pathname;
   cpSync(binDir, join(fw, 'bin'), { recursive: true });
+  cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   mkdirSync(join(fw, 'protocol'), { recursive: true });
   writeFileSync(join(fw, 'protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
