@@ -1,6 +1,6 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
-// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt. A child (worker) session gets rules only.
+// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt. A child (worker) session gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -71,9 +71,9 @@ async function setup(ctx) {
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
-      const names = worker ? ['rules'] : ['glossary', 'protocol', 'rules', 'works', 'index', 'skills'];
+      const names = ['glossary', 'protocol', 'rules', 'works', 'index', 'skills'];
       const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
-      const parts = await Promise.all(names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+      const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
       await sync;
       t = parts.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known

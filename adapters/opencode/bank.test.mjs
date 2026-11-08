@@ -698,9 +698,9 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
 });
 
 // Context policy: a child session gets rules only; the main session keeps all six parts plus skills-sync (proposal 2026-11-08-subagent-bank-context-policy).
-test('context policy: a child session first context call runs `context rules --global` only, no skills-sync', () => withMode('allow', async p => {
+test('context policy: a child session first context call runs one `context subagent --cli opencode`, no skills-sync', () => withMode('allow', async p => {
   await ctxCall(p, 'ses_child_a');
-  assert.deepEqual(ctxCalls(p), [['context', 'rules', '--global']]);
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
 }));
 test('context policy: the main session runs the six context commands plus skills-sync', () => withMode('allow', async p => {
   await ctxCall(p, REC_SID);
