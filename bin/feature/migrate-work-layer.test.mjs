@@ -423,3 +423,31 @@ test('a failed write is reported, run continues, exit 1', () => {
   assert.equal(slurp(b, 'work/cds-morpheus/handoff/master.md'), 'folded\n');
   assert.equal(slurp(b, 'work/hermes-agent/handoff/main.md'), HERMES);
 });
+
+test('read-errors: an unreadable item is listed, dry-run exits 0 with the rest intact, --apply skips it and exits 1', { skip: process.getuid?.() === 0 }, () => {
+  const b = mkbank();
+  put(b, 'work/p/backlog/fix-a.md', '# A\n');
+  put(b, 'work/p/backlog/fix-locked.md', '# L\n');
+  const locked = join(b, 'work/p/backlog/fix-locked.md');
+  chmodSync(locked, 0);
+  try {
+    const r = mig6(b, tmp());
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^## read-errors \(1\)$/m);
+    assert.ok(r.stdout.split('## read-errors')[1].includes(`- ${locked}: `), r.stdout);
+    assert.ok(r.stderr.includes(locked), r.stderr);
+    assert.match(r.stdout, /^- p\/fix-a: kind fix from prefix$/m);
+    const a = mig6(b, tmp(), '--apply');
+    assert.equal(a.status, 1, a.stderr);
+    assert.match(a.stdout, /^errors: .*fix-locked\.md: skipped, read failed/m);
+    assert.ok(slurp(b, 'work/p/backlog/fix-a.md').includes('kind: fix'));
+  } finally { chmodSync(locked, 0o644); }
+});
+
+test('read-errors: absent optional dirs and a clean bank print no read-errors section', () => {
+  const b = mkbank();
+  put(b, 'work/p/backlog/fix-a.md', '# A\n');
+  const r = mig6(b, tmp());
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stdout.includes('read-errors'), r.stdout);
+});

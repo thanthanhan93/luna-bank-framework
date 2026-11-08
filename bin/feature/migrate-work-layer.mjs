@@ -1,5 +1,5 @@
 // Work-layer migration (slice 6): pure-read planMigration(), formatReport() dry-run text, write-only applyPlan() behind --apply, migrateMain() flags; one-off, cold. Used by: bin/cmd/migrate-work-layer.mjs
-import { join, dirname } from 'node:path';
+import { join, dirname, extname, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -8,10 +8,9 @@ import { parse, setFm } from '../infra/frontmatter.mjs';
 import { project, git, worktrees } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { KINDS, items, itemPath, isOpen, doneChecker, okId, bdir, claimPath, linkOf, linkText } from '../entity/backlog.mjs';
+import { KINDS, items, itemPath, isOpen, doneChecker, okId, bdir, claimPath, donePath, linkOf, linkText } from '../entity/backlog.mjs';
 
 const USAGE = 'usage: bank migrate-work-layer [--apply] [--repos <dir>] [--wayfinder <dir>] [--map-project <p>]';
-const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
 
 // Id prefixes that name a kind other than themselves (proposal 240: `discuss-` is a decision); the one owner of the alias table.
 const PREFIX_ALIAS = { discuss: 'decision' };
@@ -23,7 +22,7 @@ export function kindFromPrefix(id) {
   return (m && PREFIX_KIND.get(m[1])) || null;
 }
 
-const emptyPlan = () => ({ kindNeeded: [], itemEdits: [], handoffActions: [], handoffUnmapped: [], linkBackfill: [], linkUnresolved: [], mapItemMissing: [], ticketNeeds: [] });
+const emptyPlan = () => ({ kindNeeded: [], itemEdits: [], handoffActions: [], handoffUnmapped: [], linkBackfill: [], linkUnresolved: [], mapItemMissing: [], ticketNeeds: [], readErrors: [] });
 
 // Handoff docs by bank-relative path: the proposal 118-124 table as data (the one owner here). fold: into `item`'s `## Notes` (item open); drop: item is done; move: no item, to `dest`.
 const HANDOFF_TABLE = {
@@ -48,30 +47,34 @@ export function handoffTarget(text) {
   return null;
 }
 
-const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+// Read failures change the plan, so they are collected (plan.readErrors) and reported; a missing file is an expected absence, not an error. Fail-open: returns ''.
+const noteRead = (plan, f, e) => { if (e.code !== 'ENOENT') plan.readErrors.push({ path: f, message: e.message }); };
+const readText = (plan, f) => { try { return readFileSync(f, 'utf8'); } catch (e) { noteRead(plan, f, e); return ''; } };
 const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byProjId = (a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`);
+const CLAIM_EXT = extname(claimPath('p', 'x')); // claim suffix, derived from the entity owner
 
 // Link backfill (seam `link file`): fills linkBackfill/linkUnresolved from `git worktree list` of `<repos>/<proj>`. Git runs only there, never in the bank.
 function planLinks(plan, repos) {
   for (const proj of plan.projects) {
-    let ents; try { ents = readdirSync(bdir(proj)); } catch { ents = []; }
+    let ents = []; try { ents = readdirSync(bdir(proj)); } catch (e) { noteRead(plan, bdir(proj), e); }
     const repo = join(repos, proj), gitCache = {};
-    for (const f of ents.filter(f => f.endsWith('.claim')).sort()) {
-      const id = f.slice(0, -6), link = linkOf(proj, id);
+    for (const f of ents.filter(f => f.endsWith(CLAIM_EXT)).sort()) {
+      const id = basename(f, CLAIM_EXT), link = linkOf(proj, id);
       if (!link || (link.checkout && link.linked)) continue;
       const bad = reason => plan.linkUnresolved.push({ proj, id, reason });
-      if (!existsSync(join(bdir(proj), `${id}.md`))) { bad('no open item'); continue; }
+      if (!isOpen(proj, id)) { bad('no open item'); continue; }
       if (!existsSync(repo)) { bad(`repo missing: ${repo}`); continue; }
-      if (!('v' in gitCache)) { const common = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: repo }); gitCache.v = { common, wts: common ? worktrees(common) : null }; }
-      const { common, wts } = gitCache.v;
+      if (!('entry' in gitCache)) { const common = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: repo }); gitCache.entry = { common, wts: common ? worktrees(common) : null }; }
+      const { common, wts } = gitCache.entry;
       if (!wts) { bad(`git failed in ${repo}`); continue; }
       if (!wts.some(w => w.branch === link.branch)) { bad(`no worktree on branch ${link.branch}`); continue; }
       const validLinked = link.linked && !Number.isNaN(Date.parse(link.linked));
       plan.linkBackfill.push({ proj, id, branch: link.branch, checkout: link.checkout || common, linked: validLinked ? link.linked : statSync(claimPath(proj, id)).mtime.toISOString() });
     }
   }
-  plan.linkBackfill.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
-  plan.linkUnresolved.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+  plan.linkBackfill.sort(byProjId);
+  plan.linkUnresolved.sort(byProjId);
 }
 
 // Map item lines (owner: bank rule wayfinder-maps-in-repo-docs): plain `- Item: <id>`, else the legacy `- Backlog item: \`<id>\``.
@@ -96,7 +99,7 @@ function planMaps(plan, wayfinder, mapProject) {
   for (const topic of dirs(wayfinder).sort()) {
     const dir = join(wayfinder, topic);
     if (!existsSync(join(dir, 'map.md'))) continue;
-    const mapText = readText(join(dir, 'map.md')), ls = textLines(mapText);
+    const mapText = readText(plan, join(dir, 'map.md')), ls = textLines(mapText);
     const id = (ls.map(l => ITEM_LINE.exec(l)).find(Boolean) || ls.map(l => LEGACY_ITEM_LINE.exec(l)).find(Boolean) || [])[1];
     let missing = false;
     if (!id) { plan.mapItemMissing.push({ map: topic, item: '-', reason: 'no Item line' }); missing = true; }
@@ -104,7 +107,7 @@ function planMaps(plan, wayfinder, mapProject) {
     const skip = outOfScope(mapText);
     const tickets = [...mds(dir).filter(f => f !== 'map.md').map(f => [f, join(dir, f)]), ...mds(join(dir, 'tickets')).map(f => [f, join(dir, 'tickets', f)])];
     for (const [name, file] of tickets) {
-      const text = readText(file), status = parse(text).fm?.status;
+      const text = readText(plan, file), status = parse(text).fm?.status;
       if (hasResolution(text)) continue;
       if (RESOLVED.has(status)) plan.ticketNeeds.push({ ticket: `${topic}/${name}`, need: 'resolution', status });
       else if (missing && !skip.includes(`](${name})`)) plan.ticketNeeds.push({ ticket: `${topic}/${name}`, need: 'user decision' });
@@ -131,11 +134,12 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
       if (row.action === 'fold' && isOpen(proj, row.item)) folds.set(`${proj}/${row.item}`, [...(folds.get(`${proj}/${row.item}`) || []), doc]);
     }
     const done = doneChecker(proj);
-    for (const f of mds(join(BANK, 'work', proj, 'backlog', 'done'))) {
-      if (handoffTarget(readText(join(BANK, 'work', proj, 'backlog', 'done', f)))) plan.doneWithHandoff++;
+    const doneDir = dirname(donePath(proj, 'x', 'd'));
+    for (const f of mds(doneDir)) {
+      if (handoffTarget(readText(plan, join(doneDir, f)))) plan.doneWithHandoff++;
     }
     for (const it of items(proj, { states: false })) {
-      const text = readText(itemPath(proj, it.id)), edit = { proj, id: it.id, kind: '', stripHandoff: false, sliceToParent: false, sliceKept: false, notes: folds.get(`${proj}/${it.id}`) || [] };
+      const text = readText(plan, itemPath(proj, it.id)), edit = { proj, id: it.id, kind: '', stripHandoff: false, sliceToParent: false, sliceKept: false, notes: folds.get(`${proj}/${it.id}`) || [] };
       if (!it.kind) {
         edit.kind = kindFromPrefix(it.id) || '';
         if (!edit.kind) plan.kindNeeded.push({ proj, id: it.id, proposed: null });
@@ -153,8 +157,8 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
       if (edit.kind || edit.stripHandoff || edit.sliceToParent || edit.sliceKept || edit.notes.length) plan.itemEdits.push(edit);
     }
   }
-  plan.itemEdits.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
-  plan.kindNeeded.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+  plan.itemEdits.sort(byProjId);
+  plan.kindNeeded.sort(byProjId);
   plan.handoffUnmapped.sort((a, b) => byKey(a.key, b.key));
   plan.handoffActions.sort((a, b) => byKey(a.doc, b.doc));
   planLinks(plan, repos);
@@ -184,6 +188,7 @@ export function formatReport(plan, { apply = false } = {}) {
     ...section('ticket-resolution-added', plan.ticketNeeds.map(t => t.need === 'resolution' ? `- ${t.ticket}: needs Resolution (status ${t.status}, no ## Resolution)` : `- ${t.ticket}: needs user decision`)),
     ...section('link-backfill', [...plan.linkBackfill.map(l => `- ${l.proj}/${l.id}: ${l.branch} -> checkout ${l.checkout}, linked ${l.linked}`), ...plan.linkUnresolved.map(l => `- ${l.proj}/${l.id}: unresolved: ${l.reason}`)]),
     ...section('item-edits', plan.itemEdits.map(editLine)),
+    ...(plan.readErrors.length ? section('read-errors', plan.readErrors.map(e => `- ${e.path}: ${e.message}`)) : []),
   ];
 }
 
@@ -222,9 +227,10 @@ export function applyPlan(plan) {
     try { writeFileSync(tmp, text); renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
     written.push(path);
   };
-  const folded = new Set();
+  const folded = new Set(), unreadable = new Set(plan.readErrors.map(e => e.path));
   for (const e of plan.itemEdits) {
     const path = itemPath(e.proj, e.id);
+    if (unreadable.has(path)) { errors.push(`${path}: skipped, read failed`); continue; }
     attempt(path, () => {
       const docs = e.notes.map(d => readFileSync(join(BANK, d), 'utf8'));
       atomic(path, rewriteItem(readFileSync(path, 'utf8'), { kind: e.kind, stripHandoff: e.stripHandoff, parent: e.sliceToParent, notes: docs }));
@@ -268,6 +274,7 @@ export async function migrateMain(args) {
   const plan = planMigration({ repos: o.repos, wayfinder: o.wayfinder, mapProject: o.mapProject });
   const res = o.apply ? applyPlan(plan) : { written: [], errors: [] };
   for (const l of formatReport(plan, { apply: o.apply })) console.log(l);
+  for (const e of plan.readErrors) console.error(`read error: ${e.path}: ${e.message}`);
   if (!o.apply) return 0;
   console.log(`written: ${res.written.length} files`);
   if (res.errors.length) { console.log(`errors: ${res.errors.join('; ')}`); for (const e of res.errors) console.error(e); }
