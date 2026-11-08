@@ -2,12 +2,12 @@
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirs, mds } from '../infra/fs.mjs';
-import { project } from '../infra/git.mjs';
+import { project, git, worktrees } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { KINDS, items, itemPath, isOpen, doneChecker, okId } from '../entity/backlog.mjs';
+import { KINDS, items, itemPath, isOpen, doneChecker, okId, bdir, claimPath, linkOf } from '../entity/backlog.mjs';
 
 const USAGE = 'usage: bank migrate-work-layer [--apply] [--repos <dir>] [--wayfinder <dir>] [--map-project <p>]';
 const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
@@ -50,7 +50,30 @@ export function handoffTarget(text) {
 const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-// Read-only. Fills kindNeeded, itemEdits, handoffActions, handoffUnmapped; Tasks 4-5 fill the rest.
+// Link backfill (seam `link file`): fills linkBackfill/linkUnresolved from `git worktree list` of `<repos>/<proj>`. Git runs only there, never in the bank.
+function planLinks(plan, repos) {
+  for (const proj of plan.projects) {
+    let ents; try { ents = readdirSync(bdir(proj)); } catch { ents = []; }
+    const repo = join(repos, proj), gitCache = {};
+    for (const f of ents.filter(f => f.endsWith('.claim')).sort()) {
+      const id = f.slice(0, -6), link = linkOf(proj, id);
+      if (!link || (link.checkout && link.linked)) continue;
+      const bad = reason => plan.linkUnresolved.push({ proj, id, reason });
+      if (!existsSync(join(bdir(proj), `${id}.md`))) { bad('no open item'); continue; }
+      if (!existsSync(repo)) { bad(`repo missing: ${repo}`); continue; }
+      if (!('v' in gitCache)) { const common = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: repo }); gitCache.v = { common, wts: common ? worktrees(common) : null }; }
+      const { common, wts } = gitCache.v;
+      if (!wts) { bad(`git failed in ${repo}`); continue; }
+      if (!wts.some(w => w.branch === link.branch)) { bad(`no worktree on branch ${link.branch}`); continue; }
+      const validLinked = link.linked && !Number.isNaN(Date.parse(link.linked));
+      plan.linkBackfill.push({ proj, id, branch: link.branch, checkout: link.checkout || common, linked: validLinked ? link.linked : statSync(claimPath(proj, id)).mtime.toISOString() });
+    }
+  }
+  plan.linkBackfill.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+  plan.linkUnresolved.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+}
+
+// Read-only. Fills kindNeeded, itemEdits, handoffActions, handoffUnmapped, linkBackfill, linkUnresolved; Task 5 fills the rest.
 export function planMigration({ repos, wayfinder, mapProject } = {}) {
   const plan = emptyPlan();
   plan.projects = dirs(join(BANK, 'work')).filter(isProjectName);
@@ -93,6 +116,7 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
   plan.kindNeeded.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
   plan.handoffUnmapped.sort((a, b) => byKey(a.key, b.key));
   plan.handoffActions.sort((a, b) => byKey(a.doc, b.doc));
+  planLinks(plan, repos);
   return plan;
 }
 
@@ -116,13 +140,13 @@ export function formatReport(plan, { apply = false } = {}) {
     ...section('handoff-unmapped', plan.handoffUnmapped.map(h => `- ${h.key}: ${h.reason}`)),
     ...section('map-item-missing', []),
     ...section('ticket-resolution-added', []),
-    ...section('link-backfill', []),
+    ...section('link-backfill', [...plan.linkBackfill.map(l => `- ${l.proj}/${l.id}: ${l.branch} -> checkout ${l.checkout}, linked ${l.linked}`), ...plan.linkUnresolved.map(l => `- ${l.proj}/${l.id}: unresolved: ${l.reason}`)]),
     ...section('item-edits', plan.itemEdits.map(editLine)),
   ];
 }
 
 function parseFlags(args) {
-  const o = { apply: false, repos: process.env.BANK_REPOS_DIR || join(homedir(), 'workspace'), wayfinder: join(ROOT, 'docs', 'wayfinder'), mapProject: project(ROOT) };
+  const o = { apply: false, repos: process.env.BANK_REPOS_DIR || join(homedir(), 'workspace'), wayfinder: join(ROOT, 'docs', 'wayfinder'), mapProject: '' };
   const val = { '--repos': 'repos', '--wayfinder': 'wayfinder', '--map-project': 'mapProject' };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -130,6 +154,7 @@ function parseFlags(args) {
     else if (val[a]) { if (i + 1 >= args.length || !args[i + 1]) return null; o[val[a]] = args[++i]; }
     else return null;
   }
+  o.mapProject ||= project(ROOT); // git runs in the framework checkout only when --map-project is absent
   return o;
 }
 

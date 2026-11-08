@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmp, mkbank, run, put } from '../testkit.mjs';
+import { readdirSync, statSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, chmodSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmp, mkbank, run, put, g, mkrepo, mkEnv, runEnv, bin, BASE } from '../testkit.mjs';
+import { realOrSelf } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
 import * as mig from './migrate-work-layer.mjs';
 const kindFromPrefix = id => mig.kindFromPrefix(id);
 
 const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
-const snap = root => readdirSync(root, { recursive: true }).map(String).sort().map(f => `${f}:${statSync(join(root, f)).mtimeMs}`);
+const snap = root => readdirSync(root, { recursive: true }).map(String).filter(f => !f.startsWith('.git')).sort() // .git: mkbank's detached git maintenance races the stat.map(f => `${f}:${statSync(join(root, f)).mtimeMs}`);
 const bodies = out => Object.fromEntries(SECTIONS.map(s => [s, out.split(new RegExp(`^## ${s} \\(\\d+\\)$`, 'm'))[1].split(/^## /m)[0].trim()]));
 
 test('dry-run on an empty fixture bank: header, five sections in order, "none", exit 0, writes nothing', () => {
@@ -152,4 +153,74 @@ test('handoff parsing edge rows', () => {
   assert.ok(un.includes(`- ${doc}: doc not in table`), un.join('\n'));
   assert.ok(r.stdout.includes(`plan: move work/hermes-agent/handoff/main.md to work/hermes-agent/docs/${today()}-project-orientation-design.md`), r.stdout);
   assert.ok(r.stdout.includes('plan: handoff docs: 0 fold, 0 drop, 1 move'), r.stdout);
+});
+
+// Link fixtures. Expected checkout is realpath'd: worktrees()/rev-parse may report /private/var vs /var on macOS, so compare after realpath on both sides.
+const reposWith = (name, branch) => {
+  const repo = mkrepo(name);
+  g(repo, 'worktree', 'add', '-q', join(tmp(), 'wt'), '-b', branch);
+  return { repos: dirname(repo), common: realpathSync(join(repo, '.git')) };
+};
+const claim = (b, proj, id, text, iso, withItem = true) => {
+  if (withItem) put(b, `work/${proj}/backlog/${id}.md`, `# ${id}\n`);
+  put(b, `work/${proj}/backlog/${id}.claim`, text);
+  if (iso) { const t = new Date(iso); utimesSync(join(b, `work/${proj}/backlog/${id}.claim`), t, t); }
+};
+const realLines = (out, common) => lines(out, 'link-backfill').map(l => l.replace(/checkout (\S+),/, (m, c) => `checkout ${realOrSelf(c)},`)).map(l => l.replaceAll(common, '<common>'));
+
+test('link-backfill: resolves from git worktree list, lists the rest', () => {
+  const { repos, common } = reposWith('px', 'feat-s');
+  const b = mkbank();
+  claim(b, 'px', 'a', 'feat-s\n', '2026-11-01T00:00:00Z');
+  claim(b, 'px', 'b', 'gone-branch\n');
+  claim(b, 'px', 'c', `feat-s\ncheckout: ${common}\nlinked: 2026-11-02T00:00:00.000Z\n`);
+  claim(b, 'px', 'd', 'feat-s\n', null, false);
+  claim(b, 'nope', 'e', 'x\n');
+  const r = run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--repos', repos);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^## link-backfill \(4\)$/m);
+  assert.deepEqual(realLines(r.stdout, common), [
+    '- px/a: feat-s -> checkout <common>, linked 2026-11-01T00:00:00.000Z',
+    '- nope/e: unresolved: repo missing: ' + join(repos, 'nope'),
+    '- px/b: unresolved: no worktree on branch gone-branch',
+    '- px/d: unresolved: no open item',
+  ]);
+  assert.ok(!lines(r.stdout, 'link-backfill').some(l => l.includes('px/c')), r.stdout);
+});
+
+test('link parsing edge rows', () => {
+  const { repos, common } = reposWith('px', 'feat-s');
+  const b = mkbank();
+  const iso = '2026-11-01T00:00:00.000Z';
+  claim(b, 'px', 'crlf', 'feat-s\r\n', iso);
+  claim(b, 'px', 'empty', '', iso);
+  claim(b, 'px', 'emptyco', `feat-s\ncheckout:\nlinked: 2026-11-03T00:00:00.000Z\n`, iso);
+  claim(b, 'px', 'partial', 'feat-s\ncheckout: /kept/as/is\n', iso);
+  claim(b, 'px', 'uni', 'ünï"q\n', iso);
+  const r = run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--repos', repos);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(realLines(r.stdout, common).sort(), [
+    '- px/crlf: feat-s -> checkout <common>, linked ' + iso,
+    '- px/empty: unresolved: no worktree on branch ?',
+    '- px/emptyco: feat-s -> checkout <common>, linked 2026-11-03T00:00:00.000Z',
+    '- px/partial: feat-s -> checkout /kept/as/is, linked ' + iso,
+    '- px/uni: unresolved: no worktree on branch ünï"q',
+  ].sort());
+});
+
+test('git runs only in the project repo', () => {
+  const { repos } = reposWith('p', 'feat-s');
+  const b = mkbank(), home = tmp(), shim = tmp(), log = join(tmp(), 'git.log');
+  writeFileSync(log, '');
+  writeFileSync(join(shim, 'git'), `#!/bin/sh\necho "$PWD $*" >> "$GIT_LOG"\nexec ${join(bin('git'), 'git')} "$@"\n`);
+  chmodSync(join(shim, 'git'), 0o755);
+  claim(b, 'p', 'a', 'feat-s\n');
+  claim(b, 'p', 'z', 'other\n');
+  const env = mkEnv(home, { MEMORY_BANK: b, GIT_LOG: log, BANK_REPOS_DIR: repos }, shim + ':' + BASE);
+  const r = runEnv(env, 'migrate-work-layer', '--map-project', 'p', '--wayfinder', tmp());
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^## link-backfill \(2\)$/m);
+  const cwds = readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => l.split(' ')[0]);
+  assert.ok(cwds.length > 0);
+  for (const c of cwds) { assert.ok(realpathSync(c).startsWith(realpathSync(repos)), c); assert.ok(!realpathSync(c).startsWith(realpathSync(b)), c); }
 });
