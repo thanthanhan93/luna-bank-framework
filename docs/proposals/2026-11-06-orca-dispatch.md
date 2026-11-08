@@ -116,9 +116,9 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 ## Evidence
 
 - **Implementer spike** (`--agent claude`, before the opencode order): a real red-green task via Orca completed clean in 1m32s; a one-shot self-contained brief sufficed; the mandated report line made the screen read reliable.
-- **Context parity** (report 3): an Orca-launched opencode session gets the full session-start inject, no `subagent-start` text, no per-type tool cap.
+- **Context parity** (report 3): before the marker an Orca-launched opencode session got the full session-start inject and no per-type tool cap; with the marker it gets the `subagent` context group, the `agent_id` guards and leaves no stub (Evidence line "Session marker smoke" below).
   Independence from Orca is conversation-history isolation, not information isolation.
-  Real differences: return path (tool result vs screen), the Lumen setup step, no subagent-only guards (decision 5), and a separate session record per Orca agent.
+  Real differences: return path (tool result vs screen), the Lumen setup step, no subagent-only guards without the marker (decision 5), and a separate session record per Orca agent.
 - **CLI check**: all Orca commands the skill uses are valid in Orca 1.4.245 (`--help`, 2026-11-08).
 - **Live smoke 2026-11-08** (throwaway item `orca-smoke-run`, worktree `.worktrees/orca-smoke-run-1108`, opencode `glm-5p3-flash`, Orca 1.4.245):
   - Sequential implement in the item worktree: red on assertion, commit, full suite exit 0, `REPORT:` line on screen after `tui-idle`; 1m23s.
@@ -140,6 +140,12 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   - `9router/role-standard` (pick-model's M group) fails with "No active credentials for provider: antigravity", a router setup issue: every model in that combo is on an `antigravity` or `codex` connection, and those connections are inactive in 9router; `role-fast`, `role-strong`, `role-lead` and `role-specialist` answer.
   - Band fallback: a self-triggered Claude Code coordinator on an M-band call launched `9router/role-standard`, saw `No active credentials` on the screen, closed it, relaunched on `role-strong`, which committed with red evidence; the coordinator's test and full-suite runs exited 0.
 - **Out of scope after the switch**: Lumen spend attribution per ticket.
+- **Session marker smoke, 2026-11-08** (adapter commit `d4323e0`, skill commit `790bd1d`, model `9router/role-fast`, `opencode --standalone`):
+  - Adapter live, 2 turns in a sandbox bank: the tool-cap count file grew 1 then 2 bytes with `BANK_DISPATCH=1` and no stub was written; the control without the marker had no count file and wrote a stub. `session.get` carries no `parentID` in both.
+  - Skill text, headless, 3 samples each: the next text launched `orca terminal create` with `BANK_DISPATCH=1`, `--standalone`, a 9router ref and `--worktree path:`, and the brief file held neither the budget nor the ownership line; the old text, as control, launched `orca agent launch` with both lines and no marker.
+  - One real Orca dispatch, 2 turns (sandbox bank and plugin config): handle from `result.terminal.handle`, the Lumen picker did not open, `REPORT:` on screen after each turn, count file 14 then 24 bytes (under the cap of 60), `parentID` absent, no stub, the real item file, its `.claim` files and `work/<project>/log/` unchanged, and no `serve --service` left carrying the marker.
+  - Not exercised: `agent_type` at the guard, the 60-call cap firing, the `context subagent` text read from the session directly.
+  - Marker needs `--standalone`: in a plain TUI the plugin runs in the shared `serve --service`, which the TUI's env never reaches.
 
 ## Rejected
 
