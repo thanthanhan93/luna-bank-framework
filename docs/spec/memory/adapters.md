@@ -67,8 +67,8 @@ Parity (opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`):
 | Claude Code | opencode | Status |
 |---|---|---|
 | global rules (`~/.claude/rules/bank`) + `context rules`/`works`/`index` at SessionStart | `context` hook, main session: `context glossary` + `context protocol` + `context rules --global` + `context works` + `context index` + `context skills` into the system prompt, once per session; a child session: `context subagent --cli opencode` (rules incl. global, plus skills) | done |
-| `log-stub` at SessionEnd/PreCompact | `log-stub` at turn end, compaction; main sessions only; no session end, so `closed` comes from `/log final` | done |
-| `curate-bg --quiet` at SessionStart | the `context` hook miss branch spawns it detached once per main session ID (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts | done |
+| `log-stub` at SessionEnd/PreCompact | `log-stub` at turn end, compaction; main sessions only (child and marked dispatched sessions are skipped); no session end, so `closed` comes from `/log final` | done |
+| `curate-bg --quiet` at SessionStart | the `context` hook miss branch spawns it detached once per main session ID, never for a marked dispatched session (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts | done |
 | `log-sweep --bg` at SessionStart | plugin `setup` spawns it detached; the `context` hook miss branch (once per session start, in the session dir, never awaited, only once the session lookup succeeded) also spawns `backlog sync --bg`; log-sweep is a no-op for opencode sessions until the opencode source has `list()` (it sweeps Claude Code and pi transcripts only) | done |
 | log-stub `signals:` (transcript) | yes, via `opencode session export <id>` temp-file export | done |
 | `context-check` at UserPromptSubmit/Stop | last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory) | done |
