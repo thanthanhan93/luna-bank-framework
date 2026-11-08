@@ -51,6 +51,9 @@ export async function curateCmd(sub, args) {
   const ctx = { o, git, has };
   try {
     if (sub === 'prep') return prep(ctx);
+    if (sub === 'drive') return await (await import('./drive.mjs')).drive(o); // cold, lazy
+    if (sub === 'status') return await (await import('./drive.mjs')).status(o._[0], o.wait === true);
+    if (sub === '--drive-run') return await (await import('./drive.mjs')).driveRun(o);
     const run = typeof o.run === 'string' ? o.run : '';
     if (!runExists(BANK, run)) {
       console.error(`bank: curate ${sub}: need --run <id> of an existing run (curate prep)`);

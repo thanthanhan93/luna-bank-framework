@@ -1,0 +1,133 @@
+// `bank curate drive|status|--drive-run`: start the driver detached and poll its run state, so one Bash call never passes the 600000 ms cap. Cold module: loaded lazily from index.mjs.
+import { spawn } from 'node:child_process';
+import { openSync, closeSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { BANK, ROOT } from '../../infra/roots.mjs';
+import { project as cwdProject } from '../../infra/git.mjs';
+import { dirs } from '../../infra/fs.mjs';
+import { envMs } from '../../infra/env.mjs';
+import { takeLock, releaseLock } from '../../infra/lock.mjs';
+import { curateDir } from '../../entity/cache.mjs';
+import { logs } from '../../entity/log-list.mjs';
+import { STATES, openRuns, readStatus, runState } from '../../entity/run-state.mjs';
+import { takeReady } from './driver.mjs';
+
+export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
+export const EXIT_UNKNOWN_RUN = 3; // 0 ready, 1 failed, 2 running
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const line = r => `run ${r.run} ${r.state} ${r.project}`;
+
+// Projects with uncurated logs and no open run (a ready or running run holds its logs).
+const needWork = (cacheDir, open) => dirs(join(BANK, 'work')).sort().filter(p => {
+  const l = logs(p);
+  return (l.real.length || l.stubs) && !open.some(r => r.project === p);
+});
+
+// Detached child; resolves {err} on spawn error. `exit` holds the exit code once the child is gone.
+function startChild(cacheDir, argv, spawnImpl) {
+  mkdirSync(cacheDir, { recursive: true });
+  const fd = openSync(join(cacheDir, 'bg.log'), 'a');
+  const st = { exit: null, err: null };
+  try {
+    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
+    c.once('exit', code => { st.exit = code ?? 1; });
+    c.once('error', e => { st.err = e.message; st.exit = 1; });
+    c.unref?.();
+  } finally { closeSync(fd); }
+  return st;
+}
+
+// Polls until `found()` is truthy, the child exited (one last look), or the cap passed.
+async function waitFor(found, st, capMs, pollMs) {
+  const end = Date.now() + capMs;
+  for (;;) {
+    const f = found();
+    if (f) return f;
+    if (st.exit !== null) return found();
+    if (Date.now() >= end) return null;
+    await sleep(Math.min(pollMs, 25));
+  }
+}
+
+export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = envMs('BANK_CURATE_START_MS', 30000), pollMs = envMs('BANK_CURATE_POLL_MS', 5000) } = {}) {
+  const all = o.all === true;
+  const project = typeof o.project === 'string' ? o.project : cwdProject();
+  if (!all && !project) { console.error('bank: curate drive: need --project <p>, --all or a git repo'); return 2; }
+  const skip = typeof o['skip-session'] === 'string' ? ['--skip-session', o['skip-session']] : [];
+  const open = openRuns(cacheDir);
+  const mine = r => all || r.project === project;
+  if (!all) {
+    const ready = takeReady(cacheDir, project);
+    if (ready) { console.log(`run ${ready.run} ready`); return 0; }
+    const running = open.find(r => mine(r) && r.state === STATES.running);
+    if (running) { console.log(`run ${running.run} running`); return 0; }
+  }
+  const todo = all ? needWork(cacheDir, open) : [project];
+  const show = () => openRuns(cacheDir).filter(mine);
+  if (all && (!todo.length || open.some(r => r.state === STATES.running))) {
+    if (!open.length) console.log('nothing to curate');
+    else for (const r of show()) console.log(line(r));
+    return 0;
+  }
+  if (!takeLock(cacheDir)) { // the lock is probed only: the child takes it itself
+    if (all && open.length) { for (const r of show()) console.log(line(r)); return 0; }
+    console.error('bank: curate drive: locked (another run holds the lock)');
+    console.log('locked');
+    return 1;
+  }
+  releaseLock(cacheDir);
+  const before = new Set(open.map(r => r.run));
+  let st;
+  try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', project]), ...skip], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${e.message}`); return 1; }
+  const fresh = () => openRuns(cacheDir).filter(r => mine(r) && !before.has(r.run));
+  const got = await waitFor(() => fresh().length > 0, st, startMs, pollMs);
+  if (got) {
+    if (all) for (const r of show()) console.log(line(r));
+    else console.log(`run ${fresh()[0].run} started`);
+    return 0;
+  }
+  if (st.err) { console.error(`bank: curate drive: ${st.err}`); return 1; }
+  if (st.exit === 0) { console.log('nothing to curate'); return 0; }
+  const why = st.exit === null ? `no run created within ${startMs} ms` : `driver exited ${st.exit} before creating a run`;
+  console.error(`bank: curate drive: ${why}; see ${join(cacheDir, 'bg.log')}`);
+  return 1;
+}
+
+// The detached child: one run per project, sequentially; the driver takes and releases the lock per project.
+export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
+  const run = driver || (await import('./driver.mjs')).runDriver;
+  const skipSession = typeof o['skip-session'] === 'string' ? o['skip-session'] : undefined;
+  if (o.all !== true) {
+    const project = typeof o.project === 'string' ? o.project : cwdProject();
+    if (!project) { console.error('bank: curate --drive-run: need --project <p> or --all'); return 2; }
+    return await run({ project, mode: 'fg', manual: true, skipSession, cacheDir });
+  }
+  let code = 0;
+  for (const project of needWork(cacheDir, openRuns(cacheDir))) {
+    if ((await run({ project, mode: 'fg', manual: true, skipSession, cacheDir })) !== 0) code = 1;
+  }
+  return code;
+}
+
+// exit 0 ready (or reviewed), 1 failed, 2 running, 3 unknown run. --wait polls and returns after STATUS_WAIT_MAX_MS at most.
+export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = envMs('BANK_CURATE_POLL_MS', 5000), maxMs = STATUS_WAIT_MAX_MS } = {}) {
+  const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
+  if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
+    console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait]`);
+    return EXIT_UNKNOWN_RUN;
+  }
+  const end = Date.now() + maxMs;
+  let state = runState(dir);
+  while (wait && state === STATES.running && Date.now() < end) {
+    await sleep(Math.min(pollMs, Math.max(0, end - Date.now())));
+    state = runState(dir);
+  }
+  console.log(`run ${run} ${state}`);
+  if (state === STATES.failed) {
+    const s = readStatus(dir);
+    console.log(`step ${s.step ?? 'unknown'}`);
+    console.log(`error ${s.error ?? 'unknown'}`);
+    return 1;
+  }
+  return state === STATES.running ? 2 : 0;
+}

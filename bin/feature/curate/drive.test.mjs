@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { put, mkbank } from '../../testkit.mjs';
+
+const bank = mkbank();
+process.env.MEMORY_BANK = bank;
+delete process.env.BANK_BG;
+for (const p of ['demo', 'other']) for (let i = 0; i < 2; i++) put(bank, `work/${p}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
+const { drive, driveRun, status } = await import('./drive.mjs');
+const { curateDir } = await import('../../entity/cache.mjs');
+const { takeLock } = await import('../../infra/lock.mjs');
+
+const cache = curateDir(bank);
+const reset = () => rmSync(cache, { recursive: true, force: true });
+const mkRun = (id, project, state, extra = {}) => {
+  const d = join(cache, id);
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, 'units.json'), JSON.stringify({ project, files: {} }));
+  writeFileSync(join(d, 'status.json'), JSON.stringify({ state, project, at: Date.now(), ...extra }));
+};
+// fake detached child: records argv/options; `onSpawn` may create runs; exits with `exit` when set
+const fakeSpawn = ({ onSpawn, exit } = {}) => {
+  const f = (cmd, argv, opts) => {
+    f.calls.push({ cmd, argv, opts });
+    const c = new EventEmitter();
+    c.unref = () => {};
+    setImmediate(() => { onSpawn?.(f.calls.length); if (exit !== undefined) c.emit('exit', exit); });
+    return c;
+  };
+  f.calls = [];
+  return f;
+};
+const capture = async fn => {
+  const out = [], e = console.error, l = console.log;
+  console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
+  try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
+};
+const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10 });
+
+test('drive: ready run exists -> line, exit 0, no spawn', async () => {
+  reset(); mkRun('20260101-000000-demo', 'demo', 'ready');
+  const sp = fakeSpawn();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.equal(code, 0);
+  assert.deepEqual(out, ['run 20260101-000000-demo ready']);
+  assert.equal(sp.calls.length, 0);
+});
+
+test('drive: running run -> line, exit 0, no spawn', async () => {
+  reset(); mkRun('20260101-000000-demo', 'demo', 'running');
+  const sp = fakeSpawn();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.equal(code, 0);
+  assert.deepEqual(out, ['run 20260101-000000-demo running']);
+  assert.equal(sp.calls.length, 0);
+});
+
+test('drive: none -> one detached spawn with --skip-session, prints started', async () => {
+  reset();
+  const sp = fakeSpawn({ onSpawn: () => mkRun('20260102-000000-demo', 'demo', 'running') });
+  const { code, out } = await capture(() => drive({ project: 'demo', 'skip-session': 'abcdef123456' }, opts(sp)));
+  assert.equal(code, 0);
+  assert.deepEqual(out, ['run 20260102-000000-demo started']);
+  assert.equal(sp.calls.length, 1);
+  const { argv, opts: o } = sp.calls[0];
+  assert.deepEqual(argv.slice(1), ['curate', '--drive-run', '--project', 'demo', '--skip-session', 'abcdef123456']);
+  assert.equal(o.detached, true);
+});
+
+test('drive: child exits 0 without a run -> nothing to curate, exit 0', async () => {
+  reset();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(fakeSpawn({ exit: 0 }))));
+  assert.equal(code, 0);
+  assert.deepEqual(out, ['nothing to curate']);
+});
+
+test('drive: child exits non-zero early -> names bg.log, exit 1', async () => {
+  reset();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(fakeSpawn({ exit: 1 }))));
+  assert.equal(code, 1);
+  assert.match(out.join('\n'), /exited 1 before creating a run; see .*bg\.log/);
+});
+
+test('drive: no run within the start window -> exit 1 with the window', async () => {
+  reset();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(fakeSpawn()), startMs: 50 }));
+  assert.equal(code, 1);
+  assert.match(out.join('\n'), /no run created within 50 ms/);
+});
+
+test('drive: lock held -> prints locked, exit 1, no spawn', async () => {
+  reset(); assert.ok(takeLock(cache));
+  const sp = fakeSpawn();
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.equal(code, 1);
+  assert.ok(out.includes('locked'));
+  assert.equal(sp.calls.length, 0);
+  reset();
+});
+
+test('drive --all: lists runs of two projects, child argv has --all', async () => {
+  reset();
+  const sp = fakeSpawn({ onSpawn: () => { mkRun('20260103-000000-demo', 'demo', 'running'); mkRun('20260103-000001-other', 'other', 'ready'); } });
+  const { code, out } = await capture(() => drive({ all: true }, opts(sp)));
+  assert.equal(code, 0);
+  assert.deepEqual(out.sort(), ['run 20260103-000000-demo running demo', 'run 20260103-000001-other ready other']);
+  assert.deepEqual(sp.calls[0].argv.slice(1), ['curate', '--drive-run', '--all']);
+  // idempotent: a second call sees the runs and spawns nothing
+  const again = await capture(() => drive({ all: true }, opts(sp)));
+  assert.equal(again.code, 0);
+  assert.equal(sp.calls.length, 1);
+  assert.equal(again.out.length, 2);
+});
+
+test('--drive-run: child calls runDriver fg manual; --all loops projects sequentially', async () => {
+  reset();
+  const calls = [];
+  const driver = async a => { calls.push(a); return 0; };
+  assert.equal(await driveRun({ project: 'demo', 'skip-session': 'abcdef123456' }, { driver, cacheDir: cache }), 0);
+  assert.deepEqual(calls.map(c => [c.project, c.mode, c.manual, c.skipSession]), [['demo', 'fg', true, 'abcdef123456']]);
+  calls.length = 0;
+  assert.equal(await driveRun({ all: true }, { driver, cacheDir: cache }), 0);
+  assert.deepEqual(calls.map(c => c.project), ['demo', 'other']);
+});
+
+test('status: ready 0, failed 1 with step and error, running 2, unknown non-zero', async () => {
+  reset();
+  mkRun('r-ready', 'demo', 'ready'); mkRun('r-fail', 'demo', 'failed', { step: 'extract', error: 'boom' }); mkRun('r-run', 'demo', 'running');
+  const o = { cacheDir: cache, pollMs: 10 };
+  let r = await capture(() => status('r-ready', false, o));
+  assert.deepEqual([r.code, r.out], [0, ['run r-ready ready']]);
+  r = await capture(() => status('r-fail', false, o));
+  assert.deepEqual([r.code, r.out], [1, ['run r-fail failed', 'step extract', 'error boom']]);
+  r = await capture(() => status('r-run', false, o));
+  assert.deepEqual([r.code, r.out], [2, ['run r-run running']]);
+  r = await capture(() => status('nope', false, o));
+  assert.notEqual(r.code, 0);
+  assert.match(r.out.join(''), /unknown run nope/);
+});
+
+test('status --wait: returns once ready; capped wait of a running run returns 2', async () => {
+  reset(); mkRun('r-run', 'demo', 'running');
+  setTimeout(() => mkRun('r-run', 'demo', 'ready'), 50);
+  let r = await capture(() => status('r-run', true, { cacheDir: cache, pollMs: 10 }));
+  assert.deepEqual([r.code, r.out], [0, ['run r-run ready']]);
+  mkRun('r-slow', 'demo', 'running');
+  r = await capture(() => status('r-slow', true, { cacheDir: cache, pollMs: 10, maxMs: 60 }));
+  assert.deepEqual([r.code, r.out], [2, ['run r-slow running']]);
+});
