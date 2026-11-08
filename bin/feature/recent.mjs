@@ -1,5 +1,6 @@
 // `bank recent`: session timeline across projects; `--file <path>` lists sessions that touched a file (lines: bin/entity/log-list.mjs `recentLines()`). Used by: bin/bank.mjs `recent`.
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cap } from '../infra/fs.mjs';
 import { project, repoRoot } from '../infra/git.mjs';
@@ -11,8 +12,11 @@ export function recent(days) {
 }
 
 // `bank recent --file <path>`: sessions of the current project that modified or read the path (lines: bin/entity/file-history.mjs `fileLines()`).
+// A relative path resolves against cwd (as git does); `$PWD` is the cwd spelling when it names the same directory (symlinked checkout).
+const cwdSpelling = () => { const pwd = process.env.PWD; try { if (pwd && realpathSync(pwd) === realpathSync(process.cwd())) return pwd; } catch {} return process.cwd(); };
 export function recentFile(path) {
-  const root = repoRoot(process.cwd()), proj = project(process.cwd()), rel = repoRelAny(path, root);
+  const root = repoRoot(process.cwd()), proj = project(process.cwd());
+  const rel = repoRelAny(path.startsWith('/') || path.startsWith('~/') ? path : resolve(cwdSpelling(), path), root);
   const lines = fileLines(proj, rel, root);
   console.log(cap([`recent --file ${rel} (${proj}; best first: modified, narrow sessions; local times):`, ...(lines.length ? lines : ['no sessions touched this file'])].join('\n')));
 }

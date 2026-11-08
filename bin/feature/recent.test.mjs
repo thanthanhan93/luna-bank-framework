@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { unlinkSync, symlinkSync, realpathSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { today } from '../infra/time.mjs';
 import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
@@ -220,4 +221,17 @@ test('recent --file: same tail under a different repo is not matched', () => {
   const r = at(linkRepo, linkRepo, 'src/x.ts');
   assert.equal(r.status, 0); assert.match(r.stdout, /no sessions touched this file/);
   assert.match(at(linkRepo, linkRepo, `${other}/src/x.ts`).stdout, /no sessions touched this file/);
+});
+
+test('recent --file: a relative path resolves against cwd (subdir, ../), header shows the repo-relative form; ~/ and absolute unchanged', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  mkdirSync(join(repo, 'src/deep'), { recursive: true }); mkdirSync(join(repo, 'src/other'), { recursive: true });
+  fileStub(bank, today(), `${repo}/src/deep/x.ts`);
+  const hdr = /^recent --file src\/deep\/x\.ts \(cur; /m;
+  for (const [cwd, arg] of [[join(repo, 'src/deep'), 'x.ts'], [join(repo, 'src/other'), '../deep/x.ts'], [repo, 'src/deep/x.ts'], [join(repo, 'src/other'), `${repo}/src/deep/x.ts`]]) {
+    const r = run(bank, cwd, 'recent', '--file', arg);
+    assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, `${cwd} ${arg}: ${r.stdout}`); assert.match(r.stdout, hdr);
+  }
+  const home = run(bank, join(repo, 'src/deep'), 'recent', '--file', '~/nowhere/x.ts');
+  assert.equal(home.status, 0); assert.ok(home.stdout.startsWith(`recent --file ${homedir()}/nowhere/x.ts `), home.stdout); assert.match(home.stdout, /no sessions touched this file/);
 });
