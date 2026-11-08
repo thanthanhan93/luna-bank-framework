@@ -305,3 +305,38 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
     assert.equal((await post('name=works&set=off', {})).status, 403);
   } finally { srv.kill(); }
 });
+
+test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');
+  put(bank, 'work/p/backlog/crlf.md', '---\r\nkind: fix\r\n---\r\n# c\r\n- [ ] do\r\n');
+  put(bank, 'work/p/backlog/bogus.md', '---\nkind: bogus\n---\n# b\n- [ ] do\n');
+  put(bank, 'work/p/backlog/fix-old.md', '# o\n- [ ] do\n');
+  put(bank, 'work/p/backlog/done/old-done-2026-10-01.md', '---\nkind: feat\n---\n# d\n');
+  put(bank, 'work/p/state.md', '---\nkind: feat\n---\nstate\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
+    assert.equal(byP['work/p/backlog/zzz.md'].kind, 'decision');
+    assert.equal(byP['work/p/backlog/crlf.md'].kind, 'fix');
+    assert.equal(byP['work/p/backlog/bogus.md'].kind, undefined);
+    assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined); // the id prefix is not read
+    assert.equal(byP['work/p/backlog/done/old-done-2026-10-01.md'].kind, 'feat');
+    assert.equal(byP['work/p/state.md'].kind, undefined); // only backlog files carry kind
+  } finally { srv.kill(); }
+});
+
+test('serve.html: no id-prefix regex for the backlog kind chip', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /\/\^\(fix\|feat\|discuss\|spec\|chore\)-\//);
+  assert.doesNotMatch(html, /fix\|feat\|discuss\|spec\|chore\)-/);
+});
+
+test('serve.html: backlog row without kind falls back to the generic chip; kind chip stays', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
+  assert.match(html, /\.chip-t-backlog \{/);
+});

@@ -15,19 +15,45 @@ export const claimKey = () => branch() || null; // null on detached HEAD / no gi
 export const bdir = proj => join(BANK, 'work', proj, 'backlog');
 export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
 export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
-export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`); // the one owner of the done file name; doneChecker is its reader
+export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`); // writes the done file name; DONE_NAME reads it
 export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`; // bank-relative, '/' separators
 export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/; // done/<id>-<YYYY-MM-DD>.md: the one owner of the done file name pattern (donePath writes the name, this reads it); doneChecker, itemIntent, doneItems and doneParents all match through it
+const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/; // the one owner of the open-Todo line pattern
+const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean); // [match, id, y, m, d] per done file
 // id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
 export const doneChecker = proj => {
   const d = join(bdir(proj), 'done');
-  const names = existsSync(d) ? readdirSync(d) : [];
-  return id => {
-    const re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
-    return names.some(n => re.test(n));
-  };
+  const ids = new Set(doneNames(d).map(m => m[1]));
+  return id => ids.has(id);
+};
+// Closed items: one per done/<id>-<YYYY-MM-DD>.md (other names skipped). branch = tail of the LAST `Done:` line (`Done: <evidence>, branch <b>`), '' without one; openTodos = `- [ ]` texts.
+// days: keep entries whose date (local midnight) is within `days` days of now; Infinity keeps all. Missing dir = [].
+export const doneItems = (proj, days = 2, now = Date.now()) => {
+  const d = join(bdir(proj), 'done');
+  if (!existsSync(d)) return [];
+  const out = [];
+  for (const f of readdirSync(d)) {
+    const m = f.match(DONE_NAME);
+    if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * 864e5) continue;
+    const lines = (load2(join(d, f)) || '').split(/\r?\n/);
+    const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
+    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(/, branch (\S+)\s*$/)?.[1] || '', openTodos: lines.map(l => l.match(OPEN_TODO)).filter(Boolean).map(x => x[1]) });
+  }
+  return out;
+};
+// Ids of open parents named by a `Parent:` line whose every child is done (children: open item bodies = open, done/ files = done; an id with an open file counts as open even with a done copy). Sorted by id.
+export const doneParents = proj => {
+  const open = items(proj, { states: false }), openIds = new Set(open.map(x => x.id)), d = join(bdir(proj), 'done');
+  const blocked = new Set(open.map(x => x.parent).filter(Boolean)), listed = new Set();
+  for (const f of existsSync(d) ? readdirSync(d) : []) {
+    const m = f.match(DONE_NAME);
+    if (!m || openIds.has(m[1])) continue;
+    const par = parentOf({ body: load2(join(d, f)) || '' });
+    if (par) listed.add(par);
+  }
+  return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
 // todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {
@@ -75,8 +101,8 @@ export const claimedItem = (proj, b) => {
 export const itemIntent = (proj, id) => {
   let p = isOpen(proj, id) ? load(itemPath(proj, id)) : null; // isOpen first: load() warns on a missing file
   if (!p) {
-    const d = join(bdir(proj), 'done'), re = new RegExp(`^${esc(id)}-\\d{4}-\\d{2}-\\d{2}\\.md$`);
-    const n = (existsSync(d) ? readdirSync(d) : []).filter(x => re.test(x)).sort().pop();
+    const d = join(bdir(proj), 'done');
+    const n = doneNames(d).filter(m => m[1] === id).map(m => m[0]).sort().pop();
     p = n ? load(join(d, n)) : null;
   }
   return p ? intentOf(p.body) : '';
@@ -101,7 +127,7 @@ export function items(proj, { states = true } = {}) {
   return open.map(f => {
     const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
-    const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
+    const todos = (p?.body || '').split('\n').map(l => l.match(OPEN_TODO)).filter(Boolean).map(m => m[1]);
     const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
