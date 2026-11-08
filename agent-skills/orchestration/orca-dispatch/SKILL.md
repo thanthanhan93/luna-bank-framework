@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch
-description: Orchestrate implement or fix calls, plan writing, proposal writing: run each as an Orca opencode agent session, not a subagent. Skip when the user says to use subagents.
+description: Before spawning an implementer for an orchestrate implement or fix call, or an agent to write a plan or proposal: load this, it replaces that spawn with an Orca opencode agent. Skip when the user says to use subagents.
 ---
 When `orchestrate` names a subagent call for a moment below, launch an Orca agent instead: this text replaces that call, and the other steps of that skill stay.
 
@@ -76,7 +76,9 @@ orca agent launch \
 - Read the report line once per brief: `orca terminal read --terminal <handle> --screen`. It is a completion signal, never the verdict.
 - Take results from git (commits, plan `Task <N>: done <sha>` lines, written files), not from the screen.
 - Run the tests yourself in the task's worktree and judge by exit code, as orchestrate's verify step says.
+- Plan write: write the item's `Plan:` line yourself (`protocol/backlog.md`).
 - Fix call: send the error lines to the same agent, once: `orca terminal send --terminal <handle> --text "<lines>" --enter`; it keeps the commit chain.
+  - When the screen shows the "Lumen Work Context" picker, send Escape first (`--text $'\x1b'`, no `--enter`): the picker opens in every new session, keeps focus, and an Enter there picks a ticket.
 
 ## After
 - Merge a parallel task back as orchestrate step 4 says, then remove its worktree with `git worktree remove`.

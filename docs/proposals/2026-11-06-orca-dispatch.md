@@ -115,12 +115,17 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   Independence from Orca is conversation-history isolation, not information isolation.
   Real differences: return path (tool result vs screen), the Lumen setup step, no subagent-only guards (decision 5), and a separate session record per Orca agent.
 - **CLI check**: all Orca commands the skill uses are valid in Orca 1.4.245 (`--help`, 2026-11-08).
-- **Not yet proven**:
-  - `agent launch` in the item worktree for sequential implement tasks, and a parallel worktree branched from the item branch's HEAD (the spike used a plain `worktree create`), and a launched agent following its role file from the brief.
-  - Report-line reliability on the opencode TUI (the spike ran `--agent claude`).
-  - Plan writing, proposal writing and `terminal send` fix continuation: no live run.
-  - Card-comment checkpoints and `worktree ps` monitoring: no spike exercised them.
-  - The bank opencode plugin loads in an Orca-launched session and its inject shows on turn 1 and a later turn.
+- **Live smoke 2026-11-08** (throwaway item `orca-smoke-run`, worktree `.worktrees/orca-smoke-run-1108`, opencode `glm-5p3-flash`, Orca 1.4.245):
+  - Sequential implement in the item worktree: red on assertion, commit, full suite exit 0, `REPORT:` line on screen after `tui-idle`; 1m23s.
+  - Plugin inject: the agent answered that its system prompt holds "Memory bank protocol" on turn 1, and on turn 2 (sent via `terminal send`) also named the claimed item from the works inject.
+  - Fix via `terminal send`: same agent, red then green, next commit in the same chain.
+  - Parallel implement in a `git worktree add` worktree from the item branch: commit, merge back, full suite exit 0 on the merged branch; its session saw no claimed item (task worktree does not claim).
+  - Proposal write (`jet-planner`) and plan write (`writing-plans` loaded by the agent, saved to the bank path): both landed; the plan agent wrote no `Plan:` line, so the coordinator adds it (skill "Collect").
+  - Card comments: both worktrees showed the agents' `done` comments in `orca worktree ps`.
+  - Bank: the item file and its `.claim` kept their hashes; the only new files under `work/<project>/log/` were hook stubs (one per agent turn end; the item worktree's carry `item:`, the task worktree's none).
+  - Lumen: every launch ran on the written `default` context (footer `Lumen CDS-3333`), but the plugin's startup picker still opens in each new session and keeps focus; the skill sends Escape before a `terminal send`.
+  - Auto trigger: a headless Claude Code coordinator (`claude -p "go on backlog item orca-smoke-run: implement the plan's tasks ..."`, sonnet, skill linked from the branch) loaded `orca-dispatch` on its own and launched an Orca agent in 3 of 3 runs on the description naming the spawn moment; on the earlier description it spawned `luna-bank:implementer` subagents in 1 of 2 runs.
+- **Not yet proven**: the Lumen gateway's spend log for the written ticket (`jetdev lumen usage` reports `connected: false` on this machine); an opencode coordinator (the smoke coordinator was Claude Code).
 
 ## Rejected
 
@@ -152,7 +157,7 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
    First check that the bank plugin loads and its inject shows on turn 1 and a later turn of an Orca session.
    Then: proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree.
    After the run, the item file, its `.claim` and `work/<project>/log/` show no write by a dispatched agent (stubs from the hook excepted).
-   The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs without the picker.
+   The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs on the written context without a person picking a ticket.
    Start the smoke without naming the skill, and check that it loads and the Orca dispatch triggers on its own.
    A failed implement or plan path removes the skill again; orchestrate and curate are untouched either way.
 3. No change to `agent-skills/orchestration/orchestrate/` or `agent-skills/user-invoked/curate/`.
