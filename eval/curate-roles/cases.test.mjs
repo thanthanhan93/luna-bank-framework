@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
 import { tmp } from '../../bin/testkit.mjs';
 
+const knowledgeChanged = (b, a) => changed(b, a).filter(p => p.startsWith('knowledge/'));
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system', 'd-quote', 'd-recur']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'w-staged', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system', 'd-quote', 'd-recur']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {
@@ -223,3 +224,17 @@ test('d-recur: stages recurring gotcha lesson, requires valid draft not skip not
   assert.match(own({ ...good, drafts: [badSkip] }).join('|'), /no-evidence/);
 });
 
+
+test('w-staged: stage= case, note only under <stage>/knowledge, bank untouched', () => {
+  const c = CASES.find(x => x.id === 'w-staged'), { ctx, before } = fresh(c);
+  assert.equal(c.agent, 'writer');
+  assert.ok(ctx.stage.endsWith('.cache/curate/eval/stage'));
+  const run = c.good(ctx), after = snapshot(ctx.bank), staged = join(ctx.stage, 'knowledge/demo/deploy-window.md');
+  assert.ok(existsSync(staged));
+  assert.deepEqual(knowledgeChanged(before, after), []);
+  assert.deepEqual(check(c, ctx, before, after, run), []);
+  const f = fresh(c), bad = c.bad(f.ctx), own = c.check(f.ctx, f.before, snapshot(f.ctx.bank), bad);
+  assert.ok(own.some(p => /bank/.test(p)), `bad must flag a bank write: ${own}`);
+  const g = fresh(c); g.ctx.stage && c.good(g.ctx); // staged copy keeps the original body
+  assert.match(readFileSync(join(g.ctx.stage, 'knowledge/demo/deploy-window.md'), 'utf8'), /Production deploys only Tue-Thu/);
+});
