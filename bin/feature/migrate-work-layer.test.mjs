@@ -9,7 +9,8 @@ import * as mig from './migrate-work-layer.mjs';
 const kindFromPrefix = id => mig.kindFromPrefix(id);
 
 const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
-const snap = root => readdirSync(root, { recursive: true }).map(String).filter(f => !f.startsWith('.git')).sort() // .git: mkbank's detached git maintenance races the stat.map(f => `${f}:${statSync(join(root, f)).mtimeMs}`);
+// .git is skipped: mkbank's detached git maintenance races the stat.
+const snap = root => readdirSync(root, { recursive: true }).map(String).filter(f => !f.startsWith('.git')).sort().map(f => `${f}:${statSync(join(root, f)).mtimeMs}`);
 const bodies = out => Object.fromEntries(SECTIONS.map(s => [s, out.split(new RegExp(`^## ${s} \\(\\d+\\)$`, 'm'))[1].split(/^## /m)[0].trim()]));
 
 test('dry-run on an empty fixture bank: header, five sections in order, "none", exit 0, writes nothing', () => {
