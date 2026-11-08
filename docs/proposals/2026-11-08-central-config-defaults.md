@@ -77,6 +77,7 @@ Membership rule: a value is in when an operator would tune it per machine or dep
    - The five `guard run` hooks (5 s, lines 85, 96, 115, 136, 156) mirror `timeouts.adapter_ms`: both are the outer bound above the 4000 ms dispatch deadline (`docs/spec/memory/guards.md:45`, `bin/feature/guard-limits.test.mjs:14`).
      Inferred: no code ties them.
    - The `SessionEnd` hook (10 s, line 62) runs `log-stub` then `sync --bg`, two commands, and mirrors no key; it is independent.
+9. Unknown key: `cfg` with a key not in `defaults.json` throws a one-line error naming the key (a programming error, same class as the broken-file throw in item 6).
 
 ### Key table
 
@@ -160,6 +161,9 @@ Docs to update:
 - Pins stay unchanged because defaults do not change: `bin/infra/paths.test.mjs:21-28`, `bin/feature/guard-limits.test.mjs:14-17` (the `2.5` junk case is why the numeric rule is positive integer), `bin/feature/context-check.test.mjs:11,16`, `bin/feature/log-sweep.test.mjs:13-14,37`.
 - Adapter tests (`adapters/*/bank.test.mjs`): a copy of the adapter in a tmp tree with no `config/` and with an unparsable `config/defaults.json` loads, does not throw, logs one error line and spawns nothing for the event.
 - `bin` test: with `config/defaults.json` missing in a tmp copy of the tree, `bin/bank.mjs context` exits non-zero with a one-line error naming the file.
+- Test fixtures need `config/`: `roots.mjs:12` calls `cfg` at import, so a tmp framework copy without `config/defaults.json` fails every spawn.
+  - `bin/feature/check.test.mjs:88` and `bin/feature/context.test.mjs:55` copy only `bin/` into a tmp framework (`context.test.mjs:57` expects exit 0); both also copy `config/`.
+  - `adapters/opencode/bank.test.mjs:367` (`stubPlugin`) and `adapters/pi/bank.test.mjs:491` copy only the adapter file; under the adapter failure rule they would skip every spawn, so each writes `config/defaults.json` into the copy.
 - Live smoke before merge (rule `live-smoke-before-merge`), on pi and on opencode, real session:
   - the adapter reads the file: change a file value in a throwaway checkout and see it take effect.
   - the env override wins: `BANK_CTX_WARN_TOKENS=1000` produces the context warning on turn 1 and again on turn 2 and 3 of one live session (opencode keeps it in the system prompt; pi re-checks per `agent_settled`).
