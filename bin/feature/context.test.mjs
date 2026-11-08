@@ -802,3 +802,43 @@ test('works: cleanup failure drops only the cleanup block, backlog list stays', 
     assert.doesNotMatch(w, /Cleanup/);
   } finally { chmodSync(d, 0o755); }
 });
+
+// Curate notice in `context works`: seam = CLI `context works` on a fixture bank (status.json / bg-skip.json under .cache/curate).
+const DAY = 864e5;
+const curateFx = (proj = 'cn') => {
+  const bank = tmp(), repo = mkrepo(proj), cache = join(bank, '.cache/curate');
+  const status = (run, s) => put(bank, `.cache/curate/${run}/status.json`, JSON.stringify({ project: proj, ...s }));
+  const skip = (s, at = Date.now()) => put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: proj, at, ...s }));
+  const works = () => { const r = run(bank, repo, 'context', 'works'); assert.equal(r.status, 0); return r.stdout; };
+  return { bank, cache, status, skip, works };
+};
+const AGO3D = () => Date.now() - 3 * DAY - 36e5;
+
+test('works notice: ready run shows id and age in days', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
+  assert.match(f.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review/);
+});
+test('works notice: failed run shows step and age', () => {
+  const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
+  assert.match(f.works(), /bg curate failed: extract \(2h ago\)/);
+});
+test('works notice: skip record shows reason and age', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(f.works(), /bg curate skipped: no-key \(40m ago\)/);
+});
+test('works notice: ready plus skip shows only ready', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() }); f.skip({ reason: 'no-key' });
+  const o = f.works(); assert.match(o, /ready \(3d\)/); assert.doesNotMatch(o, /skipped/);
+});
+test('works notice: corrupt status.json shows nothing, exit 0', () => {
+  const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
+  assert.doesNotMatch(f.works(), /curate run|bg curate/);
+});
+test('works notice: another project\'s run shows nothing', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' }); f.skip({ reason: 'no-key', project: 'zz' });
+  assert.doesNotMatch(f.works(), /curate run|bg curate/);
+});
+test('works notice: skip older than 24 h shows nothing', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
+  assert.doesNotMatch(f.works(), /bg curate/);
+});
