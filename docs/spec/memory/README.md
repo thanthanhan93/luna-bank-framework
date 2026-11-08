@@ -26,7 +26,7 @@ Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|rename|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
 agent-skills/user-invoked/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/user-invoked/curate/agents/`
 bin/cmd/curate.mjs                        # curate command, loads the dispatcher bin/feature/curate/index.mjs + shared bin/feature/curate/lib.mjs + one module per subcommand in bin/feature/curate/<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs; bin/infra/util.mjs is the shared leaf (readJson/writeJson/one)
-agent-skills/user-invoked/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
+agent-skills/user-invoked/handoff/SKILL.md             # /handoff, user-invoked only; writes the claimed item's ## Notes
 agent-skills/user-invoked/log/SKILL.md                 # /log, user-invoked only; writes or updates the session log
 agent-skills/user-invoked/overview/SKILL.md            # /overview, user-invoked only; writes or rewrites knowledge/<project>/overview.md and splits non-pointers
 agent-skills/visual-doc/SKILL.md          # /visual-doc, user-invoked only; static HTML explainer into any repo's docs/ (not bank-specific)
@@ -50,7 +50,6 @@ work/<project>/backlog/done/<id>-<date>.md  # finished items, searched by rg onl
 work/<project>/docs/<date>-<slug>-<type>.md      # plans always; other types when repo forbids docs; not in INDEX
 work/<project>/RENAMES.md                 # old name -> new name for renamed work docs
 work/<project>/log/*.md                   # one short file per session, name in protocol/protocol.md; read by the curator, marked `curated: <run-id> <hash12>`, never deleted
-work/<project>/handoff/<branch>.md        # /handoff doc, overwritten per handoff; linked from item
 knowledge/global/<slug>.md                # facts, decisions for all projects
 knowledge/<project>/<slug>.md             # facts, decisions for one project (example: knowledge/an-agent-teams-setup/)
 curate/decisions.jsonl                    # /curate decision ledger: user declines + drafter/writer skips; committed, never loaded, not indexed
@@ -68,7 +67,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 |---|---|---|---|---|
 | RULES | `rules/` | how to behave | a resident lesson passing the four conditions in `protocol/protocol.md` (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable); a fact is KNOWLEDGE; a moment-of-use lesson edits or creates a skill | session start (global + current project) |
 | SKILLS | `skills/` | how to act at a moment of use (a recurring "when doing X" procedure); frontmatter `name` (= folder), `description` (trigger line, at most 250 chars), `source`, `created` | the ADR 0037 skill conditions: a recurring moment, no learned skill owns it, enough content for a trigger description; a resident lesson is a rule, a fact is KNOWLEDGE | global: linked into the skills dir at session start; project: one index line per skill at session start, the agent reads `SKILL.md` when a trigger matches |
-| WORK | `work/` | task or session state, disposable | log, stub, backlog item, handoff, work doc | claimed item (cut at 20 lines, done `[x]` lines dropped) + open-item list at session start; logs read by `recent` and the curator |
+| WORK | `work/` | task or session state, disposable | log, stub, backlog item (its ## Notes holds the handoff), work doc | claimed item (cut at 20 lines, done `[x]` lines dropped) + open-item list at session start; logs read by `recent` and the curator |
 | GUARDS | `guards/` | keeps one expected behaviour holding without relying on the agent to recall it | the glossary Guard conditions: one behaviour, reads the fact the behaviour is about, acts before the next step | read at run time by one bank-owned dispatcher per event (`bin/feature/guard-dispatch.mjs`); managed by `bank guard list|show` ([guards](guards.md)) |
 | KNOWLEDGE | `knowledge/` | durable facts | passes the knowledge test in `protocol/knowledge.md` (external and stable, re-checkable, atomic declarative, not cheaply recoverable) | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
@@ -97,11 +96,12 @@ A session log (`work/<project>/log/*.md`, stubs included) may carry frontmatter 
 ## Backlog item format
 <a id="state-format"></a>
 
-Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog.html](../../overview/backlog.html) and [ADR 0034](../../adr/0034-backlog-replaces-state.md).
+Every open item is a plain file `work/<project>/backlog/<id>.md` (id = title slug, `^[a-z0-9][a-z0-9-]*$`, ≤60 chars). Replaces `state.md` and `state/<branch>.md`. Target system and details: [backlog page](../../overview/11-backlog-orchestrate.html), [ADR 0034](../../adr/0034-backlog-replaces-state.md) and [ADR 0039](../../adr/0039-work-layer-derived-states.md).
 
 ```markdown
 ---
 created: YYYY-MM-DD
+kind: <kind>           # fix | feat | chore | decision
 source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
@@ -111,28 +111,23 @@ Todo:
 - [ ] X (blocked: Y)
 - [ ] <check> when <event>
 - [ ] <action> when <trigger>   # parked, last
-Handoff: <path>        # optional
+Parent: <id>           # optional, the item holding the level-1 plan
+## Notes              # optional, what the next session needs (written by /handoff)
 ```
 
-An item may hold context as needed; a long plan can still live in a repo doc and `Handoff:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+An item may hold context as needed; a long plan can still live in a repo doc and `Plan:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections except `## Notes` (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
 Todos added to an existing item end with `(src: <log file name>)`; the source log stays in place (curate never deletes it).
 A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
-Status is derived, not a field:
-- **open:** `<id>.md` exists without `<id>.claim`.
-- **taken:** `<id>.claim` exists beside it (content = branch name; atomic hard link).
-- **parked:** every Todo line is a `when <trigger>` line.
-- **blocked:** first Todo line is `(blocked: Y)` (waiting on a user decision counts).
-- **release:** claim removed; the item stays in the backlog.
-- **drop:** item file, claim and `handoff/<branch>.md` of the claiming branch deleted; same guard as done.
-- **done:** moved to `work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md`, claim dropped, and `handoff/<branch>.md` of the claiming branch removed.
+- States: derived from link, PR and worktree; definitions: `protocol/glossary.md` `Item status`; decision and transitions: [ADR 0039](../../adr/0039-work-layer-derived-states.md).
+- Verbs: format and semantics in `protocol/backlog.md`; `drop` deletes item and link; `done` moves to `done/`.
 
 ## Session start
 
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Claude Code loads `rules/global/*` through the `~/.claude/rules/bank` symlink, so `context rules` prints only `rules/<project>/*`; `context rules --global` adds `rules/global/*` (opencode adapter). `bank check` warns when `rules/global` or `rules/<project>` bodies pass 10000 chars (counted separately, frontmatter not counted) and warns when rule bodies + index + skills pass 20000 (never fails).
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works: open backlog items and recent sessions of this project`; order: claimed item, uncurated count, list, `recent` block): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (taken first, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
+3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works: open backlog items and recent sessions of this project`; order: claimed item, uncurated count, list, `recent` block): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (state rank, id), each line `- <id>[: <title>] [<kind>] [<state>[: <reason>]] [<flag>]... <owner> PR <n>` (`itemLine`, `bin/entity/backlog.mjs`; states and flags: [ADR 0039](../../adr/0039-work-layer-derived-states.md)); capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
 4. Also from `context works`, a count line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. The agent never asks to run curate on its own.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).
@@ -141,7 +136,7 @@ Context is about 5-6k tokens:
 
 | Writer | May do |
 |---|---|
-| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id>` (also removes `handoff/<branch>.md`); `/handoff` rewrites the claimed item's Todo and `Handoff:`; write `knowledge/` notes with a mandatory `source`; add or replace pointers in `knowledge/<project>/overview.md` (logged `(bank: ...)`; a replace also logs `CORRECTS`); edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never run git in the bank (the SessionEnd hook and /curate snapshot it via `bank sync`) |
+| Any session | write its own short log (name in [protocol.md](../../../protocol/protocol.md)); add open items outside current scope via `bank.mjs backlog add`; before work on an item, `backlog claim <id>` from inside its worktree (main checkout refused); edit the Todo of the item it claimed; PR merged or user approves: `backlog done <id> --evidence <path>` when sync cannot see the merge; `/handoff` rewrites the claimed item's Todo and `## Notes`; write `knowledge/` notes with a mandatory `source`; add or replace pointers in `knowledge/<project>/overview.md` (logged `(bank: ...)`; a replace also logs `CORRECTS`); edit any bank file (`rules/` included), invalidate (`invalid_at`) a note or `rm` a rule or work file only on explicit user order, logged `(bank: <path>)`; never run git in the bank (the SessionEnd hook and /curate snapshot it via `bank sync`) |
 | User | answer y/n on every rule and skill change; order session edits to any bank file |
 | [Curator](curator.md) extractor (subagent) | writes only `$MEMORY_BANK/.cache/curate/<run>/batch-<k>.json`; nothing in the bank |
 | Curator knowledge writer (subagent) | writes one `knowledge/<project\|global>/<slug>.md` per slug (new, update, or `invalid_at`), then reports; never deletes; sessions invalidate only on explicit user order |
@@ -160,8 +155,7 @@ Context is about 5-6k tokens:
 | Overview | `knowledge/<project>/overview.md` | session / /overview | session / /curate (for the repo path) | session (add or replace pointers) / /overview / explicit user order | explicit user order / /curate (`invalid_at`) |
 | Log | `work/<project>/log/<date>-<hhmm>-<slug>.md` | session | /curate / `recent` | session (own, in place); /curate marks `curated: <run-id> <hash12>` (archived later) | never (kept after /curate) |
 | Stub | `work/<project>/log/<date>-<hhmm>-stub-<id>.md` | log-stub hook | /curate / `recent` | log-stub hook; /curate marks `curated: <run-id>` (archived later) | never (kept after /curate) |
-| Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | session (`backlog done` / `drop`) |
-| Handoff | `work/<project>/handoff/<branch>.md` | session (`/handoff`) | session | session (`/handoff` overwrite) | session (`backlog done`) |
+| Backlog item | `work/<project>/backlog/<id>.md` | session (`backlog add`) | session / /curate | session (`backlog claim` / Todo) | sync / session (`backlog done --evidence` / `drop`) |
 | Rules | `rules/<project\|global>/<slug>.md` | explicit user order (logged) / /curate | session / /curate | explicit user order (logged) / /curate | explicit user order (logged) / /curate (`rm`) |
 | Work doc | `work/<project>/docs/<date>-<slug>-<type>.md` | session | session | session | session |
 
