@@ -133,6 +133,12 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   - Auto trigger: a headless Claude Code coordinator (`claude -p "go on backlog item orca-smoke-run: implement the plan's tasks ..."`, sonnet, skill linked from the branch) loaded `orca-dispatch` on its own and launched an Orca agent in 3 of 3 runs on the description naming the spawn moment; on the earlier description it spawned `luna-bank:implementer` subagents in 1 of 2 runs.
   - Opencode coordinator: `opencode run --model jet-planner/glm-5p3 "go on backlog item orca-smoke-oc: implement the plan's tasks ..."` loaded `orchestrate`, `pick-model`, `implementer-brief` and `orca-dispatch` on its own, launched an Orca agent (`jet-executor/glm-5p3-flash`), verified with the full suite, appended `Task 1: done <sha>`, closed the terminal, and kept review on in-session subagents.
   - 9router agent (`9router/role-strong`, after the switch): red on assertion, commit, test exit 0; the launch left the brief unsent behind the Lumen picker until Escape then Enter. `9router/role-standard` failed with "No active credentials for provider: antigravity" (router setup, not the skill).
+- **Full cycle on 9router, 2026-11-08** (throwaway item `orca-smoke-9r`):
+  - Proposal write and plan write on `9router/role-strong`: both landed; the plan agent skipped the `Plan:` line as briefed.
+  - A Claude Code coordinator (`claude -p "go on backlog item orca-smoke-9r: implement the plan's tasks in parallel ..."`) loaded `orca-dispatch` on its own, launched two parallel agents on `9router/role-fast` in task worktrees, sent Escape then Enter past the picker, merged both, ran the full suite (exit 0) and appended both `Task <N>: done` lines.
+  - Implement then fix via `terminal send` on `9router/role-fast`: the same agent took the second brief and answered with its own `REPORT:` line.
+  - The item's `.claim` kept its hash; no agent wrote a log.
+  - `9router/role-standard` (pick-model's M group) fails with "No active credentials for provider: antigravity", a router setup issue; `role-fast`, `role-strong`, `role-lead` and `role-specialist` answer.
 - **Out of scope after the switch**: Lumen spend attribution per ticket.
 
 ## Rejected
