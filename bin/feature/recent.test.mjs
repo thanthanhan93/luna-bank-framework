@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, symlinkSync, realpathSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { today } from '../infra/time.mjs';
-import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -178,4 +179,45 @@ test('recent --file: output is read-only', () => {
   gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
   assert.equal(run(bank, repo, 'recent', '--file', 'docs/proposals/x.md').status, 0);
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
+});
+
+// repo behind a symlink: real dir `<real>/payments`, link `<link>` -> `<real>`; PWD spelled like a shell would.
+function linked() {
+  const real = tmp(), link = join(tmp(), 'link'); symlinkSync(real, link);
+  const bank = mkbank(), realRepo = join(real, 'payments'); mkdirSync(realRepo); g(realRepo, 'init', '-q'); g(realRepo, 'commit', '-q', '--allow-empty', '-m', 'i');
+  const linkRepo = join(link, 'payments');
+  const at = (cwd, spelled, arg) => spawnSync('node', [SCRIPT, 'recent', '--file', arg], { env: { ...process.env, MEMORY_BANK: bank, PWD: spelled }, cwd, encoding: 'utf8' });
+  return { bank, realRepo, linkRepo, at };
+}
+const pstub = (bank, d, f) => put(bank, `work/payments/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: b-1\nbacklog: T - ship the thing\nfiles modified:\n- ${f} t1 L1\n`);
+const hit = r => { assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, r.stdout); };
+
+test('recent --file: stub in symlink spelling is found from symlinked and real cwd', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${linkRepo}/.worktrees/b-1/src/x.ts`);
+  assert.equal(realpathSync(linkRepo), realRepo);
+  hit(at(linkRepo, linkRepo, 'src/x.ts'));
+  hit(at(realRepo, realRepo, 'src/x.ts'));
+});
+
+test('recent --file: stub in real spelling is found from symlinked cwd', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${realRepo}/.worktrees/b-1/src/x.ts`);
+  hit(at(linkRepo, linkRepo, 'src/x.ts'));
+});
+
+test('recent --file: absolute input in either spelling is found', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${linkRepo}/.worktrees/b-1/src/x.ts`);
+  for (const arg of [`${linkRepo}/src/x.ts`, `${realRepo}/src/x.ts`]) hit(at(linkRepo, linkRepo, arg));
+  for (const arg of [`${linkRepo}/src/x.ts`, `${realRepo}/src/x.ts`]) hit(at(realRepo, realRepo, arg));
+});
+
+test('recent --file: same tail under a different repo is not matched', () => {
+  const { bank, linkRepo, at } = linked();
+  const other = mkrepo('other');
+  pstub(bank, today(), `${other}/.worktrees/b-1/src/x.ts`);
+  const r = at(linkRepo, linkRepo, 'src/x.ts');
+  assert.equal(r.status, 0); assert.match(r.stdout, /no sessions touched this file/);
+  assert.match(at(linkRepo, linkRepo, `${other}/src/x.ts`).stdout, /no sessions touched this file/);
 });
