@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "0459da048726391aa3315e1f5de600d29f8e5f69"
+      "revision": "9bde0b738870b6bfd082959f8494ad05677ef374"
     },
     "legend": {
       "entries": {
@@ -511,12 +511,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_driver_mjs",
+      "type": "backend",
+      "label": "driver.mjs",
+      "sublabel": "Curate run driver: prep --stage,…",
+      "pos": [
+        492,
+        440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/driver.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_gate_mjs",
       "type": "backend",
       "label": "gate.mjs",
       "sublabel": "Curate start gate: decides whether…",
       "pos": [
-        492,
+        718,
         440
       ],
       "size": [
@@ -535,7 +554,7 @@
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        718,
+        944,
         440
       ],
       "size": [
@@ -554,8 +573,8 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        944,
-        440
+        40,
+        490
       ],
       "size": [
         214,
@@ -573,7 +592,7 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        40,
+        266,
         490
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        266,
+        492,
         490
       ],
       "size": [
@@ -611,7 +630,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        492,
+        718,
         490
       ],
       "size": [
@@ -630,7 +649,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        718,
+        944,
         490
       ],
       "size": [
@@ -649,8 +668,8 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        944,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -668,7 +687,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -706,7 +725,7 @@
       "label": "stale.mjs",
       "sublabel": "Stale-unit handling for staged…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -725,7 +744,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        718,
+        944,
         540
       ],
       "size": [
@@ -744,8 +763,8 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        944,
-        540
+        40,
+        590
       ],
       "size": [
         214,
@@ -763,7 +782,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        40,
+        266,
         590
       ],
       "size": [
@@ -1443,6 +1462,7 @@
         "bin_feature_context_mjs",
         "bin_feature_curate_apply_mjs",
         "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_driver_mjs",
         "bin_feature_curate_gate_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
@@ -1483,6 +1503,7 @@
       "wraps": [
         "bin_feature_curate_apply_mjs",
         "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_driver_mjs",
         "bin_feature_curate_gate_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
