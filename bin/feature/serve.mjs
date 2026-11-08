@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { mdsDeep } from '../infra/fs.mjs';
-import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
+import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
@@ -65,6 +65,7 @@ function state() {
     const entry = { p, dir: skill ? p.split('/').slice(0, 2).join('/') : dirname(p), t, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = isCuratedText(t);
     if (fm && 'invalid_at' in fm) entry.dead = true;
+    if (backlogOf(p) && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
     if (backlogOf(p)?.done) entry.state = 'done';
     files.push(entry);
   }

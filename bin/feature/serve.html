@@ -812,6 +812,7 @@ details > .f {
 .chip-t-feat { --h: 265; }
 .chip-t-fix { --h: 15; }
 .chip-t-discuss { --h: 60; }
+.chip-t-decision { --h: 60; }
 .chip-t-chore { --h: 220; }
 .chip-t-handoff { --h: 28; }
 .chip-t-plan { --h: 150; }
@@ -1615,11 +1616,11 @@ function workType(p) {
 // loose slug of a display string, for "does the summary just repeat the file name" checks
 const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// the file's summary, or '' when it only repeats the file name (slug of the title without the backlog type prefix)
+// the file's summary, or '' when it only repeats the file name (slug of the file name)
 function sumOf(f) {
   if (!f.summary) return '';
   const base = f.p.split('/').pop().replace(/\.md$/, '');
-  return slugify(f.summary) !== slugify(base.replace(/^(fix|feat|discuss|spec|chore)-/, '')) ? f.summary : '';
+  return slugify(f.summary) !== slugify(base) ? f.summary : '';
 }
 
 function row(f, flat, pinned = false) {
@@ -1640,9 +1641,10 @@ function row(f, flat, pinned = false) {
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
   const wt = workType(f.p);
-  const base = f.p.split('/').pop().replace(/\.md$/, '');
-  const bt = wt === 'backlog' && /^(fix|feat|discuss|spec|chore)-/.test(base) ? base.split('-')[0] : '';
-  if (wt && !pinned) sub.append(chip(bt || wt, 'chip-t chip-t-' + (bt || wt))); // Open work pins: no type chip, the id prefix shows it
+  if (wt && !pinned) {
+    if (wt !== 'backlog') sub.append(chip(wt, 'chip-t chip-t-' + wt));
+    else if (f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind)); // backlog kind comes from frontmatter only; no kind, no chip
+  }
   if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
