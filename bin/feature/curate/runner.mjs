@@ -18,13 +18,16 @@ export const ROLES = {
 const AGENT_DIR = join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents');
 const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
 
-// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents). Bash is always disallowed. `file` overrides the agent file (test seam).
+// `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
+export const BARE_NOTE = 'Runner note: this run has no Write tool. To write a file, call Edit with old_string "" and the full content as new_string. Edit is allowed only under the run directory.';
+
+// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed; Edit is never disallowed (it replaces Write). `file` overrides the agent file (test seam).
 export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md`)) {
   const r = ROLES[role];
   const { fm, body } = parse(readFileSync(file, 'utf8'));
-  const def = { description: fm?.description ?? '', prompt: body.trim(), model: r.model };
+  const def = { description: fm?.description ?? '', prompt: `${body.trim()}\n\n${BARE_NOTE}`, model: r.model };
   if (fm?.tools) def.tools = list(fm.tools);
-  def.disallowedTools = [...new Set([...list(fm?.disallowedTools), 'Bash'])];
+  def.disallowedTools = [...new Set([...list(fm?.disallowedTools).filter(t => t !== 'Edit'), 'Bash'])];
   return JSON.stringify({ [r.agent]: def });
 }
 

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 
@@ -38,8 +38,9 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.equal(after('--max-budget-usd'), '0.5');
   assert.equal(after('--disallowedTools'), 'Bash');
   const ag = JSON.parse(after('--agents'))['curate-extractor'];
-  assert.equal(ag.prompt, bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim());
+  assert.equal(ag.prompt, `${bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim()}\n\n${BARE_NOTE}`);
   assert.ok(ag.description && ag.model === 'haiku' && ag.disallowedTools.includes('Bash'));
+  assert.ok(!ag.disallowedTools.includes('Edit'), 'Edit replaces Write under --bare'); // the extractor file disallows Edit
   const allowed = a.slice(a.indexOf('--allowedTools') + 1);
   assert.ok(!allowed.some(x => x.startsWith('Bash')));
   const rd = realpathSync(runDir);
@@ -54,7 +55,7 @@ test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', (
   const body = 'Say "hi" and `code`\nline two \\ back\tslash é \u{1F600} 中';
   writeFileSync(f, `---\nname: x\ndescription: d\nmodel: haiku\n---\n${body}\n`);
   const o = JSON.parse(agentsJson('extractor', f))['curate-extractor'];
-  assert.equal(o.prompt, body);
+  assert.equal(o.prompt, `${body}\n\n${BARE_NOTE}`);
 });
 
 test('runnerEnv: 9router vars and BANK_BG', () => {
