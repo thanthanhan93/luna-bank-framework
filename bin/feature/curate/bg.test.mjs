@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
+
+// One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import.
+const bank = mkbank();
+process.env.MEMORY_BANK = bank;
+delete process.env.BANK_BG;
+for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
+const { curateBg } = await import('./bg.mjs');
+const { gate } = await import('./gate.mjs');
+const { curateDir } = await import('../../entity/cache.mjs');
+const { lockToken, takeLock } = await import('../../infra/lock.mjs');
+
+const cache = curateDir(bank), skipFile = join(cache, 'bg-skip.json'), lockDir = join(cache, 'bg.lock');
+const reset = () => { rmSync(cache, { recursive: true, force: true }); delete process.env.BANK_BG; };
+const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
+const okGate = (ping = async () => true) => o => gate({ ...o, which: () => true, env, ping });
+const refuse = reason => async () => ({ ok: false, reason });
+// stub child: emits 'spawn' on the next tick; records argv and options
+const fakeSpawn = () => { const f = (cmd, argv, opts) => { f.calls.push({ cmd, argv, opts }); const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit('spawn')); return c; }; f.calls = []; return f; };
+// capture console.error/log during fn
+const capture = async fn => {
+  const out = [], e = console.error, l = console.log;
+  console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
+  try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
+};
+
+test('gate refusal with --quiet: exit 0, prints nothing', async () => {
+  reset();
+  const { code, out } = await capture(() => curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('below-threshold') }));
+  assert.equal(code, 0);
+  assert.deepEqual(out, []);
+});
+
+test('gate refusal without --quiet: exit 1, one line "bank: curate --bg: <reason>: <text>"', async () => {
+  reset();
+  const { code, out } = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: refuse('below-threshold') }));
+  assert.equal(code, 1);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /^bank: curate --bg: below-threshold: .+/);
+});
+
+test('isBg() true: no-op returning 0, gate not called', async () => {
+  reset();
+  process.env.BANK_BG = '1';
+  let called = false;
+  const { code, out } = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: async () => { called = true; return { ok: true }; } }));
+  delete process.env.BANK_BG;
+  assert.equal(code, 0);
+  assert.equal(called, false);
+  assert.deepEqual(out, []);
+});
+
+test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockToken>', async () => {
+  reset();
+  const sp = fakeSpawn();
+  const code = await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: sp });
+  assert.equal(code, 0);
+  assert.equal(sp.calls.length, 1);
+  const { argv, opts } = sp.calls[0];
+  assert.deepEqual(argv.slice(1), ['curate', '--bg-run', '--project', 'demo']);
+  assert.match(argv[0], /bin\/bank\.mjs$/);
+  assert.equal(opts.detached, true);
+  assert.equal(opts.env.BANK_BG, '1');
+  assert.ok(opts.env.BANK_BG_LOCK && opts.env.BANK_BG_LOCK === lockToken(cache));
+  assert.ok(existsSync(join(cache, 'bg.log')));
+});
+
+test('--bg-run with the right token runs the driver; wrong or missing token exits 0 and leaves the lock', async () => {
+  reset();
+  assert.ok(takeLock(cache));
+  const tok = lockToken(cache), calls = [], driver = async o => { calls.push(o); return 0; };
+  process.env.BANK_BG_LOCK = 'wrong';
+  assert.equal(await curateBg(['--bg-run', '--project', 'demo'], { driver }), 0);
+  delete process.env.BANK_BG_LOCK;
+  assert.equal(await curateBg(['--bg-run', '--project', 'demo'], { driver }), 0);
+  assert.equal(calls.length, 0);
+  assert.ok(existsSync(lockDir));
+  process.env.BANK_BG_LOCK = tok;
+  process.env.BANK_BG = '1';
+  try { assert.equal(await curateBg(['--bg-run', '--project', 'demo'], { driver }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].project, 'demo');
+  assert.equal(calls[0].mode, 'bg');
+});
+
+test('spawn error releases the lock; quiet exit 0, otherwise exit 1', async () => {
+  reset();
+  const bad = () => { const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit('error', new Error('ENOENT boom'))); return c; };
+  const q = await capture(() => curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
+  assert.equal(q.code, 0);
+  assert.deepEqual(q.out, []);
+  assert.ok(!existsSync(lockDir));
+  const m = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
+  assert.equal(m.code, 1);
+  assert.match(m.out.join('\n'), /ENOENT boom/);
+  assert.ok(!existsSync(lockDir));
+});
+
+test('burst: two parallel curateBg calls spawn once, the loser returns within 200 ms', async () => {
+  reset();
+  const sp = fakeSpawn(), slowPing = async () => { await new Promise(r => setTimeout(r, 30)); return true; };
+  const timed = async () => { const t = Date.now(); await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(slowPing), spawnImpl: sp }); return Date.now() - t; };
+  const ms = await Promise.all([timed(), timed()]);
+  assert.equal(sp.calls.length, 1);
+  assert.ok(Math.min(...ms) < 200 && Math.max(...ms) < 400, `ms ${ms}`);
+  assert.ok(existsSync(lockDir), 'the winner keeps the lock for its child');
+});
+
+test('skip record: no-key refusal writes bg-skip.json {project, reason, at}; below-threshold writes none', async () => {
+  reset();
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('below-threshold') });
+  assert.ok(!existsSync(skipFile));
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-key') });
+  const s = JSON.parse(readFileSync(skipFile, 'utf8'));
+  assert.equal(s.project, 'demo');
+  assert.equal(s.reason, 'no-key');
+  assert.equal(typeof s.at, 'number');
+});
+
+test('skip record is deleted by a passing gate and by an unreviewed (ready) refusal', async () => {
+  reset();
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-router') });
+  assert.ok(existsSync(skipFile));
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('unreviewed') });
+  assert.ok(!existsSync(skipFile));
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-claude') });
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: fakeSpawn() });
+  assert.ok(!existsSync(skipFile));
+});
+
+test('CLI: --bg --quiet with MEMORY_BANK at a missing dir exits 0 and prints nothing', () => {
+  const missing = join(tmp(), 'nope');
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate', '--bg', '--quiet'], { env: { ...process.env, MEMORY_BANK: missing }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout + r.stderr, '');
+  assert.ok(!existsSync(missing));
+});
+
+test('CLI: --bg-run with a wrong token exits 0 and leaves the lock', () => {
+  reset();
+  mkdirSync(lockDir, { recursive: true });
+  writeFileSync(join(lockDir, 'owner'), 'mine');
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate', '--bg-run', '--project', 'demo'], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1', BANK_BG_LOCK: 'wrong' }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(lockDir));
+});
+
+test('CLI: curate without a subcommand and no bank still exits 2 (needsBank kept for other subcommands)', () => {
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'prep'], { env: { ...process.env, MEMORY_BANK: join(tmp(), 'nope') }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 2);
+});
