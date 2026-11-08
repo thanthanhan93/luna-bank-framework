@@ -494,6 +494,21 @@ test('log-stub: a path both Edited and git-added is one line; Edit entry wins', 
   assert.deepEqual(filesModifiedFor([{ sub: true, name: 'Edit', input: { file_path: '/r/a.ts' } }, { sub: true, command: 'cd /r && git add a.ts' }]), ['- /r/a.ts (sub)']);
 });
 
+test('log-stub: a cd in one Bash record does not leak into the next record (main and sub)', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'cd /other && ls' }, { cwd: '/r', command: 'git add bin/x.mjs' }]), ['- /r/bin/x.mjs t1 L3']);
+  assert.deepEqual(filesModifiedFor([{ sub: true, cwd: '/r', command: 'cd /other && ls' }, { sub: true, cwd: '/r', command: 'git add bin/x.mjs' }]), ['- /r/bin/x.mjs (sub)']);
+});
+
+test('log-stub: cd segments inside one command each apply to their own git add; relative cd resolves against the record cwd', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'cd /a && git add x.mjs; cd /b && git add y.mjs' }]), ['- /a/x.mjs t1 L2', '- /b/y.mjs t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r/wt', command: 'cd ../sibling && git add z.mjs' }]), ['- /r/sibling/z.mjs t1 L2']);
+});
+
+test('log-stub: git add text inside a heredoc body is data, not a command; commands after the heredoc still count', () => {
+  const cmd = "cd /docs && python3 - <<'EOF'\nprint('x')\n```bash\ngit add bin/x.mjs\n```\nEOF\ngit add real.mjs\ncat <<-\"END\"\n\tgit add fake2.mjs\n\tEND\ngit add real2.mjs";
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: cmd }]), ['- /docs/real.mjs t1 L2', '- /docs/real2.mjs t1 L2']);
+});
+
 // backlog: line - the item claimed by the session branch (the .claim file holds the branch name)
 test('log-stub: backlog line from the item the session branch claims, title and Intent, one line', () => {
   const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');

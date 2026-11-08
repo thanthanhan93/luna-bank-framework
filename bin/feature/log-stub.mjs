@@ -56,13 +56,27 @@ const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 // Paths a Bash command stages with `git add`: [absolute path] (a relative one stays relative when no base is known). Pure string work, no fs. Tracks `cd X` and `git -C X`
 // across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) resolve to nothing for that segment.
 function gitAddPaths(command, cwd) {
-  const segs = [[]]; let tok = null, q = '';
+  const segs = [[]], docs = []; let tok = null, q = ''; // docs: pending heredoc delimiters, their bodies start after the next newline
   const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
   for (let k = 0; k < command.length; k++) {
     const ch = command[k];
     if (q) { if (ch === q) q = ''; else if (ch === '\\' && q === '"' && k + 1 < command.length) tok += command[++k]; else tok += ch; }
     else if (ch === '"' || ch === "'") { q = ch; tok ??= ''; }
     else if (ch === '\\' && k + 1 < command.length) tok = (tok ?? '') + command[++k];
+    else if (ch === '<' && command[k + 1] === '<' && command[k + 2] !== '<' && command[k + 2] !== undefined) {
+      const m = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|<>]+))/.exec(command.slice(k));
+      if (m) { end(); docs.push({ tabs: !!m[1], word: m[2] ?? m[3] ?? m[4] }); k += m[0].length - 1; } else tok = (tok ?? '') + ch;
+    }
+    else if (ch === '\n' && docs.length) { // skip each pending heredoc body up to its delimiter line
+      end(); segs.push([]);
+      for (const d of docs.splice(0)) {
+        for (;;) {
+          const e = command.indexOf('\n', k + 1), line = command.slice(k + 1, e < 0 ? command.length : e);
+          k = e < 0 ? command.length : e;
+          if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.word || e < 0) break;
+        }
+      }
+    }
     else if (/[;&|\n]/.test(ch)) { end(); segs.push([]); }
     else if (/\s/.test(ch)) end();
     else tok = (tok ?? '') + ch;
