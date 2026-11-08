@@ -1293,6 +1293,7 @@ table.fm tr:last-child td {
 .sw-sub { font-size: 11px; color: var(--text-faint); }
 .sw-chars { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
 .sub-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 10px 0 4px; border-top: 1px solid var(--border-subtle); margin-top: 6px; }
+.sub-label { flex: 0 0 100%; }
 .sub-sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .sub-sw .toggle { width: 32px; height: 18px; }
 .sub-sw .toggle::after { top: 3px; left: 3px; width: 12px; height: 12px; }
@@ -1890,9 +1891,8 @@ function contextCard(x, onChange) {
     swRow(n, off, 'main', x.chars[n]);
     if (off) saved += x.chars[n]; else total += x.chars[n];
   }
-  card.append(el('div', `always loaded, no switch: global rules ${fmt(x.shared.globalRules)} \u00b7 global skills ${fmt(x.shared.globalSkills)} \u00b7 glossary ${fmt(x.shared.glossary)} \u00b7 protocol ${fmt(x.shared.protocol)}`, 'hnote'));
   const subRow = el('div', null, 'sub-row');
-  subRow.append(el('div', 'Subagents', 'sw-name'));
+  subRow.append(el('div', 'Subagents', 'sw-name sub-label'));
   for (const n of x.subagent.switchable) {
     const off = x.subagent.off.includes(n), sw = el('span', null, 'sub-sw' + (off ? ' off' : ''));
     sw.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
