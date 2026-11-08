@@ -164,6 +164,16 @@ test('recent --file: worktree path of a removed worktree and repo-relative input
   assert.equal(none.status, 0); assert.match(none.stdout, /no sessions touched this file/);
 });
 
+test('recent --file: from cwd <repo>/.worktrees a bare name is not collapsed to "."', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/README.md`);
+  mkdirSync(join(repo, '.worktrees'));
+  const r = run(bank, join(repo, '.worktrees'), 'recent', '--file', 'x');
+  assert.doesNotMatch(r.stdout, /^recent --file \. /m);
+  assert.match(r.stdout, /^recent --file \.worktrees\/x /m);
+  assert.match(r.stdout, /no sessions touched this file/);
+});
+
 test('recent: --file usage errors and no repo', () => {
   const bank = mkbank(), repo = mkrepo('cur');
   for (const a of [['--file'], ['--file', 'a', '--days', '2'], ['--days', '2', '--file', 'a'], ['--file', 'a', 'b']]) {

@@ -58,10 +58,10 @@ test('repoRel: trailing slash on root', () => {
   assert.equal(repoRel(`${root}/.worktrees/b-1/${want}`, root + '/', home), want);
 });
 
-test('repoRel: path equal to root (or to a worktree root) is "."', () => {
+test('repoRel: path equal to root is "."; a bare worktree root stays .worktrees/<b>', () => {
   assert.equal(repoRel(root, root, home), '.');
   assert.equal(repoRel(`${root}/`, root, home), '.');
-  assert.equal(repoRel(`${root}/.worktrees/b-1`, root, home), '.');
+  assert.equal(repoRel(`${root}/.worktrees/b-1`, root, home), '.worktrees/b-1');
 });
 
 test('fileSessions: stubs touching the path, kind, file count with omitted, worktree path matched', () => {

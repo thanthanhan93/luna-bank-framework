@@ -20,7 +20,7 @@ export function repoRel(p, root, home = homedir()) {
   if (s.startsWith(r + '/')) s = s.slice(r.length + 1);
   else if (s.startsWith('/')) return s;
   const m = s.match(/^\.worktrees\/[^/]+(?:\/(.*))?$/);
-  return m ? (m[1] || '.') : s;
+  return m && m[1] ? m[1] : s;
 }
 
 // Symlink-resolved form of `p`: realpath of its longest existing ancestor plus the missing tail (a removed worktree stays a path). `~/` is left to repoRel.
