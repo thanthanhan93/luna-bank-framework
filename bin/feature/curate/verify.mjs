@@ -41,7 +41,7 @@ const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 function summaryProblem(d, out, prefix) {
   const add = prefix ?? (m => out.push(`draft ${d.target}: ${m}`));
   if (typeof d.summary !== 'string' || !d.summary.trim()) add('summary missing');
-  else if (d.summary.length > 80) add('summary exceeds 80 chars');
+  else if (d.summary.length > 80) add(`summary exceeds 80 chars (${d.summary.length}); shorten it`);
 }
 
 // Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
