@@ -1,6 +1,6 @@
-// Ledger entity: the one owner of the curate decision ledger (line format, skip-reason enums, text normalisation, validation, merge, IO, migration, bounded slices).
+// Ledger entity: the one owner of the curate decision ledger (line format, skip-reason enums, text normalisation, validation, merge, IO, bounded slices).
 // One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
-import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
@@ -64,7 +64,6 @@ export function mergeDecisions(existing, incoming) {
 // ---- IO (one JSON decision per line) ----
 
 export const LEDGER_REL = 'curate/decisions.jsonl';
-export const OLD_DECLINED_REL = 'rules/declined.jsonl';
 
 function writeLedger(decisions, bank) {
   const f = join(bank, LEDGER_REL);
@@ -72,9 +71,9 @@ function writeLedger(decisions, bank) {
   writeFileSync(f, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
 }
 
-// Pure line parse (R7 shape), no IO and no migration: one entry per non-empty line,
+// Pure line parse (R7 shape), no IO: one entry per non-empty line,
 // {line, decision} or {line, problem}. readLedger throws on the first problem; bank check
-// (read-only, must not migrate) consumes the problems itself.
+// (read-only) consumes the problems itself.
 export function parseLedgerLines(text) {
   const out = [];
   text.split('\n').forEach((l, i) => {
@@ -105,31 +104,7 @@ function readLedgerRaw(bank) {
   return out;
 }
 
-// Convert rules/declined.jsonl into the ledger (write before remove, so a crash is rerunnable); true when converted.
-export function migrateDeclined(bank = BANK) {
-  const oldF = join(bank, OLD_DECLINED_REL);
-  if (!existsSync(oldF)) return false;
-  const olds = [];
-  readFileSync(oldF, 'utf8').split('\n').forEach((l, i) => {
-    if (!l.trim()) return;
-    let o;
-    try {
-      o = JSON.parse(l);
-    } catch {
-      throw new Error(`${OLD_DECLINED_REL}:${i + 1}: invalid JSON`);
-    }
-    const d = { layer: LAYER.rule, target: o.target, kind: o.kind, summary: o.summary ?? '', reason: o.reason || '(no reason recorded)', claims: [], src: o.src, run: o.run, date: o.date };
-    const p = validateDecision(d);
-    if (p.length) throw new Error(`${OLD_DECLINED_REL}:${i + 1}: ${p[0]}`);
-    olds.push(d);
-  });
-  writeLedger(mergeDecisions(readLedgerRaw(bank), olds), bank);
-  rmSync(oldF);
-  return true;
-}
-
 export function readLedger(bank = BANK) {
-  migrateDeclined(bank);
   return readLedgerRaw(bank);
 }
 

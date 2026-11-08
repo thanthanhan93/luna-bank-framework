@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, g, runT as run, mkbank, KN, rep, dedupFact, inHead, verify, commitC, flow } from '../../testkit.mjs';
+import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow } from '../../testkit.mjs';
 import { skipDecisions } from './commit.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -48,7 +48,7 @@ test('unit log edited during the run: verify and commit exit 1; curated: line it
 
 test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
   const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
-  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); dedupFact(d, [{ target: 'p/ghi-chú-hai', claims: JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id) }]); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
+  put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
   const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const ch = g(b, '-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');

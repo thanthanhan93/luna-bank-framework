@@ -1,5 +1,5 @@
 // Curate run reports, group resolution, and commit summary lines.
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -8,8 +8,7 @@ import { skillName } from './target.mjs';
 import { WRITES } from './schema.mjs';
 
 // Writer report `{target, status, summary}` (docs/proposals/2026-10-26-curate-simplify.md Writer);
-// `claims` = the entry's claim ids, carried by the writer manifest itself (writer/manifest.json;
-// legacy per-writer report files fall back to dedup-fact.json groups attached by the script).
+// `claims` = the entry's claim ids, carried by the writer manifest itself (writer/manifest.json).
 // Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
 export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
@@ -82,26 +81,6 @@ function mergeGroups(list, m = new Map()) {
   return m;
 }
 
-export function readReportFiles(R) {
-  const parsed = readManifest(R);
-  if (parsed !== null) return parsed;
-  const d = join(R.dir, 'writer');
-  if (!existsSync(d)) return [];
-  return readdirSync(d)
-    .filter(f => f.endsWith('.json') && f !== 'manifest.json')
-    .sort()
-    .map(f => [].concat(readJson(join(d, f))));
-}
-
-// dedup-fact.json -> Map target -> claim ids (a repeated target merges)
-export function factGroups(R) {
-  const f = join(R.dir, 'dedup-fact.json'), m = new Map();
-  if (existsSync(f)) {
-    mergeGroups(readJson(f), m);
-  }
-  return m;
-}
-
 // drafts.json -> Map target -> claim ids (a repeated target merges)
 export function lessonGroups(R) {
   const f = join(R.dir, 'drafts.json'), m = new Map();
@@ -132,34 +111,9 @@ export function manifestProblem(R) {
   }
 }
 
-// writer reports with `claims` attached (from manifest or dedup-fact.json);
-// a mixed target: a skip report's claims = the ids it lists, a non-skip report loses the target's skipped ids
+// Writer manifest entries (each carries its `claims`); [] when writer/manifest.json is absent.
 export function readReports(R) {
-  const parsed = readManifest(R);
-  if (parsed !== null) return parsed;
-  const gs = factGroups(R);
-  const raw = readReportFiles(R).flat();
-  const rs = raw.map(r => {
-    if (!r || typeof r !== 'object') return r;
-    const claims = Array.isArray(r.claims) ? r.claims : (gs.get(r.target) || []);
-    return { ...r, claims };
-  });
-  const skipped = new Map();
-  for (const r of rs) {
-    if (r && typeof r === 'object' && r.status === 'skip') {
-      const s = skipped.get(r.target) || new Set();
-      const ids = Array.isArray(r.claims) ? r.claims : [];
-      for (const id of ids) s.add(id);
-      skipped.set(r.target, s);
-    }
-  }
-  return rs.map(r => {
-    if (!r || typeof r !== 'object') return r;
-    const claims = r.status === 'skip'
-      ? (Array.isArray(r.claims) ? r.claims : [])
-      : (r.claims || []).filter(id => !skipped.get(r.target)?.has(id));
-    return { ...r, claims };
-  });
+  return readManifest(R) ?? [];
 }
 
 // Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
