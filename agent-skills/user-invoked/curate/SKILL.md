@@ -57,6 +57,6 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 ## Review several ready runs in one sitting
 Applies when `bank curate ready` lists 2 or more runs.
 1. Run `bank curate apply --run <id> --show` for each listed run, oldest first.
-2. Render one numbered list across all runs (global number -> run id and that run's local `n`), per `references/report-format.md`; ask the user once for all of it.
+2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; ask the user once for all of it.
 3. For each run in order, oldest first, never in parallel: apply and commit as in step 3 and step 4 above, with that run's local numbers.
 4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.
