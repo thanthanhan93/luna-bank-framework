@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync } 
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export const LOCK_STALE_MS = 2 * 36e5; // a live driver's lock is never reclaimed; equals the run stale window of entity/run-state.mjs
+export const LOCK_STALE_MS = 2 * 36e5; // a live driver's lock is never reclaimed; entity/run-state.mjs derives RUN_STALE_MS from it
 
 // Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
 export function takeLock(dir, now = Date.now()) {

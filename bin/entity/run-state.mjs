@@ -3,10 +3,11 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
+import { LOCK_STALE_MS } from '../infra/lock.mjs';
 import { unitsFile } from './run.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
-export const RUN_STALE_MS = 2 * 36e5, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
+export const RUN_STALE_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 export const ERROR_MAX = 300;
 // One boundary for every `at`-based window: strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
