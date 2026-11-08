@@ -200,3 +200,31 @@ test('items: a released item (no link) shows no PR from a stale cache entry', ()
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout.trim()), { pr: null, at: '' });
 });
+
+const localDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const doneIn = (bank, args) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneItems(...${JSON.stringify(args)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('doneItems: date from name, branch from the last Done line, open Todos, days window', () => {
+  const bank = tmp(), put = mkput(0), today = localDate(new Date()), old = localDate(new Date(Date.now() - 5 * 864e5));
+  put(bank, `work/p/backlog/done/a-${today}.md`, '# A\nDone: first\nTodo:\n- [ ] one\n- [x] two\n- [ ] three\nDone: PR 3 merged 2026-11-05, branch feat-a\n');
+  put(bank, `work/p/backlog/done/b-${old}.md`, '# B\nDone: PR 4 merged 2026-11-01, branch feat-b\n');
+  assert.deepEqual(doneIn(bank, ['p', 2]), [{ id: 'a', date: today, branch: 'feat-a', openTodos: ['one', 'three'] }]);
+  const inf = JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneItems('p', Infinity).map(x => x.id).sort()))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+  assert.deepEqual(inf, ['a', 'b']);
+});
+
+test('doneItems: skips non-matching names, dashed ids, CRLF, Done line without branch, missing dir', () => {
+  const bank = tmp(), put = mkput(0);
+  assert.deepEqual(doneIn(bank, ['p', 99999]), []);
+  put(bank, 'work/p/backlog/done/README.md', '# readme\n');
+  put(bank, 'work/p/backlog/done/a-b.md', 'Done: x, branch zzz\n');
+  put(bank, 'work/p/backlog/done/fix-1-a-2026-11-05.md', '# F\nDone: PR 1 merged 2026-11-05, branch feat-f\n');
+  put(bank, 'work/p/backlog/done/crlf-2026-11-05.md', '# C\r\nDone: PR 2 merged 2026-11-05, branch feat-c\r\nTodo:\r\n- [ ] left\r\n');
+  put(bank, 'work/p/backlog/done/nobr-2026-11-05.md', '# N\nDone: closed by hand\n');
+  const r = doneIn(bank, ['p', 99999]).sort((x, y) => x.id.localeCompare(y.id));
+  assert.deepEqual(r, [
+    { id: 'crlf', date: '2026-11-05', branch: 'feat-c', openTodos: ['left'] },
+    { id: 'fix-1-a', date: '2026-11-05', branch: 'feat-f', openTodos: [] },
+    { id: 'nobr', date: '2026-11-05', branch: '', openTodos: [] },
+  ]);
+});

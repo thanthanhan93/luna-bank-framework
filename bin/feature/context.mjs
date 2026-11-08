@@ -2,14 +2,14 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
+import { project, git, worktrees } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
-import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
+import { claimKey, bdir, items, doneItems, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
@@ -34,6 +34,21 @@ export function rulesOutput(proj, global = false) {
   return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
+// Cleanup lines: idle links whose item line the cap cut, then worktrees of this repo without an item or of a done item. Main worktree and the current branch's never listed.
+function cleanupLines(proj, all, cut, me) {
+  const out = cut.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
+  const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
+  if (!wts) return out;
+  const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
+  for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
+  for (const w of wts) {
+    if (w.main || (me && w.branch === me)) continue;
+    if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
+    else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
+  }
+  return out;
+}
+
 // Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, recent line. Falsy proj: the recent line only.
 export function worksOutput(proj) {
   const parts = []; let list = '';
@@ -50,6 +65,8 @@ export function worksOutput(proj) {
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
           list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
         }
+        const cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me);
+        if (cl.length) list += (list ? '\n\n' : '') + 'Cleanup (commands in the protocol):\n' + (cl.length > BACKLOG_MAX ? [...cl.slice(0, BACKLOG_MAX), `…${cl.length - BACKLOG_MAX} more cleanup lines`] : cl).join('\n');
       } catch { parts.push('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);

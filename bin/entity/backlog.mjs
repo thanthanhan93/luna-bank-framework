@@ -29,6 +29,21 @@ export const doneChecker = proj => {
     return names.some(n => re.test(n));
   };
 };
+// Closed items: one per done/<id>-<YYYY-MM-DD>.md (other names skipped). branch = tail of the LAST `Done:` line (`Done: <evidence>, branch <b>`), '' without one; openTodos = `- [ ]` texts.
+// days: keep entries whose date (local midnight) is within `days` days of now; Infinity keeps all. Missing dir = [].
+export const doneItems = (proj, days = 2, now = Date.now()) => {
+  const d = join(bdir(proj), 'done');
+  if (!existsSync(d)) return [];
+  const out = [];
+  for (const f of readdirSync(d)) {
+    const m = f.match(/^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/);
+    if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * 864e5) continue;
+    const lines = (load2(join(d, f)) || '').split(/\r?\n/);
+    const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
+    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(/, branch (\S+)\s*$/)?.[1] || '', openTodos: lines.map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(x => x[1]) });
+  }
+  return out;
+};
 // todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
