@@ -17,7 +17,7 @@ export const COMMANDS = [
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
-  { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },
+  { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',
     help: [

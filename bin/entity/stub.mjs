@@ -39,6 +39,28 @@ export function stubSection(content, name) {
   return out;
 }
 
+// Readers: mirror what renderFiles, backlogLine and stubText write; this module is their only parser.
+const OMITTED_RE = /^- \(\+(\d+) omitted\)$/;
+// `files modified:` / `files read:` sections -> { modified: [{ path, t, L, sub }], read: [path], omitted } (omitted = sum of the `(+k omitted)` lines of both sections, not entries).
+export function stubFiles(content) {
+  let omitted = 0;
+  const entries = name => stubSection(content, name).filter(l => { const o = l.match(OMITTED_RE); if (o) omitted += +o[1]; return !o; }).map(l => l.slice(2));
+  const modified = entries('files modified').map(e => {
+    const p = e.match(/^(.*) t(\d+) L(\d+)$/);
+    if (p) return { path: p[1], t: +p[2], L: +p[3], sub: false };
+    return { path: e.replace(/ \(sub\)$/, ''), t: null, L: null, sub: / \(sub\)$/.test(e) };
+  });
+  return { modified, read: entries('files read'), omitted };
+}
+export const stubBranch = content => content.match(/^branch:[ \t]*(.*)$/m)?.[1].trim() ?? '';
+// `item: <id>` -> id; '' without the line.
+export const stubItem = content => content.match(/^item:[ \t]*(\S+)/m)?.[1] ?? '';
+// First real `user:` turn without its `L<n>[ tag]: ` prefix; '' when none.
+export const stubFirstUser = content => {
+  const l = stubSection(content, 'user').find(x => !OMITTED_RE.test(x));
+  return l ? l.replace(/^- L\d+( \w+)?: /, '') : '';
+};
+
 // Stub with nothing to curate (a stub whose log covers the session counts only by its signals).
 export function stubNoise(content) {
   const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
@@ -70,7 +92,9 @@ function fitSection(name, lines, budget, maxKeep = Infinity) {
 }
 // files modified: / files read: sections. modified = [{ path, t, L, sub }] (t = user-turn index, L = transcript line, both null for a `_sub` write); read = paths. snip(text, n) clips and redacts.
 export function renderFiles(modified, read, snip) {
-  const mod = fitSection('files modified', modified.map(m => m.sub ? `- ${snip(m.path, 200)} (sub)` : `- ${snip(m.path, 200)} t${m.t} L${m.L}`), FILES_CAP);
+  const byPath = new Map(); // one entry per path, first-occurrence order; the first main-session entry replaces a (sub) one
+  for (const m of modified) { const k = snip(m.path, 200), cur = byPath.get(k); if (!cur || (cur.sub && !m.sub)) byPath.set(k, m); }
+  const mod = fitSection('files modified', [...byPath].map(([p, m]) => m.sub ? `- ${p} (sub)` : `- ${p} t${m.t} L${m.L}`), FILES_CAP);
   const rd = fitSection('files read', [...new Set(read.map(p => snip(p, 200)))].map(p => `- ${p}`), FILES_CAP - Buffer.byteLength(mod), READ_MAX);
   return (modified.length ? mod : '') + (read.length ? rd : '');
 }

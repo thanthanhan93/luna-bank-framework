@@ -1,6 +1,6 @@
 # Memory-bank eval
 
-33 questions (32 live + 1 dry-only), 34 live runs and 35 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
+34 questions (33 live + 1 dry-only), 35 live runs and 36 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `questions.mjs`; harness `run.mjs` (Node, zero deps, needs `claude` CLI).
 
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines; above ~10000 chars the Claude Code hook output is cut by `cap()`, pads sort last as `zz-pad-*`)

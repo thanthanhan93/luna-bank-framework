@@ -17,6 +17,11 @@ export const project = cwd => {
   if (g.includes('/.git/modules/')) return basename(g); // submodule
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
+// Main checkout root (dirname of --git-common-dir); '' outside a repo. Same rule as project().
+export const repoRoot = cwd => {
+  const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
+  return dirname(g);
+};
 // `git -C BANK` wrapper; throws; output untrimmed (porcelain).
 export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: gitLongMs(), maxBuffer: 1 << 26 });
 // Worktrees of a repo by its git common dir; null when the dir is missing or git fails. A bare entry is skipped, so `main` is false for all then.

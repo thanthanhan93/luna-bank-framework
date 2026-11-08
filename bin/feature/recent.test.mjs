@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, symlinkSync, realpathSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
+import { homedir } from 'node:os';
+import { today } from '../infra/time.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -142,4 +145,103 @@ test('recent: order is open time desc, same minute by name desc, in both recent 
   assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
   const l = block(run(bank, repo, 'context', 'works').stdout);
   assert.ok(ordered(l), `context order: ${l}`);
+});
+
+const FILE_USAGE = 'usage: bank.mjs recent [--days N | --file <path>]\n';
+const fileStub = (bank, d, files) => { put(bank, `work/cur/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: gone-1107\nitem: ship-it\nfiles modified:\n- ${files} t1 L1\n`); put(bank, 'work/cur/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
+
+test('recent --file: worktree path of a removed worktree and repo-relative input find the session with its Intent', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/.worktrees/gone-1107/docs/proposals/x.md`);
+  const rel = run(bank, repo, 'recent', '--file', 'docs/proposals/x.md');
+  assert.equal(rel.status, 0); assert.equal(rel.stderr, '');
+  assert.match(rel.stdout, /modified {2}ship the thing/);
+  assert.match(rel.stdout, /^recent --file docs\/proposals\/x\.md \(cur; best first: modified, narrow sessions; local times\):$/m);
+  const abs = run(bank, repo, 'recent', '--file', `${repo}/docs/proposals/x.md`);
+  assert.equal(abs.status, 0);
+  assert.equal(abs.stdout.split('\n').find(l => /modified/.test(l)), rel.stdout.split('\n').find(l => /modified/.test(l)));
+  const none = run(bank, repo, 'recent', '--file', 'nothing/here.md');
+  assert.equal(none.status, 0); assert.match(none.stdout, /no sessions touched this file/);
+});
+
+test('recent --file: from cwd <repo>/.worktrees a bare name is not collapsed to "."', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/README.md`);
+  mkdirSync(join(repo, '.worktrees'));
+  const r = run(bank, join(repo, '.worktrees'), 'recent', '--file', 'x');
+  assert.doesNotMatch(r.stdout, /^recent --file \. /m);
+  assert.match(r.stdout, /^recent --file \.worktrees\/x /m);
+  assert.match(r.stdout, /no sessions touched this file/);
+});
+
+test('recent: --file usage errors and no repo', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  for (const a of [['--file'], ['--file', 'a', '--days', '2'], ['--days', '2', '--file', 'a'], ['--file', 'a', 'b']]) {
+    const r = run(bank, repo, 'recent', ...a);
+    assert.equal(r.status, 2, a.join(' ')); assert.equal(r.stderr, FILE_USAGE);
+  }
+  const nr = run(bank, tmp(), 'recent', '--file', 'a.md');
+  assert.equal(nr.status, 1); assert.match(nr.stderr, /not in a git repo/);
+});
+
+test('recent --file: output is read-only', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  fileStub(bank, today(), `${repo}/docs/proposals/x.md`);
+  gb(bank, 'add', '-A'); const before = g(bank, 'status', '--porcelain');
+  assert.equal(run(bank, repo, 'recent', '--file', 'docs/proposals/x.md').status, 0);
+  assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
+});
+
+// repo behind a symlink: real dir `<real>/payments`, link `<link>` -> `<real>`; PWD spelled like a shell would.
+function linked() {
+  const real = tmp(), link = join(tmp(), 'link'); symlinkSync(real, link);
+  const bank = mkbank(), realRepo = join(real, 'payments'); mkdirSync(realRepo); g(realRepo, 'init', '-q'); g(realRepo, 'commit', '-q', '--allow-empty', '-m', 'i');
+  const linkRepo = join(link, 'payments');
+  const at = (cwd, spelled, arg) => spawnSync('node', [SCRIPT, 'recent', '--file', arg], { env: { ...process.env, MEMORY_BANK: bank, PWD: spelled }, cwd, encoding: 'utf8' });
+  return { bank, realRepo, linkRepo, at };
+}
+const pstub = (bank, d, f) => { put(bank, `work/payments/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: b-1\nitem: ship-it\nfiles modified:\n- ${f} t1 L1\n`); put(bank, 'work/payments/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
+const hit = r => { assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, r.stdout); };
+
+test('recent --file: stub in symlink spelling is found from symlinked and real cwd', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${linkRepo}/.worktrees/b-1/src/x.ts`);
+  assert.equal(realpathSync(linkRepo), realRepo);
+  hit(at(linkRepo, linkRepo, 'src/x.ts'));
+  hit(at(realRepo, realRepo, 'src/x.ts'));
+});
+
+test('recent --file: stub in real spelling is found from symlinked cwd', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${realRepo}/.worktrees/b-1/src/x.ts`);
+  hit(at(linkRepo, linkRepo, 'src/x.ts'));
+});
+
+test('recent --file: absolute input in either spelling is found', () => {
+  const { bank, realRepo, linkRepo, at } = linked();
+  pstub(bank, today(), `${linkRepo}/.worktrees/b-1/src/x.ts`);
+  for (const arg of [`${linkRepo}/src/x.ts`, `${realRepo}/src/x.ts`]) hit(at(linkRepo, linkRepo, arg));
+  for (const arg of [`${linkRepo}/src/x.ts`, `${realRepo}/src/x.ts`]) hit(at(realRepo, realRepo, arg));
+});
+
+test('recent --file: same tail under a different repo is not matched', () => {
+  const { bank, linkRepo, at } = linked();
+  const other = mkrepo('other');
+  pstub(bank, today(), `${other}/.worktrees/b-1/src/x.ts`);
+  const r = at(linkRepo, linkRepo, 'src/x.ts');
+  assert.equal(r.status, 0); assert.match(r.stdout, /no sessions touched this file/);
+  assert.match(at(linkRepo, linkRepo, `${other}/src/x.ts`).stdout, /no sessions touched this file/);
+});
+
+test('recent --file: a relative path resolves against cwd (subdir, ../), header shows the repo-relative form; ~/ and absolute unchanged', () => {
+  const bank = mkbank(), repo = mkrepo('cur');
+  mkdirSync(join(repo, 'src/deep'), { recursive: true }); mkdirSync(join(repo, 'src/other'), { recursive: true });
+  fileStub(bank, today(), `${repo}/src/deep/x.ts`);
+  const hdr = /^recent --file src\/deep\/x\.ts \(cur; /m;
+  for (const [cwd, arg] of [[join(repo, 'src/deep'), 'x.ts'], [join(repo, 'src/other'), '../deep/x.ts'], [repo, 'src/deep/x.ts'], [join(repo, 'src/other'), `${repo}/src/deep/x.ts`]]) {
+    const r = run(bank, cwd, 'recent', '--file', arg);
+    assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, `${cwd} ${arg}: ${r.stdout}`); assert.match(r.stdout, hdr);
+  }
+  const home = run(bank, join(repo, 'src/deep'), 'recent', '--file', '~/nowhere/x.ts');
+  assert.equal(home.status, 0); assert.ok(home.stdout.startsWith(`recent --file ${homedir()}/nowhere/x.ts `), home.stdout); assert.match(home.stdout, /no sessions touched this file/);
 });

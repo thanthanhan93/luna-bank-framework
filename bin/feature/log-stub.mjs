@@ -8,7 +8,7 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
 import { claimedItem } from '../entity/backlog.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
@@ -52,6 +52,63 @@ function resolveDir(cwd) {
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
+
+// Paths a Bash command stages with `git add`: [absolute path] (a relative one stays relative when no base is known). Pure string work, no fs. Tracks `cd X` and `git -C X`
+// across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) and dry runs (-n, --dry-run) resolve to nothing for that segment.
+// A path token the shell would expand (contains `$`, a backtick, `*`, `?`, `[`, or starts with `~`) is skipped, the segment's other paths are kept. The tokenizer strips quotes, so a
+// single-quoted literal like 'a$b.txt' is skipped too: accepted loss.
+function gitAddPaths(command, cwd) {
+  const segs = [[]], docs = []; let tok = null, q = ''; // docs: pending heredoc delimiters, their bodies start after the next newline
+  const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
+  for (let k = 0; k < command.length; k++) {
+    const ch = command[k];
+    if (q) { if (ch === q) q = ''; else if (ch === '\\' && q === '"' && k + 1 < command.length) tok += command[++k]; else tok += ch; }
+    else if (ch === '"' || ch === "'") { q = ch; tok ??= ''; }
+    else if (ch === '\\' && k + 1 < command.length) tok = (tok ?? '') + command[++k];
+    else if (ch === '<' && command[k + 1] === '<' && command[k + 2] !== '<' && command[k + 2] !== undefined) {
+      const m = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|<>]+))/.exec(command.slice(k));
+      if (m) { end(); docs.push({ tabs: !!m[1], word: m[2] ?? m[3] ?? m[4] }); k += m[0].length - 1; } else tok = (tok ?? '') + ch;
+    }
+    else if (ch === '\n' && docs.length) { // skip each pending heredoc body up to its delimiter line
+      end(); segs.push([]);
+      for (const d of docs.splice(0)) {
+        for (;;) {
+          const e = command.indexOf('\n', k + 1), line = command.slice(k + 1, e < 0 ? command.length : e);
+          k = e < 0 ? command.length : e;
+          if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.word || e < 0) break;
+        }
+      }
+    }
+    else if (/[;&|\n]/.test(ch)) { end(); segs.push([]); }
+    else if (/\s/.test(ch)) end();
+    else tok = (tok ?? '') + ch;
+  }
+  end();
+  const at = (base, p) => p.startsWith('/') ? p : base && base.startsWith('/') ? resolve(base, p) : base ? join(base, p) : p;
+  const out = []; let base = cwd || '';
+  for (const t of segs) {
+    if (t[0] === 'cd' && t[1] && !t[1].startsWith('-')) { base = at(base, t[1]); continue; }
+    if (t[0] !== 'git') continue;
+    let i = 1, gb = base;
+    for (; i < t.length && t[i] !== 'add'; i++) {
+      if (t[i] === '-C' && t[i + 1]) gb = at(gb, t[++i]);
+      else if (t[i] === '-c' || t[i] === '--git-dir' || t[i] === '--work-tree') i++;
+      else if (!t[i].startsWith('-')) { i = t.length; break; } // another subcommand
+    }
+    if (t[i] !== 'add') continue;
+    const paths = []; let bail = false, dd = false;
+    for (const a of t.slice(i + 1)) {
+      if (/^\d*[<>]/.test(a)) break; // redirection: the rest is not an argument
+      if (!dd && a === '--') dd = true;
+      else if (!dd && a.startsWith('--')) { if (/^--(all|update|patch|interactive|edit|dry-run)$/.test(a)) bail = true; }
+      else if (!dd && /^-[a-zA-Z]+$/.test(a)) { if (/[Auipen]/.test(a)) bail = true; }
+      else if (a === '.') bail = true;
+      else if (!/[$`*?[]/.test(a) && !a.startsWith('~')) paths.push(a);
+    }
+    if (!bail) out.push(...paths.map(p => at(gb, p)));
+  }
+  return out;
+}
 
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(read, proj, dir) {
@@ -107,6 +164,7 @@ function scanSession(read, proj, dir) {
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
           inputs.push(i.command);
+          for (const p of gitAddPaths(i.command, o.cwd)) modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: turns, L: o._l, sub: false });
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
