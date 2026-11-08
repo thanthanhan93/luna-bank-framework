@@ -5,20 +5,28 @@ File `work/<project>/backlog/<id>.md`; a long plan goes to a work doc named by `
 ```
 ---
 created: YYYY-MM-DD
+kind: fix|feat|chore|decision
 ---
 # <title>
 Intent: <why + finish line, one line>
+Parent: <item id>               # optional
 Todo:
 - [ ] next action               # open lines first; the first is next
 - [ ] X (blocked: Y)
 - [ ] <action> when <trigger>   # parked, last
 - [x] finished line             # kept
-Handoff: <path>                 # optional
 Plan: <path>                    # optional
+## Notes                        # optional
 ```
 
-- id = `<type>-<title-slug>`, type in `fix|feat|discuss|spec|chore`; title <= 5 words (the sentence goes to Intent). `bank backlog add` requires the type token; `--id` remains the escape hatch.
-- `bank backlog add` requires a non-empty `--intent`, which states the finish line.
-- `Plan:` names the plan's bank path, relative to `$MEMORY_BANK`. writing-plans writes it after saving the plan; orchestrate reads it to find the plan.
+- Kind: `fix` restores intended behaviour; `feat` adds behaviour; `chore` changes no behaviour (docs, refactor, data); `decision` the finish line is a recorded decision. Every kind ends when its link lands, or by `done --evidence`.
+- Id: title slug, no type prefix, title <= 5 words (the sentence goes to Intent); existing ids keep their prefix and it carries no meaning; `--id` remains the escape hatch. Kind is read from frontmatter only.
+- Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] --intent "<finish line>"`; `--kind` and a non-empty `--intent` (the finish line) are required; `--parent` names an open or done item.
+- Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. It names the owner branch and never says a session runs. `claim` refuses a detached HEAD and `done/` items.
+- Done: `backlog sync` (session start runs it) moves an item whose link has landed to `done/`; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR) and writes the same `Done:` line. States: glossary `Item status`.
+- Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps; a step that must run after merge becomes its own item before the PR opens.
+- Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes by its own landing PR or `done --evidence`.
+- Plan: names the plan's bank path, relative to `$MEMORY_BANK`. writing-plans writes it after saving the plan; orchestrate reads it to find the plan.
+- Notes: `## Notes` holds the next-session state (content rule: `handoff.md`).
 - Update the Todo: mark finished lines `[x]` and keep them; remaining `- [ ]` lines go first, in order.
-- Change status through the backlog commands only: `claim`, `release` (frees the item claim), `rename <id> <new-id>` (moves the item and its claim; for an id without a type token), `done`, `drop` (deletes the item), `list`. Never create, rename or move an item claim or item file by hand.
+- Commands: `claim`, `release` (frees the link; used for idle links), `rename <id> <new-id>` (any slug; moves the item and its link), `done [--evidence <path>]`, `drop` (deletes the item), `list`, `sync`. Never create, rename or move a link or item file by hand.

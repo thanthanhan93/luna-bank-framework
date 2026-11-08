@@ -82,19 +82,23 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it.
+`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; `kind` (frontmatter) is one of `fix`, `feat`, `chore`, `decision`.
 
-#### Item claim
+#### Item link
 
-`work/<project>/backlog/<id>.claim`. Marks the item taken by the branch that ran `backlog claim`.
+`work/<project>/backlog/<id>.claim`. Names the branch that owns the item and its checkout; it says no session is running. Format: `backlog.md`.
 
 #### Item status
 
-Derived from files. Taken: an item claim exists. Done: the item sits in `backlog/done/`.
-
-#### Handoff doc
-
-`work/<project>/handoff/<branch>.md`. State a fresh session needs that the Todo does not hold.
+Derived from the link, PR and worktree; the first match in this order:
+- **Landing PR:** a PR whose head is the linked branch and whose base is the repo's default branch.
+- **The link has landed:** a landing PR merged after the link time, and no landing PR is open.
+- **done:** the item file is in `backlog/done/`.
+- **in review:** a link exists and a landing PR is open.
+- **in worktree:** a link exists and the recorded checkout has a worktree on the branch.
+- **idle:** a link exists and none of the above; shown with its reason (closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing).
+- **open:** no link.
+- Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `).
 
 #### Work doc
 

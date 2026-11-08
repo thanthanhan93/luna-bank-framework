@@ -260,9 +260,9 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   assert.doesNotMatch(r.stdout, /0400-md\.md headings/);
 });
 
-test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Skills, Work > Log, Backlog item, Handoff doc, Work doc)', () => {
+test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Skills, Work > Log, Backlog item, Work doc)', () => {
   const lines = readFileSync(fileURLToPath(new URL('../../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
-  const want = ['## Bank', '## Rules', '## Knowledge', '## Skills', '## Work', '### Log', '### Backlog item', '### Handoff doc', '### Work doc'];
+  const want = ['## Bank', '## Rules', '## Knowledge', '## Skills', '## Work', '### Log', '### Backlog item', '### Work doc'];
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
@@ -287,7 +287,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '## Layers', terms: [] },
     { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
-    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item claim', 'Item status', 'Handoff doc', 'Work doc'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Work doc'] },
     { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a rule'] },
     { heading: '## Writers', level: '###', terms: ['/overview'] },
