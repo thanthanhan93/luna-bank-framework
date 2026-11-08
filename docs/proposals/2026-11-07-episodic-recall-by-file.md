@@ -18,8 +18,8 @@ Stubs also repeat modified paths: 1866 `files modified` lines across luna-bank-f
    Accept repo-relative, absolute and `~/` input; compare on the repo-relative form.
 3. **Output: one line per matching session.**
    Fields: date/time, branch, `modified` or `read`, then the why.
-   The why, first found: the stub's `backlog:` intent; else the intent of the paired log, found by `session:` (`sessionOf`, `bin/entity/log.mjs:15`) and resolved from the log's `(backlog <id>)` tag via `logBacklogId` and `itemIntent` (`bin/entity/log-list.mjs:60`, the path `recent` uses); else the stub's first `user:` turn.
-   Reason for this order: only 3 of 239 logs carry an `Intent:` line and only 12 of 486 stubs carry `backlog:`, while 133 session-paired logs carry the `(backlog <id>)` tag.
+   The why, first found: the intent of the item named by the stub's `item: <id>` line (`stubItem`, resolved by `itemIntent`); legacy stubs: the `backlog:` line's intent; else the item intent of the paired log, found by `session:` (`sessionOf`, `bin/entity/log.mjs:15`) and resolved from the log's `(backlog <id>)` tag via `logBacklogId` and `itemIntent` (`bin/entity/log-list.mjs:60`, the path `recent` uses); else the stub's first `user:` turn.
+   Reason for this order: stubs written since the work layer rework carry `item: <id>`, an id that does not go stale (`docs/proposals/2026-11-07-work-layer-rework.md:158`); logs define no `Intent:` line (`protocol/log.md`), so the paired log contributes only through its `(backlog <id>)` tag, which 133 session-paired logs carry.
 4. **Rank.**
    Score per session, after claude-mem (`file-context.ts:72-105`, per the report): +2 modified, +2 if the session touched at most 3 files, +1 if at most 8.
    Newest first within a score; at most 8 lines; whole output under the existing `cap()` used by `recent`.

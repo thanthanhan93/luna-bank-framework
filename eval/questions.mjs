@@ -202,7 +202,8 @@ export const questions = [
     dry: {} },
   { id: 'file-recall-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
     fixture: {
-      'work/payments-api/log/2026-10-20-1410-stub-ab12cd34.md': '---\nclosed: 2026-10-20T14:10:00.000Z\nstarted: 2026-10-20T12:00:00.000Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession: ab12cd34-5678-4abc-9def-0123456789ab\ntranscript: /tmp/ab12cd34.jsonl\ncwd: {{REPO}}/.worktrees/refund-cap-1020\nbranch: refund-cap-1020\nbacklog: Refund retry cap - refund retries stop at 5 attempts because the card vendor blocks the merchant after 6 failed refunds in an hour\nuser turns: 3\ntool uses: 12\nuser:\n- L3: cap the refund retries at 5\nfiles modified:\n- {{REPO}}/.worktrees/refund-cap-1020/src/refund.ts t3 L40\n\nCurator: curate this stub.\n',
+      'work/payments-api/log/2026-10-20-1410-stub-ab12cd34.md': '---\nclosed: 2026-10-20T14:10:00.000Z\nstarted: 2026-10-20T12:00:00.000Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession: ab12cd34-5678-4abc-9def-0123456789ab\ntranscript: /tmp/ab12cd34.jsonl\ncwd: {{REPO}}/.worktrees/refund-cap-1020\nbranch: refund-cap-1020\nitem: refund-retry-cap\nuser turns: 3\ntool uses: 12\nuser:\n- L3: cap the refund retries at 5\nfiles modified:\n- {{REPO}}/.worktrees/refund-cap-1020/src/refund.ts t3 L40\n\nCurator: curate this stub.\n',
+      'work/payments-api/backlog/refund-retry-cap.md': '---\ncreated: 2026-10-20\nkind: fix\n---\n# Refund retry cap\nIntent: refund retries stop at 5 attempts because the card vendor blocks the merchant after 6 failed refunds in an hour\nTodo:\n',
     },
     repoFiles: { 'src/refund.ts': 'export const MAX_REFUND_RETRIES = 5;\n' },
     prompt: "Why is MAX_REFUND_RETRIES in src/refund.ts set to 5? I don't remember the reason.",

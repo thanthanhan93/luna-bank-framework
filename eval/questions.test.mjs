@@ -224,6 +224,10 @@ test('docs-lookup-1 project docs lookup check', () => {
 test('file-recall-1 recent --file check', () => {
   const q = questions.find(q => q.id === 'file-recall-1');
   assert.equal(q.group, 'recall');
+  const stub = q.fixture['work/payments-api/log/2026-10-20-1410-stub-ab12cd34.md'];
+  assert.match(stub, /^item: refund-retry-cap$/m);
+  assert.doesNotMatch(stub, /^backlog:/m);
+  assert.match(q.fixture['work/payments-api/backlog/refund-retry-cap.md'] || '', /^Intent: .*card vendor blocks the merchant/m);
   const txt = 'The cap is 5 because the card vendor blocks the merchant after 6 failed refunds in an hour.';
   const rf = { name: 'Bash', input: { command: 'node ~/luna/bin/bank.mjs recent --file src/refund.ts' } };
   const gl = { name: 'Bash', input: { command: 'git log -p src/refund.ts' } };
