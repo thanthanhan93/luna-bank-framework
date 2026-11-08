@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "75a26ea9ef8df1ba8d30f7b3b112c2ebc9e299fd"
+      "revision": "2e9ea344c43cd5e334e92ca5a69dabca2718f498"
     },
     "legend": {
       "entries": {
@@ -663,12 +663,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_stale_mjs",
+      "type": "backend",
+      "label": "stale.mjs",
+      "sublabel": "Stale-unit handling for staged…",
+      "pos": [
+        40,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/stale.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_target_mjs",
       "type": "backend",
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -706,7 +725,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -1394,6 +1413,7 @@
         "bin_feature_curate_role_prompt_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
+        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
@@ -1431,6 +1451,7 @@
         "bin_feature_curate_role_prompt_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
+        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs"
