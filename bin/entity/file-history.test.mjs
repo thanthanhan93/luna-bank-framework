@@ -119,7 +119,7 @@ test('fileScore: modified +2, narrow session +2 (<=3) or +1 (<=8)', () => {
   assert.equal(fileScore({ kind: 'read', nFiles: 9 }), 0);
 });
 
-const stubAt = (n, started, body) => `---\nstarted: ${started}\n---\n${body}`;
+const stubAt = (_n, started, body) => `---\nstarted: ${started}\n---\n${body}`;
 const lineRe = /^ {2}\d\d-\d\d \d\d:\d\d {2}/;
 
 test('fileLines: ranked by score then newest, line shape', () => {
