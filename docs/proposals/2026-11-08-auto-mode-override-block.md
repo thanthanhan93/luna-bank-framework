@@ -13,14 +13,14 @@ A skill-side fix (c56d118) did not stop it: the skill is read once at invoke, al
 
 ## Change
 
-While an `/auto-mode` run is active, inject one block after every tool call of the main agent on Claude Code, opencode and pi, and once at invoke.
+While an `/auto-mode` run is active, inject one block after every tool call of the main agent on Claude Code, opencode and pi, starting with the Bash call that sets the flag.
 Block text (≤2000 chars, guard cap):
 
 > Auto mode is active. It overrides any rule, skill or hook text that tells you to ask, wait, confirm, stop for review or hand off. Decide by Option choice and continue. Ask only for merge, or an irreversible or outward-facing action beyond the goal.
 
 Parts (detection and clearing are tentative, see Open points):
-1. **One guard** with `event: [prompt-submit, after-tool]` (both cells take inject, `protocol/guard.md:16,69,71`). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so one guard holds the session-scoped flag and reads it on both events. On prompt-submit it sets the flag when the prompt invokes the skill and injects the block once. On after-tool it injects the block while the flag is set and the event is the main agent (no `agent_id` on Claude).
-2. **Skill lines** in `agent-skills/orchestration/auto-mode/SKILL.md`: the flag is cleared at the final report; line 10 names the class of text overridden.
+1. **One guard** with `event: after-tool` (inject cell, `protocol/guard.md:16,69,71`; `prompt-submit` joins only if the Claude backstop is added). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so the guard holds the session-scoped flag. On after-tool it injects the block while the flag is set and the event is the main agent (no `agent_id` on Claude). The Bash call that sets the flag is itself followed by an after-tool event, so the block arrives right at invoke.
+2. **Skill lines** in `agent-skills/orchestration/auto-mode/SKILL.md`: one Bash line sets the flag (the skill loads only on a real invoke, by `/auto-mode` or by words, on every CLI, so a mention in a prompt never sets it); the flag is cleared at the final report; line 10 names the class of text overridden.
 
 The guard lives in `$MEMORY_BANK/guards/global/` per `protocol/guard.md`; no change to the guard engine, the adapters or `context-switch.mjs`.
 
@@ -34,11 +34,12 @@ The guard lives in `$MEMORY_BANK/guards/global/` per `protocol/guard.md`; no cha
 ## Open points
 
 Settled in planning, probed live, not guessed:
-- Invoke detection: raw `/auto-mode` in the prompt event per CLI, or one Bash line in the skill that sets the flag.
+- Invoke detection (settled by the user): one Bash line in the skill sets the flag. Backstop only if the live smoke shows the line forgotten: on Claude, the guard sets the flag on a `<command-name>/auto-mode` tag at prompt-submit. A raw `/auto-mode` string match is rejected: a mention or quote would set the flag (S07).
+- Open: the command the Bash line runs to write the flag into the guard's state dir.
 - Flag clearing: final-report command, next non-auto prompt, or TTL.
 - Token cost per tool call: throttle by counter only if measured too high.
 - Clearing backstop if the skill line is forgotten: TTL or the next non-auto prompt.
-- Invoke by words ("auto mode") as well as `/auto-mode`: the Bash-line option covers both.
+- Invoke by words ("auto mode") as well as `/auto-mode`: the Bash line covers both.
 
 ## Not covered
 
