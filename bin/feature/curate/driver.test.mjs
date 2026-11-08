@@ -31,8 +31,8 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
-  const runRoleImpl = async ({ role, prompt, runDir: rd }) => {
-    roles.push({ role, prompt });
+  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo }) => {
+    roles.push({ role, prompt, saveTo });
     const n = roles.filter(r => r.role === role).length;
     if (cfg.role?.(role, n) ) return cfg.role(role, n);
     if (role === 'writer') {
@@ -150,7 +150,7 @@ const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.pars
 test('driver: roles.jsonl has one line per role call, the respawned writer is attempt 2', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
   assert.equal(await w.run(), 0);
-  const L = jsonl(join(w.runDir, 'roles.jsonl'));
+  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind); // lines with `kind` are verify lines
   assert.equal(L.length, w.roles.length);
   assert.deepEqual(L.filter(l => l.role === 'writer').map(l => l.attempt), [1, 2]);
   assert.deepEqual(L.filter(l => l.role === 'drafter').map(l => l.attempt), [1]);
@@ -158,6 +158,34 @@ test('driver: roles.jsonl has one line per role call, the respawned writer is at
   assert.equal(l.step, 'verify'); assert.equal(l.ok, true); assert.equal(l.costUsd, 0.01);
   assert.ok(!('error' in l));
   assert.equal(typeof l.durationMs, 'number'); assert.equal(typeof l.at, 'number');
+});
+
+test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run dir; roles.jsonl lines carry model and effort', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n' });
+  assert.equal(await w.run(), 0);
+  const save = (role, i) => w.roles.filter(r => r.role === role)[i].saveTo;
+  assert.equal(save('extractor', 0), join(realpathSync(w.runDir), 'role-extractor-1.json'));
+  assert.equal(save('writer', 0), join(realpathSync(w.runDir), 'role-writer-1.json'));
+  assert.equal(save('writer', 1), join(realpathSync(w.runDir), 'role-writer-2.json'));
+  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind);
+  assert.equal(L.find(l => l.role === 'writer').model, ROLES.writer.model);
+  assert.equal(L.find(l => l.role === 'writer').effort, 'low');
+  assert.equal(L.find(l => l.role === 'extractor').model, ROLES.extractor.model);
+  assert.equal(L.find(l => l.role === 'extractor').effort, null);
+});
+
+test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nbad draft entry 2\nverify failed\n' });
+  assert.equal(await w.run(), 0);
+  const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
+  assert.equal(V.length, 1);
+  assert.equal(V[0].attempt, 1); assert.equal(V[0].ok, false); assert.equal(typeof V[0].at, 'number');
+  assert.deepEqual(V[0].errors, ['false receipt: x', 'bad draft entry 2']);
+  const w2 = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
+  assert.equal(await w2.run(), 1);
+  const V2 = jsonl(join(w2.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
+  assert.deepEqual(V2.map(l => l.attempt), [1, 2]);
+  assert.deepEqual(V2[1].errors, ['drafts.json missing']);
 });
 
 test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {

@@ -1,6 +1,6 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools. Feature module; imports infra only.
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
@@ -85,9 +85,10 @@ export function parseResult(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
+    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     let c;
     try {
@@ -102,6 +103,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     c.stderr.on('data', d => { err = tail(err + d); });
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
+      save();
       if (timedOut) return fin({ ok: false, code, error: 'timeout' });
       const res = { ok: code === 0, code };
       const p = parseResult(out);

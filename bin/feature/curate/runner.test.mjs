@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
@@ -117,6 +117,27 @@ test('runRole: success, nonzero exit, timeout', async () => {
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
   const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
   assert.equal(to.ok, false); assert.equal(to.error, 'timeout');
+});
+
+test('runRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {
+  const stdout = '{"type":"result","total_cost_usd":0.02}';
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
+  const saveTo = join(tmp(), 'role-writer-1.json');
+  assert.deepEqual(await runRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.equal(readFileSync(saveTo, 'utf8'), stdout);
+  assert.deepEqual(await runRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
+});
+
+test('runRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const to = join(tmp(), 'to.json');
+  const r = await runRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
+  assert.equal(r.error, 'timeout');
+  assert.equal(readFileSync(to, 'utf8'), 'partial');
+  const se = join(tmp(), 'se.json');
+  const e = await runRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
+  assert.equal(e.ok, false);
+  assert.ok(!existsSync(se));
 });
 
 test('runRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {

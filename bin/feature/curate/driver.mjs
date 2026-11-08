@@ -10,7 +10,7 @@ import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { runStamp } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
-import { runRole, batchTranscripts } from './runner.mjs';
+import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
 
@@ -54,7 +54,7 @@ async function pool(items, n, fn) {
 
 const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop()); return j && typeof j.run === 'string' && Number.isInteger(j.units) && Number.isInteger(j.batches) ? j : null; } catch { return null; } };
 
-// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, fail, step}. A step returns null on success, else the exit code from S.fail.
+// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, logLine, fail, step}. A step returns null on success, else the exit code from S.fail.
 function prepStep(S) {
   const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
@@ -119,14 +119,18 @@ async function verifyStep(S) {
   S.step('verify');
   let ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
-  const errs = ver.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
+  const errLines = v => v.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
+  const errs = errLines(ver);
+  S.logLine({ kind: 'verify', attempt: 1, ok: false, errors: errs.slice(0, 20), at: Date.now() });
   const b = blame(errs), tail = '\n' + errs.join('\n');
   const [w2, d2] = await Promise.all([b.writer ? S.ask('writer', S.wPrompt + tail) : { ok: true }, b.drafter ? S.ask('drafter', S.dPrompt + tail) : { ok: true }]);
   if (!w2.ok) return S.fail('write', why(w2));
   if (!d2.ok) return S.fail('draft', why(d2));
   S.step('verify');
   ver = S.curate('verify', '--run', S.id);
-  return ver.code === 0 ? null : S.fail('verify', why(ver));
+  if (ver.code === 0) return null;
+  S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: errLines(ver).slice(0, 20), at: Date.now() });
+  return S.fail('verify', why(ver));
 }
 
 // Noise-only run: nothing to extract or write; validate and verify the empty result.
@@ -164,8 +168,11 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     const timedOut = r.error?.code === 'ETIMEDOUT';
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
+  const logLine = obj => { // one roles.jsonl line; a log failure never fails the run
+    try { appendFileSync(join(S.runDir, 'roles.jsonl'), JSON.stringify(obj) + '\n'); } catch {}
+  };
   const S = {
-    project, cacheDir, bank, manual, skipSession, runDir: null,
+    project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
     fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     reads: k => batchTranscripts({ runDir: S.runDir, bank, project, k }),
@@ -176,12 +183,10 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads });
+      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
       const at = Date.now();
       called = true;
-      try { // one line per role call; a log failure never fails the run
-        appendFileSync(join(S.runDir, 'roles.jsonl'), JSON.stringify({ role, attempt, step: currentStep, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }) + '\n');
-      } catch {}
+      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call
       cost[role] += typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;
