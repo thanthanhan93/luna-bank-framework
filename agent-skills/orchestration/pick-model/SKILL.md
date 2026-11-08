@@ -11,7 +11,7 @@ Set `model` on every Agent call. Find the task row, then read the model for your
 | L | design trade-offs; approach selection (`thinker`); plan review (`reviewer`); read-only bug diagnosis (`researcher`) | opus | `glm-5p3`, `gpt-5.6-terra` | `role-strong` |
 | XL | design trade-offs nobody else can settle; only on explicit user request | opus | `claude-opus-5-5`, `gpt-5.6-sol` | `role-specialist` |
 
-Effort: on Claude Code, pass `effort: medium` on the Agent call for plan or proposal writing (`writing-plans`) and its revise call, and for every review call (`reviewer`: plan, code, doc); omit `effort` on every other call. On opencode and 9router set no effort (opencode has no `medium` variant on these models, 9router has no effort field).
+Effort: on Claude Code, pass `effort: medium` on the Agent call for plan or proposal writing (`writing-plans`) and its revise call, and for every review call (`reviewer`: plan, code, doc); omit `effort` on every other call. On opencode, give the same calls the `#medium` variant on a 9router ref (`9router/<group>#medium`; the four `role-*` groups accept `low|medium|high`); a ref with no `medium` variant (`jet-executor/glm-5p3*`: `low|high|max`) gets none. 9router itself has no effort field.
 
 Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model` field taking bare aliases = Claude Code.
 opencode column: refs are `jet-planner/<model>` or `jet-executor/<model>`; prefix is budget-bound, not role-bound (`gpt-5.6-terra`, `claude-opus-5-5`, `gpt-5.6-sol` exist only under `jet-planner`, the rest under both). Default S/M = `glm-5p3-flash`, default L = `glm-5p3`. Verified 2026-10-27 (opencode models lookup).
