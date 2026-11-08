@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, chmodSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inRoot } from './roots.mjs';
@@ -31,6 +31,21 @@ test('gitMs and gitLongMs read their env, else 2000 and 60000', async () => {
     process.env.BANK_GIT_LONG_TIMEOUT_MS = '30000';
     assert.equal(gitMs(), 1500);
     assert.equal(gitLongMs(), 30000);
+  } finally {
+    if (prevShort === undefined) delete process.env.BANK_GIT_TIMEOUT_MS; else process.env.BANK_GIT_TIMEOUT_MS = prevShort;
+    if (prevLong === undefined) delete process.env.BANK_GIT_LONG_TIMEOUT_MS; else process.env.BANK_GIT_LONG_TIMEOUT_MS = prevLong;
+  }
+});
+
+test('gitMs and gitLongMs: fraction and negative env fall back to 2000 and 60000', async () => {
+  const { gitMs, gitLongMs } = await import('./git.mjs');
+  const prevShort = process.env.BANK_GIT_TIMEOUT_MS;
+  const prevLong = process.env.BANK_GIT_LONG_TIMEOUT_MS;
+  try {
+    process.env.BANK_GIT_TIMEOUT_MS = '2.5';
+    process.env.BANK_GIT_LONG_TIMEOUT_MS = '-1';
+    assert.equal(gitMs(), 2000);
+    assert.equal(gitLongMs(), 60000);
   } finally {
     if (prevShort === undefined) delete process.env.BANK_GIT_TIMEOUT_MS; else process.env.BANK_GIT_TIMEOUT_MS = prevShort;
     if (prevLong === undefined) delete process.env.BANK_GIT_LONG_TIMEOUT_MS; else process.env.BANK_GIT_LONG_TIMEOUT_MS = prevLong;
@@ -69,4 +84,22 @@ test('mdsDeep: unreadable subdir throws by default, is skipped with soft', { ski
     assert.throws(() => mdsDeep(r), { code: 'EACCES' });
     assert.deepEqual(mdsDeep(r, { soft: true }), ['ok.md']);
   } finally { chmodSync(join(r, 'locked'), 0o755); }
+});
+
+test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
+  const src = new URL('./roots.mjs', import.meta.url).pathname;
+  const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.BANK))`;
+  const bankOf = (home, mb) => {
+    const env = { ...process.env, HOME: home };
+    delete env.MEMORY_BANK;
+    if (mb) env.MEMORY_BANK = mb;
+    return spawnSync('node', ['-e', code], { env, encoding: 'utf8' }).stdout;
+  };
+  const linked = tmp(), target = tmp();
+  mkdirSync(join(linked, '.config', 'luna-bank'), { recursive: true });
+  symlinkSync(target, join(linked, '.config', 'luna-bank', 'bank'));
+  assert.equal(bankOf(linked, '/x/mb'), '/x/mb');
+  assert.equal(bankOf(linked), realpathSync(target));
+  const empty = tmp();
+  assert.equal(bankOf(empty), join(realpathSync(empty), 'bank'));
 });

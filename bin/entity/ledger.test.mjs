@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { mkbank, put } from '../testkit.mjs';
 
 // Fixtures: one valid example per producer shape.
@@ -268,6 +269,30 @@ test(`sliceFor: bounded to SLICE_MAX bytes, whole lines, newest first (SLICE_DAY
 test('sliceFor: empty or all-old ledger -> header line only', () => {
   assert.equal(sliceFor([], 'rule', NOW), header('rule') + '\n');
   assert.equal(sliceFor([noteSkip({ date: '2026-01-01' })], 'note', NOW), header('note') + '\n');
+});
+
+test('sliceFor: BANK_SLICE_DAYS shrinks the cutoff and the header; SLICE_DAYS stays the file default', () => {
+  const ds = [noteSkip({ target: 'p/note-a', date: '2026-10-29' }), noteSkip({ target: 'p/note-b', date: '2026-10-28' })];
+  const plain = sliceFor(ds, 'note', NOW);
+  assert.equal(plain.split('\n')[0], header('note'));
+  assert.ok(plain.includes('p/note-a') && plain.includes('p/note-b'));
+  const prev = process.env.BANK_SLICE_DAYS;
+  process.env.BANK_SLICE_DAYS = '1';
+  try {
+    const out = sliceFor(ds, 'note', NOW);
+    assert.equal(out.split('\n')[0], '# decisions (layer=note, last 1 days, newest first; one line each)');
+    assert.ok(out.includes('p/note-a'));
+    assert.ok(!out.includes('p/note-b'));
+  } finally {
+    if (prev === undefined) delete process.env.BANK_SLICE_DAYS; else process.env.BANK_SLICE_DAYS = prev;
+  }
+});
+
+test('SLICE_DAYS pin ignores env: it keeps the file default while the live header follows env', () => {
+  const href = new URL('./ledger.mjs', import.meta.url).href;
+  const code = `import(${JSON.stringify(href)}).then(m => console.log(JSON.stringify([m.SLICE_DAYS, m.sliceFor([], 'note', new Date()).split('\\n')[0]])))`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_SLICE_DAYS: '1' }, encoding: 'utf8' });
+  assert.equal(r.stdout, '[90,"# decisions (layer=note, last 1 days, newest first; one line each)"]\n');
 });
 
 // ---- skill layer ----

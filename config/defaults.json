@@ -1,0 +1,44 @@
+{
+ "context": {
+  "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
+  "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" }
+ },
+ "timeouts": {
+  "git_ms": { "default": 2000, "env": "BANK_GIT_TIMEOUT_MS" },
+  "git_long_ms": { "default": 60000, "env": "BANK_GIT_LONG_TIMEOUT_MS" },
+  "gh_ms": { "default": 5000, "env": "BANK_GH_TIMEOUT_MS" },
+  "opencode_ms": { "default": 10000, "env": "BANK_OPENCODE_TIMEOUT_MS" },
+  "grep_ms": { "default": 10000, "env": "BANK_GREP_TIMEOUT_MS" },
+  "embed_budget_ms": { "default": 5000, "env": "BANK_EMBED_BUDGET_MS" },
+  "embed_index_ms": { "default": 120000, "env": "BANK_EMBED_INDEX_TIMEOUT_MS" },
+  "guard_dispatch_ms": { "default": 4000, "env": "BANK_GUARD_DISPATCH_TIMEOUT_MS" },
+  "guard_check_ms": { "default": 2000, "env": "BANK_GUARD_CHECK_TIMEOUT_MS" },
+  "adapter_ms": { "default": 5000, "env": "BANK_ADAPTER_TIMEOUT_MS" },
+  "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
+  "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
+  "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
+  "curate_poll_ms": { "default": 5000, "env": "BANK_CURATE_POLL_MS" },
+  "router_ping_ms": { "default": 2000, "env": "BANK_ROUTER_PING_MS" },
+  "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },
+  "curate_extractor_ms": { "default": 300000, "env": "BANK_CURATE_EXTRACTOR_TIMEOUT_MS" },
+  "curate_writer_ms": { "default": 600000, "env": "BANK_CURATE_WRITER_TIMEOUT_MS" },
+  "curate_drafter_ms": { "default": 600000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
+  "curate_cli_ms": { "default": 300000, "env": "BANK_CURATE_CLI_TIMEOUT_MS" }
+ },
+ "windows": {
+  "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },
+  "log_fresh_ms": { "default": 2700000, "env": "BANK_LOG_FRESH_MS" },
+  "transcript_fresh_ms": { "default": 3600000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
+  "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
+  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" }
+ },
+ "paths": {
+  "memory_bank": { "default": "", "env": "MEMORY_BANK" },
+  "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },
+  "embed_model": { "default": "bge-m3", "env": "BANK_EMBED_MODEL" },
+  "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
+  "dump_events_dir": { "default": "", "env": "BANK_DUMP_EVENTS" },
+  "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
+  "trash_dir": { "default": "", "env": "BANK_TRASH" }
+ }
+}

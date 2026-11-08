@@ -5,7 +5,7 @@
 //   `detail` is the guard's own words and must not carry the fact value (the dispatcher records it).
 // check.mjs runs in a child node process (real timeout, isolation, fresh module load per run); the event goes in on stdin, the result comes back as one JSON line on fd 3, stdout and stderr are discarded.
 // decide never rejects. `error` is one of: bad-regex:<key>, no-fact-reading, load: <msg>, no-export, throw: <msg>, bad-return, timeout, exit:<n>, no-result, spawn.
-// Timeout is BANK_GUARD_CHECK_TIMEOUT_MS (default 2000); on timeout the whole process group is killed and the guard fails open (fire false, error recorded).
+// Timeout is key `timeouts.guard_check_ms` in config/defaults.json (env BANK_GUARD_CHECK_TIMEOUT_MS); on timeout the whole process group is killed and the guard fails open (fire false, error recorded).
 // Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event[, env]}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -13,10 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHECK_FILE } from '../entity/guard.mjs';
 import { hasMatch, matchError, matchGuard } from '../entity/guard-match.mjs';
+import { cfg } from '../infra/config.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { one, readJson } from '../infra/util.mjs';
 
-export const checkTimeoutMs = () => Number(process.env.BANK_GUARD_CHECK_TIMEOUT_MS) || 2000;
+export const checkTimeoutMs = () => cfg('timeouts.guard_check_ms');
 
 const RUNNER = `
 import fs from 'node:fs';

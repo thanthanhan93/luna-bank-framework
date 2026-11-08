@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { BANK } from '../../infra/roots.mjs';
-import { envMs } from '../../infra/env.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { gitMs } from '../../infra/git.mjs';
 import { cwdOf } from '../../entity/log.mjs';
 import { STUB_MARK } from '../../entity/stub.mjs';
@@ -13,7 +13,7 @@ import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
-const grepMs = () => envMs('BANK_GREP_TIMEOUT_MS', 10000);
+const grepMs = () => cfg('timeouts.grep_ms');
 
 // Expand ~ in path
 function expandHome(p) {

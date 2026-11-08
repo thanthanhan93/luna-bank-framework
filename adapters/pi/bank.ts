@@ -2,7 +2,7 @@
 // `node bin/bank.mjs <subcommand>` per event, never importing bank code. Erasable-syntax TS only:
 // type imports + annotations (no enums/namespaces); pi loads this from ~/.pi/agent/extensions/.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,22 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 // dirnames up is the checkout root, home of bin/bank.mjs.
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
-function timeoutMs(): number { return Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000; }
+type AdapterCfg = { adapterMs: number; warnTokens: number };
+let cachedCfg: AdapterCfg | null | undefined;
+function adapterCfg(): AdapterCfg | null {
+  if (cachedCfg !== undefined) return cachedCfg;
+  try {
+    const raw = JSON.parse(readFileSync(join(ROOT, 'config', 'defaults.json'), 'utf8'));
+    const adapterMs = raw?.timeouts?.adapter_ms?.default;
+    const warnTokens = raw?.context?.warn_tokens?.default;
+    if (typeof adapterMs !== 'number' || typeof warnTokens !== 'number') throw new Error('missing adapter_ms or warn_tokens');
+    return (cachedCfg = { adapterMs, warnTokens });
+  } catch (e) {
+    console.error('bank: config:', e instanceof Error ? e.message : e);
+    return (cachedCfg = null);
+  }
+}
+function timeoutMs(cfg: AdapterCfg): number { return Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || cfg.adapterMs; }
 // `context rules` prints bin/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
 const NO_BANK_PREFIX = 'bank: no bank at ';
 
@@ -96,15 +111,17 @@ let hostExec: PiExec | null = null;
 // does not expose, so those calls always use child_process. `context` exits 0 and may print nothing.
 // Any error: log, return ''.
 export async function bank(args: string[], opts?: { input?: object; cwd?: string }): Promise<string> {
+  const cfg = adapterCfg();
+  if (!cfg) return '';
   if (hostExec && opts?.input === undefined) {
     try {
-      const r = await hostExec('node', [SCRIPT, ...args], { timeout: timeoutMs(), ...(opts?.cwd ? { cwd: opts.cwd } : {}) });
+      const r = await hostExec('node', [SCRIPT, ...args], { timeout: timeoutMs(cfg), ...(opts?.cwd ? { cwd: opts.cwd } : {}) });
       if (r.code !== undefined && r.code !== 0) throw new Error(`exit ${r.code}`);
       return (r.stdout ?? '').trim();
     } catch (e) { console.error('bank:', e instanceof Error ? e.message : e); return ''; }
   }
   return new Promise(ok => {
-    const c = execFile('node', [SCRIPT, ...args], { cwd: opts?.cwd, encoding: 'utf8', timeout: timeoutMs() }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
+    const c = execFile('node', [SCRIPT, ...args], { cwd: opts?.cwd, encoding: 'utf8', timeout: timeoutMs(cfg) }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
     c.stdin.on('error', () => {});
     c.stdin.end(opts?.input === undefined ? '' : JSON.stringify(opts.input));
   });
@@ -112,6 +129,7 @@ export async function bank(args: string[], opts?: { input?: object; cwd?: string
 
 // Fire-and-forget spawn, detached, stdin JSON, unref() (log-stub pattern; used by the session-end task).
 export function detached(args: string[], input: object): void {
+  if (!adapterCfg()) return;
   try {
     const c = spawn('node', [SCRIPT, ...args], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
     c.on('error', err => console.error('bank:', err.message));
@@ -140,7 +158,6 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-check warning; rides the system prompt until compaction clears it
-  const CTX_WARN = 185000; // mirrors CTX_WARN in bin/feature/context-check.mjs (process boundary: no import); the guard owns the message, this only gates the call
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
@@ -174,8 +191,11 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
     const sid = ctx.sessionManager.getSessionId();
     if (guards.has(sid)) return;
+    const cfg = adapterCfg();
+    if (!cfg) return;
+    const warnThreshold = Number(process.env.BANK_CTX_WARN_TOKENS) || cfg.warnTokens;
     const tokens = ctx.getContextUsage?.()?.tokens;
-    if (typeof tokens !== 'number' || tokens < CTX_WARN) return;
+    if (typeof tokens !== 'number' || tokens < warnThreshold) return;
     const out = await bankFn(['context-check'], { input: { hook_event_name: 'pi', session_id: sid, tokens } });
     let reply: { hookSpecificOutput?: { additionalContext?: string } };
     try { reply = JSON.parse(out); } catch { return; }

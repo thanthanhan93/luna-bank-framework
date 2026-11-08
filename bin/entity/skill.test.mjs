@@ -36,6 +36,26 @@ test('skillsHome: CLAUDE_CONFIG_DIR wins, else home/.claude/skills', () => {
   assert.equal(skillsHome({ CLAUDE_CONFIG_DIR: '' }, '/h'), '/h/.claude/skills');
 });
 
+test('skillsHome and readSkillOverrides: the injected env decides, process.env CLAUDE_CONFIG_DIR is ignored', () => {
+  const prev = process.env.CLAUDE_CONFIG_DIR, home = tmp(), cwd = tmp();
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ skillOverrides: { h: 'off' } }));
+  process.env.CLAUDE_CONFIG_DIR = '/sentinel';
+  try {
+    assert.equal(skillsHome({}, '/h'), '/h/.claude/skills');
+    assert.equal(skillsHome({ CLAUDE_CONFIG_DIR: '/x/cfg' }, '/h'), '/x/cfg/skills');
+    assert.deepEqual(readSkillOverrides({}, home, cwd), { h: 'off' });
+  } finally {
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
+  }
+});
+
+test('readSkillOverrides: CLAUDE_CONFIG_DIR in the injected env is the user settings dir', () => {
+  const d = tmp();
+  writeFileSync(join(d, 'settings.json'), JSON.stringify({ skillOverrides: { z: 'off' } }));
+  assert.deepEqual(readSkillOverrides({ CLAUDE_CONFIG_DIR: d }, tmp(), tmp()), { z: 'off' });
+});
+
 test('path joins: skillsRoot, skillsDir, skillFile, skillRel', () => {
   assert.equal(skillsRoot('/b'), '/b/skills');
   assert.equal(skillsDir('p', '/b'), '/b/skills/p');
@@ -217,7 +237,7 @@ test('readSkillOverrides reports a malformed settings file on stderr and skips i
   writeFileSync(file, '{not json');
   const orig = process.stderr.write;
   let captured = '';
-  process.stderr.write = (s, ...r) => { captured += String(s); return true; };
+  process.stderr.write = (s, ..._r) => { captured += String(s); return true; };
   let out;
   try { out = readSkillOverrides({}, home, cwd); } finally { process.stderr.write = orig; }
   assert.deepEqual(out, {});

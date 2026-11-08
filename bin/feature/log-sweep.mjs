@@ -2,9 +2,9 @@
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, statSync, unlinkSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
-import { envMs } from '../infra/env.mjs';
+import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
-import { TRANSCRIPT_FRESH, CLOSED_TOLERANCE } from '../entity/log-list.mjs';
+import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
@@ -14,13 +14,13 @@ import * as piSource from '../source/pi.mjs';
 // A session needs a record when its transcript is idle (mtime only serves this gate) and it has no record yet, or its record was closed
 // before the last transcript RECORD timestamp (never mtime: real transcripts end with timestamp-less lines). rec = { closedMs } | null.
 export function eligible(mtimeMs, lastRecordTs, rec, now) {
-  if (now - mtimeMs < TRANSCRIPT_FRESH) return false;
+  if (now - mtimeMs < cfg('windows.transcript_fresh_ms')) return false;
   if (rec === null) return true;
   return rec.closedMs + CLOSED_TOLERANCE < lastRecordTs;
 }
 
-export const SWEEP_DAYS = 7, SWEEP_CAP = 20, SEEN_MAX = 2000, LOCK_STALE_MS = 10 * 60 * 1000;
-// Env overrides (tests and tuning): BANK_SWEEP_DAYS, BANK_SWEEP_CAP, BANK_SWEEP_LOCK_STALE_MS.
+export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), SEEN_MAX = 2000, LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
+// The three pins are the file defaults; live values are cfg(...) per call (env: BANK_SWEEP_DAYS, BANK_SWEEP_CAP, BANK_SWEEP_LOCK_STALE_MS).
 
 // stub id -> { closedMs } over every work/<p>/log stub; same id in two projects: larger closedMs wins (0 when the stub has no closed:).
 export function indexStubs(bank = BANK) {
@@ -66,7 +66,7 @@ export function markSeen(entries, bank = BANK) {
 
 // Takes the lock file (flag wx); a lock older than the stale limit is replaced. Returns the lock path, or '' when held or unwritable.
 function takeLock(bank, now) {
-  const lock = lockFile(bank), stale = envMs('BANK_SWEEP_LOCK_STALE_MS', LOCK_STALE_MS);
+  const lock = lockFile(bank), stale = cfg('timeouts.sweep_lock_stale_ms');
   try { ensureCache(bank); } catch { return ''; }
   for (let i = 0; i < 2; i++) {
     try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); return lock; } catch (e) {
@@ -87,12 +87,12 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!isDir(bank)) return res;
     lock = takeLock(bank, now);
     if (!lock) return res;
-    const since = now - envMs('BANK_SWEEP_DAYS', SWEEP_DAYS) * 864e5, seen = readSeen(bank), index = indexStubs(bank);
+    const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank);
     const todo = sources
       .flatMap(src => src.list(since).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.src.idOf(c.session_id)) ?? null, now))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
-      .slice(0, envMs('BANK_SWEEP_CAP', SWEEP_CAP));
+      .slice(0, cfg('windows.sweep_cap_sessions'));
     const noRecord = [];
     for (const c of todo) {
       res.scanned++;

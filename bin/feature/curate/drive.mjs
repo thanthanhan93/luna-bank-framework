@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { project as cwdProject } from '../../infra/git.mjs';
 import { dirs } from '../../infra/fs.mjs';
-import { envMs } from '../../infra/env.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { logs } from '../../entity/log-list.mjs';
@@ -49,7 +49,7 @@ async function waitFor(found, st, capMs, pollMs) {
   }
 }
 
-export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = envMs('BANK_CURATE_START_MS', 30000), pollMs = envMs('BANK_CURATE_POLL_MS', 5000) } = {}) {
+export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = cfg('timeouts.curate_start_ms'), pollMs = cfg('timeouts.curate_poll_ms') } = {}) {
   const all = o.all === true;
   const explicit = typeof o.project === 'string';
   const project = explicit ? o.project : cwdProject();
@@ -117,7 +117,7 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
 }
 
 // exit 0 ready (or reviewed), 1 failed, 2 running, 3 unknown run. --wait polls and returns after STATUS_WAIT_MAX_MS at most.
-export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = envMs('BANK_CURATE_POLL_MS', 5000), maxMs = STATUS_WAIT_MAX_MS } = {}) {
+export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = STATUS_WAIT_MAX_MS } = {}) {
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
     console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait]`);

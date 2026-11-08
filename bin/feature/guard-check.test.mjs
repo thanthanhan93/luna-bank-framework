@@ -34,6 +34,18 @@ test('checkTimeoutMs: env override wins, default 2000', () => {
   }
 });
 
+test('checkTimeoutMs: negative and fractional env fall back to 2000', () => {
+  const old = process.env.BANK_GUARD_CHECK_TIMEOUT_MS;
+  try {
+    process.env.BANK_GUARD_CHECK_TIMEOUT_MS = '-5';
+    assert.equal(checkTimeoutMs(), 2000);
+    process.env.BANK_GUARD_CHECK_TIMEOUT_MS = '2.5';
+    assert.equal(checkTimeoutMs(), 2000);
+  } finally {
+    if (old === undefined) delete process.env.BANK_GUARD_CHECK_TIMEOUT_MS; else process.env.BANK_GUARD_CHECK_TIMEOUT_MS = old;
+  }
+});
+
 test('decide: match only, hit fires, miss does not, check.mjs not run on a miss', async () => {
   const g = mk({ 'match-command': '^git push' });
   assert.deepEqual(await decide(g, BASH('git push origin'), T), { fire: true });

@@ -5,9 +5,11 @@ import * as log from '../entity/log.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { eligible, SWEEP_DAYS, SWEEP_CAP, SEEN_MAX, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
+import { DAY_MS } from '../infra/config.mjs';
+import { eligible, SWEEP_DAYS, SWEEP_CAP, SEEN_MAX, LOCK_STALE_MS, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
 
 const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10); // T = last record timestamp
+const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };
 
 test('log-list exports the sweep thresholds, log exports closedMs', () => {
   assert.equal(logList.TRANSCRIPT_FRESH, 60 * 60 * 1000);
@@ -129,6 +131,38 @@ test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is 
   assert.equal(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }).wrote, 1);
   assert.equal(existsSync(lock), false);
   assert.deepEqual(sweep({ bank: join(b, 'nope'), now: NOW2, writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
+});
+
+test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
+  assert.equal(eligible(NOW - 2 * H, T, null, NOW), true);
+  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(3 * H), () => assert.equal(eligible(NOW - 2 * H, T, null, NOW), false));
+  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
+});
+
+test('sweep: BANK_SWEEP_LOCK_STALE_MS sets the stale decision', () => {
+  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
+  mkdirSync(join(b, '.cache'), { recursive: true });
+  writeFileSync(lock, '1');
+  const old = (Date.now() - 120e3) / 1000; utimesSync(lock, old, old);
+  assert.deepEqual(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
+  assert.equal(existsSync(lock), true, 'default stale limit keeps the lock');
+  withEnv('BANK_SWEEP_LOCK_STALE_MS', '60000', () => assert.equal(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }).wrote, 1));
+  assert.equal(existsSync(lock), false);
+});
+
+test('sweep: BANK_SWEEP_DAYS and BANK_SWEEP_CAP reach the call site', () => {
+  const src = fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1000 }]);
+  withEnv('BANK_SWEEP_DAYS', '3', () => sweep({ bank: tmp(), now: NOW2, writer: mkWriter(), sources: [src] }));
+  assert.equal(src.since, NOW2 - 3 * DAY_MS);
+  const items = Array.from({ length: 25 }, (_, i) => ({ session_id: `s${String(i).padStart(7, '0')}`, mtimeMs: IDLE - i * 1000, lastRecordTs: IDLE - i * 1000 - 1 }));
+  withEnv('BANK_SWEEP_CAP', '3', () => assert.equal(sweep({ bank: tmp(), now: NOW2, writer: mkWriter(), sources: [fakeSource(items)] }).scanned, 3));
+});
+
+test('sweep pins ignore env: SWEEP_DAYS, SWEEP_CAP, LOCK_STALE_MS keep the file default', () => {
+  const href = new URL('./log-sweep.mjs', import.meta.url).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import('${href}').then(m => console.log(JSON.stringify([m.SWEEP_DAYS, m.SWEEP_CAP, m.LOCK_STALE_MS])))`], { env: { ...process.env, BANK_SWEEP_DAYS: '3', BANK_SWEEP_CAP: '3', BANK_SWEEP_LOCK_STALE_MS: '1000' }, encoding: 'utf8' });
+  assert.equal(r.stdout, '[7,20,600000]\n', r.stderr);
+  assert.equal(LOCK_STALE_MS, 600000);
 });
 
 // ---- CLI: bank.mjs log-sweep ----

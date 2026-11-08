@@ -2,17 +2,30 @@
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt. A child (worker) session, or a session in a process marked by `dispatched()` (Orca dispatch), gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+const CONFIG_PATH = fileURLToPath(new URL('../../config/defaults.json', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+let cachedMs;
+const adapterMs = () => {
+  if (cachedMs !== undefined) return cachedMs;
+  try {
+    const ms = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))?.timeouts?.adapter_ms?.default;
+    if (typeof ms !== 'number') throw new Error('missing adapter_ms');
+    return (cachedMs = ms);
+  } catch (e) {
+    console.error('bank: config:', e instanceof Error ? e.message : e);
+    return (cachedMs = null);
+  }
+};
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 // `context rules` prints bank/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
 const NO_BANK_PREFIX = 'bank: no bank at ';
 const dispatched = () => process.env.BANK_DISPATCH === '1'; // Orca-dispatched session marker, set with `opencode --standalone`; read per call so tests can set it
-const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+const bank = (cwd, input, ...a) => { const ms = adapterMs(); if (ms === null) return Promise.resolve(''); return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || ms }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); }); };
 
 // BANK_DUMP_EVENTS=<dir>: write every hook input, stream event and session.get reply this adapter sees to <dir>/<n>-<kind>.json,
 // so adapters/opencode/bank.test.mjs can replay recorded events instead of hand-built payloads. Off when unset; a write error never reaches opencode.
@@ -38,7 +51,7 @@ const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.resul
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
   // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are not swept: its source has no list().)
-  try {
+  if (adapterMs() !== null) try {
     const c = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
     c.on('error', e => console.error('bank: log-sweep:', e.message));
     c.unref();
@@ -66,13 +79,13 @@ async function setup(ctx) {
     if (t === undefined) {
       const { dir: cwd, child } = await session(e.sessionID), worker = child; // failed lookup: child false, full set, uncached, retried
       // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
-      if (cwd && sessions.has(e.sessionID)) try {
+      if (cwd && sessions.has(e.sessionID) && adapterMs() !== null) try {
         const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
       // Per session start: detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
-      if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID)) {
+      if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID) && adapterMs() !== null) {
         bgStarted.add(e.sessionID);
         try {
           const c = spawn('node', [SCRIPT, 'curate-bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
@@ -168,6 +181,7 @@ async function setup(ctx) {
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {
+    if (adapterMs() === null) return;
     try {
       const s = await session(sid);
       if (s.child) return;
@@ -189,7 +203,7 @@ async function setup(ctx) {
     if (!sid) continue;
     dump('event.' + e.type, e);
     // Context guard: keep the last step's context size; check once per turn (like Claude's UserPromptSubmit), not per step.
-    // CTX_WARN in bin/feature/context-check.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
+    // context.warn_tokens in bin/feature/context-check.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;

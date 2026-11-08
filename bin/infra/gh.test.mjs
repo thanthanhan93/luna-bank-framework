@@ -37,6 +37,23 @@ const call = (fn, args, { path, env = {} }) => {
   return JSON.parse(r.stdout);
 };
 
+test('ghMs: default 5000, env wins, fraction and negative fall back', async () => {
+  const { ghMs } = await import(GH);
+  const prev = process.env.BANK_GH_TIMEOUT_MS;
+  try {
+    delete process.env.BANK_GH_TIMEOUT_MS;
+    assert.equal(ghMs(), 5000);
+    process.env.BANK_GH_TIMEOUT_MS = '250';
+    assert.equal(ghMs(), 250);
+    process.env.BANK_GH_TIMEOUT_MS = '2.5';
+    assert.equal(ghMs(), 5000);
+    process.env.BANK_GH_TIMEOUT_MS = '-4';
+    assert.equal(ghMs(), 5000);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_GH_TIMEOUT_MS; else process.env.BANK_GH_TIMEOUT_MS = prev;
+  }
+});
+
 const OK = '[{"number":7,"state":"MERGED","baseRefName":"main","mergedAt":"2026-11-07T10:00:00Z"}]';
 
 test('prsByHead: parses the json, passes branch, runs in cwd', () => {

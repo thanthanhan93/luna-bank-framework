@@ -57,7 +57,7 @@ curate/decisions.jsonl                    # /curate decision ledger: user declin
 
 `recent [--days N | --file <path>]`: read-only timeline of session logs across projects, newest open time first: open time, close time (`curated, no close time` for a curated log without `closed:`, else `open <age since last edit>`), slug, and the Intent of the backlog item the log names; stubs, curate state and git commits are not listed. With `--file <path>` it reads stubs instead: one line per session of the current project that modified or read the path, modified and narrow sessions first, at most 8, each with its why; a relative path resolves against the current directory (`$PWD` when it names the same directory), then to the repo-relative form; stubs are still not listed in plain `recent`.
 Default 2 days, current project first.
-No committed INDEX and no config file: the INDEX is computed at load; budgets are constants in `bin/feature/context.mjs` (`INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `RULES_WARN`, `SKILLS_DESC_WARN`, `CONTEXT_WARN`) and `bin/infra/roots.mjs` (`OUT_MAX`).
+No committed INDEX and no user config file: the INDEX is computed at load; budgets are constants in `bin/feature/context.mjs` (`INDEX_MAX`, `SKILLS_MAX`, `OUT_WARN`, `RULES_WARN`, `SKILLS_DESC_WARN`, `CONTEXT_WARN`) and `bin/infra/roots.mjs` (`OUT_MAX`), while tunable thresholds, timeouts, time windows and default paths/hosts/models live in `config/defaults.json` (overridable by env, read through `bin/infra/config.mjs`).
 
 ## Layers
 

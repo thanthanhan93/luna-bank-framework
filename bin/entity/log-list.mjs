@@ -9,9 +9,9 @@ import { ageText, day, clock } from '../infra/time.mjs';
 import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise, stubTranscript } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
+import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 
-const LOG_FRESH = 45 * 60 * 1000;
-export const TRANSCRIPT_FRESH = 60 * 60 * 1000; // a transcript touched more recently than this is a live session (also the sweep idle gate)
+export const TRANSCRIPT_FRESH = cfgDefault('windows.transcript_fresh_ms'); // a transcript touched more recently than this is a live session (also the sweep idle gate)
 export const CLOSED_TOLERANCE = 5000; // mtime slack after closed: before a log counts as edited since close (also the sweep reopen margin)
 
 const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
@@ -20,7 +20,7 @@ export function logs(proj) {
   return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(f => isStub(f) && !stubNoise(load2(join(dir, f)))).length }; // noise stubs (nothing to curate) are not counted
 }
 
-// Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < LOG_FRESH, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
+// Freshness of a log/stub, used by `curate prep`: fresh = open session (mtime < windows.log_fresh_ms, not closed); liveTr = stub of a session whose transcript is still moving. null when unreadable.
 export function logState(fullPath, f, p, now = Date.now()) {
   let st; try { st = statSync(fullPath); } catch { return null; }
   const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
@@ -29,9 +29,9 @@ export function logState(fullPath, f, p, now = Date.now()) {
   if (isStub(f) && !isClosed) {
     const { value: tr, path: x } = stubTranscript(p?.raw);
     let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
-    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
+    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < cfg('windows.transcript_fresh_ms');
   }
-  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
+  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < cfg('windows.log_fresh_ms'), liveTr };
 }
 
 export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
@@ -47,10 +47,10 @@ export function settledLogDates(proj, now = Date.now(), held = new Set()) {
   }).map(logDate).sort();
 }
 
-const DAY = 864e5, INTENT_CLIP = 100;
+const INTENT_CLIP = 100;
 // Per project, the logs and stubs in the last `days` days (window: close time of a closed log or stub, else its file mtime), newest open time first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).
 export function recentData(days) {
-  const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
+  const since = Date.now() - days * DAY_MS, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
   for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
     const file = join(BANK, 'work', p, 'log', f);
     const ft = load2(file), stub = isStub(f), closed = closedMs(ft);

@@ -42,7 +42,7 @@ Format owner: `protocol/guard.md` (frontmatter schema, body). The engine reads: 
 - **Cross-CLI:** one declaration. The canonical event payload and reply are Claude Code hook JSON with normalised tool names (opencode `shell` is `Bash`); adapters translate.
 - **Dispatcher:** one bank-owned dispatcher per event reads declarations at run time. Adding or removing a guard edits no harness config.
   - It exits without writing only when no guard is declared for the event on the running CLI; otherwise it appends its line. A prefilter miss counts as a run, not a fire.
-  - Own timeout below the adapter's (opencode `BANK_ADAPTER_TIMEOUT_MS`, `adapters/opencode/bank.js:13`, has an env override; pi reads the same `BANK_ADAPTER_TIMEOUT_MS` through `timeoutMs()` in `adapters/pi/bank.ts`).
+  - Own timeout below the adapter's (`timeouts.adapter_ms` in `config/defaults.json`, default 5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`, read by both `adapters/opencode/bank.js` and `adapters/pi/bank.ts`).
   - Timeout, unreadable declaration and unresolved project fail open and are recorded.
   - A dispatcher that cannot start writes nothing, so it is detected by absence: no dispatcher line in a session whose events had guards for that session's CLI.
   - Built coverage is narrower: `bank check` (`dispatcherAbsence`, `bin/feature/check.mjs:78`) checks only guards whose `event` includes `before-tool`, against closed sessions since the guard's `created` date that have no signal file. There is no session-start report. Other events are not checked for absence.
@@ -121,7 +121,7 @@ Only `block` and `inject` exist; the rest were removed.
 ## Planning
 
 Built in this branch: the dispatcher per event (`bin/feature/guard-dispatch.mjs`); the cell map and lint (`bin/entity/guard.mjs`, `bin/entity/guard-lint.mjs`); the adapters; `bank guard list|show`; `bank check` lint of `GUARD.md` (`bin/feature/check.mjs`); the `check.mjs` contract (`bin/feature/guard-check.mjs:2`); the guards entry in `LAYERS` (`bin/entity/layers.mjs:11`: `{ dir: 'guards' }`, no `context` subcommand and no per-file lint, so `bank check` lints guards by folder).
-Numbers set in code: check timeout default 2000 ms (`bin/feature/guard-check.mjs:19`, env `BANK_GUARD_CHECK_TIMEOUT_MS`); dispatch deadline default 4000 ms (`bin/feature/guard-limits.mjs:7`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`); guard body cap `GUARD_BODY_MAX` 2000 chars (`bin/entity/guard.mjs:20`, linted by `bank check`).
+Numbers set in `config/defaults.json` and code: check timeout `timeouts.guard_check_ms` default 2000 ms (`bin/feature/guard-check.mjs:20`, env `BANK_GUARD_CHECK_TIMEOUT_MS`); dispatch deadline `timeouts.guard_dispatch_ms` default 4000 ms (`bin/feature/guard-limits.mjs:7`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`); the five `guard run` hooks in `hooks/hooks.json` have `timeout` 5 s matching `timeouts.adapter_ms` (pinned by `bin/infra/config.test.mjs`); guard body cap `GUARD_BODY_MAX` 2000 chars (`bin/entity/guard.mjs:20`, linted by `bank check`).
 
 Still open:
 

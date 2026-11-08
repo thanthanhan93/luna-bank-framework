@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -263,3 +263,33 @@ test('bin/infra/roots.mjs exports NO_BANK matching CLI missing-bank output and c
 });
 
 
+
+const brokenFw = fileText => {
+  const fw = tmp();
+  cpSync(join(REPO_ROOT, 'bin'), join(fw, 'bin'), { recursive: true });
+  if (fileText !== undefined) { mkdirSync(join(fw, 'config')); writeFileSync(join(fw, 'config/defaults.json'), fileText); }
+  return fw;
+};
+const brokenCtx = fw => spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'rules'], { env: { ...process.env, MEMORY_BANK: tmp() }, cwd: tmp(), encoding: 'utf8' });
+
+test('bank context exits non-zero when config/defaults.json is missing', () => {
+  const r = brokenCtx(brokenFw());
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^bank: config\/defaults\.json missing or unparsable: [^\n]+\n$/);
+});
+
+test('bank context exits non-zero when config/defaults.json is unparsable', () => {
+  const r = brokenCtx(brokenFw('{not json'));
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^bank: config\/defaults\.json missing or unparsable: [^\n]+\n$/);
+});
+
+test('bin/infra/git.mjs fails at import with the config message when config/defaults.json is missing', () => {
+  const fw = brokenFw();
+  const code = `import(${JSON.stringify(join(fw, 'bin/infra/git.mjs'))}).then(m => process.stdout.write(m.branch('/tmp')), e => { console.error(e.message); process.exit(3); })`;
+  const r = spawnSync('node', ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /^bank: config\/defaults\.json missing/);
+});
