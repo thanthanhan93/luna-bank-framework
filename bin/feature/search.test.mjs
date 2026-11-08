@@ -4,7 +4,8 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput } from '../testkit.mjs';
 import { spawnSync } from 'node:child_process';
-import { search, searchFull, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { search, searchFull, indexAll, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
 
 const put = mkput(0);
 const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
@@ -302,4 +303,49 @@ test('whitespace-only note is not "not embedded": no partial-index status', asyn
   const r1 = await searchFull(b, 'alpha', { embed }), r2 = await searchFull(b, 'alpha', { embed });
   assert.equal(r1.status, ''); assert.equal(r2.status, '');
   rmSync(b, { recursive: true });
+});
+
+// Runs fn with env var `name` set to `value` (deleted when undefined); restores the old value.
+const withEnv = async (name, value, fn) => {
+  const old = process.env[name];
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  try { return await fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; }
+};
+
+test('search: BANK_SQLITE_BUSY_MS reaches PRAGMA busy_timeout', async () => {
+  const b = mk(), sqls = [], exec = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function (sql) { sqls.push(sql); return exec.call(this, sql); };
+  try {
+    await withEnv('BANK_SQLITE_BUSY_MS', '1234', () => search(b, 'alpha', { mode: 'fts' }));
+    assert.ok(sqls.includes('PRAGMA busy_timeout=1234'), sqls.join('|'));
+    sqls.length = 0;
+    await withEnv('BANK_SQLITE_BUSY_MS', undefined, () => search(b, 'alpha', { mode: 'fts' }));
+    assert.ok(sqls.includes('PRAGMA busy_timeout=5000'), sqls.join('|'));
+  } finally { DatabaseSync.prototype.exec = exec; rmSync(b, { recursive: true }); }
+});
+
+test('searchFull: BANK_EMBED_BUDGET_MS sets the embed time left', async () => {
+  const b = mk(), seen = [];
+  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  try {
+    await withEnv('BANK_EMBED_BUDGET_MS', '777', () => searchFull(b, 'alpha', { embed }));
+    assert.ok(seen[0] <= 777 && seen[0] > 600, String(seen[0]));
+    const b2 = mk(); seen.length = 0;
+    await withEnv('BANK_EMBED_BUDGET_MS', undefined, () => searchFull(b2, 'alpha', { embed }));
+    assert.ok(seen[0] <= 5000 && seen[0] > 4000, String(seen[0]));
+    rmSync(b2, { recursive: true });
+  } finally { rmSync(b, { recursive: true }); }
+});
+
+test('indexAll: BANK_EMBED_INDEX_TIMEOUT_MS is the embed timeout', async () => {
+  const b = mk(), seen = [];
+  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  try {
+    await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', '4321', () => indexAll(b, { embed }));
+    assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 4321), seen.join(','));
+    const b2 = mk(); seen.length = 0;
+    await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', undefined, () => indexAll(b2, { embed }));
+    assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 120000), seen.join(','));
+    rmSync(b2, { recursive: true });
+  } finally { rmSync(b, { recursive: true }); }
 });

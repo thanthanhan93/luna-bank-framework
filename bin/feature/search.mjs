@@ -8,11 +8,10 @@ import { knowledgeFiles, isInvalid } from '../entity/note.mjs';
 export { knowledgeFiles }; // moved to the note entity; search tests import it from here
 import { cacheRoot, dbPath, ensureCache } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { envMs } from '../infra/env.mjs';
+import { cfg } from '../infra/config.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
-const BUDGET_MS = 5000; // total embedding time per search call; BANK_EMBED_BUDGET_MS overrides
 const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
 
 // Default embed: ollama /api/embed, batched. Throws when unreachable, slow (timeoutMs total) or model missing.
@@ -112,7 +111,7 @@ function open1(bank, warn) {
   try {
     ensureCache(bank, { swallow: true }); // a write failure is checked below
     db = new DatabaseSync(dbPath(bank));
-    db.exec('PRAGMA busy_timeout=5000'); db.exec('PRAGMA journal_mode=WAL'); schema(db);
+    db.exec(`PRAGMA busy_timeout=${cfg('timeouts.sqlite_busy_ms')}`); db.exec('PRAGMA journal_mode=WAL'); schema(db);
     db.exec('BEGIN IMMEDIATE'); db.exec('COMMIT'); // write probe
   } catch (e) {
     try { db?.close(); } catch { /* ignore */ }
@@ -257,7 +256,7 @@ async function withRebuild(bank, warn, fn) {
 //   -> { mode (actual, after fallback), status ('' normally; 'fts-only (reason)' or 'hybrid (partial index: N notes not embedded)' when degraded), hits: [{path, via:'fts'|'sem'|'fts+sem', score, summary, snippet, cos?, bm25?}] }
 // cos = best chunk cosine (when semantic ran); bm25 = BM25 score, higher is better (when FTS matched).
 // embed(texts: string[], { timeoutMs, model }) -> Promise<number[][]>. If it throws or returns invalid vectors, falls back to FTS only and calls warn(message).
-export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = envMs('BANK_EMBED_BUDGET_MS', BUDGET_MS) } = {}) {
+export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = cfg('timeouts.embed_budget_ms') } = {}) {
   const o = { k, mode, embed, model, warn, budgetMs };
   return withRebuild(bank, warn, () => run(bank, query, o));
 }
@@ -270,7 +269,7 @@ export async function indexAll(bank, { embed = ollamaEmbed, model = embedModel()
     try {
       syncNotes(db, bank);
       const emb = checked(embed);
-      try { await syncVecs(db, bank, t => emb(t, { timeoutMs: envMs('BANK_EMBED_INDEX_TIMEOUT_MS', 120000), model }), model); }
+      try { await syncVecs(db, bank, t => emb(t, { timeoutMs: cfg('timeouts.embed_index_ms'), model }), model); }
       catch (e) { if (isCorrupt(e)) throw e; warn(`bank: search: embedding stopped (${e.message}); rerun --index to retry`); }
       return { notes: db.prepare('SELECT count(*) n FROM notes').get().n, chunks: db.prepare('SELECT count(*) n FROM vecs WHERE model=?').get(model).n };
     } finally { db.close(); }
