@@ -259,6 +259,38 @@ test('prep --latest: orphan stubs keep time order, newest N by name kept (older 
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
 });
 
+test('prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits', () => {
+  const b = prepBank();
+  run(b, 'curate', 'prep', '--project', 'p', '--budget', '1'); // every unit oversize: prompt lengths give unit sizes
+  const len = [1, 2, 3].map(k => batchText(runDir(b, 'p'), k).length), budget = String(len[0] + len[1]);
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--budget', budget).stdout, /3 units in 2 batches/);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', budget, '--one-batch'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^run \S+ p: 2 units in 1 batches, 1 noise/m);
+  assert.match(r.stdout, /^left for a later run: 1 units$/m);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), [A0, B0]);
+  assert.deepEqual(u.batches, [[0, 1]]);
+  assert.ok(!(C0 in u.files)); assert.ok(A0 in u.files && B0 in u.files);
+  assert.ok(!existsSync(join(d, 'batch-2.prompt.md'))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
+  assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
+});
+
+test('prep --one-batch: an oversize first unit alone makes the one batch', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--one-batch'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /1 units in 1 batches/); assert.match(r.stdout, /^left for a later run: 2 units$/m);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), [A0]);
+});
+
+test('prep --one-batch --json: prints {run, dir, units, batches: 1} with kept counts only, no left line', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--one-batch', '--json'); assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.deepEqual([j.units, j.batches, typeof j.run, typeof j.dir], [1, 1, 'string', 'string']);
+  assert.doesNotMatch(r.stdout, /left for a later run/);
+});
+
 test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\nsignals:\n- ran checks\n');

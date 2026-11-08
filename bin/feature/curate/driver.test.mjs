@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
-import { runDriver, blame, takeReady, BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
+import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock } from '../../infra/lock.mjs';
 import { RUN_STALE_MS } from '../../entity/run-state.mjs';
@@ -16,7 +16,7 @@ const world = (cfg = {}) => {
   const cli = [], roles = [], counts = {};
   const runDir = join(cacheDir, '20260101-000000-demo');
   const out = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr });
-  const spawnImpl = (node, [bankJs, ...a]) => {
+  const spawnImpl = (_, [bankJs, ...a]) => {
     cli.push({ bankJs, a });
     if (a[0] === 'context') return cfg.ctx === 'fail' ? out('', 1, 'boom ctx') : out(`CTX-${a[2]}\n`);
     const sub = a[1];
@@ -31,8 +31,8 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
-  const runRoleImpl = async ({ role, prompt, runDir: rd }) => {
-    roles.push({ role, prompt });
+  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo }) => {
+    roles.push({ role, prompt, saveTo });
     const n = roles.filter(r => r.role === role).length;
     if (cfg.role?.(role, n) ) return cfg.role(role, n);
     if (role === 'writer') {
@@ -60,6 +60,14 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(s.costUsd, 0.03);
   assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'verify']);
   assert.ok(w.lockGone());
+});
+
+test('driver: the prep call takes one batch (--one-batch), never --batch or --latest', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  const prep = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'prep').a;
+  assert.ok(prep.includes('--one-batch'));
+  assert.ok(!prep.includes('--batch') && !prep.includes('--latest'));
 });
 
 test('driver: nothing to curate exits 0, no run, lock released, no role spawned', async () => {
@@ -137,6 +145,64 @@ test('driver: verify blame respawns only the blamed role', async () => {
   assert.match(w.roles.filter(r => r.role === 'writer')[1].prompt, /false receipt: new n1/);
 });
 
+const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+
+test('driver: roles.jsonl has one line per role call, the respawned writer is attempt 2', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
+  assert.equal(await w.run(), 0);
+  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind); // lines with `kind` are verify lines
+  assert.equal(L.length, w.roles.length);
+  assert.deepEqual(L.filter(l => l.role === 'writer').map(l => l.attempt), [1, 2]);
+  assert.deepEqual(L.filter(l => l.role === 'drafter').map(l => l.attempt), [1]);
+  const l = L.find(x => x.role === 'writer' && x.attempt === 2);
+  assert.equal(l.step, 'verify'); assert.equal(l.ok, true); assert.equal(l.costUsd, 0.01);
+  assert.ok(!('error' in l));
+  assert.equal(typeof l.durationMs, 'number'); assert.equal(typeof l.at, 'number');
+});
+
+test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run dir; roles.jsonl lines carry model and effort', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n' });
+  assert.equal(await w.run(), 0);
+  const save = (role, i) => w.roles.filter(r => r.role === role)[i].saveTo;
+  assert.equal(save('extractor', 0), join(realpathSync(w.runDir), 'role-extractor-1.json'));
+  assert.equal(save('writer', 0), join(realpathSync(w.runDir), 'role-writer-1.json'));
+  assert.equal(save('writer', 1), join(realpathSync(w.runDir), 'role-writer-2.json'));
+  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind);
+  assert.equal(L.find(l => l.role === 'writer').model, ROLES.writer.model);
+  assert.equal(L.find(l => l.role === 'writer').effort, 'low');
+  assert.equal(L.find(l => l.role === 'extractor').model, ROLES.extractor.model);
+  assert.equal(L.find(l => l.role === 'extractor').effort, null);
+});
+
+test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nbad draft entry 2\nverify failed\n' });
+  assert.equal(await w.run(), 0);
+  const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
+  assert.equal(V.length, 1);
+  assert.equal(V[0].attempt, 1); assert.equal(V[0].ok, false); assert.equal(typeof V[0].at, 'number');
+  assert.deepEqual(V[0].errors, ['false receipt: x', 'bad draft entry 2']);
+  const w2 = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
+  assert.equal(await w2.run(), 1);
+  const V2 = jsonl(join(w2.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
+  assert.deepEqual(V2.map(l => l.attempt), [1, 2]);
+  assert.deepEqual(V2[1].errors, ['drafts.json missing']);
+});
+
+test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {
+  const w = world({ role: role => role === 'writer' ? { ok: false, code: 1, error: 'error_max_budget_usd', costUsd: 0.4 } : null });
+  assert.equal(await w.run(), 1);
+  const l = jsonl(join(w.runDir, 'roles.jsonl')).find(x => x.role === 'writer');
+  assert.equal(l.ok, false); assert.equal(l.code, 1); assert.equal(l.error, 'error_max_budget_usd'); assert.equal(l.costUsd, 0.4); assert.equal(l.step, 'write');
+  assert.equal(w.status().error, 'error_max_budget_usd');
+});
+
+test('driver: status names the role and attempt while a call runs', async () => {
+  const seen = [];
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
+  assert.equal(await w.run(), 0);
+  assert.deepEqual(seen, [['writer', 1, 'write'], ['writer', 2, 'verify']]);
+});
+
 test('driver: verify failing twice ends failed at verify', async () => {
   const w = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
   assert.equal(await w.run(), 1);
@@ -210,11 +276,11 @@ test('driver: no model literal or claude literal outside ROLES; no index.mjs imp
   assert.ok(!/index\.mjs/.test(code));
 });
 
-test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, wave math)', () => {
-  const t = r => ROLES[r].timeoutMs, waves = Math.ceil(BG_LATEST / BG_BATCH / BG_PARALLEL);
+test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
+  const t = r => ROLES[r].timeoutMs, waves = 1; // a background run has one batch: one extractor wave
   const worst = t('extractor') * waves * 2 + Math.max(t('writer'), t('drafter')) * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
-  assert.deepEqual([BG_LATEST, BG_BATCH, BG_PARALLEL], [30, 3, 4]);
+  assert.equal(BG_PARALLEL, 4);
 });
 
 test('takeReady: newest ready run of the project', () => {

@@ -9,6 +9,7 @@ export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/; // <yyyymmdd>-<hhmmss>-<project
 export const runDir = (bank, run) => join(curateDir(bank), run);
 export const unitsFile = dir => join(dir, 'units.json'); // dir-based: callers that hold a run dir, not a bank
 export const unitsPath = (bank, run) => unitsFile(runDir(bank, run));
+export const rolesLogFile = dir => join(dir, 'roles.jsonl'); // driver appends one line per role call; `status --why` reads it
 export const runExists = (bank, run) => RUN_RE.test(run) && existsSync(unitsPath(bank, run));
 
 // UTC second-resolution stamp: yyyymmdd-hhmmss.

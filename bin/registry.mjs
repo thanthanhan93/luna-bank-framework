@@ -21,7 +21,7 @@ export const COMMANDS = [
   {
     name: 'curate',
     help: [
-      'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>]',
+      'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>]',
       'curate validate|verify|grep|inputs|apply|commit --run <id>',
       'curate ready (ready runs, oldest first: `<run> <project>` per line)',
     ],

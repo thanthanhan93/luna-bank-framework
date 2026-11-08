@@ -1,6 +1,6 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, existsSync, readdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
@@ -8,13 +8,13 @@ import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
-import { runStamp } from '../../entity/run.mjs';
+import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
-import { runRole, batchTranscripts } from './runner.mjs';
+import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
 
-export const BG_LATEST = 30, BG_BATCH = 3, BG_PARALLEL = 4; // units per run, units per extractor, extractors at once
+export const BG_PARALLEL = 4; // extractors at once
 export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms'); // one bank.mjs CLI step
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
@@ -54,9 +54,9 @@ async function pool(items, n, fn) {
 
 const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop()); return j && typeof j.run === 'string' && Number.isInteger(j.units) && Number.isInteger(j.batches) ? j : null; } catch { return null; } };
 
-// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, fail, step}. A step returns null on success, else the exit code from S.fail.
+// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, logLine, fail, step}. A step returns null on success, else the exit code from S.fail.
 function prepStep(S) {
-  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--batch', String(BG_BATCH), '--latest', String(BG_LATEST),
+  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
   const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
   if (!j) {
@@ -119,14 +119,18 @@ async function verifyStep(S) {
   S.step('verify');
   let ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
-  const errs = ver.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
+  const errLines = v => v.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
+  const errs = errLines(ver);
+  S.logLine({ kind: 'verify', attempt: 1, ok: false, errors: errs.slice(0, 20), at: Date.now() });
   const b = blame(errs), tail = '\n' + errs.join('\n');
   const [w2, d2] = await Promise.all([b.writer ? S.ask('writer', S.wPrompt + tail) : { ok: true }, b.drafter ? S.ask('drafter', S.dPrompt + tail) : { ok: true }]);
   if (!w2.ok) return S.fail('write', why(w2));
   if (!d2.ok) return S.fail('draft', why(d2));
   S.step('verify');
   ver = S.curate('verify', '--run', S.id);
-  return ver.code === 0 ? null : S.fail('verify', why(ver));
+  if (ver.code === 0) return null;
+  S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: errLines(ver).slice(0, 20), at: Date.now() });
+  return S.fail('verify', why(ver));
 }
 
 // Noise-only run: nothing to extract or write; validate and verify the empty result.
@@ -153,6 +157,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
+  const attempts = {}; // role calls so far in this run, respawns included
   let called = false, currentStep = 'prep';
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
@@ -163,8 +168,11 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     const timedOut = r.error?.code === 'ETIMEDOUT';
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
+  const logLine = obj => { // one roles.jsonl line; a log failure never fails the run
+    try { appendFileSync(rolesLogFile(S.runDir), JSON.stringify(obj) + '\n'); } catch {}
+  };
   const S = {
-    project, cacheDir, bank, manual, skipSession, runDir: null,
+    project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
     fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     reads: k => batchTranscripts({ runDir: S.runDir, bank, project, k }),
@@ -172,8 +180,13 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
     ask: async (role, prompt, reads) => {
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads });
+      const attempt = (attempts[role] = (attempts[role] || 0) + 1);
+      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
+      const t0 = Date.now();
+      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
+      const at = Date.now();
       called = true;
+      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call
       cost[role] += typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;

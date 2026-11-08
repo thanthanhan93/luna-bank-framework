@@ -32,7 +32,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    It returns at once: `run <id> ready|running|started`. A ready run is reused (it may belong to another project: `/curate review` takes it from any session), a running one is not restarted.
    `nothing to curate`: stop and report that. `locked` (exit 1): another run holds the lock; report, stop.
 2. **Wait**: `bank curate status <id> --wait`, repeated. Each call waits at most 540000 ms, under the Bash tool cap of 600000 ms: set the Bash tool `timeout` to 600000.
-   Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; it printed `step <name>` and `error <text>`: report both, stop. Exit 3: unknown run id, report, stop.
+   Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; run `bank curate status <id> --why`, show its output to the user, stop; never fix or re-run on your own. Exit 3: unknown run id, report, stop.
    Never poll with a sleep loop or read the run dir.
    Several ready runs (`bank curate ready`): review them in one sitting, below, instead of per run.
    `--all`: `drive --all` starts runs one project after another and prints `run <id> <state> <project>` per run. Review each `ready` run in turn (steps 3-4 per run id), waiting with `status <id> --wait` for a `running` one; re-run `drive --all` to list the runs again.

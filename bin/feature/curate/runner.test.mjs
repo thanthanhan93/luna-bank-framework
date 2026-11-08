@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
@@ -26,6 +26,10 @@ test('runner: ROLES models equal the agent files frontmatter model', () => {
   }
 });
 
+test('runner: every role has a $5 budget cap', () => {
+  for (const r of Object.values(ROLES)) assert.equal(r.budgetUsd, 5, r.agent);
+});
+
 test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   const runDir = tmp(), bank = tmp(), read = join(tmp(), 't.jsonl');
   writeFileSync(read, '');
@@ -35,7 +39,7 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.equal(after('--setting-sources'), '');
   assert.equal(after('--agent'), 'curate-extractor');
   assert.equal(after('--model'), 'haiku');
-  assert.equal(after('--max-budget-usd'), '0.5');
+  assert.equal(after('--max-budget-usd'), '5');
   assert.equal(after('--disallowedTools'), 'Bash');
   const ag = JSON.parse(after('--agents'))['curate-extractor'];
   assert.equal(ag.prompt, `${bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim()}\n\n${BARE_NOTE}`);
@@ -48,6 +52,14 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.ok(allowed.includes(`Read(//${realpathSync(bank)}/**)`));
   assert.ok(allowed.includes(`Read(//${realpathSync(read)})`));
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
+});
+
+test('runnerArgv: writer runs at effort low, other roles carry no --effort, prompt and --bare keep their slots', () => {
+  const w = runnerArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
+  assert.equal(w[w.indexOf('--effort') + 1], 'low');
+  assert.ok(w.includes('--effort'));
+  assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
+  assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
 test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {
@@ -83,6 +95,20 @@ test('parseResult: result entry, errors, garbage', () => {
   }
 });
 
+test('parseResult: is_error with a non-error subtype reports the result text, not the subtype', () => {
+  const r = parseResult(JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]));
+  assert.equal(r.ok, false); assert.match(r.error, /API Error 404 model not found/); assert.notEqual(r.error, 'success');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true }])).error, 'is_error');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, result: '  ' }])).error, 'is_error');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, result: 'x'.repeat(500) }])).error.length, 'is_error: '.length + 200);
+});
+
+test('runRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
+  const r = await runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
+  assert.equal(r.ok, false); assert.match(r.error, /API Error 404/);
+});
+
 test('runRole: success, nonzero exit, timeout', async () => {
   const base = { role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const ok = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
@@ -91,6 +117,38 @@ test('runRole: success, nonzero exit, timeout', async () => {
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
   const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
   assert.equal(to.ok, false); assert.equal(to.error, 'timeout');
+});
+
+test('runRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {
+  const stdout = '{"type":"result","total_cost_usd":0.02}';
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
+  const saveTo = join(tmp(), 'role-writer-1.json');
+  assert.deepEqual(await runRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.equal(readFileSync(saveTo, 'utf8'), stdout);
+  assert.deepEqual(await runRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
+});
+
+test('runRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const to = join(tmp(), 'to.json');
+  const r = await runRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
+  assert.equal(r.error, 'timeout');
+  assert.equal(readFileSync(to, 'utf8'), 'partial');
+  const se = join(tmp(), 'se.json');
+  const e = await runRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
+  assert.equal(e.ok, false);
+  assert.ok(!existsSync(se));
+});
+
+test('runRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0.4 }]);
+  const r = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
+  assert.equal(r.ok, false); assert.match(r.error, /error_max_budget_usd/); assert.equal(r.costUsd, 0.4); assert.equal(r.code, 1);
+  const e = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  assert.equal(e.error, 'boom');
+  const n = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
+  assert.equal(n.error, 'exit 3');
 });
 
 test('batchTranscripts: transcript paths of batch units', () => {
