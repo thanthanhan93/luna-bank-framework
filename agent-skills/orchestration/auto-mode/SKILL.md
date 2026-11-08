@@ -18,9 +18,9 @@ Runs when the goal is not yet a concrete change: an idea, a wish, a `discuss` it
 1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
 2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
 3. Option choice with the report path in each thinker's prompt. An S Agent appends `## Decision` to the report: winner, rejected approaches with one reason each. The report is the decision record: never write the decision as a repo file of its own.
-   Winner changes no file (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop.
-   Winner changes any file: step 4 in this run; never split it into a new item or ask the user to approve it.
-   Defects found outside the winner go to the final report and the log's `Open:`, not to a new backlog item.
+   Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `discuss` item the report names `backlog done <id>` as a command the user may run.
+   Winner changes any file: step 4 in this run; never split it into a second item or ask the user to approve it.
+   Anything found outside the winner goes to the final report and the log's `Open:`, not to a new backlog item.
 4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `discuss` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim; then an M Agent writes the proposal there (path per `orchestrate` step 2): the change, pointing to the report's `## Decision` for winner and rejected approaches. One `reviewer` (L, stance reviewer) checks it against the user's goal; its `[high]` findings go to one revise call (M). Continue at `orchestrate` step 2 planning on that proposal.
 
 ## Option choice
@@ -31,7 +31,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 
 | `orchestrate` stops for | Auto mode |
 |---|---|
-| Blocking ambiguity, plain clarification | Idea phase steps 1 and 3 on the readings; take the winner |
+| Blocking ambiguity, plain clarification | Idea phase step 1, then Option choice on the readings; take the winner |
 | Scope gate | Idea phase step 1 replaces it |
 | Step 1 option decision | Option choice on the options; take the winner |
 | Step 2 several items given | Take the item the goal names, else the first |
@@ -52,7 +52,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 - Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
 - A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
-- The final report names each follow-up (`backlog done`, `/handoff`, open the PR) as a command the user may run, never as a question.
+- The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
 
 ## Still asks
 
