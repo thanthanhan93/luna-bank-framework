@@ -9,8 +9,8 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - Keep in the session: fact gathering, plan review, code and doc review, verify, grep, and every user-facing step.
 
 ## Before launch
-- Pick the model by the `pick-model` skill's band for the call; the launch sets its 9router ref.
-  - When the agent's screen shows `No active credentials` for that group, close it and launch again on the next stronger group (`pick-model`'s 9router order), and name the failed group to the user in the final report.
+- Pick the model by the `pick-model` skill: the call's task row, then the opencode column of the current mode; the launch sets the ref.
+  - When the agent's screen shows `No active credentials` for that model, close it and launch again on the next stronger model (personal mode: `pick-model`'s group order; work mode: the next band's ref), and name the failed model to the user in the final report; at XL there is none: stop and report.
 - Sequential task, plan, proposal: use the item worktree.
 - Parallel task: use `git worktree add` under `.worktrees/` from the item branch's HEAD, and pass it to the launch as `path:<worktree>`.
   ```
@@ -38,7 +38,7 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 
 ## Launch
 - Write the brief to a file outside the repo and the bank: `/tmp/orca-brief-<task>.txt`.
-- `<ref>` is the 9router ref of the call's band in `pick-model` (`9router/role-fast` for band S, `9router/role-strong` for L).
+- `<ref>` is the opencode ref of the call's task row in `pick-model` for the current mode, without an effort suffix: the config route does not validate `#<effort>` (`#bogusvariant` ran), so effort is not applied on this launch.
 ```
 orca terminal create \
   --worktree path:<worktree> \
