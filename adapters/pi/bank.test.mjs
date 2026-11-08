@@ -3,10 +3,10 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkrepo } from '../../bin/testkit.mjs';
+import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 // session_start spawns `log-sweep --bg`, which reads ~/.pi and ~/.claude: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -715,4 +715,42 @@ test('systemMessage in guard reply is forwarded to the user via notify across mo
   const ctx = uiCtx(h, 's-sys1', true);
   await h.events.tool_call(bashCall('ls'), ctx);
   assert.deepEqual(ctx.notes, ['guard g-broken: check crashed (failed open; later errors are recorded only)']);
+});
+
+// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, sleeps $GH_SLEEP, prints [] for `pr`, the default branch for `repo`.
+const fakeGhBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  return bin;
+};
+const PR_LIST = /pr list --head feat-s --state all/g;
+// Poll the gh log until `re` matches; upper bound 10 s (not BANK_ADAPTER_TIMEOUT_MS: that bounds one adapter spawn, not a background wait).
+const ghSeen = async (log, re) => {
+  const end = Date.now() + 10000;
+  while (Date.now() < end) { if (existsSync(log) && re.test(readFileSync(log, 'utf8'))) return true; await new Promise(f => setTimeout(f, 50)); }
+  return false;
+};
+const linkItem = (bank, repo) => {
+  const k = mkput(0);
+  k(bank, 'work/px/backlog/a.md', '# a\n\nTodo:\n');
+  k(bank, 'work/px/backlog/a.claim', `feat-s\ncheckout: ${realpathSync(join(repo, '.git'))}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+};
+
+test('session_start spawns backlog sync --bg for the cwd project; the handler returns synchronously', { skip: !canTs }, async () => {
+  const env = stubEnv(), log = join(tmp(), 'gh.log'), h = await setup();
+  linkItem(env.bank, env.repo);
+  const saved = { PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_SLEEP: process.env.GH_SLEEP, cwd: process.cwd() };
+  process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_SLEEP = '4';
+  try {
+    process.chdir(env.repo);
+    const t0 = Date.now(), ret = h.events.session_start(EV.session_start, h.ctx('sync1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(Date.now() - t0 < 1000, `handler took ${Date.now() - t0} ms`);
+    assert.ok(await ghSeen(log, /pr list --head feat-s/), 'sync reached gh pr list');
+  } finally {
+    process.chdir(saved.cwd);
+    for (const k of ['PATH', 'GH_LOG', 'GH_SLEEP']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -621,4 +621,52 @@ test('subagent-start: crash, garbage and hang leave e.system unchanged, and the 
     assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
     assert.equal(subCalls(p).length, 1);
   } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});
+
+// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, sleeps $GH_SLEEP, prints [] for `pr`, the default branch for `repo`.
+const fakeGhBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  return bin;
+};
+const PR_LIST = /pr list --head feat-s --state all/g;
+// Poll the gh log until `re` matches; upper bound 10 s (not BANK_ADAPTER_TIMEOUT_MS: that bounds one adapter spawn, not a background wait).
+const ghSeen = async (log, re) => {
+  const end = Date.now() + 10000;
+  while (Date.now() < end) { if (existsSync(log) && re.test(readFileSync(log, 'utf8'))) return true; await new Promise(f => setTimeout(f, 50)); }
+  return false;
+};
+const linkItem = (bank, repo) => {
+  const k = mkput(0);
+  k(bank, 'work/px/backlog/a.md', '# a\n\nTodo:\n');
+  k(bank, 'work/px/backlog/a.claim', `feat-s\ncheckout: ${realpathSync(join(repo, '.git'))}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+};
+
+test('context hook spawns backlog sync --bg in the session dir: detached, context returns before gh ends, one spawn per session start, non-git dir fails open', async () => {
+  const b = t(), repoX = mkrepo('px'), plainDir = t(), log = join(tmp(), 'gh.log');
+  linkItem(b, repoX);
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_SLEEP: process.env.GH_SLEEP };
+  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_SLEEP = '4';
+  try {
+    const open = async dirPath => {
+      const { default: plugin } = await import('./bank.js'), hooks = {};
+      await plugin.setup({ location: { directory: dirPath }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: dirPath } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
+      return async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+    };
+    const system = await open(repoX), t0 = Date.now(), text = await system('ses_sync1');
+    assert.ok(Date.now() - t0 < 3500, `context took ${Date.now() - t0} ms: gh must not delay it`);
+    assert.ok(text.length > 0, 'context is non-empty');
+    assert.ok(await ghSeen(log, /pr list --head feat-s --state all/), 'sync reached gh pr list');
+    assert.ok(readFileSync(log, 'utf8').includes(realpathSync(repoX) + '/.git pr list'), 'gh ran in the session repo (sync runs it in the checkout .git dir)');
+    await system('ses_sync1'); // cached: no second spawn
+    // Negative check, deadline-free by nature: wait a fixed 500 ms, then expect still exactly one `pr list`.
+    await new Promise(f => setTimeout(f, 500));
+    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 1, 'cached call must not spawn again');
+    const plain = await open(plainDir);
+    assert.equal(typeof await plain('ses_sync2'), 'string'); // non-git dir: no throw, context returns
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });
