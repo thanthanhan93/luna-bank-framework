@@ -475,6 +475,14 @@ test('log-stub: unresolvable git add forms record nothing', () => {
     assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: c }]), [], c);
 });
 
+test('log-stub: git add skips tokens the shell expands and bails on dry runs', () => {
+  for (const c of ['git add $F', 'git add "$W/x"', 'git add `ls`', 'git add src/*.ts', 'git add a?.ts', 'git add f[12].ts', 'git add ~/x', 'git add -n a.ts', 'git add -fn a.ts', 'git add --dry-run a.ts'])
+    assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: c }]), [], c);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts $F b.ts' }]), ['- /r/a.ts t1 L2', '- /r/b.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -f a.ts' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts <<EOF\n$X *.y\nEOF\ngit add b.ts' }]), ['- /r/a.ts t1 L2', '- /r/b.ts t1 L2']);
+});
+
 test('log-stub: git add flags, -- separator, quoted paths, -C, absolute paths', () => {
   assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -f ignored.txt' }]), ['- /r/ignored.txt t1 L2']);
   assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -- -odd.txt b.txt' }]), ['- /r/-odd.txt t1 L2', '- /r/b.txt t1 L2']);

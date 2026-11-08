@@ -54,7 +54,9 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 
 // Paths a Bash command stages with `git add`: [absolute path] (a relative one stays relative when no base is known). Pure string work, no fs. Tracks `cd X` and `git -C X`
-// across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) resolve to nothing for that segment.
+// across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) and dry runs (-n, --dry-run) resolve to nothing for that segment.
+// A path token the shell would expand (contains `$`, a backtick, `*`, `?`, `[`, or starts with `~`) is skipped, the segment's other paths are kept. The tokenizer strips quotes, so a
+// single-quoted literal like 'a$b.txt' is skipped too: accepted loss.
 function gitAddPaths(command, cwd) {
   const segs = [[]], docs = []; let tok = null, q = ''; // docs: pending heredoc delimiters, their bodies start after the next newline
   const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
@@ -98,10 +100,10 @@ function gitAddPaths(command, cwd) {
     for (const a of t.slice(i + 1)) {
       if (/^\d*[<>]/.test(a)) break; // redirection: the rest is not an argument
       if (!dd && a === '--') dd = true;
-      else if (!dd && a.startsWith('--')) { if (/^--(all|update|patch|interactive|edit)$/.test(a)) bail = true; }
-      else if (!dd && /^-[a-zA-Z]+$/.test(a)) { if (/[Auipe]/.test(a)) bail = true; }
+      else if (!dd && a.startsWith('--')) { if (/^--(all|update|patch|interactive|edit|dry-run)$/.test(a)) bail = true; }
+      else if (!dd && /^-[a-zA-Z]+$/.test(a)) { if (/[Auipen]/.test(a)) bail = true; }
       else if (a === '.') bail = true;
-      else paths.push(a);
+      else if (!/[$`*?[]/.test(a) && !a.startsWith('~')) paths.push(a);
     }
     if (!bail) out.push(...paths.map(p => at(gb, p)));
   }
