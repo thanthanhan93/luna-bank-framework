@@ -13,6 +13,8 @@ import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { readGuards } from '../entity/guard.mjs';
+import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
@@ -141,6 +143,13 @@ const server = createServer(async (req, res) => {
         if (!['main', 'subagent'].includes(group) || !(group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE).includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
         setOff(BANK, [n], q('set') === 'off', group);
         return send(200, JSON.stringify(await contextState()), 'application/json');
+      }
+      case 'GET /api/guards': {
+        const { rowsOf } = await import('./guard-list.mjs'), guards = readGuards(BANK);
+        let recs = []; // unreadable signals leave zero counts, not a 500
+        try { recs = readSignals(BANK); } catch {}
+        const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
+        return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, body: g.body }; })), 'application/json');
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/commit': {

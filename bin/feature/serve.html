@@ -1874,6 +1874,25 @@ function healthRow() {
   return row;
 }
 
+// Guards card: read-only view of guards/ with signal counts; declaration shown inline via textContent only.
+function guardsCard(rows) {
+  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  badges.append(hbadge(`${rows.length} guard${rows.length === 1 ? '' : 's'}`));
+  head.append(el('div', 'Guards', 'dash-card-label'), badges);
+  card.append(head, el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
+  for (const r of rows) {
+    const box = el('div', null, 'hmsg'), top = el('div', null);
+    top.append(el('strong', r.id), ' ', chip(r.scope, 'chip-t'), ' ', chip(r.effect, 'chip-t'), ` runs ${r.runs} \u00b7 fires ${r.fires} \u00b7 errors ${r.errors} \u00b7 last ${r.last}`);
+    const det = el('details'), pre = el('pre', r.body);
+    det.open = true;
+    det.append(el('summary', 'Show declaration'));
+    for (const [k, v] of Object.entries(r.fm ?? {})) det.append(el('div', `${k}: ${Array.isArray(v) ? v.join(', ') : v}`));
+    det.append(pre);
+    box.append(top, el('div', r.behaviour, 'hnote'), det); card.append(box);
+  }
+  return card;
+}
+
 function dash() {
   const d = el('div', null, 'dash');
 
@@ -1940,7 +1959,9 @@ function dash() {
   c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  d.append(stats, healthRow());
+  const guards = el('div', null, 'health');
+  api('/api/guards').then(async r => { if (r.ok) { const rows = await r.json(); if (rows.length) guards.append(guardsCard(rows)); } }).catch(() => {});
+  d.append(stats, healthRow(), guards);
 
   // Lists section
   const secs = el('div', null, 'dash-sections');

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, g, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { tmp, mkput, mkbank, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
 const put = mkput(0);
 
@@ -386,4 +386,48 @@ test('serve.html: backlog row without kind falls back to the generic chip; kind 
   const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
   assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
   assert.match(html, /\.chip-t-backlog \{/);
+});
+
+test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
+  const bank = tmp();
+  putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
+  putGuard(bank, 'p', 'g-two');
+  const dir = putGuard(bank, 'q', 'g-nofm');
+  writeFileSync(join(dir, 'GUARD.md'), 'no frontmatter\n'); // readGuards gives fm: null
+  await putSignals(bank, 'global', [{ guard: 'g-one', version: 'ffffffff', kind: 'run' }, { guard: 'g-one', version: 'ffffffff', kind: 'fire' }]);
+  const bare = tmp(), lone = tmp(); // no guards/ dir; a guard with no signal files
+  putGuard(lone, 'global', 'solo');
+  const open = async b => {
+    const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: b, BANK_TRASH: join(tmp(), 'trash') } });
+    const [line] = await once(srv.stdout, 'data');
+    return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
+  };
+  const get = async base => { const res = await fetch(base + '/api/guards'); assert.equal(res.status, 200); return res.json(); };
+  const a = await open(bank), b = await open(bare), c = await open(lone);
+  try {
+    const rows = await get(a.base);
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows.map(r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
+    const [one, two, nofm] = rows;
+    assert.equal(one.effect, 'block'); assert.equal(one.runs, 1); assert.equal(one.fires, 1); assert.equal(one.errors, 0);
+    assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
+    assert.equal(two.runs, 0); assert.equal(two.last, '-');
+    assert.deepEqual(nofm.fm, {});
+    assert.equal((await fetch(a.base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
+    assert.equal((await fetch(a.base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
+    assert.deepEqual(await get(b.base), []);
+    const [solo] = await get(c.base);
+    assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
+  } finally { a.srv.kill(); b.srv.kill(); c.srv.kill(); }
+});
+
+test('serve.html: Guards card reads /api/guards, is read-only and never uses innerHTML', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.match(html, /\/api\/guards/);
+  assert.match(html, /Read-only\. Counts come from guard signals/);
+  const at = html.indexOf('function guardsCard');
+  assert.ok(at > 0, 'guardsCard exists');
+  const fn = html.slice(at, html.indexOf('\n}\n', at));
+  assert.ok(fn.length > 50);
+  assert.doesNotMatch(fn, /innerHTML/);
 });
