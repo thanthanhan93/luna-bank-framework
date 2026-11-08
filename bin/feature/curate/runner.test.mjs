@@ -63,6 +63,14 @@ test('runnerEnv: 9router vars and BANK_BG', () => {
   assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
 });
 
+test('runnerEnv: unset or empty 9router vars omit the Anthropic keys, drop an inherited key, never yield "undefined"', () => {
+  for (const nine of [{}, { NINEROUTER_URL: '', NINEROUTER_KEY: '' }]) {
+    const e = runnerEnv({ ...nine, ANTHROPIC_API_KEY: 'other', PATH: 'p' });
+    assert.ok(!('ANTHROPIC_BASE_URL' in e)); assert.ok(!('ANTHROPIC_API_KEY' in e));
+    assert.ok(!Object.values(e).includes('undefined')); assert.equal(e.PATH, 'p');
+  }
+});
+
 test('parseResult: result entry, errors, garbage', () => {
   assert.deepEqual(parseResult(JSON.stringify(RESULT)), { ok: true, costUsd: 0.02 });
   assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, total_cost_usd: 0.1 }])).ok, false);
