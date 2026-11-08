@@ -733,3 +733,51 @@ test('context hook spawns curate-bg --quiet once when the first session lookup f
     assert.equal((await curatesAfter(p, 2)).length, 2);
   }, async () => { if (fail) throw new Error('down'); return { location: { directory: repo } }; });
 });
+
+// Orca dispatch marker: a top-level session (recorded session.get, no parentID) in a process with the marker set is a child session. The marker name is owned by bank.js.
+const MAIN_SET = ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync'];
+const recordedGet = async () => ({ ...fx('session.get'), location: { directory: repo } });
+const withMarker = async (value, fn) => {
+  const prev = process.env.BANK_DISPATCH;
+  process.env.BANK_DISPATCH = value;
+  try { return await fn(); } finally { if (prev === undefined) delete process.env.BANK_DISPATCH; else process.env.BANK_DISPATCH = prev; }
+};
+test('marked session: first context call runs one context subagent --cli opencode, no skills-sync', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+}, recordedGet)));
+test('marked session: second context call keeps the subagent set and runs no second subagent-start', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  await ctxCall(p, REC_SID);
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+  assert.equal(subCalls(p).length, 1);
+}, recordedGet)));
+test('marked session: execute.before sends agent_id (the sessionID)', () => withMarker('1', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  const c = JSON.parse(p.calls().at(-1).input);
+  assert.equal(c.agent_id, REC_SID);
+}, recordedGet)));
+// stubs(0) returns at once, so absence needs a sentinel: an unmarked session (cached as main before the marker is set) ends after the marked one and must leave its stub.
+test('marked session: turn end leaves no stub', async () => {
+  const p = await stubEnv(), SENTINEL = 'ses_sentinel01';
+  await p.system(SENTINEL);
+  await withMarker('1', async () => {
+    p.emit(ev('session.execution.succeeded', REC_SID));
+    p.emit(ev('session.execution.succeeded', SENTINEL));
+    const got = await p.stubs(1);
+    await new Promise(f => setTimeout(f, 300));
+    const all = await p.stubs(1);
+    assert.ok(got.some(x => x.includes(`session: ${SENTINEL}`)), 'sentinel stub written');
+    assert.equal(all.some(x => x.includes(`session: ${REC_SID}`)), false);
+  });
+});
+test('marked session: no curate-bg', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxOnce(p, REC_SID);
+  assert.deepEqual(await curatesAfter(p, 1), []);
+}, recordedGet)));
+test('BANK_DISPATCH=0 and empty are not marked: the main set runs', async () => {
+  for (const v of ['0', '']) await withMarker(v, () => withMode('allow', async p => {
+    await ctxCall(p, REC_SID);
+    assert.deepEqual(ctxCalls(p).map(a => a.join(' ')).sort(), MAIN_SET, `BANK_DISPATCH=${JSON.stringify(v)}`);
+  }, recordedGet));
+});
