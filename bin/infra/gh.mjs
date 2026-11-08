@@ -1,8 +1,8 @@
 // Infra: the one owner of spawning `gh`: PR list by head branch and repo default branch. Imports only node builtins and infra.
 import { execFileSync } from 'node:child_process';
-import { envMs } from './env.mjs';
+import { cfg } from './config.mjs';
 
-export const ghMs = () => envMs('BANK_GH_TIMEOUT_MS', 5000);
+export const ghMs = () => cfg('timeouts.gh_ms');
 
 // Runs gh in cwd; returns parsed JSON or undefined on any failure (error, nonzero exit, timeout, missing binary, bad JSON).
 const ghJson = (cwd, args) => {

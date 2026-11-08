@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkbank, g, runT } from '../../testkit.mjs';
+import { SCRIPT, tmp, mkbank, g, runT } from '../../testkit.mjs';
 import { extractKeywords } from './repo-grep.mjs';
 
 const RUN_ID = '20260101-120000-p';
@@ -77,6 +77,33 @@ test('curate-repo-grep: skips claims with file:line citation', () => {
   assert.equal(out[1].grep.count >= 1, true);
   assert.equal(out[1].grep.generic, false);
   assert.ok(out[1].grep.hits.some(h => h.file === 'auth.js' && h.text.includes('authService')));
+});
+
+test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, 'auth.js'), 'export const authService = 1;\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  const pOverview = join(b, 'knowledge', 'p');
+  mkdirSync(pOverview, { recursive: true });
+  writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' },
+  ]));
+  const fakeBin = tmp();
+  writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\nsleep 1\necho "x.js:1:authService"\n', { mode: 0o755 });
+  const runGrep = env => spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' });
+  const hits = () => JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0].grep.hits;
+  const env = { ...process.env, MEMORY_BANK: b, PATH: `${fakeBin}:${process.env.PATH}`, BANK_GREP_TIMEOUT_MS: '100' };
+
+  assert.equal(runGrep(env).status, 0);
+  assert.equal(hits().some(h => h.file === 'x.js'), false); // rg killed at 100 ms
+  delete env.BANK_GREP_TIMEOUT_MS;
+  assert.equal(runGrep(env).status, 0);
+  assert.equal(hits().some(h => h.file === 'x.js'), true); // default lets the 1 s rg finish
 });
 
 test('curate-repo-grep: 50+ matches marks generic: true', () => {

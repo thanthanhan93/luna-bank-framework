@@ -4,7 +4,7 @@ import { mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
-import { envMs } from '../../infra/env.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
@@ -15,7 +15,7 @@ import { reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
 
 export const BG_LATEST = 30, BG_BATCH = 3, BG_PARALLEL = 4; // units per run, units per extractor, extractors at once
-export const CLI_TIMEOUT_MS = envMs('BANK_CURATE_CLI_TIMEOUT_MS', 5 * 60000); // one bank.mjs CLI step
+export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms'); // one bank.mjs CLI step
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
 const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');

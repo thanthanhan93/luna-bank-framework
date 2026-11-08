@@ -54,6 +54,23 @@ test('opencode source: missing binary or failed export -> records null; zero mes
   assert.deepEqual(r.records, []);
 });
 
+test('opencode source: BANK_OPENCODE_TIMEOUT_MS bounds the export', () => {
+  const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
+  writeFileSync(fixPath, JSON.stringify({ messages: [] }));
+  writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\nsleep 2\ncat "${fixPath}"\n`, { mode: 0o755 });
+  const oldPath = process.env.PATH, oldMs = process.env.BANK_OPENCODE_TIMEOUT_MS;
+  process.env.PATH = `${fakeBin}:${oldPath}`;
+  try {
+    process.env.BANK_OPENCODE_TIMEOUT_MS = '100';
+    assert.equal(read({}, 'ses_aaaaaaaa11111111').records, null); // killed before cat
+    delete process.env.BANK_OPENCODE_TIMEOUT_MS;
+    assert.deepEqual(read({}, 'ses_aaaaaaaa11111111').records, []); // default lets the 2 s sleep finish
+  } finally {
+    process.env.PATH = oldPath;
+    if (oldMs === undefined) delete process.env.BANK_OPENCODE_TIMEOUT_MS; else process.env.BANK_OPENCODE_TIMEOUT_MS = oldMs;
+  }
+});
+
 test('opencode source: applies truth table; boundary sid 8 chars after ses_', () => {
   // (e) applies truth table
   assert.equal(applies({}, 'ses_abc'), true);

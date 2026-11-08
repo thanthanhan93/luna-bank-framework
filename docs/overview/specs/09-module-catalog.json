@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "aec58fd535b08c2e8ce8961858171306868c58ae"
+      "revision": "506fb994b29bb57199dd936d2bbd0a28c5aa277d"
     },
     "legend": {
       "entries": {
@@ -1195,10 +1195,10 @@
       ]
     },
     {
-      "id": "bin_infra_env_mjs",
+      "id": "bin_infra_config_mjs",
       "type": "security",
-      "label": "env.mjs",
-      "sublabel": "Env-driven numeric settings: one…",
+      "label": "config.mjs",
+      "sublabel": "Infra: central config reader:…",
       "pos": [
         40,
         940
@@ -1209,7 +1209,7 @@
       ],
       "sources": [
         {
-          "path": "bin/infra/env.mjs"
+          "path": "bin/infra/config.mjs"
         }
       ]
     },
@@ -1573,7 +1573,7 @@
       "kind": "region",
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
-        "bin_infra_env_mjs",
+        "bin_infra_config_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",
         "bin_infra_gh_mjs",

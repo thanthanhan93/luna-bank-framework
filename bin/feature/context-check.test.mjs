@@ -144,3 +144,25 @@ test('context-check: empty, malformed and non-object stdin print nothing and exi
     assert.equal(r.stdout, '', JSON.stringify(input));
   }
 });
+
+test('context-check: BANK_CTX_WARN_TOKENS=1000 warns on a 10k-token transcript', () => {
+  const f = join(tmp(), 't.jsonl');
+  writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 9990, cache_creation_input_tokens: 0 } } }) + '\n');
+  const cg = env => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `warnenv${process.pid}${Math.random()}`.replace('.', '') }), env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(cg({}).stdout, '');
+  assert.match(JSON.parse(cg({ BANK_CTX_WARN_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 10k tokens/);
+});
+
+test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message says "2 user turns"', () => {
+  const bank = tmp(), repo = mkrepo('nudge2-proj');
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2' }, encoding: 'utf8' });
+  const turn = sid => { const r = cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo }); assert.equal(r.status, 0); return r.stdout; };
+  const sid = `nudge2${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(tf, { force: true });
+  try {
+    assert.equal(turn(sid), '', 'turn 1 silent');
+    assert.match(JSON.parse(turn(sid)).hookSpecificOutput.additionalContext, /2 user turns this session, no bank log written yet/);
+    assert.equal(turn(sid), '', 'turn 3 silent');
+    assert.match(JSON.parse(turn(sid)).hookSpecificOutput.additionalContext, /2 user turns this session/, 'turn 4 fires again');
+  } finally { rmSync(tf, { force: true }); }
+});

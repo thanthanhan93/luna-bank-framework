@@ -2,10 +2,10 @@
 import { basename, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BANK } from './roots.mjs';
-import { envMs } from './env.mjs';
+import { cfg } from './config.mjs';
 
-export const gitMs = () => envMs('BANK_GIT_TIMEOUT_MS', 2000);
-export const gitLongMs = () => envMs('BANK_GIT_LONG_TIMEOUT_MS', 60000);
+export const gitMs = () => cfg('timeouts.git_ms');
+export const gitLongMs = () => cfg('timeouts.git_long_ms');
 
 export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};

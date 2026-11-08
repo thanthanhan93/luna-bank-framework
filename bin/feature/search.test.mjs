@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { tmp, mkput } from '../testkit.mjs';
 import { spawnSync } from 'node:child_process';
-import { search, searchFull, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { search, searchFull, indexAll, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
 
 const put = mkput(0);
 const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
@@ -15,9 +15,6 @@ const mk = () => {
   put(b, 'knowledge/p/retry.md', note('Retry with backoff', 'src/retry.ts', 'exponential backoff jitter'));
   return b;
 };
-// stub embed: counts texts, vector = [has "pool", has "backoff"]
-const stub = () => { const f = async ts => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
-const quiet = { warn: () => {} };
 
 test('fts-only: ranks, summary returned, source: field searchable, diacritics folded', async () => {
   const b = mk();
@@ -283,7 +280,7 @@ test('wrong-dimension embeddings are an embed error: warn and fall back', async 
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   put(b, 'knowledge/p/b.md', note('Beta', 's', 'alpha two'));
   // first vector sets dim 3, second batch element has dim 2
-  const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
+  const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((_t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
   assert.equal(r.mode, 'fts'); assert.ok(w.some(m => /dimension mismatch/.test(m)), w.join('|'));
   // stored dim 3, later reply of dim 2
   const b2 = tmp(), w2 = [];
@@ -302,4 +299,64 @@ test('whitespace-only note is not "not embedded": no partial-index status', asyn
   const r1 = await searchFull(b, 'alpha', { embed }), r2 = await searchFull(b, 'alpha', { embed });
   assert.equal(r1.status, ''); assert.equal(r2.status, '');
   rmSync(b, { recursive: true });
+});
+
+// Runs fn with env var `name` set to `value` (deleted when undefined); restores the old value.
+const withEnv = async (name, value, fn) => {
+  const old = process.env[name];
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  try { return await fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; }
+};
+
+test('search: BANK_SQLITE_BUSY_MS reaches PRAGMA busy_timeout', async () => {
+  const b = mk(), sqls = [], exec = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function (sql) { sqls.push(sql); return exec.call(this, sql); };
+  try {
+    await withEnv('BANK_SQLITE_BUSY_MS', '1234', () => search(b, 'alpha', { mode: 'fts' }));
+    assert.ok(sqls.includes('PRAGMA busy_timeout=1234'), sqls.join('|'));
+    sqls.length = 0;
+    await withEnv('BANK_SQLITE_BUSY_MS', undefined, () => search(b, 'alpha', { mode: 'fts' }));
+    assert.ok(sqls.includes('PRAGMA busy_timeout=5000'), sqls.join('|'));
+  } finally { DatabaseSync.prototype.exec = exec; rmSync(b, { recursive: true }); }
+});
+
+test('searchFull: BANK_EMBED_MODEL and OLLAMA_HOST reach the default embed request', async () => {
+  const b = tmp(), seen = [], of = globalThis.fetch;
+  put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
+  globalThis.fetch = async (url, o) => { seen.push({ url, model: JSON.parse(o.body).model }); throw new Error('stub'); };
+  try {
+    await withEnv('OLLAMA_HOST', 'http://127.0.0.1:2', () => withEnv('BANK_EMBED_MODEL', 'probe-model', () => searchFull(b, 'alpha', { warn: () => {} })));
+    assert.ok(seen.length > 0);
+    for (const s of seen) { assert.ok(s.url.startsWith('http://127.0.0.1:2/api/embed'), s.url); assert.equal(s.model, 'probe-model'); }
+    seen.length = 0;
+    await withEnv('OLLAMA_HOST', undefined, () => withEnv('BANK_EMBED_MODEL', undefined, () => searchFull(b, 'alpha', { warn: () => {} })));
+    assert.equal(seen[0].url, 'http://127.0.0.1:11434/api/embed');
+    assert.equal(seen[0].model, 'bge-m3');
+  } finally { globalThis.fetch = of; rmSync(b, { recursive: true }); }
+});
+
+test('searchFull: BANK_EMBED_BUDGET_MS sets the embed time left', async () => {
+  const b = mk(), seen = [];
+  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  try {
+    await withEnv('BANK_EMBED_BUDGET_MS', '777', () => searchFull(b, 'alpha', { embed }));
+    assert.ok(seen[0] <= 777 && seen[0] > 600, String(seen[0]));
+    const b2 = mk(); seen.length = 0;
+    await withEnv('BANK_EMBED_BUDGET_MS', undefined, () => searchFull(b2, 'alpha', { embed }));
+    assert.ok(seen[0] <= 5000 && seen[0] > 4000, String(seen[0]));
+    rmSync(b2, { recursive: true });
+  } finally { rmSync(b, { recursive: true }); }
+});
+
+test('indexAll: BANK_EMBED_INDEX_TIMEOUT_MS is the embed timeout', async () => {
+  const b = mk(), seen = [];
+  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  try {
+    await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', '4321', () => indexAll(b, { embed }));
+    assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 4321), seen.join(','));
+    const b2 = mk(); seen.length = 0;
+    await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', undefined, () => indexAll(b2, { embed }));
+    assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 120000), seen.join(','));
+    rmSync(b2, { recursive: true });
+  } finally { rmSync(b, { recursive: true }); }
 });

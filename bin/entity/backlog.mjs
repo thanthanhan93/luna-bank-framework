@@ -6,6 +6,7 @@ import { branch, worktrees } from '../infra/git.mjs';
 import { readSyncCache, syncKey } from './cache.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { ageText } from '../infra/time.mjs';
+import { DAY_MS } from '../infra/config.mjs';
 
 
 export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
@@ -36,7 +37,7 @@ export const doneItems = (proj, days = 2, now = Date.now()) => {
   const out = [];
   for (const f of readdirSync(d)) {
     const m = f.match(DONE_NAME);
-    if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * 864e5) continue;
+    if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * DAY_MS) continue;
     const lines = (load2(join(d, f)) || '').split(/\r?\n/);
     const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
     out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(/, branch (\S+)\s*$/)?.[1] || '', openTodos: lines.map(l => l.match(OPEN_TODO)).filter(Boolean).map(x => x[1]) });

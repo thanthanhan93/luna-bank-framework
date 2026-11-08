@@ -6,15 +6,15 @@ import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { stubTranscript } from '../../entity/stub.mjs';
-import { envMs } from '../../infra/env.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 
 // Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it). Caps are tuned later from `costUsd` in status.json.
 export const ROLES = {
-  extractor: { agent: 'curate-extractor', model: 'haiku', budgetUsd: 0.5, timeoutMs: envMs('BANK_CURATE_EXTRACTOR_TIMEOUT_MS', 300000) },
-  writer: { agent: 'curate-writer', model: 'sonnet', budgetUsd: 1.0, timeoutMs: envMs('BANK_CURATE_WRITER_TIMEOUT_MS', 600000) },
-  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 1.0, timeoutMs: envMs('BANK_CURATE_DRAFTER_TIMEOUT_MS', 600000) },
+  extractor: { agent: 'curate-extractor', model: 'haiku', budgetUsd: 0.5, timeoutMs: cfg('timeouts.curate_extractor_ms') },
+  writer: { agent: 'curate-writer', model: 'sonnet', budgetUsd: 1.0, timeoutMs: cfg('timeouts.curate_writer_ms') },
+  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 1.0, timeoutMs: cfg('timeouts.curate_drafter_ms') },
 };
 
 const AGENT_DIR = join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents');

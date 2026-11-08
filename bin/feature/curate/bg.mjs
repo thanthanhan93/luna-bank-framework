@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { openSync, closeSync, existsSync, rmSync, mkdirSync, accessSync, constants } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
-import { envMs } from '../../infra/env.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
@@ -17,7 +17,7 @@ export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router']; // reasons
 const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
 // Any HTTP response counts as answering; a network error or the cap counts as no router.
 const httpPing = async url => {
-  try { await fetch(url, { signal: AbortSignal.timeout(envMs('BANK_ROUTER_PING_MS', 2000)) }); return true; } catch { return false; }
+  try { await fetch(url, { signal: AbortSignal.timeout(cfg('timeouts.router_ping_ms')) }); return true; } catch { return false; }
 };
 
 // Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run do not count, so a project with a ready run qualifies again once CURATE_AT settled logs lie outside every open run of it. Returns {project} or the refusal.
@@ -88,7 +88,7 @@ const args2 = a => {
 };
 
 // Resolves null once the child has spawned or after the cap (a slow spawn is not an error); resolves the error on a spawn error.
-const spawned = (c, capMs = envMs('BANK_BG_SPAWN_MS', 200)) => new Promise(resolve => {
+const spawned = (c, capMs = cfg('timeouts.bg_spawn_ms')) => new Promise(resolve => {
   const t = setTimeout(() => resolve(null), capMs);
   c.once('spawn', () => { clearTimeout(t); resolve(null); });
   c.once('error', e => { clearTimeout(t); resolve(e); });

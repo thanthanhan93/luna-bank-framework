@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
 import { one } from '../infra/util.mjs';
+import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { ITEM_ID } from './backlog.mjs';
 
 // Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
@@ -124,7 +125,7 @@ export function recordDecisions(incoming, bank = BANK) {
 
 // ---- Bounded slices for the curate agents (R4) ----
 
-export const SLICE_DAYS = 90, SLICE_MAX = 20000;
+export const SLICE_DAYS = cfgDefault('windows.slice_days'), SLICE_MAX = 20000;
 
 // Free-text field: collapse newlines (util one) then clip to 80 chars with an ellipsis.
 const clip80 = s => {
@@ -134,12 +135,13 @@ const clip80 = s => {
 
 // Slice text for one layer: newest first, day-bounded, byte-bounded (whole lines; the oldest dropped past the cap).
 export function sliceFor(decisions, layer, now = new Date()) {
-  const cutoff = today(new Date(now.getTime() - SLICE_DAYS * 864e5));
+  const days = cfg('windows.slice_days');
+  const cutoff = today(new Date(now.getTime() - days * DAY_MS));
   const kept = decisions
     .map((d, i) => ({ d, i }))
     .filter(({ d }) => d.layer === layer && d.date >= cutoff)
     .sort((a, b) => b.d.date.localeCompare(a.d.date) || b.i - a.i); // ties: later ledger line first
-  const lines = [`# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`];
+  const lines = [`# decisions (layer=${layer}, last ${days} days, newest first; one line each)`];
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {
     const line = d.kind === 'skip'
