@@ -82,23 +82,22 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; `kind` (frontmatter) is one of `fix`, `feat`, `chore`, `decision`.
+`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; it has a `kind` (`backlog.md`).
 
 #### Item link
 
-`work/<project>/backlog/<id>.claim`. Names the branch that owns the item and its checkout; it says no session is running. Format: `backlog.md`.
+`work/<project>/backlog/<id>.claim`. Names the owner branch and its checkout. Format: `backlog.md`.
 
 #### Item status
 
-Derived from the link, PR and worktree; the first match in this order:
-- **Landing PR:** a PR whose head is the linked branch and whose base is the repo's default branch.
-- **The link has landed:** a landing PR merged after the link time, and no landing PR is open.
-- **done:** the item file is in `backlog/done/`.
-- **in review:** a link exists and a landing PR is open.
-- **in worktree:** a link exists and the recorded checkout has a worktree on the branch.
-- **idle:** a link exists and none of the above; shown with its reason (closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing).
-- **open:** no link.
-- Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `).
+Derived from the link, PR and worktree. A landing PR is a PR whose head is the linked branch and whose base is the repo's default branch; the link has landed when a landing PR merged after the link time and no landing PR is open. The first match in this order:
+1. **done:** the item file is in `backlog/done/`.
+2. **in review:** a link exists and a landing PR is open.
+3. **in worktree:** a link exists and the recorded checkout has a worktree on the branch; carries the age of its last commit.
+4. **idle:** a link exists and none of the above; reason: closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing.
+5. **open:** no link.
+
+Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `), `gh as of <age>` (this link's last `gh` read failed).
 
 #### Work doc
 

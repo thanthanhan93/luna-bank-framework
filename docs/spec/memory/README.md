@@ -67,7 +67,7 @@ No committed INDEX and no config file: the INDEX is computed at load; budgets ar
 |---|---|---|---|---|
 | RULES | `rules/` | how to behave | a resident lesson passing the four conditions in `protocol/protocol.md` (self-hidden recurring trigger, determinate behaviour, verifiable outcome with a witness `source:`, not demotable); a fact is KNOWLEDGE; a moment-of-use lesson edits or creates a skill | session start (global + current project) |
 | SKILLS | `skills/` | how to act at a moment of use (a recurring "when doing X" procedure); frontmatter `name` (= folder), `description` (trigger line, at most 250 chars), `source`, `created` | the ADR 0037 skill conditions: a recurring moment, no learned skill owns it, enough content for a trigger description; a resident lesson is a rule, a fact is KNOWLEDGE | global: linked into the skills dir at session start; project: one index line per skill at session start, the agent reads `SKILL.md` when a trigger matches |
-| WORK | `work/` | task or session state, disposable | log, stub, backlog item (its ## Notes holds the handoff), work doc | claimed item (cut at 20 lines, done `[x]` lines dropped) + open-item list at session start; logs read by `recent` and the curator |
+| WORK | `work/` | task or session state, disposable | log, stub, backlog item (its ## Notes holds the handoff), work doc | claimed item (in full, done `[x]` lines dropped) + open-item list at session start; logs read by `recent` and the curator |
 | GUARDS | `guards/` | keeps one expected behaviour holding without relying on the agent to recall it | the glossary Guard conditions: one behaviour, reads the fact the behaviour is about, acts before the next step | read at run time by one bank-owned dispatcher per event (`bin/feature/guard-dispatch.mjs`); managed by `bank guard list|show` ([guards](guards.md)) |
 | KNOWLEDGE | `knowledge/` | durable facts | passes the knowledge test in `protocol/knowledge.md` (external and stable, re-checkable, atomic declarative, not cheaply recoverable) | computed INDEX at start (global + current project); notes by search (all of `knowledge/`) |
 
@@ -106,16 +106,16 @@ source: <path>         # optional, bank-relative source log/stub path
 ---
 # <title>              # what, one line (old line 1)
 Intent: <why + finish line, one line>
+Parent: <id>           # optional, the item holding the level-1 plan
 Todo:
 - [ ] next action      # first = next
 - [ ] X (blocked: Y)
 - [ ] <check> when <event>
 - [ ] <action> when <trigger>   # parked, last
-Parent: <id>           # optional, the item holding the level-1 plan
 ## Notes              # optional, what the next session needs (written by /handoff)
 ```
 
-An item may hold context as needed; a long plan can still live in a repo doc and `Plan:`/`Intent:` links it. `[x]` lines stay until `backlog done`; listings hide them. No other sections except `## Notes` (Next, Blockers, Open, Done, Parked, Brainstorm): fold them into Todo.
+An item may hold context as needed; a long plan can still live in a repo doc and `Plan:`/`Intent:` links it. `[x]` lines stay until the item moves to `done/`; listings hide them. The only section is `## Notes`; fold Next, Blockers, Open, Done, Parked and Brainstorm into Todo.
 Todos added to an existing item end with `(src: <log file name>)`; the source log stays in place (curate never deletes it).
 A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -1 --format=%h -- <path>` to find deleting commit `h` and `git -C $MEMORY_BANK show <h>^:<path>`.
 
@@ -127,7 +127,8 @@ A log deleted by an older curate run is recovered via `git -C $MEMORY_BANK log -
 Context is about 5-6k tokens:
 1. `rules/global/*` and `rules/<project>/*`, all loaded (no path scoping). Claude Code loads `rules/global/*` through the `~/.claude/rules/bank` symlink, so `context rules` prints only `rules/<project>/*`; `context rules --global` adds `rules/global/*` (opencode adapter). `bank check` warns when `rules/global` or `rules/<project>` bodies pass 10000 chars (counted separately, frontmatter not counted) and warns when rule bodies + index + skills pass 20000 (never fails).
 2. INDEX, computed by `bank.mjs context index` from the `summary:` of notes in `knowledge/global/` and `knowledge/<project>/`; prints header `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` when non-empty; notes with `invalid_at` are skipped. At most 120 lines, each at most 80 chars (the length cap is a prompt-injection defence). Over the cap: collapse to one line per folder or topic.
-3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works: open backlog items and recent sessions of this project`; order: claimed item, uncurated count, list, `recent` block): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed without its done `[x]` lines and cut at 20 lines (`ITEM_WARN`) with a `… (rest in the file)` line, the file itself holds everything; then other open items one line each, sorted by (state rank, id), each line `- <id>[: <title>] [<kind>] [<state>[: <reason>]] [<flag>]... <owner> PR <n>` (`itemLine`, `bin/entity/backlog.mjs`; states and flags: [ADR 0039](../../adr/0039-work-layer-derived-states.md)); capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
+3. From `bank.mjs context works` (own hook and cap, no shed; heading `# Bank works: open backlog items and recent sessions of this project`; order: claimed item, uncurated count, list, `recent` block): the item claimed by the current branch (`work/<project>/backlog/<id>.claim`) printed in full, `## Notes` included, with its done `[x]` lines dropped; then other open items one line each, sorted by (state rank, id), each line `- <id>[: <title>] [<kind>] [<state>[: <reason>]] [<flag>]... <owner> PR <n>` (`itemLine`, `bin/entity/backlog.mjs`; states and flags: [ADR 0039](../../adr/0039-work-layer-derived-states.md)); capped at a constant 30 items + a `…N more` line. Replaces state and "Other branch states".
+   Then a `Cleanup` block, at most 10 lines (more become `…N more cleanup lines`): idle links whose item line the 30-item cap cut, worktrees of this repo without an item, worktrees of a done item, parents with all children done (`<id>: all children done`), open Todo lines of items done in the last 2 days. The main worktree and the current branch's are never listed.
 4. Also from `context works`, a count line when uncurated logs exist: `N session logs not curated (oldest YYYY-MM-DD), M stubs → user can run /curate`. The agent never asks to run curate on its own.
 
 `context` never fails: a problem becomes one printed line and exit 0. Only `check` exits non-zero (also `backlog`: usage errors and a missing bank exit 2).

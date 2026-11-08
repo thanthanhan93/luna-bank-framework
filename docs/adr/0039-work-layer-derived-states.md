@@ -13,7 +13,7 @@
 - Wayfinder maps, tickets and proposals each carry a hand-set status that drifts from items (proposal 16).
 
 ## Decision
-- **Link:** the item's `<id>.claim` means ownership, never liveness; line 1 is the branch, then `checkout:` and `linked:` lines; readers compare line 1 only; closing a session changes no item state (proposal 29-45).
+- **Link:** the item's `<id>.claim` means ownership, never liveness (line format: `protocol/backlog.md`); readers compare line 1 only; closing a session changes no item state (proposal 29-45).
 - **Creation rule:** create an item when a goal must outlive the current session; work that lands in its session needs none (proposal 46-55).
 - **Kind** is frontmatter metadata with four values; the done rule is the same for all kinds; ids carry no type prefix (proposal 57-72).
 - **States:** item state is derived from link, PR and worktree, with flags; definitions and precedence live in `protocol/glossary.md` `Item status` (proposal 74-92).
