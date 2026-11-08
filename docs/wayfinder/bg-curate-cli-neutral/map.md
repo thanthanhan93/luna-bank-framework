@@ -24,6 +24,7 @@ The user gives a go or no-go on building it; nothing is built on this map.
 ## Decisions so far
 
 - [Probe the claude runner from pi and opencode children](01-probe-claude-runner-children.md): `claude -p --bare` runs detached on 9router; env inherited from a zsh-started CLI; opencode needs its own per-session Set; no hook recursion.
+- [Ready runs that wait for review](04-ready-run-wait.md): no expiry; the user reviews when they choose (user answer).
 
 ## Not yet specified
 
