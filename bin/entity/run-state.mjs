@@ -9,7 +9,7 @@ import { unitsFile } from './run.mjs';
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
 export const RUN_STALE_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 export const ERROR_MAX = 300;
-export const READY_CAP = 3; // ready runs that may wait for review: at the cap background curate pauses
+export const READY_CAP = 5; // ready runs, all projects together, that may wait for review: at the cap background curate pauses; a project can hold several ready runs, so 3 (sized for 3 qualifying projects) was too tight
 // One boundary for every `at`-based window: strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
 

@@ -83,6 +83,17 @@ test('settledLogDates length: counts settled uncurated logs; ignores a fresh log
   assert.equal(settledIn(bank, 'none'), 0);
 });
 
+const heldIn = (bank, proj, held) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(JSON.stringify(settledLogDates(${JSON.stringify(proj)}, Date.now(), new Set(${JSON.stringify(held)}))))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('settledLogDates: files named in `held` are dropped', () => {
+  const bank = tmp(), put = mkput(2 * 3600), body = `---\nsession: s\n---\nDone:\nx\n`;
+  put(bank, 'work/p/log/2026-02-01-1000-a.md', body);
+  put(bank, 'work/p/log/2026-02-09-1000-b.md', body);
+  put(bank, 'work/p/log/2026-03-05-1000-c.md', body);
+  assert.deepEqual(heldIn(bank, 'p', ['2026-02-01-1000-a.md', 'nope.md']), ['2026-02-09', '2026-03-05']);
+  assert.deepEqual(heldIn(bank, 'p', []), ['2026-02-01', '2026-02-09', '2026-03-05']);
+});
+
 const datesIn = (bank, proj) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(JSON.stringify(settledLogDates(${JSON.stringify(proj)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates: dates of settled uncurated logs, oldest first; none for a stub-only project or a project without log/', () => {

@@ -74,6 +74,7 @@ test('apply --show: SKIPPED header and lines come first, numbering ignores skips
   const r = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const expectedPrefix = [
+    'DRAFTS 2',
     'SKIPPED 2',
     `- no-evidence ${tSkip1}: no quote or file:line (src: ${A})`,
     `- user-ordered ${tSkip2}: 2026-10-27 user order in log (src: -)`,
@@ -83,6 +84,33 @@ test('apply --show: SKIPPED header and lines come first, numbering ignores skips
   assert.ok(r.stdout.startsWith(expectedPrefix + '\n'), r.stdout);
   assert.match(r.stdout, new RegExp(`2\\. NEW ${t2}\\nquote: quote 2\\nsrc: ${A.replace(/\./g, '\\.')}\\ndeclined-before: 2026-10-01 run=20261001-000000-p src=old\\.md summary=old sum\\n`));
   assert.doesNotMatch(r.stdout, /^3\./m);
+});
+
+test('apply --show: DRAFTS <n> counts non-skip drafts and is the first line, before SKIPPED and MANIFEST', () => {
+  const { b, id, d, A } = flow();
+  const t1 = 'rules/p/rule-1.md';
+  wDrafts(d, [
+    { target: 'rules/p/rule-skip.md', skip: 'no-evidence', reason: 'no quote', claims: [`${A}:5:1`] },
+    { target: t1, summary: 'rule 1', quote: 'quote 1', claims: [`${A}:2:1`] },
+  ]);
+  wStaged(d, t1, 'content 1\n');
+  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.split('\n')[0], 'DRAFTS 1', r.stdout);
+});
+
+test('apply --show: DRAFTS 0 when drafts.json is absent or holds only skips', () => {
+  const { b, id, d, A } = flow();
+  rmSync(join(d, 'drafts.json'), { force: true });
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.split('\n')[0], 'DRAFTS 0', r.stdout);
+
+  wDrafts(d, [{ target: 'rules/p/rule-skip.md', skip: 'no-evidence', reason: 'no quote', claims: [`${A}:5:1`] }]);
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r2.stdout.split('\n')[0], 'DRAFTS 0', r2.stdout);
 });
 
 test('apply --show: writer manifest block first, one line per entry with reason', () => {
