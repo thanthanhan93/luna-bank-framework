@@ -16,7 +16,7 @@ const world = (cfg = {}) => {
   const cli = [], roles = [], counts = {};
   const runDir = join(cacheDir, '20260101-000000-demo');
   const out = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr });
-  const spawnImpl = (node, [bankJs, ...a]) => {
+  const spawnImpl = (_, [bankJs, ...a]) => {
     cli.push({ bankJs, a });
     if (a[0] === 'context') return cfg.ctx === 'fail' ? out('', 1, 'boom ctx') : out(`CTX-${a[2]}\n`);
     const sub = a[1];
@@ -198,7 +198,7 @@ test('driver: a failing role leaves its error in roles.jsonl and status.json', a
 
 test('driver: status names the role and attempt while a call runs', async () => {
   const seen = [];
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role, n) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
   assert.equal(await w.run(), 0);
   assert.deepEqual(seen, [['writer', 1, 'write'], ['writer', 2, 'verify']]);
 });
