@@ -694,7 +694,7 @@ test('works: other items show derived state, in review first; idle link and work
   assert.equal(existsSync(gh.log), false);
 });
 
-test('works: idle item cut by the 30-line cap gets an idle link line; cleanup block is capped with an overflow line', () => {
+test('works: idle item cut by the 30-line cap gets an idle link line; cleanup block is capped (own limit) with an overflow line', () => {
   const bank = tmp(), repo = mkrepo('rq', 'main'), cache = {};
   g(repo, 'checkout', '-q', '-b', 'feat-me');
   for (let n = 0; n < 31; n++) { const id = `a${String(n).padStart(2, '0')}`; put(bank, `work/rq/backlog/${id}.md`, `# ${id}\n`); put(bank, `work/rq/backlog/${id}.claim`, `feat-${id}\n`); cache[`rq/${id}`] = cacheEntry(n + 1, 'OPEN'); }
@@ -707,7 +707,7 @@ test('works: idle item cut by the 30-line cap gets an idle link line; cleanup bl
   for (let n = 0; n < 33; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
   w = worksIn(bank, repo).stdout;
   const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
-  assert.equal(block.length, 31); assert.equal(block.at(-1), '…4 more cleanup lines'); // 1 idle + 33 worktrees = 34 lines, 30 shown
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…24 more cleanup lines'); // 1 idle + 33 worktrees = 34 lines, 10 shown (CLEANUP_MAX)
 });
 
 test('works: no cleanup header without cleanup lines; non-git cwd gives none', () => {
@@ -767,5 +767,38 @@ test('works: new cleanup lines share the block cap and overflow line', () => {
   for (let n = 0; n < 30; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
   const w = worksIn(bank, repo).stdout;
   const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
-  assert.equal(block.length, 31); assert.equal(block.at(-1), '…2 more cleanup lines'); // 30 worktrees + 2 new lines = 32, 30 shown
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…22 more cleanup lines'); // 30 worktrees + 2 new lines = 32, 10 shown (CLEANUP_MAX)
+});
+
+test('works: cleanup block has its own limit of 10 lines', () => {
+  const bank = tmp(), repo = mkrepo('rx', 'main');
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/rx/backlog/x.md', '# x\n');
+  for (let n = 0; n < 12; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
+  const block = worksIn(bank, repo).stdout.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…2 more cleanup lines');
+});
+
+test('works: claimed item prints in full, Notes past line 20 included', () => {
+  const bank = tmp(), repo = mkrepo('ry', 'main');
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/ry/backlog/big.md', '# big\n' + Array.from({ length: 30 }, (_, n) => `line ${n}`).join('\n') + '\n## Notes\nNOTE_LATE\n');
+  put(bank, 'work/ry/backlog/big.claim', 'feat-me\n');
+  const w = worksIn(bank, repo).stdout;
+  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md/);
+  assert.match(w, /NOTE_LATE/);
+  assert.doesNotMatch(w, /rest in the file/);
+});
+
+test('works: cleanup failure drops only the cleanup block, backlog list stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('rz', 'main'), d = join(bank, 'work/rz/backlog/done');
+  put(bank, 'work/rz/backlog/x.md', '# x\n');
+  put(bank, 'work/rz/backlog/done/a-2026-11-05.md', '# a\n');
+  chmodSync(d, 0o000);
+  try {
+    const w = worksIn(bank, repo).stdout;
+    assert.match(w, /^- x$/m);
+    assert.doesNotMatch(w, /backlog: unavailable/);
+    assert.doesNotMatch(w, /Cleanup/);
+  } finally { chmodSync(d, 0o755); }
 });

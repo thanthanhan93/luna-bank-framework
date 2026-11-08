@@ -1642,8 +1642,8 @@ function row(f, flat, pinned = false) {
   else if (pinned) sub.append(scopeChip(f));
   const wt = workType(f.p);
   if (wt && !pinned) {
-    if (wt !== 'backlog') sub.append(chip(wt, 'chip-t chip-t-' + wt));
-    else if (f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind)); // backlog kind comes from frontmatter only; no kind, no chip
+    if (wt === 'backlog' && f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind)); // backlog kind comes from frontmatter only
+    else sub.append(chip(wt, 'chip-t chip-t-' + wt)); // no kind: the generic type chip
   }
   if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
 

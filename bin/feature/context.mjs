@@ -14,7 +14,7 @@ import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
-const ITEM_WARN = 20, BACKLOG_MAX = 30; // internal to worksOutput
+const BACKLOG_MAX = 30, CLEANUP_MAX = 10, DONE_DAYS = 2, TODO_MAX = 5; // internal to worksOutput: backlog list lines, cleanup block lines, days a done item's open Todos show, open Todos shown per done item
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
@@ -34,15 +34,15 @@ export function rulesOutput(proj, global = false) {
   return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
-// Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within 2 days. Main worktree and the current branch's never listed.
+// Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within DONE_DAYS days. Main worktree and the current branch's never listed.
 function cleanupLines(proj, all, cut, me) {
   const out = cut.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
   const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
   if (wts) worktreeLines(proj, all, wts, me, out);
   for (const id of doneParents(proj)) out.push(`${id}: all children done`);
-  for (const d of doneItems(proj, 2)) {
-    for (const t of d.openTodos.slice(0, 5)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
-    if (d.openTodos.length > 5) out.push(`…${d.openTodos.length - 5} more in done/${d.id}-${d.date}.md`);
+  for (const d of doneItems(proj, DONE_DAYS)) {
+    for (const t of d.openTodos.slice(0, TODO_MAX)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
+    if (d.openTodos.length > TODO_MAX) out.push(`…${d.openTodos.length - TODO_MAX} more in done/${d.id}-${d.date}.md`);
   }
   return out;
 }
@@ -64,7 +64,7 @@ export function worksOutput(proj) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.join('\n')}`); } // in full; check warns on the works size (OUT_WARN)
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
@@ -72,8 +72,9 @@ export function worksOutput(proj) {
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
           list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
         }
-        const cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me);
-        if (cl.length) list += (list ? '\n\n' : '') + 'Cleanup (commands in the protocol):\n' + (cl.length > BACKLOG_MAX ? [...cl.slice(0, BACKLOG_MAX), `…${cl.length - BACKLOG_MAX} more cleanup lines`] : cl).join('\n');
+        let cl = []; // cleanup is best effort: a failure drops the block, not the backlog list
+        try { cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me); } catch {}
+        if (cl.length) list += (list ? '\n\n' : '') + 'Cleanup (commands in the protocol):\n' + (cl.length > CLEANUP_MAX ? [...cl.slice(0, CLEANUP_MAX), `…${cl.length - CLEANUP_MAX} more cleanup lines`] : cl).join('\n');
       } catch { parts.push('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);

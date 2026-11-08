@@ -334,3 +334,9 @@ test('serve.html: no id-prefix regex for the backlog kind chip', () => {
   assert.doesNotMatch(html, /\/\^\(fix\|feat\|discuss\|spec\|chore\)-\//);
   assert.doesNotMatch(html, /fix\|feat\|discuss\|spec\|chore\)-/);
 });
+
+test('serve.html: backlog row without kind falls back to the generic chip; kind chip stays', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
+  assert.match(html, /\.chip-t-backlog \{/);
+});

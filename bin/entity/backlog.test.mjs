@@ -269,3 +269,12 @@ test('doneParents: child in an open file and a done copy counts as open; CRLF an
   put(b2, 'work/p/backlog/other.md', '# o\n');
   assert.deepEqual(parentsIn(b2), ['par']);
 });
+
+test('doneChecker and doneItems share the done file name pattern', () => {
+  const bank = tmp(), put = mkput(0);
+  put(bank, 'work/p/backlog/done/x-2026-11-05.md', '# x\n');
+  put(bank, 'work/p/backlog/done/fix-1-a-2026-11-05.md', '# f\n');
+  const run = code => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneChecker, doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; ${code}`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+  assert.deepEqual(run("const c = doneChecker('p'); console.log(JSON.stringify(['x', 'fix-1-a', 'fix-1', 'y'].map(c)))"), [true, true, false, false]);
+  assert.deepEqual(run("console.log(JSON.stringify(doneItems('p', Infinity).map(d => d.id).sort()))"), ['fix-1-a', 'x']);
+});
