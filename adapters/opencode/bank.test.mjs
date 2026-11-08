@@ -623,18 +623,18 @@ test('subagent-start: crash, garbage and hang leave e.system unchanged, and the 
   } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
 });
 
-// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, sleeps $GH_SLEEP, prints [] for `pr`, the default branch for `repo`.
+// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, blocks until the $GH_GATE file exists, then appends a line to $GH_DONE, prints [] for `pr`, the default branch for `repo`.
 const fakeGhBin = () => {
   const bin = join(tmp(), 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', 'while [ -n "$GH_GATE" ] && [ ! -e "$GH_GATE" ]; do sleep 0.05; done', 'echo done >> "$GH_DONE"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
   chmodSync(join(bin, 'gh'), 0o755);
   return bin;
 };
 const PR_LIST = /pr list --head feat-s --state all/g;
-// Poll the gh log until `re` matches; upper bound 10 s (not BANK_ADAPTER_TIMEOUT_MS: that bounds one adapter spawn, not a background wait).
+// Poll the gh log until `re` matches; the bound is BANK_ADAPTER_TIMEOUT_MS (env override from bin/testkit.mjs), not a literal.
 const ghSeen = async (log, re) => {
-  const end = Date.now() + 10000;
+  const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000);
   while (Date.now() < end) { if (existsSync(log) && re.test(readFileSync(log, 'utf8'))) return true; await new Promise(f => setTimeout(f, 50)); }
   return false;
 };
@@ -645,27 +645,51 @@ const linkItem = (bank, repo) => {
 };
 
 test('context hook spawns backlog sync --bg in the session dir: detached, context returns before gh ends, one spawn per session start, non-git dir fails open', async () => {
-  const b = t(), repoX = mkrepo('px'), plainDir = t(), log = join(tmp(), 'gh.log');
+  const b = t(), repoX = mkrepo('px'), plainDir = t(), log = join(tmp(), 'gh.log'), gate = join(tmp(), 'gate'), done = join(tmp(), 'gh.done');
   linkItem(b, repoX);
-  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_SLEEP: process.env.GH_SLEEP };
-  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_SLEEP = '4';
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_GATE: process.env.GH_GATE, GH_DONE: process.env.GH_DONE };
+  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_GATE = gate; process.env.GH_DONE = done;
   try {
     const open = async dirPath => {
       const { default: plugin } = await import('./bank.js'), hooks = {};
       await plugin.setup({ location: { directory: dirPath }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: dirPath } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
       return async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
     };
-    const system = await open(repoX), t0 = Date.now(), text = await system('ses_sync1');
-    assert.ok(Date.now() - t0 < 3500, `context took ${Date.now() - t0} ms: gh must not delay it`);
+    const system = await open(repoX), text = await system('ses_sync1');
     assert.ok(text.length > 0, 'context is non-empty');
     assert.ok(await ghSeen(log, /pr list --head feat-s --state all/), 'sync reached gh pr list');
+    assert.ok(!existsSync(done), 'gh is still blocked on the gate: context did not wait for it');
     assert.ok(readFileSync(log, 'utf8').includes(realpathSync(repoX) + '/.git pr list'), 'gh ran in the session repo (sync runs it in the checkout .git dir)');
+    writeFileSync(gate, ''); // release gh; later spawns run to completion
     await system('ses_sync1'); // cached: no second spawn
-    // Negative check, deadline-free by nature: wait a fixed 500 ms, then expect still exactly one `pr list`.
-    await new Promise(f => setTimeout(f, 500));
-    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 1, 'cached call must not spawn again');
+    await system('ses_sync3'); // sentinel: a new session start spawns; once it is logged, a wrongly spawned cached call (started before it) would be logged too
+    assert.ok(await ghSeen(log, /pr list --head feat-s --state all[\s\S]*pr list --head feat-s --state all/), 'sentinel spawn reached gh');
+    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 2, 'cached call must not spawn again');
     const plain = await open(plainDir);
     assert.equal(typeof await plain('ses_sync2'), 'string'); // non-git dir: no throw, context returns
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('context hook spawns no backlog sync while the session lookup fails (nothing is cached, so every call would respawn)', async () => {
+  const b = t(), repoX = mkrepo('px'), log = join(tmp(), 'gh.log'), gate = join(tmp(), 'gate'), done = join(tmp(), 'gh.done');
+  linkItem(b, repoX);
+  writeFileSync(gate, ''); // gh never blocks here
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_GATE: process.env.GH_GATE, GH_DONE: process.env.GH_DONE };
+  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_GATE = gate; process.env.GH_DONE = done;
+  try {
+    const open = async get => {
+      const { default: plugin } = await import('./bank.js'), hooks = {};
+      await plugin.setup({ location: { directory: repoX }, session: { hook: (n, f) => { hooks[n] = f; }, get }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
+      return sid => hooks.context({ sessionID: sid, system: [] });
+    };
+    const failing = await open(async () => { throw new Error('down'); });
+    await failing('ses_fail1'); await failing('ses_fail1');
+    const ok = await open(async () => ({ location: { directory: repoX } }));
+    await ok('ses_ok1'); // sentinel, spawned after the failing calls: once its gh line is logged, an earlier wrong spawn would be logged too
+    assert.ok(await ghSeen(log, PR_LIST), 'sentinel spawn reached gh');
+    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 1, 'failing lookup must not spawn');
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }

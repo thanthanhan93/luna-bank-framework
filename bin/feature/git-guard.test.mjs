@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, g, mkrepo } from '../testkit.mjs';
+import { KINDS } from '../entity/backlog.mjs';
 
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub', () => {
   const repo = mkrepo('r', 'main');
@@ -99,7 +100,7 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };
   const o = JSON.parse(gg('git worktree add .worktrees/feat-a -b feat-a'));
   assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.match(o.hookSpecificOutput.additionalContext, /worktree feat-a has no linked item\. If its PR will not merge in this session, run "node bin\/bank\.mjs backlog add \\"<title>\\" --kind <fix\|feat\|chore\|decision> --intent \\"<finish line>\\"" then "node bin\/bank\.mjs backlog claim <id>" from inside it\./);
+  assert.ok(o.hookSpecificOutput.additionalContext.includes(`worktree feat-a has no linked item. If its PR will not merge in this session, run "node bin/bank.mjs backlog add \\"<title>\\" --kind <${KINDS.join('|')}> --intent \\"<finish line>\\"" then "node bin/bank.mjs backlog claim <id>" from inside it.`), o.hookSpecificOutput.additionalContext);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /discuss|spec/);
   assert.equal(o.hookSpecificOutput.permissionDecision, undefined, 'reminder, not a deny');
   assert.match(JSON.parse(gg('git worktree add ../somewhere -B feat-b')).hookSpecificOutput.additionalContext, /worktree feat-b has no linked item/);

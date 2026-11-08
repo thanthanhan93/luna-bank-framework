@@ -65,8 +65,8 @@ async function setup(ctx) {
     let t = sys.get(e.sessionID);
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
-      // Per session start (not per cached call): detached `backlog sync --bg` for the session's project, never awaited; a falsy cwd would spawn in the plugin's own dir, so skip.
-      if (cwd) try {
+      // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
+      if (cwd && sessions.has(e.sessionID)) try {
         const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();

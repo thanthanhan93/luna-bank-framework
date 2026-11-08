@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { prsByHead } from '../infra/gh.mjs';
 import { project, gitMs } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
-import { claimedBy } from '../entity/backlog.mjs';
+import { claimedBy, KINDS } from '../entity/backlog.mjs';
 
 // `git` plus any global options before the verb (-C <path>, -c <k=v>, --git-dir=..., --no-pager, -p, ...), then the verb.
 const ARG = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
@@ -64,7 +64,7 @@ function gitGuard(input) {
       const proj = project(cwd);
       if (proj) {
         const claimed = !!claimedBy(proj, wtBranch);
-        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no linked item. If its PR will not merge in this session, run "node bin/bank.mjs backlog add \\"<title>\\" --kind <fix|feat|chore|decision> --intent \\"<finish line>\\"" then "node bin/bank.mjs backlog claim <id>" from inside it.`);
+        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no linked item. If its PR will not merge in this session, run "node bin/bank.mjs backlog add \\"<title>\\" --kind <${KINDS.join("|")}> --intent \\"<finish line>\\"" then "node bin/bank.mjs backlog claim <id>" from inside it.`);
       }
     }
   }

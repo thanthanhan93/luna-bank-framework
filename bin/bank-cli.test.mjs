@@ -37,6 +37,16 @@ test('bank.mjs unknown or missing command prints exact USAGE to stderr and exits
   }
 });
 
+test('backlog sync --bg without a bank fails open: exit 0, no output; other backlog verbs still exit 2', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  const r = runT(missing, 'backlog', 'sync', '--bg');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, '');
+  assert.equal(runT(missing, 'backlog', 'list', '--project', 'p').status, 2);
+  assert.equal(runT(missing, 'backlog', 'sync', '--project', 'p').status, 2);
+});
+
 test('bank.mjs NO_BANK exit codes and byte-identical output per command', () => {
   const missing = join(tmp(), 'no-such-bank');
   const expectedNoBank = `bank: no bank at ${missing}; clone luna-knowledge-bank there or set MEMORY_BANK; run: node ${REPO_ROOT}/bin/bank.mjs setup\n`;
