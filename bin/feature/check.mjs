@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
+import { cfg } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
@@ -120,7 +121,7 @@ export function permissionRuleWarns(files) {
   return out;
 }
 // Claude Code runs the bank's hooks through the luna-bank plugin (settings.json is never a source for them); a missing or broken install means its hooks, guards included, do not run there.
-export function pluginHookWarns(dir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins')) {
+export function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'plugins')) {
   let j = null;
   try { j = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')); } catch {}
   const inst = Array.isArray(j?.plugins?.['luna-bank@luna-bank']) ? j.plugins['luna-bank@luna-bank'] : [];
@@ -158,7 +159,7 @@ export function checkData() {
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
   warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
-  const cd = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
   warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done

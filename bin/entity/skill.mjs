@@ -5,13 +5,17 @@ import { BANK, HOME, ROOT } from '../infra/roots.mjs';
 import { dirs, load, load2, clip, realOrSelf, underDir } from '../infra/fs.mjs';
 import { FM_RE } from '../infra/frontmatter.mjs';
 import { isUrlSource, readJson } from '../infra/util.mjs';
+import { cfg } from '../infra/config.mjs';
 
 export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/skills/<scope>/<name>/SKILL.md
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
 export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills');
 
 // Skills dir read by Claude Code and opencode: $CLAUDE_CONFIG_DIR/skills when set, else ~/.claude/skills.
-export const skillsHome = (env = process.env, home = HOME) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, 'skills') : join(home, '.claude', 'skills');
+export const skillsHome = (env = process.env, home = HOME) => {
+  const d = cfg('paths.claude_config_dir', env);
+  return d ? join(d, 'skills') : join(home, '.claude', 'skills');
+};
 
 export const skillsRoot = (bank = BANK) => join(bank, SKILLS_DIR); // <bank>/skills
 export const skillsDir = (scope, bank = BANK) => join(skillsRoot(bank), scope); // <bank>/skills/<scope>
@@ -53,8 +57,8 @@ export const skillBudgetChars = () => WINDOW_TOKENS * CHARS_PER_TOKEN * BUDGET_F
 
 // `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
 export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
-  const cfg = env.CLAUDE_CONFIG_DIR || join(home, '.claude'), out = {};
-  for (const f of [join(cfg, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
+  const dir = cfg('paths.claude_config_dir', env) || join(home, '.claude'), out = {};
+  for (const f of [join(dir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
     try { Object.assign(out, readJson(f).skillOverrides); }
     catch (err) { if (err.code !== 'ENOENT') process.stderr.write(`bank: skill settings ${f}: ${err.message}\n`); }
   }
