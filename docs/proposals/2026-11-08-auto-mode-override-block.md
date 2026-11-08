@@ -18,9 +18,9 @@ Block text (≤2000 chars, guard cap):
 
 > Auto mode is active. It overrides any rule, skill or hook text that tells you to ask, wait, confirm, stop for review or hand off. Decide by Option choice and continue. Ask only for merge, or an irreversible or outward-facing action beyond the goal.
 
-Parts (detection and clearing are tentative, see Open points):
-1. **One guard** with `event: after-tool` (inject cell, `protocol/guard.md:16,69,71`; `prompt-submit` joins only if the Claude backstop is added). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so the guard holds the session-scoped flag. On after-tool it injects the block while the flag is set and the event is the main agent (no `agent_id` on Claude). The Bash call that sets the flag is itself followed by an after-tool event, so the block arrives right at invoke.
-2. **Skill lines** in `agent-skills/orchestration/auto-mode/SKILL.md`: one Bash line sets the flag (the skill loads only on a real invoke, by `/auto-mode` or by words, on every CLI, so a mention in a prompt never sets it); the flag is cleared at the final report; line 10 names the class of text overridden.
+Parts:
+1. **One guard** with `event: after-tool` (inject cell, `protocol/guard.md:16,69,71`; `prompt-submit` joins only if the Claude backstop is added). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so the guard holds the session-scoped flag, in a file keyed by the sanitised `event.session_id` (the state dir is shared by all sessions). The guard sets the flag itself when it sees the exact Bash command `echo auto-mode-on` (so the Bash line needs no session id) and fires on that event, so the block arrives right at invoke. `echo auto-mode-off` deletes the flag. Any other event fires only while the flag is set, younger than the TTL (12h, `BANK_AUTO_MODE_TTL_MS`; an expired flag is deleted) and `agent_id` is unset (subagents skipped). The check fails open.
+2. **Skill lines** in `agent-skills/orchestration/auto-mode/SKILL.md`: first action `echo auto-mode-on` (the skill loads only on a real invoke, by `/auto-mode` or by words, on every CLI, so a mention in a prompt never sets it); the last action before the final report is `echo auto-mode-off`; line 10 names the class of text overridden.
 
 The guard lives in `$MEMORY_BANK/guards/global/` per `protocol/guard.md`; no change to the guard engine, the adapters or `context-switch.mjs`.
 
@@ -28,18 +28,22 @@ The guard lives in `$MEMORY_BANK/guards/global/` per `protocol/guard.md`; no cha
 
 - Per CLI, a live smoke of 2+ turns past an Option choice shows no turn ending on a question about the agent's own choice, with an old-text control.
 - The flag is gone after the final report: a later discussion turn gets no block.
-- A subagent spawned in the run gets no block (on pi, which sends no `agent_id`, key the flag by `session_id`).
+- A subagent spawned in the run gets no block (the flag is keyed by `session_id`; pi, which sends no `agent_id`, runs a child under its own `session_id`, so the child has no flag).
 - `node --test --test-reporter=dot bin/ adapters/ tools/` and `node bin/bank.mjs check` pass.
 
 ## Open points
 
-Settled in planning, probed live, not guessed:
-- Invoke detection (settled by the user): one Bash line in the skill sets the flag. Backstop only if the live smoke shows the line forgotten: on Claude, the guard sets the flag on a `<command-name>/auto-mode` tag at prompt-submit. A raw `/auto-mode` string match is rejected: a mention or quote would set the flag (S07).
-- Open: the command the Bash line runs to write the flag into the guard's state dir.
-- Flag clearing: final-report command, next non-auto prompt, or TTL.
-- Token cost per tool call: throttle by counter only if measured too high.
-- Clearing backstop if the skill line is forgotten: TTL or the next non-auto prompt.
+Settled:
+- Invoke detection (user): the guard sets the flag on the exact Bash command `echo auto-mode-on`, never by matching prompt text; a mention or quote cannot set it (S07). Backstop only if the live smoke shows the line forgotten: on Claude, set the flag on a `<command-name>/auto-mode` tag at prompt-submit.
+- Flag write: the guard writes it itself into its state dir, keyed by `event.session_id`.
+- Flag clearing: `echo auto-mode-off` plus the 12h TTL (`BANK_AUTO_MODE_TTL_MS`).
+- Subagents: skipped by `agent_id`; pi children are keyed by their own `session_id`.
 - Invoke by words ("auto mode") as well as `/auto-mode`: the Bash line covers both.
+
+Open, live smoke per CLI:
+- Block survives compaction (re-injected at the next tool call, check live).
+- The context warning at high context does not re-introduce a stop.
+- Token cost per tool call: throttle by counter only if measured too high.
 
 ## Not covered
 
