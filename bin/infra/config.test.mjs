@@ -151,3 +151,20 @@ test('config.mjs: imports node builtins only', () => {
   assert.ok(specs.length > 0, 'no import found: regex guard');
   for (const s of specs) assert.ok(s.startsWith('node:'), `non-builtin import ${s}`);
 });
+
+test('hooks.json: guard run hooks equal adapter_ms and every timeout is at least adapter_ms', () => {
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
+  const allHooks = Object.values(hooksJson.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks || []));
+  const withTimeout = allHooks.filter((h) => h.timeout !== undefined);
+  const guardHooks = allHooks.filter((h) => /\bguard run\b/.test(h.command || ''));
+  assert.ok(withTimeout.length > 0, 'expected hooks with timeout');
+  assert.ok(guardHooks.length > 0, 'expected guard run hooks');
+  const adapterMs = cfgDefault('timeouts.adapter_ms');
+  for (const h of guardHooks) {
+    assert.equal(h.timeout * 1000, adapterMs, `guard run hook timeout (${h.timeout}s) must equal timeouts.adapter_ms (${adapterMs}ms)`);
+  }
+  for (const h of withTimeout) {
+    assert.ok(h.timeout * 1000 >= adapterMs, `hook timeout (${h.timeout}s) must be >= timeouts.adapter_ms (${adapterMs}ms)`);
+  }
+});
+

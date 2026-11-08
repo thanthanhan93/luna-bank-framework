@@ -181,7 +181,7 @@ const layerOf = path => { // 'bin/<layer>/...' -> layer; entry files -> 'entry';
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults']);
 const NON_STRICT = {}; // rules the tree cannot satisfy yet -> the migration step that closes each; empty since step 6
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -687,3 +687,85 @@ test('guard engine v1 modules are deleted', () => {
   const gone = ['bin/feature/guard-inject-queue.mjs', 'bin/entity/guard-effects.mjs'];
   for (const f of gone) assert.ok(!existsSync(resolve(root, f)), `${f} must not exist: CELLS in bin/entity/guard.mjs replaced it`);
 });
+
+const checkEnvReaders = (files, names) => {
+  const bad = [];
+  const res = names.map(name => [name, new RegExp(String.raw`\b(?:process\.)?env(?:\.${name}\b|\[\s*['"]${name}['"]\s*\])`)]);
+  for (const [f, text] of files) {
+    if (f === 'bin/infra/config.mjs' || f === 'bin/testkit.mjs') continue;
+    for (const [i, line] of text.split('\n').entries()) {
+      if (/^\s*\/\//.test(line)) continue;
+      for (const [name, re] of res)
+        if (re.test(line)) bad.push(`${f}:${i + 1}: env ${name} read outside bin/infra/config.mjs - use cfg(key)`);
+    }
+  }
+  return bad;
+};
+
+const checkAdapterDefaults = (files, values) => {
+  const bad = [];
+  const res = values.map(v => [v, new RegExp(String.raw`\b${v.toString().replace(/000$/, '(?:000|_000)')}\b`)]);
+  for (const [f, text] of files)
+    for (const [i, line] of text.split('\n').entries()) {
+      if (/^\s*\/\//.test(line)) continue;
+      for (const [v, re] of res)
+        if (re.test(line)) bad.push(`${f}:${i + 1}: literal ${v} copies a config default - read config/defaults.json`);
+    }
+  return bad;
+};
+
+test('structure[envnames]: no config env name is read outside bin/infra/config.mjs in bin/', t => {
+  const cfg = readJson(resolve(root, 'config/defaults.json'));
+  const names = Object.values(cfg).flatMap(g => Object.values(g).map(v => v.env)).filter(Boolean);
+  report(t, 'envnames', checkEnvReaders(new Map(designFiles().map(f => [f, src(f)])), names));
+});
+
+test('structure[envnames]: the rule fails by default (FAIL_MODE)', () => {
+  assert.ok(FAIL_MODE.has('envnames'), 'envnames must be in FAIL_MODE');
+});
+
+test('checkEnvReaders: env reads on synthetic input', () => {
+  const names = ['BANK_GIT_TIMEOUT_MS', 'CLAUDE_CONFIG_DIR', 'MEMORY_BANK'];
+  const run = (text, path = 'bin/x.mjs') => checkEnvReaders(new Map([[path, text]]), names);
+  // (a) process.env.NAME flagged with exact <file>:<line> and message
+  assert.deepEqual(run('const a = 1;\nconst x = process.env.BANK_GIT_TIMEOUT_MS;\n'), [
+    'bin/x.mjs:2: env BANK_GIT_TIMEOUT_MS read outside bin/infra/config.mjs - use cfg(key)',
+  ]);
+  // (b) env.NAME and env['NAME'] and env["NAME"] flagged
+  assert.deepEqual(run("const a = env.CLAUDE_CONFIG_DIR ? 1 : 0;\nconst b = env['CLAUDE_CONFIG_DIR'];\nconst c = process.env[ \"CLAUDE_CONFIG_DIR\" ];\n"), [
+    'bin/x.mjs:1: env CLAUDE_CONFIG_DIR read outside bin/infra/config.mjs - use cfg(key)',
+    'bin/x.mjs:2: env CLAUDE_CONFIG_DIR read outside bin/infra/config.mjs - use cfg(key)',
+    'bin/x.mjs:3: env CLAUDE_CONFIG_DIR read outside bin/infra/config.mjs - use cfg(key)',
+  ]);
+  // (c) bin/infra/config.mjs and bin/testkit.mjs are not flagged
+  assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS;\n', 'bin/infra/config.mjs'), []);
+  assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS;\n', 'bin/testkit.mjs'), []);
+  // (d) non-config env vars and comments are not flagged
+  assert.deepEqual(run('const a = process.env.BANK_GUARD_STATE_DIR;\nconst b = process.env.PATH;\nconst c = process.env.HOME;\n// process.env.MEMORY_BANK\n'), []);
+  // (e) word boundary check
+  assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS_EXTRA;\n'), []);
+});
+
+test('structure[adapter-defaults]: adapters hold no literal copy of adapter_ms or warn_tokens', t => {
+  const adapterFiles = walkFiles('adapters', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\./.test(name));
+  report(t, 'adapter-defaults', checkAdapterDefaults(new Map(adapterFiles.map(f => [f, src(f)])), [5000, 185000]));
+});
+
+test('structure[adapter-defaults]: the rule fails by default (FAIL_MODE)', () => {
+  assert.ok(FAIL_MODE.has('adapter-defaults'), 'adapter-defaults must be in FAIL_MODE');
+});
+
+test('checkAdapterDefaults: adapter defaults on synthetic input', () => {
+  const run = (text, path = 'adapters/x/bank.js') => checkAdapterDefaults(new Map([[path, text]]), [5000, 185000]);
+  // (a) 5000, 185000, and 185_000 are flagged
+  assert.deepEqual(run('const t = 5000;\nconst w = 185000;\nconst w2 = 185_000;\n'), [
+    'adapters/x/bank.js:1: literal 5000 copies a config default - read config/defaults.json',
+    'adapters/x/bank.js:2: literal 185000 copies a config default - read config/defaults.json',
+    'adapters/x/bank.js:3: literal 185000 copies a config default - read config/defaults.json',
+  ]);
+  // (b) non-default numbers and comments are not flagged
+  assert.deepEqual(run('JSON.stringify(v, null, 2);\n// 5000 ms\n'), []);
+  // (c) word boundary check
+  assert.deepEqual(run('const a = 50000;\nconst b = 15000;\n'), []);
+});
+
