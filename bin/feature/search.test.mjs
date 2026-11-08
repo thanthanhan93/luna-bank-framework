@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { tmp, mkput } from '../testkit.mjs';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,9 +15,6 @@ const mk = () => {
   put(b, 'knowledge/p/retry.md', note('Retry with backoff', 'src/retry.ts', 'exponential backoff jitter'));
   return b;
 };
-// stub embed: counts texts, vector = [has "pool", has "backoff"]
-const stub = () => { const f = async ts => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
-const quiet = { warn: () => {} };
 
 test('fts-only: ranks, summary returned, source: field searchable, diacritics folded', async () => {
   const b = mk();
@@ -284,7 +280,7 @@ test('wrong-dimension embeddings are an embed error: warn and fall back', async 
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   put(b, 'knowledge/p/b.md', note('Beta', 's', 'alpha two'));
   // first vector sets dim 3, second batch element has dim 2
-  const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
+  const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((_t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
   assert.equal(r.mode, 'fts'); assert.ok(w.some(m => /dimension mismatch/.test(m)), w.join('|'));
   // stored dim 3, later reply of dim 2
   const b2 = tmp(), w2 = [];
