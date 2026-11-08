@@ -27,14 +27,14 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
 
 ## Steps
-1. **Drive**: `bank curate drive [--project <p>] [--skip-session <your session id>]`; add `--all` for `/curate all`. Skipped when `/curate review` is invoked and a ready run exists: take that run id from `drive` output (it prints `run <id> ready` without starting anything).
+1. **Drive**: `bank curate drive [--project <p>] [--skip-session <your session id>]`; add `--all` for `/curate all`. `/curate review` starts with `bank curate ready` (ready runs, oldest first) instead: 2 or more runs go to the one-sitting section below; one run skips `drive`, its id is the run id.
    Session id: `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); prefix >=8 chars works. Id unknown: omit flag.
    It returns at once: `run <id> ready|running|started`. A ready run is reused (it may belong to another project: `/curate review` takes it from any session), a running one is not restarted.
    `nothing to curate`: stop and report that. `locked` (exit 1): another run holds the lock; report, stop.
 2. **Wait**: `bank curate status <id> --wait`, repeated. Each call waits at most 540000 ms, under the Bash tool cap of 600000 ms: set the Bash tool `timeout` to 600000.
    Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; it printed `step <name>` and `error <text>`: report both, stop. Exit 3: unknown run id, report, stop.
    Never poll with a sleep loop or read the run dir.
-   Several ready runs (`bank curate ready` prints `<run> <project>` per ready run, oldest first; nothing when none): review them in one sitting, below, instead of per run.
+   Several ready runs (`bank curate ready`): review them in one sitting, below, instead of per run.
    `--all`: `drive --all` starts runs one project after another and prints `run <id> <state> <project>` per run. Review each `ready` run in turn (steps 3-4 per run id), waiting with `status <id> --wait` for a `running` one; re-run `drive --all` to list the runs again.
 3. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
@@ -45,9 +45,9 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...` or `<run dir>/skills/...`, rerun `--show`, re-render that draft, ask y/n again.
-   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
-   All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 4.
-   No drafts (or all drafter-skipped): step 4.
+   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` (keys are the run's local numbers) for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
+   All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 4. A run where the user approved nothing uses `--yes none`.
+   No drafts (or all drafter-skipped): go straight to `bank curate commit --run <id>` (step 4).
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 4. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
@@ -58,5 +58,5 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 Applies when `bank curate ready` lists 2 or more runs.
 1. Run `bank curate apply --run <id> --show` for each listed run, oldest first.
 2. Render one numbered list across all runs (global number -> run id and that run's local `n`), per `references/report-format.md`; ask the user once for all of it.
-3. For each run in order, oldest first, never in parallel: `bank curate apply --run <id> --yes <local numbers> --decline-reasons ... --veto-notes ...`, then `bank curate commit --run <id>`.
-4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit stays for a later run.
+3. For each run in order, oldest first, never in parallel: apply and commit as in step 3 and step 4 above, with that run's local numbers.
+4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.

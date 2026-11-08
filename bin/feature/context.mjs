@@ -13,7 +13,7 @@ import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
 import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
-import { noticeRun, readyRuns, READY_CAP, STATES } from '../entity/run-state.mjs';
+import { noticeRun, readyRuns, readyNoticeTail, STATES } from '../entity/run-state.mjs';
 import { readJson } from '../infra/util.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
@@ -70,8 +70,8 @@ export function curateNoticeLine(proj, now = Date.now()) {
     const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
     const of = p => p === proj ? '' : ` (project ${p})`;
     const rr = readyRuns(dir, now);
-    if (rr.length >= 2) return `${rr.length} curate runs ready (projects ${rr.map(r => r.project).join(', ')}) - run /curate review${rr.length >= READY_CAP ? ' - background curate paused' : ''}`;
-    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)}) - run /curate review${of(n.status.project)}`;
+    if (rr.length >= 2) return `${rr.length} curate runs ready (projects ${rr.map(r => r.project).join(', ')})${readyNoticeTail(rr.length)}`;
+    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)})${readyNoticeTail(1)}${of(n.status.project)}`;
     if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)${of(n.status.project)}`;
     const s = readJson(join(dir, BG_SKIP_FILE));
     return now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';

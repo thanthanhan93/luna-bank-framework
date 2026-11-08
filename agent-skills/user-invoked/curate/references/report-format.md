@@ -58,6 +58,7 @@ Rule and skill drafts share this flow; skill drafts differ only as listed under 
   - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
   - Group line `RULES` on its own line above the batch's rule drafts and `SKILLS` above its skill drafts; each type gets its group line even when alone in the batch.
   - `[i/n]` numbering is run-wide across all non-skip drafts; items separated by `---`, rendered as Markdown (not wrapped in one code block).
+  - Exception, one-sitting review of several runs: the skill prefixes each run's list with the run id and project and keeps local `[i/n]`; the agent maps global numbers to (run, local n) when asking once.
 - When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
   - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
   - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.

@@ -55,15 +55,19 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   return { ok: true, project: picked.project };
 }
 
-// The detached child's loop: run the driver for `project`; when it left a new ready run, release the lock, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. Stops when nothing qualifies, the cap is reached, or a run fails or makes no ready run. Returns the last driver exit code.
-export async function runChain({ project, cacheDir, run, gateImpl = gate }) {
+// A refusal the user must see leaves bg-skip.json for the skip notice; any other refusal is a normal end.
+function noteSkip(cacheDir, project, reason) {
+  if (GATE_SKIP_NOTICE.includes(reason)) { try { writeJson(join(cacheDir, BG_SKIP_FILE), { project: project ?? null, reason, at: Date.now() }); } catch {} }
+}
+
+// The detached child's loop: run the driver for `project` (it releases the lock when done); when it left a new ready run, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. `once` (explicit --project) stops after the first run. Stops when nothing qualifies, the cap is reached, or a run fails or makes no ready run; a machine-wide refusal leaves the skip notice. Returns the last driver exit code.
+export async function runChain({ project, cacheDir, run, gateImpl = gate, once = false }) {
   for (;;) {
     const before = new Set(readyRuns(cacheDir).map(r => r.run));
     const code = await run({ project, mode: 'bg', cacheDir });
-    if (code !== 0 || !readyRuns(cacheDir).some(r => !before.has(r.run) && r.project === project)) return code;
-    releaseLock(cacheDir);
+    if (code !== 0 || !readyRuns(cacheDir).some(r => !before.has(r.run) && r.project === project) || once) return code;
     const g = await gateImpl({ cacheDir });
-    if (!g.ok) return 0;
+    if (!g.ok) { noteSkip(cacheDir, null, g.reason); return 0; }
     project = g.project;
   }
 }
@@ -103,15 +107,15 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     if (!project) { console.error('bg-run: no --project'); return 1; }
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
     const run = driver || (await import('./driver.mjs')).runDriver;
-    return await runChain({ project, cacheDir, run });
+    return await runChain({ project, cacheDir, run, once: o.once === true });
   }
   if (isBg()) return 0;
   const gateFn = gateImpl || gate;
   const skipFile = join(cacheDir, BG_SKIP_FILE);
   const g = await gateFn({ project: o.project || undefined, cacheDir });
   if (!g.ok) {
-    if (GATE_SKIP_NOTICE.includes(g.reason)) { try { writeJson(skipFile, { project: o.project ?? null, reason: g.reason, at: Date.now() }); } catch {} }
-    else if (g.reason === 'unreviewed') rmSync(skipFile, { force: true });
+    noteSkip(cacheDir, o.project, g.reason);
+    if (g.reason === 'unreviewed') rmSync(skipFile, { force: true });
     if (quiet) return 0;
     console.error(`bank: curate-bg: ${g.reason}: ${TEXT[g.reason] || g.reason}`);
     return 1;
@@ -121,7 +125,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   try {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a'); // the child's stderr: a failed run leaves a trace
-    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
+    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project, ...(o.project ? ['--once'] : [])], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();

@@ -57,6 +57,9 @@ export function readyRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
+// Tail of the ready-runs notice line: the review call to action, plus the paused clause once `count` ready runs reach READY_CAP.
+export const readyNoticeTail = count => ` - run /curate review${count >= READY_CAP ? ' - background curate paused' : ''}`;
+
 // Notice run, first match wins: (1) the session project's newest non-manual run when ready or failed within FAILED_COOLDOWN_MS; (2) the newest ready run of any project (manual included: it counts toward READY_CAP); (3) the newest failed run of any project inside FAILED_COOLDOWN_MS, where a project's failure counts only while it is that project's newest non-manual run (a newer reviewed or running run hides older ones). The returned status carries the effective state (a stale running run reads as failed) and its project.
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
