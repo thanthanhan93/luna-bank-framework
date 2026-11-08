@@ -81,6 +81,7 @@ Optional overrides (no shell profile needed otherwise):
 
 - `BANK_FRAMEWORK`: framework path used by hooks (default `~/.config/luna-bank/framework`).
 - `MEMORY_BANK`: bank path (default `~/.config/luna-bank/bank`, then `~/bank`).
+- Every tunable threshold, timeout, time window and default path/host/model is a key in `config/defaults.json` with its env override (for example `BANK_CTX_WARN_TOKENS`, `BANK_TURN_NUDGE_TURNS`, `BANK_ADAPTER_TIMEOUT_MS`); `config/defaults.json` is the full list.
 
 ### Uninstall
 
