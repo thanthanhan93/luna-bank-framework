@@ -21,7 +21,7 @@ Slowness is output tokens, not context.
 
 ## Options
 
-Judged by the smoke below. Recommendation: the smallest option that meets the pass criteria (A before B before C when tied).
+Judged by the smoke below. Recommendation: B (see Decision).
 
 | Option | What it does | Gain | Cost/risk |
 |---|---|---|---|
@@ -62,6 +62,8 @@ Classify any fail (definition, check, infra, flaky) before editing again.
 
 - **Split into judge agent + writer agent:** larger change; defer to a backlog item.
 - **Script the write step:** defer; first see whether the text edit is enough.
+- **Option A (haiku, new prompt):** smoke showed 70% of baseline tokens and one double write.
+- **Option C (sonnet, new prompt):** no token gain over B, and two summaries over 80 chars.
 
 ## Out of scope
 
@@ -70,3 +72,37 @@ Classify any fail (definition, check, infra, flaky) before editing again.
 - Changing the meaning of `thin` (e.g. "no non-log source means thin").
 - Effort level: untested. Most output tokens are hidden reasoning, which an effort setting limits directly, so it is a candidate for a later item; model (option B) is the tested lever.
 - Fixing the zsh `for spec in "..."` word-split slip (tool call 4).
+
+## Smoke result
+
+One run per arm, in parallel, on the inputs of run 20261107-201258.
+Scratch banks are under /tmp/writer-smoke (scratch, not durable).
+Scored from transcripts.
+
+| Arm | Output tokens | Wall | Note targets | Double writes | rm | gh/git | Summaries >80 | Kept/skip |
+|---|---|---|---|---|---|---|---|---|
+| baseline haiku old prompt | 99.7k | 460 s | 8 | 0 | 1 | 0 | 0 | 8/18 |
+| A haiku new prompt | 69.3k (70% of baseline) | 314 s | 4 | 1 (pi-child-session-start-reason) | 0 | 0 | 0 | 4/23 |
+| B sonnet old prompt | 14.2k (14%) | 211 s | 6 | 0 | 0 | 0 | 0 | 6/9 |
+| C sonnet new prompt | 16.7k (17%) | 141 s | 5 | 0 | 0 | 0 | 2 (83, 81 chars) | 5/16 |
+
+- A fails the 50% token criterion and double-writes one note.
+- C fails the summary-length check (real instruction miss, n=1).
+- B meets every criterion.
+- B and C wrote notes via a shell function inside Bash, so a Write-only counter reads 0 for them.
+- Counts for B and C come from Bash calls.
+- Baseline here (99.7k tokens, 460 s) is about 2.6x fewer tokens and 2.5x faster than the original run (264k, 19.5 min).
+- Run-to-run variance is large, with one run per arm.
+- Wall times are confounded by running the four arms in parallel.
+- Real bank: nothing under knowledge/ changed.
+- Quality of the kept/skip split is not verified.
+- The old manifest had 6 new / 14 skip; skip reasons were not compared against evidence.
+
+## Decision
+
+Option B: the smallest option that meets the pass criteria (A fails, B passes).
+The prompt edit of option A is dropped.
+Rejected: A (70% of baseline tokens, below the required cut, one double write).
+Rejected: C (no gain over B on tokens, fails the summary check).
+Open: rerun with more samples and compare kept/skip evidence before trusting sonnet's skip decisions.
+Open: effort level is still untested.
