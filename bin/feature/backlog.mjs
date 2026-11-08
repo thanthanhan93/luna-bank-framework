@@ -1,10 +1,12 @@
-// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
+// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (`sync` is routed in backlogMain) (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { git, project } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, linkText, doneLine, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
+import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -103,7 +105,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     const ev = flag('--evidence'); // first --evidence wins; a value starting with -- is a flag, not a path
     if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
     const date = today();
-    const rel = join('done', `${id}-${date}.md`), dest = join(d, rel);
+    const dest = donePath(proj, id, date), rel = relative(d, dest);
     if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);
@@ -117,13 +119,33 @@ export function backlogCmd(proj, [verb, ...args]) {
 }
 
 // `bank backlog <verb> [--project p]`: project and verb check, error mapping (moved from bin/cmd/backlog.mjs). Returns the exit code.
-export function backlogMain([sub, ...rest]) {
+export async function backlogMain([sub, ...rest]) {
   const allRest = [sub, ...rest].filter(Boolean);
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
-  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop'].includes(verb)) {
-    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]');
+  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop', 'sync'].includes(verb)) {
+    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop|sync> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]');
     return 2;
   }
+  if (verb === 'sync') return await syncVerb(proj, allRest.includes('--bg'));
   try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
+}
+
+// `backlog sync [--bg]`: exit 0 always. The cold sync module loads only in the foreground branch.
+async function syncVerb(proj, bg) {
+  if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
+  if (bg) {
+    try {
+      const c = spawn(process.execPath, [fileURLToPath(new URL('../bank.mjs', import.meta.url)), 'backlog', 'sync', '--project', proj], { detached: true, stdio: 'ignore', env: process.env });
+      c.on('error', e => console.error(`bank: backlog sync --bg: ${e.message}`));
+      c.unref();
+    } catch (e) { console.error(`bank: backlog sync --bg: ${e.message}`); }
+    await new Promise(r => setTimeout(r, 50));
+    return 0;
+  }
+  try {
+    const { syncBacklog } = await import('./backlog-sync.mjs');
+    for (const l of syncBacklog(proj).lines) console.log(l);
+  } catch (e) { console.error(`bank: backlog sync: ${e.message}`); }
+  return 0;
 }

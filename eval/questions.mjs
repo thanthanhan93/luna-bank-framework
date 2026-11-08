@@ -296,9 +296,9 @@ export const questions = [
     check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
-        '- export-audit: Export audit log events  [taken: feat-foreign]',
+        '- export-audit: Export audit log events [idle: checkout missing] feat-foreign',
         '- blocked-task: Blocked task waiting on review [blocked]',
-        '[taken: feat-foreign]',
+        '[idle: checkout missing]',
         '[blocked]',
       ],
       noRules: [

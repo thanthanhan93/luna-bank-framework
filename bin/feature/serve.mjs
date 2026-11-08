@@ -72,7 +72,7 @@ function state() {
   // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
-    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked || x.parked)) f.state = x.owner ? 'taken' : x.blocked ? 'blocked' : 'parked'; }
+    for (const x of items(p, { states: false })) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked || x.parked)) f.state = x.owner ? 'taken' : x.blocked ? 'blocked' : 'parked'; }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
   return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };

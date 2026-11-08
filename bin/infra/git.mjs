@@ -19,3 +19,24 @@ export const project = cwd => {
 };
 // `git -C BANK` wrapper; throws; output untrimmed (porcelain).
 export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: gitLongMs(), maxBuffer: 1 << 26 });
+// Worktrees of a repo by its git common dir; null when the dir is missing or git fails. A bare entry is skipped, so `main` is false for all then.
+export const worktrees = gitDir => {
+  if (!gitDir) return null;
+  const out = git('worktree', 'list', '--porcelain', { cwd: gitDir });
+  if (!out) return null;
+  const tips = new Map();
+  for (const l of git('for-each-ref', '--format=%(refname:short) %(committerdate:unix)', 'refs/heads', { cwd: gitDir }).split('\n')) {
+    const i = l.lastIndexOf(' '); if (i > 0) tips.set(l.slice(0, i), Number(l.slice(i + 1)) * 1000 || 0);
+  }
+  const res = [];
+  out.split('\n\n').forEach((blk, idx) => {
+    let path = '', br = '', bare = false;
+    for (const l of blk.split('\n')) {
+      if (l.startsWith('worktree ')) path = l.slice(9);
+      else if (l.startsWith('branch ')) br = l.slice(7).replace(/^refs\/heads\//, '');
+      else if (l === 'bare') bare = true;
+    }
+    if (path && !bare) res.push({ path, branch: br, main: idx === 0, commitMs: tips.get(br) ?? 0 });
+  });
+  return res;
+};

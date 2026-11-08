@@ -1,9 +1,11 @@
-// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs.
+// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { branch } from '../infra/git.mjs';
+import { branch, worktrees } from '../infra/git.mjs';
+import { readSyncCache, syncKey } from './cache.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
+import { ageText } from '../infra/time.mjs';
 
 
 export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
@@ -13,6 +15,7 @@ export const claimKey = () => branch() || null; // null on detached HEAD / no gi
 export const bdir = proj => join(BANK, 'work', proj, 'backlog');
 export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
 export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
+export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`); // the one owner of the done file name; doneChecker is its reader
 export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`; // bank-relative, '/' separators
 export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
@@ -36,6 +39,12 @@ export const linkText = (branch, checkout, iso = new Date().toISOString()) => `$
 // Done line (seam `Done line`, evidence form): `Done: <evidence>[, branch <branch>]`, no trailing newline; sync writes `Done: PR <n> merged <date>, branch <branch>`.
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
 export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
+// Link of item id (seam `link file`): { branch, checkout, linked }, '' for an absent field; null without a link file. Branch = ownerOf (empty line 1 gives '?').
+export const linkOf = (proj, id) => {
+  if (!existsSync(claimPath(proj, id))) return null;
+  const lines = load2(claimPath(proj, id)).split(/\r?\n/), val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
+  return { branch: ownerOf(proj, id) || '?', checkout: val('checkout'), linked: val('linked') };
+};
 // id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
   const d = bdir(proj);
@@ -83,9 +92,10 @@ export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of t
 export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug (no kind prefix; older ids keep theirs); the one owner of the id format
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
 export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
-export function items(proj) {
+export function items(proj, { states = true } = {}) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
+  const cache = states ? readSyncCache(BANK) : {}, wts = new Map(); // worktrees() once per distinct checkout per call
   const fs = readdirSync(d);
   const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
@@ -97,13 +107,43 @@ export function items(proj) {
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
     const body = p?.body || '';
-    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body };
+    const link = fs.includes(`${id}.claim`) ? linkOf(proj, id) : null;
+    const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
+    const item = { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body, kind, checkout: link?.checkout || '', linked: link?.linked || '' };
+    if (!states) return item;
+    const ce = cache[syncKey(proj, id)];
+    if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
+    const st = itemState(item, link, ce, link?.checkout ? wts.get(link.checkout) : null);
+    return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, pr: link ? (ce?.pr ?? null) : null, cachedAt: link ? ce?.at || '' : '' };
   });
 }
-export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)
+const STATE_ORDER = ['in review', 'in worktree', 'idle'];
+const stateRank = x => { const i = STATE_ORDER.indexOf(x.state); return i < 0 ? STATE_ORDER.length : i; }; // unknown or missing state sorts as open
+export const byTaken = (x, y) => stateRank(x) - stateRank(y) || x.id.localeCompare(y.id); // in review, in worktree, idle, open, then id
 export const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
-  const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
+  const state = x.state && x.state !== 'open' ? `[${x.state}${x.reason ? `: ${x.reason}` : ''}]` : '';
+  const tokens = [x.kind ? `[${x.kind}]` : '', state, ...(x.flags || []).map(f => `[${f}]`), x.owner ? clip(x.owner, 40) : '', typeof x.pr === 'number' ? `PR ${x.pr}` : ''].filter(Boolean);
+  const tags = tokens.map(t => ` ${t}`).join('');
   const head = `- ${x.id}`;
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
+};
+// Lifecycle state of an item (seam `item state`), pure. Precedence: done > in review > in worktree > idle > open; the last three of those with a link only.
+// link { branch, checkout, linked } | null; cacheEntry = sync cache value | undefined; worktrees = worktrees(link.checkout) | null.
+export const itemState = (item, link, cacheEntry, worktrees) => {
+  const flags = [];
+  if (item.blocked) flags.push('blocked');
+  if (item.parked) flags.push(item.trigger ? `parked: when ${clip(item.trigger, 40)}` : 'parked');
+  if (cacheEntry?.ghOk === false) { const t = Date.parse(cacheEntry.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
+  if (item.done) return { state: 'done', flags };
+  if (!link) return { state: 'open', flags };
+  if (cacheEntry?.prState === 'OPEN') return { state: 'in review', flags };
+  const wt = worktrees?.find(w => !w.main && w.branch === link.branch);
+  if (wt) return { state: 'in worktree', reason: ageText(Date.now() - wt.commitMs), flags };
+  const reason = !link.checkout || worktrees === null ? 'checkout missing'
+    : cacheEntry?.prState === 'CLOSED' ? 'closed PR'
+    : cacheEntry && cacheEntry.pr === null && cacheEntry.base ? `PR into ${cacheEntry.base}, not default`
+    : cacheEntry?.prState === 'MERGED' ? 'landing PR merged before link time'
+    : 'worktree missing';
+  return { state: 'idle', reason, flags };
 };
