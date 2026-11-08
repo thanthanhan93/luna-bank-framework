@@ -1,6 +1,6 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
-// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
+// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt. A child (worker) session gets rules only.
 import { spawn, execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,7 +64,7 @@ async function setup(ctx) {
     dump('hook.context', { sessionID: e.sessionID });
     let t = sys.get(e.sessionID);
     if (t === undefined) {
-      const cwd = await dir(e.sessionID);
+      const { dir: cwd, child } = await session(e.sessionID), worker = child; // failed lookup: child false, full set, uncached, retried
       // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
       if (cwd && sessions.has(e.sessionID)) try {
         const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
@@ -72,8 +72,10 @@ async function setup(ctx) {
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
-      const [glossary, protocol, rules, works, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'works'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
-      t = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
+      const names = worker ? ['rules'] : ['glossary', 'protocol', 'rules', 'works', 'index', 'skills'];
+      const parts = await Promise.all([...names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))), ...(worker ? [] : [bank(cwd, undefined, 'skills-sync')])]);
+      parts.length = names.length; // drop the skills-sync output
+      t = parts.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });

@@ -340,8 +340,8 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n'); // every call, so context calls are visible too
 if (a[0] === 'guard') {
-  appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
   const moment = a[2];
   const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse', 'subagent-start': 'SubagentStart' }[moment];
@@ -371,8 +371,9 @@ async function stubPlugin() {
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
   await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
-  const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, hooks, calls, emit };
+  const allCalls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  const calls = () => allCalls().filter(c => c.a[0] === 'guard'); // existing guard tests count guard spawns only (log-sweep and backlog sync also log)
+  return { tools, perms, hooks, calls, allCalls, emit };
 }
 async function withMode(mode, fn) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
@@ -594,6 +595,7 @@ test('no guard call for an UNROUTED opencode moment: compaction and turn end spa
 // subagent-start moment: the first `context` hook call of a child session runs the guard; the inject rides only that first request (Claude injects at spawn time, once).
 // Payload hand-built on the recorded hook.context shape ({ sessionID, system }); a child session.get reply (parentID, agent) is not recorded.
 const ctxCall = async (p, sid) => { const e = { sessionID: sid, system: [] }; await p.hooks.context(e); return e.system; };
+const ctxCalls = p => p.allCalls().filter(c => c.a[0] === 'context' || c.a[0] === 'skills-sync').map(c => c.a);
 const subCalls = p => p.calls().filter(c => c.a[2] === 'subagent-start');
 test('subagent-start: a child session first context call pushes the guard message and sends the canonical payload', () => withMode('inject', async p => {
   const sys = await ctxCall(p, 'ses_child_a');
@@ -694,3 +696,14 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
+
+// Context policy: a child session gets rules only; the main session keeps all six parts plus skills-sync (proposal 2026-11-08-subagent-bank-context-policy).
+test('context policy: a child session first context call runs `context rules --global` only, no skills-sync', () => withMode('allow', async p => {
+  await ctxCall(p, 'ses_child_a');
+  assert.deepEqual(ctxCalls(p), [['context', 'rules', '--global']]);
+}));
+test('context policy: the main session runs the six context commands plus skills-sync', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  const got = ctxCalls(p).map(a => a.join(' ')).sort();
+  assert.deepEqual(got, ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync']);
+}));
