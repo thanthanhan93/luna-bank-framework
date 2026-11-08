@@ -71,6 +71,15 @@
 
   --overview: #b45309;
   --overview-bg: #fef3c7;
+
+  --part-protocol: #4f46e5;
+  --part-glossary: #0891b2;
+  --part-global-rules: #be123c;
+  --part-global-skills: #b45309;
+  --part-rules: #fb7185;
+  --part-index: #059669;
+  --part-skills: #f59e0b;
+  --part-works: #7c3aed;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -135,6 +144,15 @@
 
     --overview: #fbbf24;
     --overview-bg: #2a210d;
+
+    --part-protocol: #818cf8;
+    --part-glossary: #22d3ee;
+    --part-global-rules: #e11d48;
+    --part-global-skills: #d97706;
+    --part-rules: #fda4af;
+    --part-index: #34d399;
+    --part-skills: #fcd34d;
+    --part-works: #a78bfa;
   }
 }
 
@@ -1273,21 +1291,22 @@ table.fm tr:last-child td {
 .hbadge.warn { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-border); }
 .hnote { font-size: 11px; color: var(--text-faint); }
 .dash-notice { font-size: 12px; color: var(--text-faint); }
-.bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; font-size: 12px; }
-.bar-row .bar { grid-column: 1 / -1; grid-row: 2; }
-.bar-row .name { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar { position: relative; height: 8px; background: var(--border-subtle); border-radius: var(--radius-full); }
-.bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-full); background: #059669; }
-.bar > i.over { background: var(--danger); }
-.bar > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-muted); }
-.bar-row .num { text-align: right; font-family: var(--font-mono); color: var(--text-muted); }
-.bar-row .num b { color: var(--danger); font-weight: 600; }
-.always { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
-.always-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
-.always-head .kv-val { color: var(--text); }
-.kv { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; }
-.kv-key { color: var(--text-faint); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; margin-right: 6px; }
+.stack { display: flex; height: 10px; margin: 8px 0; border-radius: var(--radius-full); overflow: hidden; background: var(--border-subtle); }
+.stack > i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.leg-item { display: inline-flex; align-items: center; min-width: 0; color: var(--text-muted); }
+.leg-item b { font-family: var(--font-mono); font-weight: 400; margin-left: 6px; color: var(--text); }
+.leg-item.off, .leg-item.off b { color: var(--text-faint); }
+.limit { margin-top: 10px; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.limit strong { font-family: var(--font-mono); color: var(--text); }
+.limit .over { color: var(--danger); font-weight: 600; }
+.ctx-total { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.ctx-total strong { font-family: var(--font-mono); font-size: 16px; color: var(--text); }
+.grp-head { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.grp-head .kv-val { color: var(--text); }
+.kv { display: flex; align-items: center; padding: 3px 0; font-size: 12px; }
+.kv-key { color: var(--text-faint); flex: 1; }
 .kv-val { font-family: var(--font-mono); color: var(--text-muted); }
 .health details { margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .health summary { cursor: pointer; font-size: 12px; font-weight: 550; color: var(--primary); }
@@ -1846,29 +1865,41 @@ const fmt = n => n.toLocaleString('en-US');
 const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
-function checkCard(c) {
+// The 8 parts of what a session receives; both cards read this one list (colours: --part-* in :root).
+// `always` parts read shared[src]; `switch` parts read the row's parts[key].
+const PARTS = [
+  { key: 'protocol', label: 'protocol', group: 'always', src: 'protocol', css: '--part-protocol' },
+  { key: 'glossary', label: 'glossary', group: 'always', src: 'glossary', css: '--part-glossary' },
+  { key: 'globalRules', label: 'global rules', group: 'always', src: 'globalRules', css: '--part-global-rules' },
+  { key: 'globalSkills', label: 'global skills', group: 'always', src: 'globalSkills', css: '--part-global-skills' },
+  { key: 'rules', label: 'rules', group: 'switch', css: '--part-rules' },
+  { key: 'index', label: 'index', group: 'switch', css: '--part-index' },
+  { key: 'skills', label: 'skills', group: 'switch', css: '--part-skills' },
+  { key: 'works', label: 'works', group: 'switch', css: '--part-works' },
+];
+const partChars = (p, sh, z) => p.group === 'always' ? sh[p.src] : z.parts[p.key];
+const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };
+const scopeRow = c => c.sizes.find(r => r.scope === c.scope);
+const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, sh, z), 0);
+
+function checkCard(c, x) {
+  const z = scopeRow(c), sh = c.shared;
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
   badges.append(hbadge(`${c.bad.length} error`, c.bad.length ? 'bad' : ''), hbadge(`${c.warn.length} warn`, c.warn.length ? 'warn' : ''));
   head.append(el('div', 'Bank check', 'dash-card-label'), badges);
-  card.append(head, el('div', `Characters loaded into a session per scope; the tick marks the ${fmt(CTX_LIMIT)} limit.`, 'hnote'));
-  const bars = el('div', null, 'bars');
-  for (const z of c.sizes) {
-    const row = el('div', null, 'bar-row'), bar = el('div', null, 'bar'), fill = el('i'), tick = el('s'), over = z.total > CTX_LIMIT;
-    const max = Math.max(CTX_LIMIT, z.total) * 1.05;
-    fill.style.width = `${Math.min(100, z.total / max * 100)}%`; fill.className = over ? 'over' : ''; tick.style.left = `${CTX_LIMIT / max * 100}%`;
-    bar.append(fill, tick);
-    const num = el('span', null, 'num');
-    if (over) num.append(el('b', fmt(z.total))); else num.append(fmt(z.total));
-    num.append(` / ${fmt(CTX_LIMIT)}`);
-    row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
+  card.append(head, el('div', `What the next session in ${c.scope} receives: ${fmt(z.session)} chars.`, 'hnote'));
+  const stack = el('div', null, 'stack'), legend = el('div', null, 'legend');
+  for (const p of PARTS) {
+    const n = partChars(p, sh, z), off = p.group === 'switch' && x.off.includes(p.key);
+    if (n > 0) { const seg = el('i'); seg.style.width = `${n / z.session * 100}%`; seg.style.background = `var(${p.css})`; seg.title = `${p.label} ${fmt(n)}`; stack.append(seg); }
+    const item = el('span', null, 'leg-item' + (off ? ' off' : ''));
+    item.append(partDot(p), p.label, el('b', off ? 'off' : fmt(n)));
+    legend.append(item);
   }
-  const sh = c.shared, al = el('div', null, 'always'), alHead = el('div', null, 'always-head');
-  alHead.append(el('span', 'Always loaded, no switch'), el('span', fmt(sh.globalRules + sh.globalSkills + sh.glossary + sh.protocol), 'kv-val'));
-  al.append(alHead);
-  for (const [k, v] of [['global rules', sh.globalRules], ['global skills', sh.globalSkills], ['glossary', sh.glossary], ['protocol', sh.protocol]]) {
-    const kv = el('div', null, 'kv'); kv.append(el('span', k, 'kv-key'), el('span', fmt(v), 'kv-val')); al.append(kv);
-  }
-  card.append(bars, al);
+  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.total;
+  limit.append(`Limit ${fmt(CTX_LIMIT)} counts global rules, global skills, rules, index, skills: `, el('strong', fmt(z.total)), ' ');
+  limit.append(left < 0 ? el('span', `over by ${fmt(-left)}`, 'over') : el('span', `${fmt(left)} left`));
+  card.append(stack, legend, limit);
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
   if (msgs.length) {
     const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);
@@ -1879,40 +1910,39 @@ function checkCard(c) {
   return card;
 }
 
-function contextCard(x, onChange) {
+function contextCard(x, onChange, z) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
-  const offN = x.off.length + x.subagent.off.length;
-  badges.append(hbadge(`${offN} off`, offN ? 'warn' : ''));
-  head.append(el('div', 'Session context (main session)', 'dash-card-label'), badges);
-  card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
-  let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
+  const offN = x.off.length + x.subagent.off.length, sw = PARTS.filter(p => p.group === 'switch'), al = PARTS.filter(p => p.group === 'always');
+  badges.append(hbadge(x.scope), hbadge(`${offN} off`, offN ? 'warn' : ''));
+  head.append(el('div', 'Session context', 'dash-card-label'), badges);
+  const total = el('div', null, 'ctx-total'); total.append(el('strong', fmt(z.session)), ' chars next session');
+  card.append(head, total);
+  const grp = (title, n) => { const h = el('div', null, 'grp-head'); h.append(el('span', title), el('span', fmt(n), 'kv-val')); card.append(h); };
+  grp('Always loaded (no switch)', sumParts(al, x.shared, z));
+  for (const p of al) { const kv = el('div', null, 'kv'); kv.append(partDot(p), el('span', p.label, 'kv-key'), el('span', fmt(x.shared[p.src]), 'kv-val')); card.append(kv); }
+  grp(`Switchable (${x.scope})`, sumParts(sw, x.shared, z));
   const toggle = (n, off, group) => { // group picks the file the click writes
     const t = el('button', null, 'toggle');
     t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
     t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}${group === 'subagent' ? '&group=subagent' : ''}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
     return t;
   };
-  const swRow = (n, off, group, chars) => {
-    const row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = toggle(n, off, group);
-    const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
-    row.append(t, info, el('div', fmt(chars), 'sw-chars')); card.append(row);
-  };
   for (const n of x.switchable) {
-    const off = x.off.includes(n);
-    swRow(n, off, 'main', x.chars[n]);
-    if (off) saved += x.chars[n]; else total += x.chars[n];
+    const p = sw.find(q => q.key === n), off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), nm = el('div', null, 'sw-name');
+    nm.append(partDot(p), n);
+    const info = el('div'); info.append(nm, el('div', CTX_SUB[n], 'sw-sub'));
+    row.append(toggle(n, off, 'main'), info, el('div', fmt(off ? x.chars[n] : z.parts[n]), 'sw-chars')); card.append(row);
   }
   const subRow = el('div', null, 'sub-row');
   subRow.append(el('div', 'Subagents', 'sw-name sub-label'));
   for (const n of x.subagent.switchable) {
-    const off = x.subagent.off.includes(n), sw = el('span', null, 'sub-sw' + (off ? ' off' : ''));
-    sw.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
-    subRow.append(sw);
+    const off = x.subagent.off.includes(n), s = el('span', null, 'sub-sw' + (off ? ' off' : ''));
+    s.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
+    subRow.append(s);
   }
   card.append(subRow, el('div', 'What a subagent gets at start: project rules, then project skills.', 'hnote'));
-  const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
-  l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
-  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
+  const foot = el('div', null, 'ctx-foot');
+  foot.append(el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
   card.append(foot);
   return card;
 }
@@ -1920,7 +1950,7 @@ function contextCard(x, onChange) {
 // Health row: Check and Context cards; failures to load leave the dashboard without them.
 function healthRow() {
   const row = el('div', null, 'health');
-  const draw = (c, x) => row.replaceChildren(checkCard(c), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx)));
+  const draw = (c, x) => { const z = scopeRow(c); row.replaceChildren(...(z ? [checkCard(c, x), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z)] : [])); };
   Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
   return row;
 }

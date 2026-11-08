@@ -311,6 +311,37 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   } finally { srv.kill(); }
 });
 
+test('serve: /api/check row carries parts and session that move with the switches', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+    const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
+
+    let { c, row } = await rowOf();
+    assert.ok(row.parts);
+    const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.index + r.parts.skills + r.parts.works;
+    assert.equal(row.session, sum(row));
+    const x = await (await fetch(`${base}/api/context`)).json();
+
+    const before = row;
+    await post('name=works&set=off');
+    ({ row } = await rowOf());
+    assert.equal(row.parts.works, 0);
+    assert.equal(row.session, before.session - x.chars.works);
+
+    const mid = row;
+    await post('name=rules&set=off');
+    ({ row } = await rowOf());
+    assert.equal(row.parts.rules, 0);
+    assert.equal(row.total, mid.total - mid.parts.rules);
+    assert.equal(row.session, mid.session - mid.parts.rules);
+  } finally { srv.kill(); }
+});
+
 test('serve: /api/context group=subagent reads and writes context-off-subagent, rejects works', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
@@ -353,12 +384,19 @@ test('serve.html: subagent switch label is current', () => {
   assert.match(html, /group=subagent/);
 });
 
-test('serve.html: always-loaded sizes render as a key-value block with a total', () => {
+test('serve.html: cards share one 8-part model', () => {
   const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const labels = ['protocol', 'glossary', 'global rules', 'global skills', 'rules', 'index', 'skills', 'works'];
+  const parts = (html.match(/const PARTS = \[([\s\S]*?)\n\];/) || [])[1];
+  assert.ok(parts, 'PARTS const');
+  for (const l of labels) assert.ok(parts.includes(`'${l}'`), `PARTS has ${l}`);
+  for (const l of labels) assert.match(html, new RegExp(`--part-${l.replace(' ', '-')}:`), `--part-${l}`);
+  assert.doesNotMatch(html, /bar-row/);
   assert.doesNotMatch(html, /hshared/);
-  assert.match(html, /'Always loaded, no switch'/);
-  for (const k of ['global rules', 'global skills', 'glossary', 'protocol']) assert.ok(html.includes("['" + k + "', sh."), k);
-  assert.match(html, /\.kv \{ display: flex; justify-content: space-between/);
+  for (const t of ['Always loaded (no switch)', 'Switchable (', 'chars next session', 'Limit ']) assert.ok(html.includes(t), t);
+  assert.match(html, /z\.session/);
+  assert.match(html, /z\.total/);
+  assert.doesNotMatch(html, /shared\.glossary\s*\+\s*[^;]*parts/);
 });
 
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
