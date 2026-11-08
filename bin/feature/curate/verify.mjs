@@ -1,5 +1,5 @@
 // curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
-import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
@@ -116,9 +116,11 @@ export function verify(R, _ctx) {
 
   bad.push(...unitProblems(R));
 
+  // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
+  const noteRoot = R.staged ? join(R.dir, 'stage') : BANK;
   const mt = rel => {
     try {
-      return statSync(join(BANK, rel)).mtimeMs;
+      return statSync(join(noteRoot, rel)).mtimeMs;
     } catch {
       return null;
     }
@@ -134,7 +136,7 @@ export function verify(R, _ctx) {
       } else {
         // Validate note frontmatter
         try {
-          const content = readFileSync(join(BANK, path), 'utf8');
+          const content = readFileSync(join(noteRoot, path), 'utf8');
           const { fm } = parse(content);
           if (!fm || typeof fm !== 'object') {
             bad.push(`note frontmatter missing in ${path}`);
@@ -160,6 +162,16 @@ export function verify(R, _ctx) {
       }
     } else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) {
       bad.push(`false receipt: ${r.status} ${slug} but ${path} changed during run`);
+    }
+  }
+
+  // Staged run: every note file under stage/knowledge must be named by a manifest entry (nested paths included).
+  if (R.staged) {
+    const listed = new Set(okReports.map(reportPath));
+    let files = [];
+    try { files = readdirSync(join(noteRoot, 'knowledge'), { recursive: true }); } catch {}
+    for (const f of files.map(String).filter(f => f.endsWith('.md')).sort()) {
+      if (!listed.has(`knowledge/${f}`)) bad.push(`orphan staged note knowledge/${f}: not in writer manifest`);
     }
   }
 

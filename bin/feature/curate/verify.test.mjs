@@ -880,3 +880,64 @@ test('verify: rule draft from must be a bank file under rules/ or skills/, not t
   wDrafts(d, draft('rules/p/old-rule.md'));
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
+
+// Staged runs (units.json staged:true): writer notes live under <run>/stage/knowledge, not in the bank.
+const stagedFlow = () => {
+  const f = flow(), uf = join(f.d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...JSON.parse(readFileSync(uf, 'utf8')), staged: true }));
+  return f;
+};
+const stagedTouch = (d, rel, ms) => touch(join(d, 'stage'), rel, ms);
+
+test('verify: staged run accepts a new note present only under stage/knowledge', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('verify: staged run rejects a new note present only in the bank (false receipt)', () => {
+  const { b, id, d } = stagedFlow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /false receipt: new .* not written during run/);
+});
+
+test('verify: staged note older than started is a false receipt', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) - 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /false receipt: new .* not written during run/);
+});
+
+test('verify: staged file outside the manifest, nested path included, is an orphan', () => {
+  const { b, id, d } = stagedFlow();
+  stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
+  stagedTouch(d, 'knowledge/p/deep/orphan-note.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /orphan staged note knowledge\/p\/deep\/orphan-note\.md: not in writer manifest/);
+  assert.doesNotMatch(r.stdout, /orphan staged note knowledge\/p\/note-one\.md/);
+});
+
+test('verify: staged run, skip entry needs no staged file', () => {
+  const { b, id, d } = stagedFlow();
+  rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note' });
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('verify: unstaged run ignores stage/knowledge files', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  stagedTouch(d, 'knowledge/p/stray.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
