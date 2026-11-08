@@ -5,7 +5,7 @@ import { join, dirname, basename } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { mds, load2, clip } from '../infra/fs.mjs';
-import { isStub, stubFiles, stubBranch, stubBacklog, stubItem, stubFirstUser } from './stub.mjs';
+import { isStub, stubFiles, stubBranch, stubItem, stubFirstUser } from './stub.mjs';
 import { startedMs, closedMs, logOpenMs, sessionOf, logBacklogId } from './log.mjs';
 import { itemIntent } from './backlog.mjs';
 import { day, clock } from '../infra/time.mjs';
@@ -56,10 +56,10 @@ export function fileSessions(proj, rel, root) {
   });
 }
 
-// Why a session touched the file, clipped to 100 chars: stub `item:` id's intent (legacy stubs: the `backlog:` line), else item intent of the non-stub log paired by session id, else first user turn; '' when none.
+// Why a session touched the file, clipped to 100 chars: stub `item:` id's intent, else item intent of the non-stub log paired by session id, else first user turn; '' when none.
 export function whyOf(proj, e) {
-  const id0 = stubItem(e.text), b = id0 ? null : stubBacklog(e.text);
-  let w = id0 ? itemIntent(proj, id0) : b ? b.intent || b.title : '';
+  const id0 = stubItem(e.text);
+  let w = id0 ? itemIntent(proj, id0) : '';
   if (!w && e.sid) {
     const dir = join(BANK, 'work', proj, 'log');
     for (const f of mds(dir).filter(f => !isStub(f))) {

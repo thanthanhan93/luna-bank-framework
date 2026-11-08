@@ -85,14 +85,16 @@ test('fileSessions: path in both sections counts once, missing log dir, non-stub
 const whyBank = () => {
   const bank = tmp(), put = mkput(0), d = today(), L = n => `work/p/log/${d}-${n}`;
   put(bank, 'work/p/backlog/item-a.md', '# t\nIntent: from the item\nTodo:\n');
-  put(bank, L('0900-stub-aaaa0001.md'), 'session: s1\nbacklog: T - stub intent\nuser:\n- L1: ignored\n');
+  put(bank, 'work/p/backlog/item-s1.md', '# t\nIntent: stub intent\nTodo:\n');
+  put(bank, 'work/p/backlog/item-long.md', `# t\nIntent: ${'x'.repeat(150)}\nTodo:\n`);
+  put(bank, L('0900-stub-aaaa0001.md'), 'session: s1\nitem: item-s1\nuser:\n- L1: ignored\n');
   put(bank, L('0901-stub-aaaa0002.md'), 'session: s2\nuser:\n- L1: not this\n');
   put(bank, L('0905-x.md'), 'session: s2\nDone:\n- y (backlog item-a)\n');
   put(bank, L('0902-stub-aaaa0003.md'), 'session: s3\nuser:\n- L1: fix the parser\n');
   put(bank, L('0903-stub-aaaa0004.md'), 'user turns: 0\n');
   put(bank, L('0906-z.md'), 'Done:\n- w (backlog item-a)\n');
-  put(bank, L('0904-stub-aaaa0005.md'), 'session: s5\nbacklog: Only title\n');
-  put(bank, L('0907-stub-aaaa0006.md'), `session: s6\nbacklog: T - ${'x'.repeat(150)}\n`);
+  put(bank, L('0904-stub-aaaa0005.md'), 'session: s5\nitem: item-gone\n');
+  put(bank, L('0907-stub-aaaa0006.md'), 'session: s6\nitem: item-long\n');
   put(bank, L('0910-stub-aaaa0008.md'), 'session: s8\nitem: item-a\nuser:\n- L1: ignored\n');
   put(bank, L('0908-stub-aaaa0007.md'), 'session: s7\nuser:\n- L1: falls through\n');
   put(bank, L('0909-q.md'), 'session: s7\nDone:\n- y (backlog item-gone)\n');
@@ -100,13 +102,13 @@ const whyBank = () => {
 };
 const why = (bank, sid, name) => child(bank, 'whyOf', `whyOf('p', { sid: ${JSON.stringify(sid)}, text: ${JSON.stringify(readFileSync(join(bank, 'work/p/log', readdirSync(join(bank, 'work/p/log')).find(f => f.includes(name))), 'utf8'))} })`);
 
-test('whyOf: stub backlog intent, else paired log tag item intent, else first user turn, else empty', () => {
+test('whyOf: stub item intent, else paired log tag item intent, else first user turn, else empty', () => {
   const bank = whyBank();
   assert.equal(why(bank, 's1', 'aaaa0001'), 'stub intent');
   assert.equal(why(bank, 's2', 'aaaa0002'), 'from the item');
   assert.equal(why(bank, 's3', 'aaaa0003'), 'fix the parser');
   assert.equal(why(bank, '', 'aaaa0004'), '');
-  assert.equal(why(bank, 's5', 'aaaa0005'), 'Only title');
+  assert.equal(why(bank, 's5', 'aaaa0005'), ''); // item file missing, no paired log, no user turn
   assert.equal(why(bank, 's6', 'aaaa0006').length, 100);
   assert.equal(why(bank, 's7', 'aaaa0007'), 'falls through');
   assert.equal(why(bank, 's8', 'aaaa0008'), 'from the item');
@@ -125,7 +127,8 @@ const lineRe = /^ {2}\d\d-\d\d \d\d:\d\d {2}/;
 test('fileLines: ranked by score then newest, line shape', () => {
   const bank = tmp(), put = mkput(0), root = '/r', d = today();
   const broad = Array.from({ length: 8 }, (_, i) => `- ${root}/bin/f${i}.mjs t1 L1`).join('\n');
-  put(bank, `work/p/log/${d}-0900-stub-aaaa0001.md`, stubAt(1, `${d}T09:00:00Z`, `session: s1\nbranch: b-1\nbacklog: T - stub intent\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
+  put(bank, 'work/p/backlog/item-s1.md', '# t\nIntent: stub intent\nTodo:\n');
+  put(bank, `work/p/log/${d}-0900-stub-aaaa0001.md`, stubAt(1, `${d}T09:00:00Z`, `session: s1\nbranch: b-1\nitem: item-s1\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
   put(bank, `work/p/log/${d}-1000-stub-aaaa0002.md`, stubAt(2, `${d}T10:00:00Z`, `session: s2\nbranch: b-2\nfiles read:\n- ${root}/bin/x.mjs\n`));
   put(bank, `work/p/log/${d}-1100-stub-aaaa0003.md`, stubAt(3, `${d}T11:00:00Z`, `session: s3\nbranch: b-3\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n${broad}\n`));
   const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
@@ -149,9 +152,10 @@ test('fileLines: tie on score orders newest first; missing branch prints ?; empt
 
 test('fileLines: at most FILE_LINES_MAX lines, whole text under cap', () => {
   const bank = tmp(), put = mkput(0), root = '/r', d = today();
+  put(bank, 'work/p/backlog/item-w.md', `# t\nIntent: ${'w'.repeat(100)}\nTodo:\n`);
   for (let i = 0; i < 10; i++) {
     const mm = String(i).padStart(2, '0');
-    put(bank, `work/p/log/${d}-09${mm}-stub-aaaa00${mm}.md`, stubAt(i, `${d}T09:${mm}:00Z`, `session: s${i}\nbranch: b-${i}\nbacklog: T - ${'w'.repeat(100)}\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
+    put(bank, `work/p/log/${d}-09${mm}-stub-aaaa00${mm}.md`, stubAt(i, `${d}T09:${mm}:00Z`, `session: s${i}\nbranch: b-${i}\nitem: item-w\nfiles modified:\n- ${root}/bin/x.mjs t1 L1\n`));
   }
   const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
   assert.equal(lines.length, FILE_LINES_MAX);

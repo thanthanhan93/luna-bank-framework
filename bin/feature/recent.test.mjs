@@ -148,7 +148,7 @@ test('recent: order is open time desc, same minute by name desc, in both recent 
 });
 
 const FILE_USAGE = 'usage: bank.mjs recent [--days N | --file <path>]\n';
-const fileStub = (bank, d, files) => put(bank, `work/cur/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: gone-1107\nbacklog: T - ship the thing\nfiles modified:\n- ${files} t1 L1\n`);
+const fileStub = (bank, d, files) => { put(bank, `work/cur/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: gone-1107\nitem: ship-it\nfiles modified:\n- ${files} t1 L1\n`); put(bank, 'work/cur/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
 
 test('recent --file: worktree path of a removed worktree and repo-relative input find the session with its Intent', () => {
   const bank = mkbank(), repo = mkrepo('cur');
@@ -200,7 +200,7 @@ function linked() {
   const at = (cwd, spelled, arg) => spawnSync('node', [SCRIPT, 'recent', '--file', arg], { env: { ...process.env, MEMORY_BANK: bank, PWD: spelled }, cwd, encoding: 'utf8' });
   return { bank, realRepo, linkRepo, at };
 }
-const pstub = (bank, d, f) => put(bank, `work/payments/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: b-1\nbacklog: T - ship the thing\nfiles modified:\n- ${f} t1 L1\n`);
+const pstub = (bank, d, f) => { put(bank, `work/payments/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: b-1\nitem: ship-it\nfiles modified:\n- ${f} t1 L1\n`); put(bank, 'work/payments/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
 const hit = r => { assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, r.stdout); };
 
 test('recent --file: stub in symlink spelling is found from symlinked and real cwd', () => {

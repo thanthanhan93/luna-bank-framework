@@ -55,13 +55,6 @@ export function stubFiles(content) {
 export const stubBranch = content => content.match(/^branch:[ \t]*(.*)$/m)?.[1].trim() ?? '';
 // `item: <id>` -> id; '' without the line.
 export const stubItem = content => content.match(/^item:[ \t]*(\S+)/m)?.[1] ?? '';
-// Legacy stubs: `backlog: <title> - <intent>` -> { title, intent } split at the first ` - `; null without the line.
-export function stubBacklog(content) {
-  const v = content.match(/^backlog:[ \t]*(.*)$/m)?.[1];
-  if (v === undefined) return null;
-  const i = v.indexOf(' - ');
-  return i < 0 ? { title: v.trim(), intent: '' } : { title: v.slice(0, i).trim(), intent: v.slice(i + 3).trim() };
-}
 // First real `user:` turn without its `L<n>[ tag]: ` prefix; '' when none.
 export const stubFirstUser = content => {
   const l = stubSection(content, 'user').find(x => !OMITTED_RE.test(x));
