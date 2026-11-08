@@ -6,23 +6,25 @@ import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { isStub } from '../entity/stub.mjs';
-const CTX_WARN = 185000, CTX_TAIL = 1 << 20;
+import { cfg } from '../infra/config.mjs';
+const CTX_TAIL = 1 << 20;
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
-// Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
-// Every 10 user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
+// Warn at context.warn_tokens; on Stop, only warn inside /goal loop.
+// Every context.turn_nudge_turns user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
 function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
   let n = 0, born = Date.now();
   const prev = existsSync(f) ? readFileSync(f, 'utf8').trim().split(/\s+/) : [];
   if (prev.length === 2 && /^\d+$/.test(prev[0]) && /^\d+$/.test(prev[1])) { n = +prev[0]; born = +prev[1]; }
   writeFileSync(f, `${n + 1} ${born}`); // birth kept in content: birthtimeMs is unreliable on some filesystems
-  if ((n + 1) % 10 !== 0) return;
+  const every = cfg('context.turn_nudge_turns');
+  if ((n + 1) % every !== 0) return;
   const proj = project(h.cwd);
   if (!proj) return;
   const d = join(BANK, 'work', proj, 'log');
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
-  if (!logged) out.push(`bank: 10 user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
+  if (!logged) out.push(`bank: ${every} user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
 // One invocation prints at most one envelope: the nudge and the token warning are joined in one additionalContext.
 function contextCheck(input) {
@@ -41,7 +43,7 @@ function collect(h, out) {
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
-    if (t < CTX_WARN) return;
+    if (t < cfg('context.warn_tokens')) return;
     if (stop) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
     const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
