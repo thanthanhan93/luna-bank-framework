@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "855b7fc6ba6edf90e63a10f4a95e1ee54f3f836e"
+      "revision": "75a26ea9ef8df1ba8d30f7b3b112c2ebc9e299fd"
     },
     "legend": {
       "entries": {
@@ -1214,12 +1214,31 @@
       ]
     },
     {
+      "id": "bin_infra_lock_mjs",
+      "type": "security",
+      "label": "lock.mjs",
+      "sublabel": "Global background-curate lock: one…",
+      "pos": [
+        492,
+        940
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/lock.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_roots_mjs",
       "type": "security",
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1238,8 +1257,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1257,7 +1276,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1276,7 +1295,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         990
       ],
       "size": [
@@ -1455,6 +1474,7 @@
         "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
+        "bin_infra_lock_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
         "bin_infra_time_mjs",

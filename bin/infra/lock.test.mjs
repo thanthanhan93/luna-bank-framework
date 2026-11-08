@@ -1,0 +1,57 @@
+// Tests for the global bg lock (takeLock/lockToken/releaseLock) and the BANK_BG helpers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { utimesSync, readdirSync } from 'node:fs';
+import { tmp } from '../testkit.mjs';
+import { takeLock, lockToken, releaseLock, LOCK_STALE_MS } from './lock.mjs';
+import { BG_ENV, isBg, bgEnv } from './util.mjs';
+
+const H = 36e5;
+const age = (c, ms) => { const t = (Date.now() - ms) / 1000; utimesSync(join(c, 'bg.lock'), t, t); };
+
+test('LOCK_STALE_MS is 2 h', () => assert.equal(LOCK_STALE_MS, 2 * H));
+
+test('takeLock: second taker loses while held; release then retake works', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  assert.equal(takeLock(c), false);
+  releaseLock(c);
+  assert.equal(takeLock(c), true);
+});
+
+test('takeLock: stale lock (3 h) is reclaimed', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  age(c, 3 * H);
+  assert.equal(takeLock(c), true);
+});
+
+test('takeLock: two takers on one stale lock, exactly one wins; no stale dir is left behind', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  age(c, 3 * H);
+  const wins = [takeLock(c), takeLock(c)].filter(Boolean).length;
+  assert.equal(wins, 1);
+  assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);
+});
+
+test('lockToken: null when no lock; the owner uuid while held; null after release', () => {
+  const c = tmp();
+  assert.equal(lockToken(c), null);
+  takeLock(c);
+  assert.match(lockToken(c), /^[0-9a-f-]{36}$/);
+  releaseLock(c);
+  assert.equal(lockToken(c), null);
+});
+
+test('isBg/bgEnv round trip; bgEnv does not mutate its input', () => {
+  const env = { A: 'x' };
+  assert.equal(BG_ENV, 'BANK_BG');
+  assert.equal(isBg(env), false);
+  const out = bgEnv(env);
+  assert.deepEqual(out, { A: 'x', BANK_BG: '1' });
+  assert.deepEqual(env, { A: 'x' });
+  assert.equal(isBg(out), true);
+  assert.equal(isBg({ BANK_BG: '0' }), false);
+});
