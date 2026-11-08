@@ -23,7 +23,7 @@ Agents forget between sessions and across projects. CLI-built-in memory is per-r
 
 Framework (`$BANK_FRAMEWORK`, default `~/workspace/luna-bank-framework`):
 ```
-bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|rename|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
+bin/bank.mjs                              # context protocol | context glossary | context rules [--global] | context works | context index | context skills | context agent <role> | log-stub | log-close <file> | check | backlog list|add|claim|release|rename|drop|done | curate prep | curate validate|verify|grep|inputs|apply|commit --run <id> | recent [--days N | --file <path>] | search <terms> [--index] | sync [--msg <file>] [--bg] | skills-sync | ui [port] | setup [--dry] | uninstall [--dry]
 agent-skills/user-invoked/curate/SKILL.md              # curate skill, standalone (not in the plugin); linked into each CLI skills dir; curate agents (extractor, writer, drafter) in `agent-skills/user-invoked/curate/agents/`
 bin/cmd/curate.mjs                        # curate command, loads the dispatcher bin/feature/curate/index.mjs + shared bin/feature/curate/lib.mjs + one module per subcommand in bin/feature/curate/<prep|validate|verify|repo-grep|inputs|apply|commit>.mjs; bin/infra/util.mjs is the shared leaf (readJson/writeJson/one)
 agent-skills/user-invoked/handoff/SKILL.md             # /handoff, user-invoked only; writes work/<project>/handoff/<branch>.md
@@ -56,7 +56,7 @@ knowledge/<project>/<slug>.md             # facts, decisions for one project (ex
 curate/decisions.jsonl                    # /curate decision ledger: user declines + drafter/writer skips; committed, never loaded, not indexed
 ```
 
-`recent [--days N]`: read-only timeline of session logs across projects, newest open time first: open time, close time (`curated, no close time` for a curated log without `closed:`, else `open <age since last edit>`), slug, and the Intent of the backlog item the log names; stubs, curate state and git commits are not listed.
+`recent [--days N | --file <path>]`: read-only timeline of session logs across projects, newest open time first: open time, close time (`curated, no close time` for a curated log without `closed:`, else `open <age since last edit>`), slug, and the Intent of the backlog item the log names; stubs, curate state and git commits are not listed. With `--file <path>` it reads stubs instead: one line per session of the current project that modified or read the path, modified and narrow sessions first, at most 8, each with its why; stubs are still not listed in plain `recent`.
 Default 2 days, current project first.
 Session-start context prints a `Recent session logs (last 2d, ...)` block (from `context works`): the same per-log lines as `recent` (open time, close time or open age, slug, backlog Intent) for the 10 newest logs, then `…N more (bank recent)` when logs are hidden; stubs are not listed.
 
