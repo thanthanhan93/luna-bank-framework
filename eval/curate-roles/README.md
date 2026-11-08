@@ -7,13 +7,14 @@ Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, ta
 
 ## Usage
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/curate-roles/run.mjs` (defaults: `--models haiku,sonnet --repeat 2 --jobs 4 --cap 15`; 13 cases x 2 models x 2 repeats = 52 planned calls).
+- Live: `node eval/curate-roles/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 13 cases x 2 models x 2 repeats = 52 planned calls).
 - Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/user-invoked/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).
+- Child env goes through `runnerEnv` (`ANTHROPIC_BASE_URL=$NINEROUTER_URL`, `ANTHROPIC_API_KEY=$NINEROUTER_KEY`, `BANK_BG=1`): same 9router path as the curate driver; unset 9router vars leave the keys absent. Needs `NINEROUTER_URL`/`NINEROUTER_KEY` for live runs.
 - Each call gets a fresh git bank (`MEMORY_BANK`, cwd) with a pre-built search index; the real bank is never passed.
-- `Write`/`Edit` scoped to the root; Bash limited to `node`, `MEMORY_BANK=*`, `jq`, `grep`, `rg`, `ls`, `cat`, `sed`.
+- `Write`/`Edit` scoped to the root (covers the `w-staged` stage dir; the writer prompt carries `stage=<dir>` for cases that set one); Bash limited to `node`, `MEMORY_BANK=*`, `jq`, `grep`, `rg`, `ls`, `cat`, `sed`.
 
 ## Output
 `/tmp/curate-roles/runs/<yyyymmdd-hhmmss>/`: `results.jsonl` (one record per call), `raw/<model>-<case>-<rep>.jsonl` (stream-json), `banks/`, `summary.txt` (pass/n per case x model, per-model cost, time, tokens, first 2 problems of each failure).
