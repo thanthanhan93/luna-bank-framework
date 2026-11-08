@@ -14,11 +14,11 @@ Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orche
 
 ## Idea phase
 
-Runs when the goal is not yet a concrete change: an idea, a wish, a `discuss` item, a choice between approaches, or no checkable finish line. A concrete change with a finish line skips to `orchestrate`.
+Runs when the goal is not yet a concrete change: an idea, a wish, a `decision` item, a choice between approaches, or no checkable finish line. A concrete change with a finish line skips to `orchestrate`.
 1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
 2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
 3. Option choice with the report path in each thinker's prompt. Winner needs no file change (settle a decision, do nothing): final report with the winner and report path, stop.
-4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `discuss` item: rewrite its Intent to the winner's finish line), then worktree and claim; then an M Agent writes the proposal there (path per `orchestrate` step 2): winner, rejected approaches with one reason each, report path. One `reviewer` (L, stance reviewer) checks it against the user's goal; its `[high]` findings go to one revise call (M). Continue at `orchestrate` step 2 planning on that proposal.
+4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's finish line), then worktree and claim; then an M Agent writes the proposal there (path per `orchestrate` step 2): winner, rejected approaches with one reason each, report path. One `reviewer` (L, stance reviewer) checks it against the user's goal; its `[high]` findings go to one revise call (M). Continue at `orchestrate` step 2 planning on that proposal.
 
 ## Option choice
 
@@ -42,7 +42,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
 | Step 5 review triage and "max 2 rounds, then ask" | Same review (`code-review` for code, M and L reviewers for docs, skills, specs); fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; round 2 only when round 1 had blocking findings, on the fixed diff; blocking findings left after round 2: fix call, then name them in the final report instead of asking |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
-| Step 7 ask the user to run `/handoff` or `backlog done` | Name that follow-up in the final report |
+| Step 7 ask the user to run `/handoff` | Name that follow-up in the final report |
 
 ## Done
 
