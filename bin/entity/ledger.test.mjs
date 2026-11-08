@@ -1,7 +1,7 @@
 // Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, migrateDeclined, parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
+import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
@@ -179,55 +179,6 @@ test('readLedger: schema-invalid line throws naming the line', () => {
   const bad = ruleSkip({ skip: undefined });
   put(b, LEDGER_REL, JSON.stringify(ruleDecline()) + '\n' + JSON.stringify(bad) + '\n');
   assert.throws(() => readLedger(b), /curate\/decisions\.jsonl:2:.*skip/s);
-});
-
-const OLD = (o = {}) => JSON.stringify({ target: 'rules/p/rule-a.md', kind: 'edit', summary: 'Rule a', src: 'work/p/log/a.md', run: '20261029-100000-p', date: '2026-10-29', reason: 'user declined', ...o });
-
-test('migrateDeclined: old lines become layer:rule decisions, old file removed', () => {
-  const b = mkbank();
-  put(b, OLD_DECLINED_REL, OLD() + '\n' + OLD({ target: 'rules/p/rule-b.md', kind: 'new', summary: 'Rule b', reason: undefined }) + '\n');
-  assert.equal(migrateDeclined(b), true);
-  const out = readLedger(b);
-  assert.equal(out.length, 2);
-  for (const d of out) {
-    assert.equal(d.layer, 'rule');
-    assert.deepEqual(d.claims, []);
-  }
-  assert.equal(out[0].reason, 'user declined');
-  assert.equal(out[1].reason, '(no reason recorded)');
-  assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
-});
-
-test('migrateDeclined merges into an existing ledger and is idempotent', () => {
-  const b = mkbank();
-  recordDecisions([ruleDecline({ target: 'rules/p/rule-a.md', summary: 'Rule a', kind: 'edit', run: 'r1' })], b);
-  put(b, OLD_DECLINED_REL, OLD({ run: 'r2' }) + '\n' + OLD({ target: 'rules/p/rule-c.md', summary: 'Rule c' }) + '\n');
-  assert.equal(migrateDeclined(b), true);
-  const out = readLedger(b);
-  assert.equal(out.length, 2);
-  assert.equal(out.find(d => d.target === 'rules/p/rule-a.md').run, 'r2'); // merged, not appended
-  const f = join(b, LEDGER_REL), bytes = readFileSync(f, 'utf8');
-  assert.equal(migrateDeclined(b), false); // old file gone: no-op
-  assert.equal(readFileSync(f, 'utf8'), bytes);
-});
-
-test('readLedger triggers the migration', () => {
-  const b = mkbank();
-  put(b, OLD_DECLINED_REL, OLD() + '\n');
-  assert.equal(readLedger(b).length, 1);
-  assert.ok(!existsSync(join(b, OLD_DECLINED_REL)));
-});
-
-test('migrateDeclined: a malformed legacy line throws naming rules/declined.jsonl and its line', () => {
-  const b = mkbank();
-  put(b, OLD_DECLINED_REL, OLD() + '\n{not json\n');
-  assert.throws(() => migrateDeclined(b), /rules\/declined\.jsonl:2: invalid JSON/);
-});
-
-test('migrateDeclined: a schema-invalid legacy line throws naming the line', () => {
-  const b = mkbank();
-  put(b, OLD_DECLINED_REL, OLD({ date: '2026-1-1' }) + '\n');
-  assert.throws(() => readLedger(b), /rules\/declined\.jsonl:1:.*date/s);
 });
 
 // ---- parseLedgerLines: pure parse shared by readLedger and bank check ----
