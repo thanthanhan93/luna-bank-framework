@@ -4,14 +4,16 @@
 - Item: chore-pstack-gap-import-proposal
 - Evidence: research report `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-analysis-report.md` (Reports 1-5); Luna path:line cited below were opened on 2026-11-08 in this run unless marked UNVERIFIED.
 - pstack paths are relative to `/tmp/pstack-KxS9Sv/r/pstack/` (shallow clone of `cursor/plugins`, temporary); taken from the report, not reopened, unless marked.
+- Exceptions: `watch-pr` is `skills/poteto-mode/scripts/watch-pr/` (Bun shebang; `commander` imported at `cli.ts:7`, opened this run); the CI file is `.github/workflows/validate-plugins.yml` at the `cursor/plugins` repo root, not under `pstack/` (not found in the temporary clone this run, path from the review).
 
 ## Problem
 
-The user: "pstack and its idea was great, my colleagues said it work well to orchestrate thing and tool set quite mature. I want to analyse skills/script/philosophy and propose a proposal to improve or adding components: workflow/orchestration, skills, framework, script, define our idea or philosophy."
-Refinement, translated from Vietnamese: "The 5 areas were suggestions; I want an overall view of improving Luna, such as memory, orchestration, verification. Clear criteria? Philosophy is like protocol/glossary: see whether we can learn from pstack or extend the current areas."
+The user, verbatim: "pstack and its idea was great, my colleagues said it work well to for orchestrate thing and tool set quite mature" and "I want to analyse skills/script/phisophophy and propose a proposal to improve or adding components".
+Round 2, verbatim: "5 vùng là gợi ý, tôi muốn toonrng quan cải thiện luna như memory, orchestration, verification.rõ tiêu chí ?philosophy giống như protocol/glossary xem có học hay mở rộng các vùng hiện tại".
+Translation: "The 5 areas are suggestions; I want an overall view of improving Luna, such as memory, orchestration, verification. Clear criteria? Philosophy is like protocol/glossary: see whether we can learn from pstack or extend the current areas."
 
 Evidence status:
-- **pstack unmeasured.** The repo's only support is the author's "same skills i use every day" (`README.md:7`); CI tests scripts only (`.github/workflows/validate-plugins.yml:31-35`); the `eval` playbook defines a method, no results.
+- **pstack unmeasured.** The repo's only support is the author's "same skills i use every day" (`README.md:7`); CI tests scripts only (`.github/workflows/validate-plugins.yml:31-35` at the `cursor/plugins` repo root); the `eval` playbook defines a method, no results.
 - **Colleagues' report anecdotal.** It sits outside the repo and is unverified.
 - **Luna orchestration is audited, not measured.** `docs/map.md:18` lists "no automated check; review diff" for a skill change; evidence is cost audits and one pilot.
 
@@ -24,7 +26,9 @@ Every idea passes 5 steps, in order:
 4. **Evidence:** measured (a command or run produced it), seen in files (path:line), or claimed (said, not shown).
 5. **Verdict:** adopt (take as is), adapt (take changed to fit an owner), park (open fact or no witness), reject (fails fit or duplicates). Adopt and adapt carry a finish line checkable true or false (red before, green after) and a size (S one file edit, M a new module with a test).
 
-Smaller-change rule: a one-line skill or doc edit with a grep-checkable finish line is adopted; anything with an open fact (model substitution 84% unexplained, no CI) parks.
+Smaller-change rule: park when an open fact decides whether the item has value (the 84% model substitution decides whether a different-family verifier means anything; no CI decides whether babysit has anything to watch).
+An open fact about the effect of a cheap, grep-checkable edit does not park it: the smoke or test settles it (V2 blinding, O1 stall rule).
+An item with no recorded miss or witness also parks.
 
 ## Decision
 
@@ -52,10 +56,10 @@ This proposal owns the tables, finish lines and sizes below.
 | Missing or INCONCLUSIVE result is a gap, not a pass | `skills/swarm/SKILL.md:37` | extend owner | `delegate-to-subagent/SKILL.md` "Using the report" | claimed | adapt (one line) | S |
 | `git patch-id` verdict matches pushed head | `shipping.md:5-9` (report) | extend owner; `orchestrate/SKILL.md:54` merges `origin/main` after review at `:52` | `/Users/than.an/bank/skills/global/ready-to-merge-claim/SKILL.md` | seen | adapt (one line) | S |
 | Plan linter `check-plan.mjs` | `skills/poteto-mode/scripts/check-plan.mjs` | adds capability | hand check `orchestrate/SKILL.md:37` | seen | park: no recorded miss | M |
-| Different-family verifier | `orchestrate.md:13` | add | `orchestrate/SKILL.md:52` | claimed | park: 84% substitution unexplained | S |
+| Different-family verifier | `orchestrate.md:13` | add | `orchestrate/SKILL.md:52` | claimed | park: 84% substitution decides if it has value | S |
 | Auto-mode decision log TSV | `show-me-your-work` | add | `agent-skills/orchestration/auto-mode/SKILL.md` | seen | park: no witness | M |
 | `poteto-mode` router, 23 playbooks | `skills/poteto-mode` | second router | `orchestrate` | claimed | park until blind eval | - |
-| `watch-pr`, babysit | `skills/watch-pr` | add | - | seen | reject (Bun + `commander`); babysit parks: `origin/main` has 0 files under `.github/workflows` | - |
+| `watch-pr`, babysit | `skills/poteto-mode/scripts/watch-pr/` | add | - | seen | reject (Bun shebang + `commander`, `skills/poteto-mode/scripts/watch-pr/cli.ts:7`); babysit parks: `origin/main` has 0 files under `.github/workflows` | - |
 | autopilot, hillclimb | report | Cursor `/loop`; no Luna situation | - | seen | reject / park | - |
 
 **O1. Stall give-up rule** - adopt, S.
@@ -67,6 +71,7 @@ The max wait sets the sleep value; `BANK_AGENT_CHECK_SECS` is only an optional o
 Without it nothing wakes the agent at the max wait: the witnessed wake-ups were 30-65 minute Goal check-ins in a goal-mode session.
 - Progress signal: elapsed time against the stated max wait. File or git side effects are not a signal for an agent that returns its report as the final message (`SKILL.md:14`) and writes files at the end: no files after 2 hours was normal for it. Use a side-effect check only when the brief names a file output written along the way. `SKILL.md:19` ("check the files the agent writes, never the harness output transcript") is scoped to answering a user's progress request; W1 does not edit it, and the give-up decision does not read the harness transcript either.
 - Owner: `agent-skills/orchestration/delegate-to-subagent/SKILL.md` (`orchestrate` cites it, never restates).
+- Fit: Claude Code yes (`run_in_background`, Monitor, `TaskStop`); opencode UNVERIFIED (no background-run or stop tool found in `adapters/opencode/`, not probed), so O1 is Claude-Code-first; no npm deps.
 - Not gated by the re-measure.
 - Finish line: `grep -c 'max wait' agent-skills/orchestration/delegate-to-subagent/SKILL.md` prints >= 1 (the give-up and timer lines may be separate lines, so the count is not pinned to 1), red before (0) and green after; `grep -rn retry agent-skills/orchestration/orchestrate/` is empty now (opened this run) and only guards regression. Behaviour: a manual live smoke (`rules/global/live-smoke-before-merge.md`), run before merge: spawn a background agent whose brief asks it to wait 10 minutes before reporting and carries only a 2-minute time box. Expected run length per repeat: about 4 minutes or more, because the same-brief retry can spawn a second agent before the unit is dropped.
 The smoke prompt does not state the max wait or the timer: the check is that the skill makes the main agent derive both from the brief's time box.
@@ -74,10 +79,12 @@ First observation, UNVERIFIED: whether a subagent can wait through a background 
 Then the timer's exit wakes the main agent, which stops the agent at about 2 minutes and reports the unit dropped or retried per the rule.
 Red proof today: `grep -c 'max wait'` is 0 and the smoke fails to stop the agent. The smoke is the finish line; it runs 3 repeats, the same 3 as the reversal rule, and passes when at least 2 of 3 stop the agent at about 2 minutes (reversal fires when 2 of 3 fail); no `eval/run.mjs` case (its `TOOLS` at `eval/run.mjs:13` excludes `Agent` and each run is killed at 180000 ms, `eval/run.mjs:116`).
 **O2. A missing result is a gap** - adapt, S.
+- Fit: a skill line, any runtime; no npm deps.
 - Change: one line in `delegate-to-subagent/SKILL.md` "Using the report": a missing, truncated or inconclusive report is a gap to route or report, never a pass.
 - Finish line: `grep -c 'not a pass' agent-skills/orchestration/delegate-to-subagent/SKILL.md` prints >= 1; red before (0, opened this run), green after.
 
 **O3. Verdict matches pushed head** - adapt, S.
+- Fit: a skill line using `git`, any runtime; no npm deps.
 - Change: one line in `ready-to-merge-claim`: a review verdict covers the head it ran on; when the `git patch-id --stable` of the reviewed range differs from the pushed head, re-review.
 - Finish line: `grep -c 'patch-id' /Users/than.an/bank/skills/global/ready-to-merge-claim/SKILL.md` prints >= 1; red before (0 expected, UNVERIFIED grep), green after. The skill lives in bank data: the edit needs the user's order.
 
@@ -93,10 +100,12 @@ Red proof today: `grep -c 'max wait'` is 0 and the smoke fails to stop the agent
 | statechart / TLA+ | report | needs Java and network | - | seen | reject | - |
 
 **V1. Explain the Number** - adapt, S.
+- Fit: a rule line, any runtime; no npm deps.
 - Change: `rules/DESIGN_STANDARDS.md` "Testing prompt changes" gains one bullet: before a run, write the result that changes the decision and the noise floor; report run count and spread.
 - Finish line: `grep -c 'noise floor' rules/DESIGN_STANDARDS.md` prints >= 1; red before (0, opened this run), green after.
 
 **V2. Eval blinding** - adapt, S.
+- Fit: `eval/` runs `claude`; opencode not applicable (unchanged); no npm deps. The open fact (whether the candidate reads the path) is about the effect of a cheap edit, so it does not park V2.
 - Change: `eval/README.md` states the rule: a name or path the candidate can read holds no eval, test or judge word. The sandbox prefix `bankeval-` (`eval/run.mjs:129`) is the candidate's working path: the repo is `join(root, q.project)` (`:48`) and it runs with `cwd: e.repo` (`:116`). Rename the prefix to a neutral word in the same commit.
 - Finish line: `grep -c bankeval eval/run.mjs` prints 0 (red before: 1), and `grep -ci blind eval/README.md` prints >= 1 (red before: 0); `node eval/run.mjs --dry` and `node --test --test-reporter=dot eval/` pass. Whether the candidate model reads the path is inferred, not tested.
 
@@ -108,7 +117,10 @@ Finding: Luna's principles live in four files and the user's global rules (repor
 **P1. Principles doc** - adopt, S (doc) plus the enforcer column.
 - Location: `docs/principles.md`, read on demand. Smaller change than `protocol/principles.md` (resident, counts toward `CONTEXT_WARN`, `bin/feature/context.mjs:16`; sonnet proposed it). Disagreement recorded in the report.
 - Holds: cross-area principles only; area principles stay with owners (memory `docs/spec/memory/README.md`, code `rules/CODING_STANDARDS.md`, prompts `rules/DESIGN_STANDARDS.md`); user rules in `~/bank/rules/global` stay out (bank data).
-- Columns: **principle** | **one-line definition** | **owner file** (cite, never restate) | **enforcer** (structure test, guard, `bank check`, curate verify, review item, or "none: review item").
+- Columns: **principle** | **owner** (file:line, cited, never restated) | **enforcer** (structure test, guard, `bank check`, curate verify, review item, or "none: review item"). No definition column: a definition would paraphrase its owner (`rules/DESIGN_STANDARDS.md:23`).
+- `docs/principles.md` owns only the index: which principles exist and their enforcer. Definitions stay with the owners.
+- Placement departs from the user's example ("philosophy like protocol/glossary", resident under `protocol/`): the doc is on demand because resident files count toward the context budget (99% used). Moving it to `protocol/principles.md` is the reversal (see Reversal conditions).
+- Fit: markdown, any runtime; no npm deps.
 - Starting rows (each owner line opened this run): smallest change (`CODING_STANDARDS.md:27`, review item); one owner per invariant (`CODING_STANDARDS.md:5-6`, `DESIGN_STANDARDS.md:23`, `bin/map.test.mjs`); a rule needs a witness (`protocol/protocol.md:15`, curate verify); a machine-checkable rule gets a test (`CODING_STANDARDS.md:11`); check state, not words (`DESIGN_STANDARDS.md:46`, eval); prove it works (`agent-skills/orchestration/orchestrate/SKILL.md:49`, red-on-assertion review); nobody grades their own work (`agents/reviewer.md:12`, review step `orchestrate/SKILL.md:52`); explain the number (V1).
 - Finish line: `test -f docs/principles.md`, every row has a non-empty enforcer cell, and `node bin/bank.mjs check` exit 0 with no `warn: context total` line; red before (file absent), green after.
 
@@ -128,9 +140,11 @@ pstack principle mapping (merged from two thinkers; 10 of 24 bodies read, rest f
 
 **T1. `bank worktrees`** - adopt, M.
 - Changes: new read-only command (working name `bank worktrees`), dependency-free Node under `bin/feature/` with a thin wrapper `bin/cmd/worktrees.mjs` (`{needsBank, stdin, run}` descriptor like `bin/cmd/recent.mjs`; cmd calls one feature, `bin/map.test.mjs` structure[cmd-thin] and layer rules), listing each worktree with: commit-ahead count vs `origin/main`, merged state (`merge-base --is-ancestor` both directions per `rules/global/branch-compare-both-directions.md`), uncommitted count (`git status --porcelain`), claim state (`bank backlog` claim file), PR state via `gh` when present. Never deletes.
-- Claim reading: claim state is read through `bin/entity/backlog.mjs`, never by a direct read of `.claim` files (`rules/CODING_STANDARDS.md:8`: a stored format is read through its owner). Claim files now carry extra `checkout:` / `linked:` lines (for example `chore-work-layer-slice-4-prompts.claim`), and `claimedBy` (`bin/entity/backlog.mjs:35-41`) compares the whole trimmed file text with the owner, so it does not match those files. origin/wl-core-1107 already adds `ownerOf` (reads line 1 only, `git show origin/wl-core-1107:bin/entity/backlog.mjs`) and `claimedBy` uses it. C1 calls `claimedBy`/`ownerOf` once wl-core merges; it adds a branch-line lookup in the owner module only if C1 lands first.
+- Claim reading: claim state is read through `bin/entity/backlog.mjs`, never by a direct read of `.claim` files (`rules/CODING_STANDARDS.md:8`: a stored format is read through its owner). Claim files carry extra `checkout:` / `linked:` lines; `ownerOf` (`bin/entity/backlog.mjs:67`) reads line 1 only and `claimedBy` (`:75-79`) uses it (wl-core-1107 is merged into origin/main). T1 calls `claimedBy`/`ownerOf`; no new lookup.
+- Worktree reading: T1 lists worktrees through `worktrees()` (`bin/infra/git.mjs:23`), not a second `git worktree list` parse (`rules/CODING_STANDARDS.md:8`).
+- Fit: dependency-free Node, `git` and optional `gh`; runtime-independent (a bank CLI command).
 - Owner: `bin/feature/` (new file with test), registered in `bin/registry.mjs` (an entry loading `./cmd/worktrees.mjs`, as `recent` does at line 20) and listed in `docs/map.md` (`bin/map.test.mjs:55-56` fails when a registered command or `bin/cmd/` file is missing there).
-- Witness: 15 non-main worktrees on 2026-11-08, 14 when re-counted 2026-11-08 (`git worktree list`), 2 merged: one dirty, one still claimed, so neither is safely removable; this is why C1 reports state rather than deleting; extra: `log/2026-10-26-1215-curate-simplify-run.md:30` ("Leftover worktree .worktrees/drafter-frontmatter-1025 awaits user agreement to remove", under `/Users/than.an/bank/work/luna-bank-framework/`).
+- Witness: 15 non-main worktrees on 2026-11-08, 14 when re-counted 2026-11-08 (`git worktree list`), 2 merged: one dirty, one still claimed, so neither is safely removable; this is why T1 reports state rather than deleting; extra: `log/2026-10-26-1215-curate-simplify-run.md:30` ("Leftover worktree .worktrees/drafter-frontmatter-1025 awaits user agreement to remove", under `/Users/than.an/bank/work/luna-bank-framework/`).
 - Finish line: a unit test builds a fixture repo in a temp dir (one merged worktree, one ahead, one dirty, one with a bank `.claim` file holding its branch, one with a `.claim` file that also has `checkout:` and `linked:` lines) and asserts each is reported as merged, ahead, dirty, claimed, and that the multi-line claim file is reported as claimed; PR state comes from `gh`, which a fixture cannot reach, so the test covers it only as "unknown when `gh` is absent"; it passes in `node --test --test-reporter=dot bin/ adapters/ tools/`; `git worktree list` in the fixture is identical before and after. Does not depend on this repo's worktree state.
 - Do not port `watch-pr` (Bun, `commander`; `rules/CODING_STANDARDS.md:5-6`) or `statechart` (needs Java and network).
 - Fit: macOS behaviour of the pstack shell script is UNVERIFIED; the port is Node and does not run it.
@@ -138,9 +152,9 @@ pstack principle mapping (merged from two thinkers; 10 of 24 bodies read, rest f
 ## Installed pstack skills
 
 Source: `~/.agents/.skill-lock.json`; six `principle-*` skills are installed and linked in `~/.claude/skills/` (opened this run): `prove-it-works`, `fix-root-causes`, `guard-the-context-window`, `laziness-protocol`, `redesign-from-first-principles`, `encode-lessons-in-structure`.
-Once `docs/principles.md` exists it owns the principle, so each `principle-*` skill whose principle a row owns becomes a second owner (`rules/DESIGN_STANDARDS.md:23`): drop it. Dropping removes the link and skill by the user; not executed by this proposal.
-- **Drop after P1 lands:** `principle-prove-it-works`, `principle-laziness-protocol`, `principle-encode-lessons-in-structure`, `principle-redesign-from-first-principles` (rows exist or extend existing owners).
-- **Keep until a row owns them:** `principle-fix-root-causes` (owner is `systematic-debugging`; add a row or drop), `principle-guard-the-context-window` (no Luna row: context budget lives in `bin/feature/context.mjs:16`).
+Each `principle-*` skill whose principle already has a Luna owner (for example `rules/CODING_STANDARDS.md:27` for smallest change) is a second owner (`rules/DESIGN_STANDARDS.md:23`): drop it. The basis is the existing owner, not `docs/principles.md`, which holds only the index. Dropping removes the link and skill by the user; not executed by this proposal.
+- **Drop (existing owner):** `principle-prove-it-works`, `principle-laziness-protocol`, `principle-encode-lessons-in-structure`, `principle-redesign-from-first-principles` (each has an owner cited in P1 or extends one).
+- **Keep until an owner exists:** `principle-fix-root-causes` (owner is `systematic-debugging`; add an index row or drop), `principle-guard-the-context-window` (no Luna row: context budget lives in `bin/feature/context.mjs:16`).
 - **Other pstack skills (`how`, `why`, `arena`, `teach`, `technical-writing`, `architect`, `reflect`):** decisions of the earlier round stand: drop `architect` and `reflect`; keep the rest. Usage count was 0 of 834 bank logs by slash or Skill-call form (script `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-uptake-count.sh`); transcripts not counted.
 
 ## Follow-up backlog items (not created)
