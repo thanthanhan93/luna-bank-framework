@@ -834,9 +834,13 @@ test('works notice: corrupt status.json shows nothing, exit 0', () => {
   const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
   assert.doesNotMatch(f.works(), /curate run|bg curate/);
 });
-test('works notice: another project\'s failed run shows nothing', () => {
-  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now(), project: 'zz' }); f.skip({ reason: 'no-key', project: 'zz' });
-  assert.doesNotMatch(f.works(), /curate run|bg curate/);
+test('works notice: another project\'s failed run or skip shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now() - 6e4, project: 'zz' });
+  assert.match(f.works(), /bg curate failed: x \(1m ago\) \(project zz\)/);
+  const g = curateFx(); g.skip({ reason: 'no-key', project: 'zz' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(g.works(), /bg curate skipped: no-key \(40m ago\) \(project zz\)/);
+  const h = curateFx(); h.skip({ reason: 'no-key', project: null }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(h.works(), /bg curate skipped: no-key \(40m ago\)$/m);
 });
 test('works notice: a ready run of another project or a manual run shows with its project', () => {
   const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });

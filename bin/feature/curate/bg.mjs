@@ -3,12 +3,12 @@ import { spawn } from 'node:child_process';
 import { openSync, closeSync, existsSync, rmSync, mkdirSync, accessSync, constants } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
-import { project as cwdProject } from '../../infra/git.mjs';
 import { envMs } from '../../infra/env.mjs';
+import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
-import { CURATE_AT, settledLogCount } from '../../entity/log-list.mjs';
+import { CURATE_AT, settledLogDates } from '../../entity/log-list.mjs';
 import { STATES, openRuns, recentFailure, pruneRuns } from '../../entity/run-state.mjs';
 
 
@@ -20,22 +20,36 @@ const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(envMs('BANK_ROUTER_PING_MS', 2000)) }); return true; } catch { return false; }
 };
 
-// {ok:true} = lock held, the caller releases it. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Returns {project} or the refusal.
+function pick(project, cacheDir, now) {
+  const names = project ? [project] : dirs(join(BANK, 'work')).sort();
+  let cooling = null, best = null;
+  for (const p of names) {
+    const dates = settledLogDates(p, now);
+    if (dates.length < CURATE_AT) continue;
+    const failed = recentFailure(cacheDir, p, now);
+    if (failed) { cooling ||= failed; continue; }
+    if (!best || dates[0] < best.oldest) best = { project: p, oldest: dates[0] };
+  }
+  if (best) return { project: best.project };
+  return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
+}
+
+// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running/ready run of any project, project pick, router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
-  if (settledLogCount(project, now) < CURATE_AT) return { ok: false, reason: 'below-threshold' };
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
   if (open.some(r => r.state === STATES.ready)) return { ok: false, reason: 'unreviewed' };
-  const failed = recentFailure(cacheDir, project, now);
-  if (failed) return { ok: false, reason: 'cooldown', ...failed };
+  const picked = pick(project, cacheDir, now);
+  if (picked.reason) return { ok: false, ...picked };
   let up = false;
   try { up = !!(await ping(env.NINEROUTER_URL)); } catch {}
   if (!up) return { ok: false, reason: 'no-router' };
   if (!takeLock(cacheDir, now)) return { ok: false, reason: 'locked' };
   pruneRuns(cacheDir, now);
-  return { ok: true };
+  return { ok: true, project: picked.project };
 }
 
 const LOCK_ENV = 'BANK_BG_LOCK';
@@ -66,14 +80,11 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   const o = args2(args), quiet = o.quiet === true;
   if (!existsSync(BANK)) return 0; // no bank: nothing to curate, never create one
   if (o.project === true) { console.error('bank: curate-bg: --project: missing value'); return 2; }
-  const project = o.project || cwdProject();
   const cacheDir = curateDir(BANK);
-  if (!project) {
-    if (!quiet) console.error('bank: curate-bg: no project (use --project <p> or run inside a repo)');
-    return quiet ? 0 : 2;
-  }
   // The detached child runs with BANK_BG=1; it runs the driver only when it proves it owns the lock (token from the gating parent).
   if (o['bg-run'] === true) {
+    const project = o.project;
+    if (!project) return 0;
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
     const run = driver || (await import('./driver.mjs')).runDriver;
     return await run({ project, mode: 'bg', cacheDir });
@@ -81,9 +92,9 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   if (isBg()) return 0;
   const gateFn = gateImpl || gate;
   const skipFile = join(cacheDir, BG_SKIP_FILE);
-  const g = await gateFn({ project, cacheDir });
+  const g = await gateFn({ project: o.project || undefined, cacheDir });
   if (!g.ok) {
-    if (GATE_SKIP_NOTICE.includes(g.reason)) { try { writeJson(skipFile, { project, reason: g.reason, at: Date.now() }); } catch {} }
+    if (GATE_SKIP_NOTICE.includes(g.reason)) { try { writeJson(skipFile, { project: o.project ?? null, reason: g.reason, at: Date.now() }); } catch {} }
     else if (g.reason === 'unreviewed') rmSync(skipFile, { force: true });
     if (quiet) return 0;
     console.error(`bank: curate-bg: ${g.reason}: ${TEXT[g.reason] || g.reason}`);
@@ -94,7 +105,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   try {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a'); // the child's stderr: a failed run leaves a trace
-    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', project], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
+    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();

@@ -49,6 +49,16 @@ test('drive: ready run exists -> line, exit 0, no spawn', async () => {
   assert.equal(sp.calls.length, 0);
 });
 
+test('drive: no ready run of the project falls back to the newest ready run of another; the project\'s own wins', async () => {
+  reset(); mkRun('20260101-000000-other', 'other', 'ready'); mkRun('20260102-000000-x', 'x', 'ready');
+  let sp = fakeSpawn();
+  let r = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.deepEqual([r.code, r.out, sp.calls.length], [0, ['run 20260102-000000-x ready'], 0]);
+  mkRun('20260101-000001-demo', 'demo', 'ready');
+  r = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.deepEqual(r.out, ['run 20260101-000001-demo ready']);
+});
+
 test('drive: running run -> line, exit 0, no spawn', async () => {
   reset(); mkRun('20260101-000000-demo', 'demo', 'running');
   const sp = fakeSpawn();

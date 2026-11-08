@@ -11,9 +11,8 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 - Background start gate (`gate()` in `bin/feature/curate/bg.mjs`, checked in this order, first refusal wins):
   - `claude` is on PATH.
   - `NINEROUTER_KEY` and `NINEROUTER_URL` are set.
-  - The project has at least `CURATE_AT` (5, `bin/entity/log-list.mjs`) settled uncurated logs (`settledLogCount()`).
   - No run of any project is running and none is ready for review.
-  - No failed run of the project in the last 6 h (`FAILED_COOLDOWN_MS`, `bin/entity/run-state.mjs`).
+  - A project qualifies: at least `CURATE_AT` (5, `bin/entity/log-list.mjs`) settled uncurated logs (`settledLogDates()`) and no failed run of its own in the last 6 h (`FAILED_COOLDOWN_MS`, `bin/entity/run-state.mjs`). The gate looks across all projects under `work/`, not the session's; the run covers the one whose oldest settled log is oldest (ties by name). An explicit `--project <p>` is the only candidate.
   - 9router answers a ping at `NINEROUTER_URL`.
   - One global lock, `.cache/curate/bg.lock` (`bin/infra/lock.mjs`), is free; in-session `/curate` takes the same lock.
   A refusal exits 0 with no run; a refusal the user must see (`no-claude`, `no-key`, `no-router`) is written to `.cache/curate/bg-skip.json` and shown by `context works` (adapters.md#notice-lines).

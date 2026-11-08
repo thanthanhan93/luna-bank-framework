@@ -64,14 +64,15 @@ const SKIP_NOTICE_MS = 24 * 36e5, MIN_MS = 6e4, HOUR_MS = 36e5, DAY_MS = 24 * HO
 // Age rule: under 1 h in minutes (`40m`), under 1 day in hours (`2h`), else days (`3d`).
 const age = ms => ms < HOUR_MS ? `${Math.floor(ms / MIN_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`;
 
-// One notice line for the bg curate state of proj (ready > failed > skipped), or ''. Files only; any error drops the line.
+// One notice line for the bg curate state (ready > failed > skipped), any project's, with a ` (project <p>)` suffix when it is not proj, or ''. Files only; any error drops the line.
 export function curateNoticeLine(proj, now = Date.now()) {
   try {
     const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
-    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)}) - run /curate review${n.status.project === proj ? '' : ` (project ${n.status.project})`}`;
-    if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)`;
+    const of = p => p === proj ? '' : ` (project ${p})`;
+    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)}) - run /curate review${of(n.status.project)}`;
+    if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)${of(n.status.project)}`;
     const s = readJson(join(dir, BG_SKIP_FILE));
-    return s.project === proj && now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)` : '';
+    return now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
   } catch { return ''; }
 }
 

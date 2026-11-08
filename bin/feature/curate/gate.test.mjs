@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, mkbank } from '../../testkit.mjs';
 import { writeJson } from '../../infra/util.mjs';
@@ -37,10 +37,10 @@ test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
   logs('g1', 5);
   const c = tmp();
-  assert.deepEqual(await run('g1', c), { ok: true });
+  assert.deepEqual(await run('g1', c), { ok: true, project: 'g1' });
   assert.deepEqual(await run('g1', c), { ok: false, reason: 'locked' });
   releaseLock(c);
-  assert.deepEqual(await run('g1', c), { ok: true });
+  assert.deepEqual(await run('g1', c), { ok: true, project: 'g1' });
 });
 
 test('gate: no-claude, no-key (key or url empty or missing), below-threshold', async () => {
@@ -94,10 +94,10 @@ test('gate: failed run of the project within cooldown blocks and skips ping; old
   assert.equal(ping.calls.length, 0);
   c = tmp();
   mkrun(c, 'r', { project: 'g5', status: { state: 'failed', step: 'extract', at: now - 7 * H } });
-  assert.deepEqual(await run('g5', c, { now }), { ok: true });
+  assert.deepEqual(await run('g5', c, { now }), { ok: true, project: 'g5' });
   c = tmp();
   mkrun(c, 'r', { project: 'other', status: { state: 'failed', step: 'extract', at: now - H } });
-  assert.deepEqual(await run('g5', c, { now }), { ok: true });
+  assert.deepEqual(await run('g5', c, { now }), { ok: true, project: 'g5' });
 });
 
 test('gate: a fresh manual run blocks (running); an old abandoned manual run starts no cooldown', async () => {
@@ -108,7 +108,7 @@ test('gate: a fresh manual run blocks (running); an old abandoned manual run sta
   assert.deepEqual(await run('g6', c, { now }), { ok: false, reason: 'running' });
   c = tmp();
   mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - 3 * H } });
-  assert.deepEqual(await run('g6', c, { now }), { ok: true });
+  assert.deepEqual(await run('g6', c, { now }), { ok: true, project: 'g6' });
 });
 
 test('gate: no-router when ping answers false, rejects or throws; ping gets NINEROUTER_URL; no lock left', async () => {
@@ -131,7 +131,93 @@ test('gate: default ping treats any HTTP response as answering and a dead port a
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   try {
     const url = `http://127.0.0.1:${srv.address().port}`;
-    assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: url } }), { ok: true });
+    assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: url } }), { ok: true, project: 'g9' });
   } finally { srv.close(); }
   assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: 'http://127.0.0.1:1' } }), { ok: false, reason: 'no-router' });
+});
+
+// All-project pick: no `project` -> candidates are every dir under work/. The bank is shared in this file, so each test starts from an empty work/.
+const fresh = () => rmSync(join(bank, 'work'), { recursive: true, force: true });
+const logsOn = (proj, dates) => dates.forEach((d, i) => put(bank, `work/${proj}/log/${d}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`));
+const five = start => Array.from({ length: 5 }, (_, i) => `2025-${start}-0${i + 1}`);
+const any = (cacheDir, o = {}) => gate({ cacheDir, which: yes, env, ping: spy(), ...o });
+
+test('gate (all projects): picks the project whose oldest settled log is oldest', async () => {
+  fresh(); logsOn('zeta', five('03')); logsOn('alpha', five('05')); logsOn('mid', five('04'));
+  assert.deepEqual(await any(tmp()), { ok: true, project: 'zeta' });
+});
+
+test('gate (all projects): oldest date counts, not the count; a tie goes to the project name', async () => {
+  fresh(); logsOn('many', ['2025-06-01', ...five('07'), ...five('08')]); logsOn('few', five('02'));
+  assert.equal((await any(tmp())).project, 'few');
+  fresh(); logsOn('bb', five('03')); logsOn('aa', five('03')); logsOn('cc', five('03'));
+  assert.equal((await any(tmp())).project, 'aa');
+});
+
+test('gate (all projects): a project in cooldown is skipped and the next one is picked', async () => {
+  fresh(); logsOn('old', five('01')); logsOn('new', five('02'));
+  const now = Date.now(), c = tmp();
+  mkrun(c, 'r', { project: 'old', status: { state: 'failed', step: 'extract', at: now - H } });
+  assert.deepEqual(await any(c, { now }), { ok: true, project: 'new' });
+});
+
+test('gate (all projects): every qualifying project cooling -> cooldown with the first one\'s failure; a below-threshold project is not a candidate', async () => {
+  fresh(); logsOn('aa', five('01')); logsOn('bb', five('02')); logsOn('low', ['2025-01-01']);
+  const now = Date.now(), c = tmp(), ping = spy();
+  mkrun(c, 'r1', { project: 'aa', status: { state: 'failed', step: 'extract', at: now - H } });
+  mkrun(c, 'r2', { project: 'bb', status: { state: 'failed', step: 'write', at: now - 2 * H } });
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'cooldown', step: 'extract', until: now - H + FAILED_COOLDOWN_MS });
+  assert.equal(ping.calls.length, 0);
+});
+
+test('gate (all projects): none at threshold -> below-threshold; a cooling project below threshold is not cooldown', async () => {
+  fresh(); logsOn('a', five('01').slice(0, 4));
+  assert.deepEqual(await any(tmp()), { ok: false, reason: 'below-threshold' });
+  const now = Date.now(), c = tmp();
+  mkrun(c, 'r', { project: 'a', status: { state: 'failed', step: 'x', at: now - H } });
+  assert.deepEqual(await any(c, { now }), { ok: false, reason: 'below-threshold' });
+});
+
+test('gate (all projects): empty work/, a work dir without log/, a stub-only project -> below-threshold', async () => {
+  fresh();
+  assert.deepEqual(await any(tmp()), { ok: false, reason: 'below-threshold' });
+  mkdirSync(join(bank, 'work/nolog'), { recursive: true });
+  for (let i = 0; i < 6; i++) put(bank, `work/stubs/log/2025-01-0${i + 1}-1000-stub-abcdef1${i}.md`, '# Log stub\n\nsession: abcdef1\nuser turns: 3\ntool uses: 2\n');
+  assert.deepEqual(await any(tmp()), { ok: false, reason: 'below-threshold' });
+});
+
+test('gate (all projects): a running or ready run of any project blocks before the pick; ping not called', async () => {
+  fresh(); logsOn('a', five('01'));
+  const now = Date.now();
+  for (const [o, reason] of [[{ project: 'other', status: { state: 'running', at: now } }, 'running'], [{ project: 'other', status: { state: 'ready', at: now } }, 'unreviewed']]) {
+    const c = tmp(), ping = spy();
+    mkrun(c, 'r', o);
+    assert.deepEqual(await any(c, { now, ping }), { ok: false, reason });
+    assert.equal(ping.calls.length, 0);
+  }
+  fresh(); // nothing qualifies, a ready run still reports unreviewed first
+  const c = tmp(); mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now } });
+  assert.equal((await any(c, { now })).reason, 'unreviewed');
+});
+
+test('gate (all projects): an explicit project is the only candidate, even when another is older', async () => {
+  fresh(); logsOn('old', five('01')); logsOn('mine', five('09')); logsOn('low', ['2025-01-01']);
+  assert.deepEqual(await run('mine', tmp()), { ok: true, project: 'mine' });
+  assert.deepEqual(await run('low', tmp()), { ok: false, reason: 'below-threshold' });
+  const now = Date.now(), c = tmp();
+  mkrun(c, 'r', { project: 'mine', status: { state: 'failed', step: 'extract', at: now - H } });
+  assert.equal((await run('mine', c, { now })).reason, 'cooldown');
+});
+
+test('gate (all projects): no-router and locked come after the pick', async () => {
+  fresh(); logsOn('a', five('01'));
+  assert.deepEqual(await any(tmp(), { ping: spy(false) }), { ok: false, reason: 'no-router' });
+  const c = tmp();
+  assert.deepEqual(await any(c), { ok: true, project: 'a' });
+  assert.deepEqual(await any(c), { ok: false, reason: 'locked' });
+});
+
+test('gate (all projects): a project name with unusual characters is returned verbatim', async () => {
+  fresh(); logsOn('we ird.name_é', five('01'));
+  assert.equal((await any(tmp())).project, 'we ird.name_é');
 });

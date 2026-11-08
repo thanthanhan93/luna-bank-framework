@@ -155,3 +155,30 @@ test('CLI: curate without a subcommand and no bank still exits 2 (needsBank kept
   const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'prep'], { env: { ...process.env, MEMORY_BANK: join(tmp(), 'nope') }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
+
+test('no --project, non-git cwd: gate gets no project; the child spawns with the picked project', async () => {
+  reset();
+  const sp = fakeSpawn(), seen = [], cwd = process.cwd();
+  process.chdir(tmp());
+  try {
+    const code = await curateBg(['--bg', '--quiet'], { gateImpl: async o => { seen.push(o.project); return { ok: true, project: 'we ird.name' }; }, spawnImpl: sp });
+    assert.equal(code, 0);
+  } finally { process.chdir(cwd); }
+  assert.deepEqual(seen, [undefined]);
+  assert.deepEqual(sp.calls[0].argv.slice(1), ['curate-bg', '--bg-run', '--project', 'we ird.name']);
+});
+
+test('no --project: a machine-wide refusal writes bg-skip.json with project null; --project keeps its name', async () => {
+  reset();
+  await curateBg(['--bg', '--quiet'], { gateImpl: refuse('no-claude') });
+  assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).project, null);
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-claude') });
+  assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).project, 'demo');
+});
+
+test('no --project with the real gate picks the project with the oldest settled log', async () => {
+  reset();
+  const sp = fakeSpawn();
+  assert.equal(await curateBg(['--bg', '--quiet'], { gateImpl: okGate(), spawnImpl: sp }), 0);
+  assert.equal(sp.calls[0].argv.at(-1), 'demo');
+});

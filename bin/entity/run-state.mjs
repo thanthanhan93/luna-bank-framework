@@ -45,24 +45,24 @@ export function openRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
-// Notice run for the project: its newest non-manual run (by dir name), shown only when ready or failed within FAILED_COOLDOWN_MS; a newer reviewed or running run hides older ones. A ready run of any project (manual included) blocks the gate, so when the project has no notice of its own, the newest ready run anywhere shows. The returned status carries the effective state (a stale running run reads as failed) and its project.
+// Notice run, first match wins: (1) the session project's newest non-manual run when ready or failed within FAILED_COOLDOWN_MS; (2) the newest ready run of any project (manual included: it blocks the gate); (3) the newest failed run of any project inside FAILED_COOLDOWN_MS, where a project's failure counts only while it is that project's newest non-manual run (a newer reviewed or running run hides older ones). The returned status carries the effective state (a stale running run reads as failed) and its project.
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
-  const runs = readdirSync(cacheDir).sort().reverse();
-  let own = null;
-  for (const run of runs) {
+  let own = null, ready = null, failed = null;
+  const seen = new Set();
+  for (const run of readdirSync(cacheDir).sort().reverse()) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.manual || s.project !== project) continue;
-    const state = runState(dir, now);
-    if (state === STATES.ready || (state === STATES.failed && within(s.at, FAILED_COOLDOWN_MS, now))) own = { run, status: { ...s, state } };
-    break;
+    if (!s) continue;
+    const state = runState(dir, now), hit = { run, status: { ...s, state } };
+    if (state === STATES.ready) ready ||= hit;
+    if (s.manual || seen.has(s.project)) continue;
+    seen.add(s.project);
+    const shows = state === STATES.ready || (state === STATES.failed && within(s.at, FAILED_COOLDOWN_MS, now));
+    if (!shows) continue;
+    if (s.project === project) own = hit;
+    else if (state === STATES.failed) failed ||= hit;
   }
-  if (own) return own;
-  for (const run of runs) {
-    const dir = join(cacheDir, run);
-    if (runState(dir, now) === STATES.ready) return { run, status: { ...readStatus(dir), state: STATES.ready } };
-  }
-  return null;
+  return own || ready || failed;
 }
 
 // Newest non-manual failed run of the project inside FAILED_COOLDOWN_MS: {step, until} or null. A stale running run reads as failed (runState).

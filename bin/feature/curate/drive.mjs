@@ -57,7 +57,7 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   const open = openRuns(cacheDir);
   const mine = r => all || r.project === project;
   if (!all) {
-    const ready = takeReady(cacheDir, project);
+    const ready = takeReady(cacheDir, project) || open.filter(r => r.state === STATES.ready).sort((a, b) => b.run.localeCompare(a.run))[0]; // a ready run of another project is taken too: one global ready run blocks the gate
     if (ready) { console.log(`run ${ready.run} ready`); return 0; }
     const running = open.find(r => mine(r) && r.state === STATES.running);
     if (running) { console.log(`run ${running.run} running`); return 0; }

@@ -105,13 +105,12 @@ test('noticeRun: a ready run 40 days old is still returned', () => {
   assert.equal(noticeRun(c, 'p', now).run, 'r1');
 });
 
-test('noticeRun: reviewed, running, legacy, other project failed, manual failed and old failed runs give null', () => {
+test('noticeRun: reviewed, running, legacy, manual failed and old failed runs give null', () => {
   const now = Date.now();
   const only = (id, o) => { const c = tmp(); mkrun(c, id, o); return noticeRun(c, 'p', now); };
   assert.equal(only('r1', { status: { state: 'ready', at: now }, committed: true }), null);
   assert.equal(only('r1', { status: { state: 'running', at: now } }), null);
   assert.equal(only('r1', {}), null);
-  assert.equal(only('r1', { project: 'q', status: { state: 'failed', step: 'x', at: now } }), null);
   assert.equal(only('r1', { status: { state: 'failed', step: 'x', manual: true, at: now } }), null);
   assert.equal(only('r1', { status: { state: 'failed', step: 'write', at: now - 8 * H } }), null);
   assert.equal(noticeRun(join(tmp(), 'missing'), 'p', now), null);
@@ -159,7 +158,23 @@ test('noticeRun: a ready run of another project or a manual run is returned when
   assert.equal(noticeRun(c, 'a', now).run, 'r1');
   c = tmp();
   mkrun(c, 'r1', { project: 'a', status: { state: 'ready', at: now }, committed: true });
-  mkrun(c, 'r2', { project: 'a', status: { state: 'failed', step: 'x', at: now } });
+  mkrun(c, 'r2', { project: 'a', status: { state: 'failed', step: 'x', at: now, manual: true } });
+  assert.equal(noticeRun(c, 'b', now), null);
+});
+
+test('noticeRun: a failed run of any project shows from every project; the newest wins; ready beats failed; a newer run of its project hides an older failure', () => {
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r1', { project: 'a', status: { state: 'failed', step: 'x', at: now - 2 * H } });
+  mkrun(c, 'r2', { project: 'q', status: { state: 'failed', step: 'y', at: now - H } });
+  for (const me of ['q', 'other']) assert.equal(noticeRun(c, me, now).run, 'r2');
+  assert.equal(noticeRun(c, 'a', now).run, 'r1'); // its own project's notice first
+  assert.equal(noticeRun(c, 'other', now).status.project, 'q');
+  mkrun(c, 'r0', { project: 'z', status: { state: 'ready', at: now - 3 * H } });
+  assert.equal(noticeRun(c, 'other', now).run, 'r0');
+  c = tmp();
+  mkrun(c, 'r1', { project: 'a', status: { state: 'failed', step: 'x', at: now - 2 * H } });
+  mkrun(c, 'r2', { project: 'a', status: { state: 'running', at: now } });
   assert.equal(noticeRun(c, 'b', now), null);
 });
 
