@@ -121,7 +121,20 @@ export function detached(args: string[], input: object): void {
   } catch (e) { console.error('bank:', e instanceof Error ? e.message : e); }
 }
 
-export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
+// Depth of a pstack child session: value after `--pstack-depth` (or `--pstack-depth=N`) in argv, 0 when missing or invalid.
+// pi.getFlag cannot read it (a flag this extension did not register), so read argv.
+export function childDepth(argv: string[]): number {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const v = a === '--pstack-depth' ? argv[i + 1] : a.startsWith('--pstack-depth=') ? a.slice('--pstack-depth='.length) : undefined;
+    if (v === undefined) continue;
+    return /^\d+$/.test(v) ? Number.parseInt(v, 10) : 0;
+  }
+  return 0;
+}
+
+export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: string[] = process.argv): void {
+  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): rules only, no stub; Decision in work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
@@ -142,12 +155,15 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);
     if (cached === undefined) {
+      if (child) cached = [await bankFn(['context', 'rules', '--global'])].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
+      else {
       const [glossary, protocol, rules, works, index, skills] = await Promise.all([
         bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
         bankFn(['context', 'rules', '--global']), bankFn(['context', 'works']),
         bankFn(['context', 'index']), bankFn(['context', 'skills']),
       ]);
       cached = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
+      }
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');
@@ -177,7 +193,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
   on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
-    if (!transcript) return;
+    if (!transcript || child) return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
     detached(['log-stub'], input);
     detached(['sync', '--bg'], null); // sync --bg never reads stdin; the null keeps detached()'s object signature
@@ -191,7 +207,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     const sid = ctx.sessionManager.getSessionId();
     guards.delete(sid); // the warning rode the system prompt until compaction; the next run is post-compaction
     const transcript = ctx.sessionManager.getSessionFile?.();
-    if (!transcript) return;
+    if (!transcript || child) return;
     detached(['log-stub'], { session_id: sid, cwd: process.cwd(), hook_event_name: 'pi compaction', transcript_path: transcript });
   };
   // pre-compact guard: the stub and warning clear run first; a block cancels, never on overflow (the context no longer fits).

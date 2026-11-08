@@ -21,14 +21,15 @@ const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_ag
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-check); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
-async function setup(execImpl, bankImpl, usage) {
+// argv (optional) overrides process.argv for the pstack child check (`--pstack-depth N`).
+async function setup(execImpl, bankImpl, usage, argv) {
   const { default: register } = await import('./bank.ts');
   const events = {}, calls = [];
   const pi = {
     on: (event, handler) => { events[event] = handler; },
     exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return execImpl ? execImpl(cmd, args, opts) : { stdout: '' }; },
   };
-  register(pi, bankImpl);
+  register(pi, bankImpl, argv);
   const ctx = (sid, file) => ({ sessionManager: { getSessionId: () => sid, getSessionFile: () => file }, getContextUsage: () => usage });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ ...EV.before_agent_start, systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
@@ -50,6 +51,22 @@ test('first run appends glossary, protocol, rules, works, index, skills to the s
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
   assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the six sections in order');
   assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'works', 'index', 'skills']);
+});
+
+test('childDepth reads --pstack-depth from argv, 0 when missing or invalid', { skip: !canTs }, async () => {
+  const { childDepth } = await import('./bank.ts');
+  assert.equal(typeof childDepth, 'function');
+  assert.equal(childDepth(['--pstack-depth', '1']), 1);
+  assert.equal(childDepth(['--pstack-depth=2']), 2);
+  assert.equal(childDepth([]), 0);
+  assert.equal(childDepth(['--pstack-depth', 'x']), 0);
+});
+
+test('pstack child first run appends only the rules part', { skip: !canTs }, async () => {
+  const h = await setup(cannedExec(), undefined, undefined, ['pi', '--mode', 'rpc', '--pstack-depth', '1']);
+  const res = await h.run('s-child');
+  assert.equal(res.systemPrompt, 'BASE\n\nGLOBAL RULE');
+  assert.deepEqual(h.calls.map(c => c.args.slice(1)), [['context', 'rules', '--global']]);
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -272,6 +289,16 @@ test('shutdown leaves one stub with session id, cwd and transcript path; repeat 
     h.events.session_shutdown(EV.session_shutdown, h.ctx(sid, env.file)); // repeat: same session, one stub
     await new Promise(r => setTimeout(r, 500));
     assert.equal((await stubs(env.bank)).length, 1);
+  });
+});
+
+test('pstack child shutdown leaves no stub', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup(null, undefined, undefined, ['--pstack-depth=1']);
+  await withCwd(env.repo, async () => {
+    h.events.session_shutdown(EV.session_shutdown, h.ctx('child-shutdown', env.file));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
   });
 });
 
