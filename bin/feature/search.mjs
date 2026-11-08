@@ -12,11 +12,11 @@ import { cfg } from '../infra/config.mjs';
 
 const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
 export const MIN_COS = 0.43; // noise filter for semantic-only hits; a note matched by FTS is never dropped by it. NOT a no-match guard: on the real bank bge-m3 positives p5 0.433 vs negatives p90 0.481, so it cannot separate them.
-const embedModel = () => process.env.BANK_EMBED_MODEL || 'bge-m3';
+const embedModel = () => cfg('paths.embed_model');
 
 // Default embed: ollama /api/embed, batched. Throws when unreachable, slow (timeoutMs total) or model missing.
 async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
-  const host = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/$/, '');
+  const host = cfg('paths.ollama_host').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
   const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
   if (!(h === 'localhost' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h))) throw Object.assign(new Error('OLLAMA_HOST not loopback'), { code: 'NOT_LOOPBACK' }); // ADR 0036: note text never leaves the machine

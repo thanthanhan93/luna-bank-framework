@@ -324,6 +324,21 @@ test('search: BANK_SQLITE_BUSY_MS reaches PRAGMA busy_timeout', async () => {
   } finally { DatabaseSync.prototype.exec = exec; rmSync(b, { recursive: true }); }
 });
 
+test('searchFull: BANK_EMBED_MODEL and OLLAMA_HOST reach the default embed request', async () => {
+  const b = tmp(), seen = [], of = globalThis.fetch;
+  put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
+  globalThis.fetch = async (url, o) => { seen.push({ url, model: JSON.parse(o.body).model }); throw new Error('stub'); };
+  try {
+    await withEnv('OLLAMA_HOST', 'http://127.0.0.1:2', () => withEnv('BANK_EMBED_MODEL', 'probe-model', () => searchFull(b, 'alpha', { warn: () => {} })));
+    assert.ok(seen.length > 0);
+    for (const s of seen) { assert.ok(s.url.startsWith('http://127.0.0.1:2/api/embed'), s.url); assert.equal(s.model, 'probe-model'); }
+    seen.length = 0;
+    await withEnv('OLLAMA_HOST', undefined, () => withEnv('BANK_EMBED_MODEL', undefined, () => searchFull(b, 'alpha', { warn: () => {} })));
+    assert.equal(seen[0].url, 'http://127.0.0.1:11434/api/embed');
+    assert.equal(seen[0].model, 'bge-m3');
+  } finally { globalThis.fetch = of; rmSync(b, { recursive: true }); }
+});
+
 test('searchFull: BANK_EMBED_BUDGET_MS sets the embed time left', async () => {
   const b = mk(), seen = [];
   const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
