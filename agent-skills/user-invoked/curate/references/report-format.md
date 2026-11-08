@@ -47,7 +47,7 @@ ___
 
 Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
 
-- Input (`--show` output), in order: the `MANIFEST` block (notes; already written, not re-rendered here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
+- Input (`--show` output), in order: the `MANIFEST` block (notes; staged in the run, written to the bank by apply unless vetoed; rendered in the Report block, not here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
 - `decline-hint:` is display-only: the covering rule/protocol/skill path or near-skip rationale the drafter weighed. Use it to frame the ask, never as a decision.
 - Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
 - Skipped block first (when `--show` has `SKIPPED <n>`):
