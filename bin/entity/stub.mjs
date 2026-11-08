@@ -1,4 +1,6 @@
 // Stub entity: the one owner of the log stub file format - name, session id, marker, sections and signals. A stub is the pointer to a transcript that `log-stub` writes when a session left no log.
+import { join } from 'node:path';
+import { HOME } from '../infra/roots.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { LOG_NAME_HEAD } from './log.mjs';
 
@@ -54,6 +56,12 @@ export function stubFiles(content) {
 }
 export const stubBranch = content => content.match(/^branch:[ \t]*(.*)$/m)?.[1].trim() ?? '';
 // `item: <id>` -> id; '' without the line.
+// `transcript:` line of a stub: {value, path}; value is the trimmed text ('' when absent), path expands a leading `~`.
+export const stubTranscript = content => {
+  const value = content?.match(/^transcript:[ \t]*(.*)$/m)?.[1]?.trim() || '';
+  return { value, path: value.startsWith('~') ? join(HOME, value.slice(1)) : value };
+};
+
 export const stubItem = content => content.match(/^item:[ \t]*(\S+)/m)?.[1] ?? '';
 // First real `user:` turn without its `L<n>[ tag]: ` prefix; '' when none.
 export const stubFirstUser = content => {

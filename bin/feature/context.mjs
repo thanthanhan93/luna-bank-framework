@@ -1,5 +1,6 @@
 // Session-start context output (rules, works, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { project, git, worktrees } from '../infra/git.mjs';
@@ -11,6 +12,9 @@ import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs'
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
+import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
+import { noticeRun, readyRuns, readyNoticeTail, STATES } from '../entity/run-state.mjs';
+import { readJson } from '../infra/util.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
@@ -56,7 +60,25 @@ function worktreeLines(proj, all, wts, me, out) {
   }
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: prints nothing.
+const SKIP_NOTICE_MS = 24 * 36e5, MIN_MS = 6e4, HOUR_MS = 36e5, DAY_MS = 24 * HOUR_MS; // skip notice window; age units
+// Age rule: under 1 h in minutes (`40m`), under 1 day in hours (`2h`), else days (`3d`).
+const age = ms => ms < HOUR_MS ? `${Math.floor(ms / MIN_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`;
+
+// One notice line for the bg curate state (ready > failed > skipped; 2+ ready runs: one count line, paused at READY_CAP), any project's, with a ` (project <p>)` suffix when it is not proj, or ''. Files only; any error drops the line.
+export function curateNoticeLine(proj, now = Date.now()) {
+  try {
+    const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
+    const of = p => p === proj ? '' : ` (project ${p})`;
+    const rr = readyRuns(dir, now);
+    if (rr.length >= 2) return `${rr.length} curate runs ready (projects ${rr.map(r => r.project).join(', ')})${readyNoticeTail(rr.length)}`;
+    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)})${readyNoticeTail(1)}${of(n.status.project)}`;
+    if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)${of(n.status.project)}`;
+    const s = readJson(join(dir, BG_SKIP_FILE));
+    return now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
+  } catch { return ''; }
+}
+
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: only the global curate notice line.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -80,6 +102,7 @@ export function worksOutput(proj) {
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
+  parts.push(curateNoticeLine(proj));
   if (list) parts.push(list);
   const b = parts.filter(Boolean).join('\n\n');
   return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';

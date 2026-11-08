@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import * as runner from './run.mjs';
 import { tmp } from '../../bin/testkit.mjs';
 import { CASES } from './cases.mjs';
+import { ROLES } from '../../bin/feature/curate/runner.mjs';
 
 const { parseStream, plan } = runner;
 
@@ -84,4 +85,37 @@ test('AGENTS: writer prompt and reader keep their shape', () => {
   const A = runner.AGENTS;
   assert.match(A.writer.prompt({ bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' }), /^bank=\/b\nrepo=\/.+\nproject=demo\ntarget=demo\/x\nfacts=\/f\nreport=\/r\n$/);
   assert.deepEqual(A.writer.read({ report: '/nonexistent/r.json' }), { report: null, reportError: 'report file missing' });
+});
+
+test('parseArgs: --models defaults to the sorted distinct ROLES models; the flag overrides', () => {
+  const want = [...new Set(Object.values(ROLES).map(r => r.model))].sort();
+  assert.deepEqual(runner.parseArgs([]).models, want);
+  assert.deepEqual(runner.parseArgs(['--models', 'opus']).models, ['opus']);
+});
+
+test('callEnv: child env runs on 9router and keeps the eval isolation', () => {
+  const e = runner.callEnv({ NINEROUTER_URL: 'http://r:1', NINEROUTER_KEY: 'k', PATH: '/bin' }, '/cfg', '/bank');
+  assert.equal(e.ANTHROPIC_BASE_URL, 'http://r:1');
+  assert.equal(e.ANTHROPIC_API_KEY, 'k');
+  assert.equal(e.CLAUDE_CONFIG_DIR, '/cfg');
+  assert.equal(e.MEMORY_BANK, '/bank');
+  assert.equal(e.BANK_BG, '1');
+});
+
+test('callEnv: NINEROUTER vars unset leave no ANTHROPIC_* keys, never the string "undefined"', () => {
+  const e = runner.callEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'stale' }, '/cfg', '/bank');
+  assert.ok(!('ANTHROPIC_BASE_URL' in e));
+  assert.ok(!('ANTHROPIC_API_KEY' in e));
+  assert.ok(!Object.values(e).includes('undefined'));
+});
+
+test('AGENTS.writer: prompt carries stage= only for cases that set ctx.stage', () => {
+  const A = runner.AGENTS, base = { bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' };
+  assert.match(A.writer.prompt({ ...base, stage: '/b/.cache/curate/eval/stage' }), /\nreport=\/r\nstage=\/b\/\.cache\/curate\/eval\/stage\n$/);
+  assert.ok(!A.writer.prompt(base).includes('stage='));
+});
+
+test('toolScope: Write and Edit cover the root, which holds the stage dir', () => {
+  const t = runner.toolScope('/tmp/x');
+  assert.ok(t.includes('Write(//tmp/x/**)') && t.includes('Edit(//tmp/x/**)'));
 });

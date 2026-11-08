@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
+import { parse, bodyOf } from '../../infra/frontmatter.mjs';
+import { ROOT } from '../../infra/roots.mjs';
+
+const agentFile = a => join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents', `${a}.md`);
+const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
+
+// Fake child: stdout/stderr emitters; `emit` runs after listeners attach.
+const fakeSpawn = emit => () => {
+  const c = new EventEmitter();
+  c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => c.emit("close", null);
+  setImmediate(() => emit?.(c));
+  return c;
+};
+const RESULT = [{ type: 'assistant' }, { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.02 }];
+
+test('runner: ROLES models equal the agent files frontmatter model', () => {
+  for (const [role, r] of Object.entries(ROLES)) {
+    assert.equal(parse(readFileSync(agentFile(r.agent), 'utf8')).fm.model, r.model, role);
+  }
+});
+
+test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
+  const runDir = tmp(), bank = tmp(), read = join(tmp(), 't.jsonl');
+  writeFileSync(read, '');
+  const a = runnerArgv({ role: 'extractor', runDir, bank, prompt: 'do it', reads: [read] });
+  assert.equal(a[0], '-p'); assert.equal(a[1], 'do it'); assert.equal(a[2], '--bare');
+  const after = f => a[a.indexOf(f) + 1];
+  assert.equal(after('--setting-sources'), '');
+  assert.equal(after('--agent'), 'curate-extractor');
+  assert.equal(after('--model'), 'haiku');
+  assert.equal(after('--max-budget-usd'), '0.5');
+  assert.equal(after('--disallowedTools'), 'Bash');
+  const ag = JSON.parse(after('--agents'))['curate-extractor'];
+  assert.equal(ag.prompt, `${bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim()}\n\n${BARE_NOTE}`);
+  assert.ok(ag.description && ag.model === 'haiku' && ag.disallowedTools.includes('Bash'));
+  assert.ok(!ag.disallowedTools.includes('Edit'), 'Edit replaces Write under --bare'); // the extractor file disallows Edit
+  const allowed = a.slice(a.indexOf('--allowedTools') + 1);
+  assert.ok(!allowed.some(x => x.startsWith('Bash')));
+  const rd = realpathSync(runDir);
+  assert.ok(allowed.includes(`Edit(//${rd}/**)`) && allowed.includes(`Write(//${rd}/**)`));
+  assert.ok(allowed.includes(`Read(//${realpathSync(bank)}/**)`));
+  assert.ok(allowed.includes(`Read(//${realpathSync(read)})`));
+  assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
+});
+
+test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {
+  const dir = tmp(), f = join(dir, 'x.md');
+  const body = 'Say "hi" and `code`\nline two \\ back\tslash é \u{1F600} 中';
+  writeFileSync(f, `---\nname: x\ndescription: d\nmodel: haiku\n---\n${body}\n`);
+  const o = JSON.parse(agentsJson('extractor', f))['curate-extractor'];
+  assert.equal(o.prompt, `${body}\n\n${BARE_NOTE}`);
+});
+
+test('runnerEnv: 9router vars and BANK_BG', () => {
+  const e = runnerEnv({ NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k', PATH: 'p' });
+  assert.equal(e.ANTHROPIC_BASE_URL, 'http://r'); assert.equal(e.ANTHROPIC_API_KEY, 'k');
+  assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
+});
+
+test('runnerEnv: unset or empty 9router vars omit the Anthropic keys, drop an inherited key, never yield "undefined"', () => {
+  for (const nine of [{}, { NINEROUTER_URL: '', NINEROUTER_KEY: '' }]) {
+    const e = runnerEnv({ ...nine, ANTHROPIC_API_KEY: 'other', PATH: 'p' });
+    assert.ok(!('ANTHROPIC_BASE_URL' in e)); assert.ok(!('ANTHROPIC_API_KEY' in e));
+    assert.ok(!Object.values(e).includes('undefined')); assert.equal(e.PATH, 'p');
+  }
+});
+
+test('parseResult: result entry, errors, garbage', () => {
+  assert.deepEqual(parseResult(JSON.stringify(RESULT)), { ok: true, costUsd: 0.02 });
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, total_cost_usd: 0.1 }])).ok, false);
+  const b = parseResult(JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd' }]));
+  assert.equal(b.ok, false); assert.match(b.error, /error_max_budget_usd/);
+  assert.deepEqual(parseResult('{"type":"result","total_cost_usd":0.01}'), { ok: true, costUsd: 0.01 });
+  for (const bad of ['', 'garbage', '{"foo":1}', '[{"type":"assistant"}]']) {
+    assert.deepEqual(parseResult(bad), { ok: false, error: 'no result entry' }, bad);
+  }
+});
+
+test('runRole: success, nonzero exit, timeout', async () => {
+  const base = { role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const ok = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
+  assert.deepEqual(ok, { ok: true, code: 0, costUsd: 0.02 });
+  const bad = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
+  const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
+  assert.equal(to.ok, false); assert.equal(to.error, 'timeout');
+});
+
+test('batchTranscripts: transcript paths of batch units', () => {
+  const bank = tmp(), runDir = tmp();
+  mkdirSync(join(bank, 'work', 'p', 'log'), { recursive: true });
+  writeFileSync(join(bank, 'work', 'p', 'log', 'a.md'), 'transcript: /abs/a.jsonl\n');
+  writeFileSync(join(bank, 'work', 'p', 'log', 'b.md'), 'transcript: ?\n');
+  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: 2, units: [{ stub: 'a.md' }, { stub: 'b.md' }, { stub: 'zz.md' }] }));
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl']);
+});
