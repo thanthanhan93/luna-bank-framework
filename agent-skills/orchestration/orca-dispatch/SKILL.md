@@ -1,13 +1,12 @@
 ---
 name: orca-dispatch
-description: Before spawning an implementer for an orchestrate implement or fix call, or an agent to write a plan or proposal: load this, it replaces that spawn with an Orca opencode agent. Skip when the user says to use subagents.
+description: The user names Orca for this run ("use orca", "dispatch via orca"): load this before spawning an implementer for an orchestrate implement or fix call, or an agent to write a plan or proposal; it replaces that spawn with an Orca opencode agent.
 ---
 When `orchestrate` names a subagent call for a moment below, launch an Orca agent instead: this text replaces that call, and the other steps of that skill stay.
 
 ## Scope
 - Dispatch these moments: implement calls, fix calls, plan writing and its revise call, proposal writing (settled rulings already in files).
 - Keep in the session: fact gathering, plan review, code and doc review, verify, grep, and every user-facing step.
-- When the user says to use subagents for this run, skip this skill.
 
 ## Before launch
 - Pick the model by the `pick-model` skill's band for the call; the launch sets its 9router ref.

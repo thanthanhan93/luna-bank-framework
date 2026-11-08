@@ -105,7 +105,7 @@ A framework skill, `agent-skills/orchestration/orca-dispatch/SKILL.md`, separate
 Its description names the moments it applies: orchestrate implement and fix calls, plan and proposal writing.
 It holds the Orca commands, the brief template with the final-report-line requirement, the Lumen setup step, and the verify-in-the-task's-worktree rule.
 The brief template also tells the agent to read its role file first (`${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/agents/implementer.md` or the `writing-plans` skill), because subagent types carry those fixed rules and an Orca-launched session does not.
-The skill triggers automatically on its description (user decision 2026-11-06); when the user says to use subagents for a run, the skill is skipped for that run.
+The skill loads only when the user names Orca for the run (user decision 2026-11-08, replacing the 2026-11-06 automatic trigger); without that, `orchestrate` spawns subagents and the skill does not load.
 Override mechanism: when it loads, its text states that for those moments the dispatch it describes replaces the subagent call the framework skill names; the framework skills stay valid as the default when it is absent.
 `agent-skills/orchestration/orchestrate/SKILL.md` and `agent-skills/user-invoked/curate/` stay unchanged.
 
