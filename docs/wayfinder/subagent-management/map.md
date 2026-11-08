@@ -1,6 +1,5 @@
 ---
 label: wayfinder:map
-status: resolved
 ---
 # Map: how the main thread manages subagents
 
@@ -22,9 +21,9 @@ Nothing is built on this map; edits to CLAUDE.md, skills and agent files belong 
   A later ticket picks the numbers and re-runs `2026-11-04-orchestrate-audit-measure.mjs.txt` after the standard lands.
 - Change by replacing or removing lines, never by adding exceptions that lengthen an instruction (user 2026-11-04).
 - Skills to consult: `grilling`, `domain-modeling`; `editing-agent-files` and `writing-for-agents` before touching any prompt; rule `definitions-state-positive-properties`.
-- Tracker: local markdown, this folder; one file per ticket; `blocked-by`, `assignee` and `priority` in frontmatter.
+- Tracker: local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter.
 - Frontier is picked by `priority` (1 = first), not file number.
-- Backlog item: `discuss-subagent-report-standard-and-limits` (handoff in the bank).
+- Item: discuss-subagent-report-standard-and-limits
 
 ## Decisions so far
 

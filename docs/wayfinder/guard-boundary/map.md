@@ -1,6 +1,5 @@
 ---
 label: wayfinder:map
-status: closed
 ---
 # Map: guard boundary and effect model
 
@@ -19,7 +18,7 @@ Nothing is built on this map; implementation goes to backlog items.
 
 ## Notes
 
-- Backlog item: `discuss-guard-boundary-and-effect-model` (branch `guard-boundary-1106`).
+- Item: discuss-guard-boundary-and-effect-model
 - Terms (user 2026-11-06):
   - **Guard declaration:** `GUARD.md`, `check.mjs`, `fixtures/`, the part a guard author writes.
   - **Guard engine:** the dispatcher, the effect modules, lint and `PATHS`, the part that runs guards.
@@ -37,7 +36,7 @@ Nothing is built on this map; implementation goes to backlog items.
   - `grilling` and `domain-modeling` for every grilling ticket.
   - `editing-agent-files` before any proposal text about `protocol/`.
   - Rule `definitions-state-positive-properties`.
-- **Tracker:** local markdown, this folder; one file per ticket; `blocked-by`, `assignee` and `priority` in frontmatter; the frontier is picked by `priority`.
+- **Tracker:** local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter; the frontier is picked by `priority`.
 
 ## Decisions so far
 

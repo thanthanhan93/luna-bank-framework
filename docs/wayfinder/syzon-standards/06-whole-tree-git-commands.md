@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 6
-assignee:
 blocked-by: [02]
 ---
 # Whole-tree git commands

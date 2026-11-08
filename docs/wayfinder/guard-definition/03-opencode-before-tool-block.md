@@ -1,8 +1,6 @@
 ---
 label: wayfinder:research
-status: closed
 priority: 6
-assignee: research agent
 blocked-by: []
 ---
 # opencode before-tool block

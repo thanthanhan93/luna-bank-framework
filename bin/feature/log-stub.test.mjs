@@ -250,7 +250,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.doesNotMatch(read(), /signals:/); rmSync(join(dir, ls()[0]));
 
   // (b) repeated commands, 3 interrupts, 180s wait, outages, denials, zero tool errors -> no signals, stub removed; denied: and post-interrupt user: stay
-  const outageMsg = 'tier-3 is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
+  const outageMsg = 'role-fast is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
   const denyMsg = 'Permission for this action was denied by the Claude Code auto mode classifier.';
   const userT = (text, sec) => JSON.stringify({ type: 'user', timestamp: `2026-01-01T00:00:${String(sec).padStart(2, '0')}Z`, message: { content: [{ type: 'text', text }] } });
   const noisy = [
@@ -447,41 +447,102 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
 });
 
-// backlog: line - the item claimed by the session branch (the .claim file holds the branch name)
-test('log-stub: backlog line from the item the session branch claims, title and Intent, one line', () => {
-  const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');
-  put(bank, 'work/pbl/backlog/feat-x.md', '---\ncreated: 2026-11-01\n---\n# Make X work\nIntent: X works end to end\nTodo:\n- [ ] a\n');
-  put(bank, 'work/pbl/backlog/feat-x.claim', 'feat-claimed\n');
-  deadRun(bank, tmp(), { cwd: repo }, turn());
-  const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /^branch: feat-claimed\nbacklog: Make X work - X works end to end\n/m);
-  assert.equal(t.match(/^backlog:/gm).length, 1);
+// Bash `git add <paths>` counts as a modified file (implementer subagents edit through Bash, never Edit/Write).
+function filesModifiedFor(records) { // records: [{ sub?, cwd?, command?, name?, input? }] -> lines under `files modified:`
+  const bank = tmp(), repo = mkrepo('pga'), dir = join(bank, 'work/pga/log'), d = tmp(), stem = 'abcdef12-3456-4444-8888-999999999999', tr = join(d, `${stem}.jsonl`);
+  const ts = n => `2026-01-01T00:00:0${n}Z`, main = [], sub = [];
+  main.push(JSON.stringify({ type: 'user', timestamp: ts(0), message: { content: [{ type: 'text', text: 'do it' }] } }));
+  records.forEach((r, i) => (r.sub ? sub : main).push(JSON.stringify({ type: 'assistant', timestamp: ts(1), ...(r.cwd ? { cwd: r.cwd } : {}), message: { content: [{ type: 'tool_use', id: `t${i}`, name: r.name ?? 'Bash', input: r.input ?? { command: r.command } }] } })));
+  writeFileSync(tr, main.join('\n') + '\n');
+  if (sub.length) put(d, `${stem}/subagents/agent-aaaa11112222.jsonl`, [JSON.stringify({ type: 'user', timestamp: ts(0), message: { content: [{ type: 'text', text: 'sub task' }] } }), ...sub].join('\n') + '\n');
+  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const s = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), m = s.match(/files modified:\n((?:- .*\n)*)/);
+  assert.doesNotMatch(s, /git add|git commit/, 'command text is never stored');
+  return m ? m[1].trim().split('\n') : [];
+}
+
+test('log-stub: git add in a subagent Bash call lists the path under its cd target as (sub)', () => {
+  assert.deepEqual(filesModifiedFor([{ sub: true, command: 'cd /wt && git add bin/x.mjs && git commit -m m' }]), ['- /wt/bin/x.mjs (sub)']);
 });
 
-test('log-stub: no backlog line when the branch holds no claim', () => {
+test('log-stub: main-session git add resolves against the record cwd and carries t and L', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add src/a.ts src/b.ts' }]), ['- /r/src/a.ts t1 L2', '- /r/src/b.ts t1 L2']);
+});
+
+test('log-stub: unresolvable git add forms record nothing', () => {
+  for (const c of ['git add -A', 'git add .', 'git add -u', 'git add -p', 'git add --all', 'git add -fA', 'git commit -am x'])
+    assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: c }]), [], c);
+});
+
+test('log-stub: git add skips tokens the shell expands and bails on dry runs', () => {
+  for (const c of ['git add $F', 'git add "$W/x"', 'git add `ls`', 'git add src/*.ts', 'git add a?.ts', 'git add f[12].ts', 'git add ~/x', 'git add -n a.ts', 'git add -fn a.ts', 'git add --dry-run a.ts'])
+    assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: c }]), [], c);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts $F b.ts' }]), ['- /r/a.ts t1 L2', '- /r/b.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -f a.ts' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts <<EOF\n$X *.y\nEOF\ngit add b.ts' }]), ['- /r/a.ts t1 L2', '- /r/b.ts t1 L2']);
+});
+
+test('log-stub: git add flags, -- separator, quoted paths, -C, absolute paths', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -f ignored.txt' }]), ['- /r/ignored.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -- -odd.txt b.txt' }]), ['- /r/-odd.txt t1 L2', '- /r/b.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: `git add "my dir/a b.txt" 'c d.txt'` }]), ['- /r/my dir/a b.txt t1 L2', '- /r/c d.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git -C /other add x.mjs' }]), ['- /other/x.mjs t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add /abs/p.mjs' }]), ['- /abs/p.mjs t1 L2']);
+});
+
+test('log-stub: git add in a chain takes only its own arguments; a missing file is still recorded', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'echo hi; git add a.ts | cat && ls b.ts; git status 2>&1' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts 2>&1 && git commit -m x' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add /nonexistent/zz/none.ts' }]), ['- /nonexistent/zz/none.ts t1 L2']);
+});
+
+test('log-stub: a path both Edited and git-added is one line; Edit entry wins', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', name: 'Edit', input: { file_path: '/r/a.ts' } }, { cwd: '/r', command: 'git add a.ts' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ sub: true, name: 'Edit', input: { file_path: '/r/a.ts' } }, { sub: true, command: 'cd /r && git add a.ts' }]), ['- /r/a.ts (sub)']);
+});
+
+test('log-stub: a cd in one Bash record does not leak into the next record (main and sub)', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'cd /other && ls' }, { cwd: '/r', command: 'git add bin/x.mjs' }]), ['- /r/bin/x.mjs t1 L3']);
+  assert.deepEqual(filesModifiedFor([{ sub: true, cwd: '/r', command: 'cd /other && ls' }, { sub: true, cwd: '/r', command: 'git add bin/x.mjs' }]), ['- /r/bin/x.mjs (sub)']);
+});
+
+test('log-stub: cd segments inside one command each apply to their own git add; relative cd resolves against the record cwd', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'cd /a && git add x.mjs; cd /b && git add y.mjs' }]), ['- /a/x.mjs t1 L2', '- /b/y.mjs t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r/wt', command: 'cd ../sibling && git add z.mjs' }]), ['- /r/sibling/z.mjs t1 L2']);
+});
+
+test('log-stub: git add text inside a heredoc body is data, not a command; commands after the heredoc still count', () => {
+  const cmd = "cd /docs && python3 - <<'EOF'\nprint('x')\n```bash\ngit add bin/x.mjs\n```\nEOF\ngit add real.mjs\ncat <<-\"END\"\n\tgit add fake2.mjs\n\tEND\ngit add real2.mjs";
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: cmd }]), ['- /docs/real.mjs t1 L2', '- /docs/real2.mjs t1 L2']);
+});
+
+// item: line - the item claimed by the session branch (the .claim file holds the branch name)
+test('log-stub: item line is `item: <id>` of the item the session branch claims', () => {
+  const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');
+  put(bank, 'work/pbl/backlog/make-x.md', '---\ncreated: 2026-11-01\n---\n# Make X work\nIntent: X works end to end\nTodo:\n- [ ] a\n');
+  put(bank, 'work/pbl/backlog/make-x.claim', 'feat-claimed\n');
+  deadRun(bank, tmp(), { cwd: repo }, turn());
+  const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.match(t, /^branch: feat-claimed\nitem: make-x\n/m);
+  assert.doesNotMatch(t, /^backlog:/m);
+});
+
+test('log-stub: no item line when the branch holds no claim', () => {
   const bank = tmp(), repo = mkrepo('pbl2', 'feat-other'), dir = join(bank, 'work/pbl2/log');
   put(bank, 'work/pbl2/backlog/feat-x.md', '# Make X work\nIntent: X works\n');
   put(bank, 'work/pbl2/backlog/feat-x.claim', 'feat-claimed\n');
   deadRun(bank, tmp(), { cwd: repo }, turn());
-  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^backlog:/m);
+  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^item:/m);
 });
 
-test('log-stub: backlog intent over 300 chars is cut with an ellipsis, still one line', () => {
-  const bank = tmp(), repo = mkrepo('pbl3', 'feat-long'), dir = join(bank, 'work/pbl3/log');
-  put(bank, 'work/pbl3/backlog/feat-long.md', `# Long one\nIntent: ${'word '.repeat(100)}\nTodo:\n`);
-  put(bank, 'work/pbl3/backlog/feat-long.claim', 'feat-long\n');
-  deadRun(bank, tmp(), { cwd: repo }, turn());
-  const l = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8').match(/^backlog: Long one - (.*)$/m)[1];
-  assert.equal(l.length, 300); assert.ok(l.endsWith('…'));
-});
-
-test('log-stub: a session with no known branch (dead cwd, HEAD) gets no backlog line', () => {
+test('log-stub: a session with no known branch (dead cwd, HEAD) gets no item line', () => {
   const bank = tmp(), repo = mkrepo('pbl4'), dir = join(bank, 'work/pbl4/log');
   put(bank, 'work/pbl4/backlog/feat-q.md', '# Q\nIntent: q\n');
   put(bank, 'work/pbl4/backlog/feat-q.claim', '?\n'); // a '?' claim must not match the '?' branch placeholder
   deadRun(bank, tmp(), { cwd: join(repo, '.worktrees/gone') }, turn({ gitBranch: 'HEAD' }));
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^backlog:/m);
+  assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^item:/m);
 });
 
 test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does not', () => {

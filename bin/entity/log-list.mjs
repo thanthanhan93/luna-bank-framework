@@ -1,4 +1,4 @@
-// Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLines()`, `recentLine()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
+// Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
 import { statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -6,6 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
+import { ageText, day, clock } from '../infra/time.mjs';
 import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
@@ -34,7 +35,7 @@ export function logState(fullPath, f, p, now = Date.now()) {
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
 }
 
-const DAY = 864e5, RECENT_LIMIT = 10, INTENT_CLIP = 100;
+const DAY = 864e5, INTENT_CLIP = 100;
 // Per project, the logs and stubs in the last `days` days (window: close time of a closed log or stub, else its file mtime), newest open time first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).
 export function recentData(days) {
   const since = Date.now() - days * DAY, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
@@ -50,29 +51,19 @@ export function recentData(days) {
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.openMs - a.openMs || b.f.localeCompare(a.f)) }));
 }
-const z = n => String(n).padStart(2, '0');
-const day = d => `${z(d.getMonth() + 1)}-${z(d.getDate())}`, clock = d => `${z(d.getHours())}:${z(d.getMinutes())}`;
-const age = ms => { const m = Math.max(0, Math.round(ms / 6e4)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h${z(m % 60)}` : `${Math.floor(m / 1440)}d`; };
 // One log: `<MM-DD HH:MM> -> <close time | curated, no close time | open <age since last edit>>  <slug>`, then its backlog item's Intent. Local times.
 function logLines(proj, e, now) {
   const o = new Date(e.openMs), c = e.closedMs ? new Date(e.closedMs) : null;
-  const end = c ? `${day(c) === day(o) ? '' : day(c) + ' '}${clock(c)} closed` : (e.run ? 'curated, no close time' : `open ${age(now - e.mtimeMs)}`);
+  const end = c ? `${day(c) === day(o) ? '' : day(c) + ' '}${clock(c)} closed` : (e.run ? 'curated, no close time' : `open ${ageText(now - e.mtimeMs)}`);
   const intent = e.item && itemIntent(proj, e.item);
   return [`  ${day(o)} ${clock(o)} -> ${end}  ${logSlug(e.f)}`, ...(intent ? [`      intent: ${clip(intent, INTENT_CLIP)} (backlog ${e.item})`] : [])];
 }
-// The text lines of the recent logs (non-stubs of `recentData(days)`): `<proj>:` before each project's logs, then `logLines()` per log; at most `limit` logs across projects, `more` = logs not shown.
-export function recentLines(days, limit = Infinity, now = Date.now()) {
-  const lines = []; let left = limit, more = 0;
+// The text lines of the recent logs (non-stubs of `recentData(days)`): `<proj>:` before each project's logs, then `logLines()` per log.
+export function recentLines(days, now = Date.now()) {
+  const lines = [];
   for (const { proj, entries } of recentData(days)) {
-    const logs = entries.filter(e => !e.stub), shown = logs.slice(0, left);
-    left -= shown.length; more += logs.length - shown.length;
+    const shown = entries.filter(e => !e.stub);
     if (shown.length) lines.push(`${proj}:`, ...shown.flatMap(e => logLines(proj, e, now)));
   }
-  return { lines, more };
-}
-// Recent-logs block for SessionStart (`context works`): the `bank recent` lines of the newest RECENT_LIMIT logs; '' when no logs in the window.
-export function recentLine(days = 2) {
-  const { lines, more } = recentLines(days, RECENT_LIMIT);
-  if (!lines.length) return '';
-  return [`Recent session logs (last ${days}d, newest open time first, max ${RECENT_LIMIT}; run \`bank recent\` for the full list, open/closed state and each task's Intent):`, ...lines, ...(more ? [`…${more} more (bank recent)`] : [])].join('\n');
+  return { lines };
 }

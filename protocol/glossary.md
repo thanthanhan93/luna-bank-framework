@@ -82,19 +82,22 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it.
+`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; it has a `kind` (`backlog.md`).
 
-#### Item claim
+#### Item link
 
-`work/<project>/backlog/<id>.claim`. Marks the item taken by the branch that ran `backlog claim`.
+`work/<project>/backlog/<id>.claim`. Names the owner branch and its checkout. Format: `backlog.md`.
 
 #### Item status
 
-Derived from files. Taken: an item claim exists. Done: the item sits in `backlog/done/`.
+Derived from the link, PR and worktree. A landing PR is a PR whose head is the linked branch and whose base is the repo's default branch; the link has landed when a landing PR merged after the link time and no landing PR is open. The first match in this order:
+1. **done:** the item file is in `backlog/done/`.
+2. **in review:** a link exists and a landing PR is open.
+3. **in worktree:** a link exists and the recorded checkout has a worktree on the branch; carries the age of its last commit.
+4. **idle:** a link exists and none of the above; reason: closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing.
+5. **open:** no link.
 
-#### Handoff doc
-
-`work/<project>/handoff/<branch>.md`. State a fresh session needs that the Todo does not hold.
+Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `), `gh as of <age>` (this link's last `gh` read failed).
 
 #### Work doc
 
@@ -117,7 +120,7 @@ Content plus a trigger `description` naming the moment it applies. Outside the b
 A check that keeps one expected behaviour holding without relying on the agent to recall it. A guard iff all hold:
 1. **One behaviour.** It serves one behaviour the agent is expected to do or avoid; its message may list the steps that serve it.
 2. **Reads the fact the behaviour is about.** It runs as a side effect of an event of the agent's work, and fires only when a fact of that event or of the agent's state, one the behaviour is about, shows the behaviour may apply.
-3. **Acts before the next step.** On firing, before the agent's next step, its effect either reaches the agent or its user, or itself produces the outcome of that behaviour.
+3. **Acts before the next step.** On firing, before the agent's next step, its effect reaches the agent or its user.
 
 Witness: `Lessons:` or `Failures:` lines with a user quote (`CORRECTS` lines are not witnesses), or a user order.
 

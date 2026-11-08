@@ -4,11 +4,8 @@ import { readFileSync } from 'node:fs';
 const SUBS = {
   list: () => import('../feature/guard-list.mjs'),
   show: () => import('../feature/guard-show.mjs'),
-  add: () => import('../feature/guard-add.mjs'),
-  edit: () => import('../feature/guard-edit.mjs'),
-  remove: () => import('../feature/guard-remove.mjs'),
 };
-const USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id> | add --file <decl.json> [--restore] [--import] | edit <id> --file <decl.json> | remove <id> --class <c> --reason <t>';
+const USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id>';
 
 const readHookJson = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }

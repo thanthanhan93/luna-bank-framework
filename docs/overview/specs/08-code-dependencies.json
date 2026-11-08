@@ -8,7 +8,7 @@
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework.git",
-      "revision": "c2c75ed71bd6784268f99173db06d55918fc5e9d"
+      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
     },
     "legend": {
       "entries": {
@@ -146,7 +146,7 @@
       "id": "cmd",
       "type": "backend",
       "label": "cmd/",
-      "sublabel": "15 thin descriptors",
+      "sublabel": "17 thin descriptors",
       "pos": [
         640,
         155
@@ -173,7 +173,7 @@
       "id": "feature",
       "type": "backend",
       "label": "feature/",
-      "sublabel": "check, context, serve, curate/",
+      "sublabel": "check, context, guard-*, serve, curate/",
       "pos": [
         640,
         320
@@ -206,7 +206,7 @@
       "id": "entity",
       "type": "cloud",
       "label": "entity/",
-      "sublabel": "layers, log, stub, skill, rule",
+      "sublabel": "layers, log, guard*, rule, skill, note",
       "pos": [
         640,
         485
@@ -383,31 +383,31 @@
       "id": "cmd-feature",
       "from": "cmd",
       "to": "feature",
-      "label": "15 imports (5 lazy)"
+      "label": "19 imports (8 lazy)"
     },
     {
       "id": "feature-entity",
       "from": "feature",
       "to": "entity",
-      "label": "56 imports"
+      "label": "80 imports"
     },
     {
       "id": "feature-source",
       "from": "feature",
       "to": "source",
-      "label": "3 imports"
+      "label": "5 imports"
     },
     {
       "id": "entity-infra",
       "from": "entity",
       "to": "infra",
-      "label": "23 imports"
+      "label": "30 imports"
     },
     {
       "id": "feature-infra",
       "from": "feature",
       "to": "infra",
-      "label": "69 imports",
+      "label": "89 imports",
       "fromSide": "right",
       "toSide": "top"
     },
@@ -430,8 +430,8 @@
       "title": "Direction holds",
       "items": [
         "cmd -> feature -> entity -> infra; feature -> source",
-        "Counts are distinct importing files per layer pair, tests excluded",
-        "No upward or skipping edge found; ALLOWED in bin/map.test.mjs",
+        "Counts are import statements per layer pair, non-test bin/**/*.mjs, counted by script",
+        "No upward or skipping edge found; ALLOWED in bin/map.test.mjs (source -> infra allowed, 1 import)",
         "feature -> infra skips entity: allowed, shown as a bypass"
       ]
     },
@@ -439,17 +439,17 @@
       "dot": "cyan",
       "title": "Notable modules",
       "items": [
-        "feature: check, context, context-guard, git-guard, log-stub, search, serve, setup, sync, curate/",
-        "entity: layers, log, stub, backlog, ledger, skill, rule, note, run",
-        "infra: roots, fs, git, frontmatter, secrets, time, util, hook",
-        "source: claude, opencode, pi (no bin/ imports)"
+        "feature (34 files incl. curate/): check, context, context-check, guard-dispatch, guard-check, git-guard, log-stub, search, serve, setup, sync",
+        "entity (19): layers, log, stub, backlog, handoff, ledger, skill, rule, note, guard, guard-lint, guard-match, run",
+        "infra (9): roots, env, fs, git, frontmatter, secrets, time, util, hook",
+        "source (3): claude, opencode, pi (import only infra/util)"
       ]
     },
     {
       "dot": "violet",
       "title": "Process boundary",
       "items": [
-        "Adapters and hooks run node bin/bank.mjs <sub>",
+        "Adapters (adapters/opencode, adapters/pi) and hooks/hooks.json run node bin/bank.mjs <sub>; none imports bin/",
         "Adapter tests replay fixtures dumped via BANK_DUMP_EVENTS",
         "registry.mjs imports no cmd statically: one cmd loads per run"
       ]
@@ -458,8 +458,8 @@
       "dot": "slate",
       "title": "Not drawn",
       "items": [
-        "Same-layer imports: feature 22, entity 9, infra 3",
-        "bank.mjs -> infra/roots (BANK, NO_BANK); tools/session-audit -> infra/time",
+        "Same-layer imports: feature 40, entity 20, infra 4",
+        "bank.mjs, registry.mjs (entry): 17 lazy cmd imports, 1 entry, 1 infra (roots)",
         "Tests import bin/testkit.mjs; shelled CLIs: git, gh, claude, opencode"
       ]
     }

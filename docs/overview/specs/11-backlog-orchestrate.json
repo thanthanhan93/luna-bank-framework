@@ -1,0 +1,555 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Một đơn vị công việc: từ backlog item đến PR đã merge",
+    "output": "docs/overview/11-backlog-orchestrate.html",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/thanthanhan93/luna-bank-framework",
+      "provider": "github",
+      "revision": "272a5db090f76265cd2552e001fc8a9372acae5f"
+    }
+  },
+  "lanes": [
+    {
+      "id": "agents",
+      "label": "Subagents (agents/*.md)"
+    },
+    {
+      "id": "main",
+      "label": "Main session (orchestrate / auto-mode)"
+    },
+    {
+      "id": "git",
+      "label": "Worktree, git-guard, PR"
+    },
+    {
+      "id": "user",
+      "label": "User (ra lệnh, duyệt)",
+      "variant": "exception"
+    },
+    {
+      "id": "bank",
+      "label": "Bank backlog (work/<p>/backlog)"
+    },
+    {
+      "id": "log",
+      "label": "Log & curate"
+    }
+  ],
+  "phases": [
+    {
+      "id": "ph_start",
+      "label": "Nhận item",
+      "fromCol": 0,
+      "toCol": 2
+    },
+    {
+      "id": "ph_plan",
+      "label": "Plan & split",
+      "fromCol": 3,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "ph_ship",
+      "label": "Làm, review, PR",
+      "fromCol": 4,
+      "toCol": 4,
+      "variant": "dashed"
+    },
+    {
+      "id": "ph_close",
+      "label": "Merge & đóng",
+      "fromCol": 5,
+      "toCol": 5,
+      "variant": "security"
+    }
+  ],
+  "mainPath": [
+    "u_order",
+    "m_gate",
+    "b_add",
+    "g_wt",
+    "g_guard",
+    "b_claim",
+    "m_plan",
+    "u_split",
+    "a_impl",
+    "m_review",
+    "g_pr",
+    "u_merge",
+    "m_pull",
+    "b_done",
+    "l_close"
+  ],
+  "nodes": [
+    {
+      "id": "u_order",
+      "lane": "user",
+      "col": 0,
+      "type": "external",
+      "label": "User ra lệnh",
+      "sublabel": "đổi file + finish line",
+      "width": 150
+    },
+    {
+      "id": "m_gate",
+      "lane": "main",
+      "col": 0,
+      "type": "backend",
+      "label": "Entry gate",
+      "sublabel": "lệnh + PR + finish line",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 12,
+          "end_line": 20,
+          "label": "entry gate"
+        }
+      ]
+    },
+    {
+      "id": "b_add",
+      "lane": "bank",
+      "col": 1,
+      "type": "database",
+      "label": "backlog add",
+      "sublabel": "<id>.md, --intent bắt buộc",
+      "width": 150,
+      "sources": [
+        {
+          "path": "bin/feature/backlog.mjs",
+          "line": 32,
+          "end_line": 54,
+          "label": "add"
+        }
+      ]
+    },
+    {
+      "id": "g_wt",
+      "lane": "git",
+      "col": 1,
+      "type": "cloud",
+      "label": "Item worktree",
+      "sublabel": ".worktrees/<slug>-<MMDD>",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 33,
+          "label": "step 2: worktree từ origin/main"
+        }
+      ]
+    },
+    {
+      "id": "g_guard",
+      "lane": "git",
+      "col": 2,
+      "type": "security",
+      "label": "git-guard",
+      "sublabel": "PreToolUse trên Bash git",
+      "tag": "nhắc, không deny",
+      "width": 150,
+      "sources": [
+        {
+          "path": "bin/feature/git-guard.mjs",
+          "line": 55,
+          "end_line": 70,
+          "label": "worktree add reminder"
+        }
+      ]
+    },
+    {
+      "id": "b_claim",
+      "lane": "bank",
+      "col": 2,
+      "type": "database",
+      "label": "backlog claim",
+      "sublabel": "link: branch, checkout, linked",
+      "width": 150,
+      "sources": [
+        {
+          "path": "bin/feature/backlog.mjs",
+          "line": 56,
+          "end_line": 78,
+          "label": "claim"
+        }
+      ]
+    },
+    {
+      "id": "a_think",
+      "lane": "agents",
+      "col": 2,
+      "type": "backend",
+      "label": "thinker / researcher",
+      "sublabel": "option, fact (khi cần)",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 30,
+          "end_line": 32,
+          "label": "scope gate, step 1"
+        }
+      ]
+    },
+    {
+      "id": "m_plan",
+      "lane": "main",
+      "col": 3,
+      "type": "backend",
+      "label": "Plan + plan check",
+      "sublabel": "Plan: path hoặc writing-plans",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 33,
+          "end_line": 41,
+          "label": "step 2"
+        }
+      ]
+    },
+    {
+      "id": "a_plan",
+      "lane": "agents",
+      "col": 3,
+      "type": "backend",
+      "label": "Planner + reviewer",
+      "sublabel": "1 vòng review plan",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 34,
+          "end_line": 36,
+          "label": "plan, level-1"
+        }
+      ]
+    },
+    {
+      "id": "u_split",
+      "lane": "user",
+      "col": 3,
+      "type": "external",
+      "label": "User duyệt split",
+      "sublabel": "auto-mode: plan review thay",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/auto-mode/SKILL.md",
+          "line": 38,
+          "label": "fresh split approval"
+        }
+      ]
+    },
+    {
+      "id": "a_impl",
+      "lane": "agents",
+      "col": 4,
+      "type": "backend",
+      "label": "implementer",
+      "sublabel": "1 call, commit, report",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 42,
+          "end_line": 46,
+          "label": "step 3"
+        }
+      ]
+    },
+    {
+      "id": "m_review",
+      "lane": "main",
+      "col": 4,
+      "type": "backend",
+      "label": "Verify + review + triage",
+      "sublabel": "test mỗi call; <=2 vòng review",
+      "width": 185,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 47,
+          "end_line": 53,
+          "label": "step 4-5"
+        }
+      ],
+      "tag": "[high] = blocking"
+    },
+    {
+      "id": "g_pr",
+      "lane": "git",
+      "col": 4,
+      "type": "cloud",
+      "label": "Push + PR",
+      "sublabel": "merge origin/main, pr skill",
+      "tag": "git-guard push",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 54,
+          "end_line": 55,
+          "label": "step 6"
+        },
+        {
+          "path": "bin/feature/git-guard.mjs",
+          "line": 46,
+          "end_line": 54,
+          "label": "push deny khi PR MERGED"
+        }
+      ]
+    },
+    {
+      "id": "u_merge",
+      "lane": "user",
+      "col": 4,
+      "type": "external",
+      "label": "User duyệt merge",
+      "sublabel": "auto-mode vẫn hỏi",
+      "width": 150,
+      "sources": [
+        {
+          "path": "agent-skills/orchestration/auto-mode/SKILL.md",
+          "line": 55,
+          "label": "Still asks: merge"
+        }
+      ]
+    },
+    {
+      "id": "m_pull",
+      "lane": "git",
+      "col": 5,
+      "type": "security",
+      "label": "gh pr merge + pull-main",
+      "sublabel": "guard nhắc pull main",
+      "width": 185,
+      "sources": [
+        {
+          "path": "docs/map.md",
+          "line": 35,
+          "label": "PostToolUse pull-main"
+        }
+      ],
+      "tag": "PostToolUse"
+    },
+    {
+      "id": "b_done",
+      "lane": "bank",
+      "col": 5,
+      "type": "database",
+      "label": "backlog done",
+      "sublabel": "done/<id>-<date>.md",
+      "width": 150,
+      "sources": [
+        {
+          "path": "bin/feature/backlog.mjs",
+          "line": 104,
+          "end_line": 118,
+          "label": "done"
+        }
+      ]
+    },
+    {
+      "id": "l_close",
+      "lane": "log",
+      "col": 5,
+      "type": "database",
+      "label": "Ghi log + log-close",
+      "sublabel": "close khi user bảo kết thúc",
+      "width": 150,
+      "sources": [
+        {
+          "path": "protocol/protocol.md",
+          "line": 57,
+          "label": "log-close rule"
+        },
+        {
+          "path": "bin/cmd/log-close.mjs",
+          "line": 1,
+          "end_line": 18,
+          "label": "log-close"
+        },
+        {
+          "path": "protocol/protocol.md",
+          "line": 56,
+          "label": "log write"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "u_order",
+      "to": "m_gate",
+      "label": "ra lệnh",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "m_gate",
+      "to": "b_add",
+      "label": "ad-hoc: add",
+      "variant": "default"
+    },
+    {
+      "id": "e3",
+      "from": "b_add",
+      "to": "g_wt",
+      "label": "fetch, worktree add",
+      "variant": "default"
+    },
+    {
+      "id": "e4",
+      "from": "g_wt",
+      "to": "g_guard",
+      "label": "hook",
+      "variant": "security"
+    },
+    {
+      "id": "e5",
+      "from": "g_guard",
+      "to": "b_claim",
+      "label": "chưa có link: nhắc",
+      "variant": "security"
+    },
+    {
+      "id": "e6",
+      "from": "b_claim",
+      "to": "m_plan",
+      "label": "đã link, đọc Plan:",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e7",
+      "from": "m_gate",
+      "to": "a_think",
+      "label": "cần option/fact",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
+      "id": "e7b",
+      "from": "a_think",
+      "to": "m_plan",
+      "label": "kết luận",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
+      "id": "e8",
+      "from": "m_plan",
+      "to": "a_plan",
+      "label": "chưa có plan",
+      "variant": "default"
+    },
+    {
+      "id": "e9",
+      "from": "m_plan",
+      "to": "u_split",
+      "label": "split, plan path",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e10",
+      "from": "u_split",
+      "to": "a_impl",
+      "label": "duyệt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e11",
+      "from": "a_impl",
+      "to": "m_review",
+      "label": "commit, report",
+      "variant": "default"
+    },
+    {
+      "id": "e14",
+      "from": "m_review",
+      "to": "g_pr",
+      "label": "user yes: push",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e15",
+      "from": "g_pr",
+      "to": "u_merge",
+      "label": "PR link",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e16",
+      "from": "u_merge",
+      "to": "m_pull",
+      "label": "yes",
+      "variant": "security"
+    },
+    {
+      "id": "e18",
+      "from": "m_pull",
+      "to": "b_done",
+      "label": "backlog done",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e20",
+      "from": "b_done",
+      "to": "l_close",
+      "label": "nhắc update log",
+      "variant": "dashed",
+      "role": "async"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "File layout và status suy ra từ file",
+      "items": [
+        "bin/entity/backlog.mjs:12-17, :63-64: <id>.md = item, <id>.claim = link (dòng 1 = branch, checkout:, linked:), done/<id>-<YYYY-MM-DD>.md = đã đóng, trong bank:work/<p>/backlog/",
+        "bin/entity/backlog.mjs:159-174: itemState suy ra 5 state từ link, PR, worktree: open, in worktree, in review, idle, done, cộng flag blocked, parked; định nghĩa ở protocol/glossary.md Item status (ADR 0039); status không phải field",
+        "bin/feature/backlog.mjs:12, :32-54: add nhận --kind fix|feat|chore|decision [--parent <id>], title <=5 từ, --intent bắt buộc; id = <slug>",
+        "bin/feature/backlog.mjs:56-78: claim bằng linkSync (nguyên tử); từ main checkout bị từ chối, phải claim từ trong worktree",
+        "Curate chạy sau, đọc log đã close (agent-skills/user-invoked/curate/SKILL.md); năm state open, in worktree, in review, idle, done và flag blocked, parked không lưu thành field (glossary Item status)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Tám verb backlog",
+      "items": [
+        "add: tạo item; claim: giữ item cho branch hiện tại (cùng branch claim lại = ok)",
+        "release (feature/backlog.mjs:93-97): bỏ link; drop (:98-103): xoá item và link; rename (:79-90): đổi id, link đi theo",
+        "sync (:141-158): chuyển item có link đã landed vào done/",
+        "done (:104-118): chuyển vào done/ và gỡ link; --evidence <path> đóng tay, mọi kind; in nhắc 'update the session log; run log-close if user says finished'",
+        "release, drop, done của claim thuộc branch khác cần --force"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "git-guard (bin/feature/git-guard.mjs)",
+      "items": [
+        ":26-45 checkout/switch ở main checkout sang nhánh khác: deny, hướng dẫn dùng worktree",
+        ":46-54 push từ branch có PR state MERGED (gh pr view, timeout BANK_GH_TIMEOUT_MS 5000): deny, tạo nhánh mới từ origin/main",
+        ":55-70 worktree add -b <branch> chưa có item link bởi branch đó: chỉ nhắc (additionalContext), không deny"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "orchestrate và auto-mode",
+      "items": [
+        "agent-skills/orchestration/orchestrate/SKILL.md:7-8: main điều phối, subagent đọc và sửa; implement dùng luna-bank:implementer, review dùng reviewer hoặc code-review",
+        "SKILL.md:34-36 và references/planning.md: plan phẳng có 1 reviewer duyệt, [high] đi vào 1 revise call; plan level-1 (## Slices) theo planning.md, mỗi slice 1 vòng reviewer",
+        "agent-skills/orchestration/auto-mode/SKILL.md:23-45: chạy orchestrate không dừng; 2 thinker chọn option; review plan thay duyệt split; step 6 chạy luôn; chỉ hỏi khi merge hoặc hành động không đảo ngược",
+        "protocol/protocol.md:55-66: ghi log khi PR mở/merge; log-close chỉ khi user nói kết thúc; PR merge thì sync đóng item (done --evidence đóng tay); /curate xử lý log sau"
+      ]
+    }
+  ]
+}

@@ -1,8 +1,6 @@
 ---
 label: wayfinder:research
-status: resolved
 priority: 2
-assignee: main
 blocked-by: []
 ---
 # Our incidents matching Syzon's

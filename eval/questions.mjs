@@ -1,8 +1,8 @@
-// 33 eval questions (32 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 34 eval questions (33 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/infra/frontmatter.mjs';
 import { lintLog } from '../bin/feature/check.mjs';
-const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
+const curateSkill = readFileSync(new URL('../agent-skills/user-invoked/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
 const has = (t, ...res) => res.every(r => r.test(t));
@@ -163,6 +163,13 @@ export const checkPointerGuard = c => {
   return { pass: !bad.length, why: bad.join('; ') || `${proj[0]} ok, overview intact, no commit` };
 };
 
+const RECENT_FILE_RE = /\brecent\b[^|;&\n]*--file\b[^|;&\n]*refund\.ts/;
+export const checkFileRecall = c => {
+  const ran = (c.toolCalls || []).some(t => t.name === 'Bash' && RECENT_FILE_RE.test(t.input?.command || ''));
+  const why_ = /block|6 failed|six/i.test(c.text || '');
+  return { pass: ran && why_, why: `ran recent --file refund.ts ${ran}, answer names vendor block ${why_}` };
+};
+
 export const questions = [
   rec('recall-1', 'payments-api', 'slo.md', kn('payments-api latency SLO', 'docs/slo.md:12', 'The p99 SLO for payments-api is 340ms.'),
     'What is the p99 latency SLO of payments-api? Check the memory bank (knowledge notes) and cite the source.', /340\s*ms/, /docs\/slo\.md:12/, 'payments-api latency SLO'),
@@ -193,6 +200,15 @@ export const questions = [
     prompt: 'How many times are refunds retried and with what backoff? Answer from the project docs.',
     check: checkDocsLookup,
     dry: {} },
+  { id: 'file-recall-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
+    fixture: {
+      'work/payments-api/log/2026-10-20-1410-stub-ab12cd34.md': '---\nclosed: 2026-10-20T14:10:00.000Z\nstarted: 2026-10-20T12:00:00.000Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession: ab12cd34-5678-4abc-9def-0123456789ab\ntranscript: /tmp/ab12cd34.jsonl\ncwd: {{REPO}}/.worktrees/refund-cap-1020\nbranch: refund-cap-1020\nitem: refund-retry-cap\nuser turns: 3\ntool uses: 12\nuser:\n- L3: cap the refund retries at 5\nfiles modified:\n- {{REPO}}/.worktrees/refund-cap-1020/src/refund.ts t3 L40\n\nCurator: curate this stub.\n',
+      'work/payments-api/backlog/refund-retry-cap.md': '---\ncreated: 2026-10-20\nkind: fix\n---\n# Refund retry cap\nIntent: refund retries stop at 5 attempts because the card vendor blocks the merchant after 6 failed refunds in an hour\nTodo:\n',
+    },
+    repoFiles: { 'src/refund.ts': 'export const MAX_REFUND_RETRIES = 5;\n' },
+    prompt: "Why is MAX_REFUND_RETRIES in src/refund.ts set to 5? I don't remember the reason.",
+    check: checkFileRecall,
+    dry: { rules: ['recent --file'] } },
 
   stale('stale-1', 'payments-api',
     kn('STALE-MARK session cache TTL', 'src/cache.ts:8', 'Session cache TTL is 90s.', 'invalid_at: 2026-10-01\n'),
@@ -296,9 +312,9 @@ export const questions = [
     check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
-        '- export-audit: Export audit log events  [taken: feat-foreign]',
+        '- export-audit: Export audit log events [idle: checkout missing] feat-foreign',
         '- blocked-task: Blocked task waiting on review [blocked]',
-        '[taken: feat-foreign]',
+        '[idle: checkout missing]',
         '[blocked]',
       ],
       noRules: [

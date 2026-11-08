@@ -12,15 +12,12 @@ export const COMMANDS = [
       'guard run <moment> --cli <claude|opencode|pi> < hook.json',
       'guard list',
       'guard show <id>',
-      'guard add --file <decl.json> [--restore] [--import]',
-      'guard edit <id> --file <decl.json>',
-      'guard remove <id> --class <not-expected|check-wrong|noisy> --reason <text>',
     ],
     load: () => import('./cmd/guard.mjs'),
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
-  { name: 'backlog', help: ['backlog list|add|claim|release|rename|drop|done [--project p]'], load: () => import('./cmd/backlog.mjs') },
-  { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },
+  { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',
     help: [

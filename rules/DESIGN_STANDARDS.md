@@ -10,7 +10,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 | `protocol/{knowledge,log,backlog,handoff,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
 | `agent-skills/<skill>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `agent-skills/<skill>/references/` | terms and formats only that skill uses; the procedure of one conditional path | bank terms (the glossary owns them) |
-| `agent-skills/curate/agents/*.md`, `agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
+| `agent-skills/user-invoked/curate/agents/*.md`, `agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
 - `protocol.md`: one section per entity, named by its glossary term and nested as in the glossary (`## Work` holds `### Log`, ...); a policy for every bank file goes in `## Bank`.

@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 3
-assignee: than.an
 blocked-by: [02-guard-boundary]
 ---
 # Effect properties

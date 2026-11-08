@@ -2,19 +2,19 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
+import { project, git, worktrees } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
-import { claimKey, bdir, items, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
-import { logs, recentLine } from '../entity/log-list.mjs';
+import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
+import { logs } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
-const ITEM_WARN = 20, BACKLOG_MAX = 30; // internal to worksOutput
+const BACKLOG_MAX = 30, CLEANUP_MAX = 10, DONE_DAYS = 2, TODO_MAX = 5; // internal to worksOutput: backlog list lines, cleanup block lines, days a done item's open Todos show, open Todos shown per done item
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
@@ -34,7 +34,29 @@ export function rulesOutput(proj, global = false) {
   return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, recent line. Falsy proj: the recent line only.
+// Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within DONE_DAYS days. Main worktree and the current branch's never listed.
+function cleanupLines(proj, all, cut, me) {
+  const out = cut.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
+  const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
+  if (wts) worktreeLines(proj, all, wts, me, out);
+  for (const id of doneParents(proj)) out.push(`${id}: all children done`);
+  for (const d of doneItems(proj, DONE_DAYS)) {
+    for (const t of d.openTodos.slice(0, TODO_MAX)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
+    if (d.openTodos.length > TODO_MAX) out.push(`…${d.openTodos.length - TODO_MAX} more in done/${d.id}-${d.date}.md`);
+  }
+  return out;
+}
+function worktreeLines(proj, all, wts, me, out) {
+  const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
+  for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
+  for (const w of wts) {
+    if (w.main || (me && w.branch === me)) continue;
+    if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
+    else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
+  }
+}
+
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: prints nothing.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -42,7 +64,7 @@ export function worksOutput(proj) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.slice(0, ITEM_WARN).join('\n')}${b.length > ITEM_WARN ? '\n… (rest in the file)' : ''}`); }
+        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.join('\n')}`); } // in full; check warns on the works size (OUT_WARN)
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);
@@ -50,15 +72,17 @@ export function worksOutput(proj) {
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
           list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
         }
+        let cl = []; // cleanup is best effort: a failure drops the block, not the backlog list
+        try { cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me); } catch {}
+        if (cl.length) list += (list ? '\n\n' : '') + 'Cleanup (commands in the protocol):\n' + (cl.length > CLEANUP_MAX ? [...cl.slice(0, CLEANUP_MAX), `…${cl.length - CLEANUP_MAX} more cleanup lines`] : cl).join('\n');
       } catch { parts.push('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
   if (list) parts.push(list);
-  try { parts.push(recentLine()); } catch {}
   const b = parts.filter(Boolean).join('\n\n');
-  return b ? `# Bank works: open backlog items and recent sessions of this project\n\n${b}\n` : '';
+  return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';
 }
 
 // Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.

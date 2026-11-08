@@ -1,5 +1,5 @@
 // Cache entity: the one owner of the bank's `.cache` root (rebuildable, self-gitignored) and what lives directly under it.
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const cacheRoot = bank => join(bank, '.cache');
@@ -14,4 +14,26 @@ export function ensureCache(bank, { swallow = false } = {}) {
   mkdirSync(root, { recursive: true });
   if (swallow) { try { writeFileSync(ignore, '*\n'); } catch { /* checked by the caller */ } }
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+}
+
+export const syncKey = (proj, id) => `${proj}/${id}`; // the one owner of the sync cache key
+// Backlog sync cache: `{ "<proj>/<id>": { pr, prState, base, at, ghOk } }`, written by `backlog sync` only.
+export const syncCachePath = bank => join(cacheRoot(bank), 'backlog-sync.json');
+
+// {} for a missing, unreadable, corrupt or non-object file: the cache is rebuildable, a reader never fails on it.
+export function readSyncCache(bank) {
+  let out = {};
+  try {
+    const v = JSON.parse(readFileSync(syncCachePath(bank), 'utf8'));
+    if (v && typeof v === 'object' && !Array.isArray(v)) out = v;
+  } catch { /* fall back to {} */ }
+  return out;
+}
+
+// Atomic: write a temp file, rename over the target. Write errors throw.
+export function writeSyncCache(bank, obj) {
+  ensureCache(bank);
+  const path = syncCachePath(bank), tmpPath = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmpPath, JSON.stringify(obj, null, 1) + '\n');
+  renameSync(tmpPath, path);
 }

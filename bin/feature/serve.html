@@ -811,9 +811,8 @@ details > .f {
 .chip-t-backlog { --h: 265; }
 .chip-t-feat { --h: 265; }
 .chip-t-fix { --h: 15; }
-.chip-t-discuss { --h: 60; }
+.chip-t-decision { --h: 60; }
 .chip-t-chore { --h: 220; }
-.chip-t-handoff { --h: 28; }
 .chip-t-plan { --h: 150; }
 .chip-t-proposal { --h: 330; }
 .chip-t-spec { --h: 185; }
@@ -823,7 +822,8 @@ details > .f {
 .chip-t-audit { --h: 5; }
 .chip-t-doc { --h: 220; opacity: 0.65; }
 .chip-global { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
-.chip-taken { background: var(--state-taken); border-color: transparent; color: #fff; }
+.chip-in-review, .chip-in-worktree, .chip-idle { background: var(--state-taken); border-color: transparent; color: #fff; }
+.chip-idle { opacity: 0.7; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
 .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
@@ -1580,6 +1580,9 @@ async function fetchRefs() {
 
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
+// backlog state chip (in review, in worktree, idle, open, done) with reason and PR number, then one chip per flag (blocked, parked)
+const stateChips = f => [chip([f.state, f.reason ? ': ' + f.reason : '', typeof f.pr === 'number' ? ' PR ' + f.pr : ''].join(''), 'chip-' + f.state.replace(/ /g, '-')), ...(f.flags || []).map(x => chip(x, 'chip-' + x.split(':')[0]))];
+const isOpenWork = f => ['in review', 'in worktree', 'idle'].includes(f.state) || (f.flags || []).includes('blocked');
 const scopeChip = f => chip(sc(f), sc(f) === 'global' ? 'chip-global' : '');
 function group(title, rows, key, filtering, head) {
   const d = el('details'); d.open = filtering || opened.has(key);
@@ -1605,7 +1608,7 @@ function rowName(f, flat) {
 
 // work/<p>/<entity>/...: entity folder, docs split by the -<type> filename suffix
 function workType(p) {
-  const m = /^work\/[^/]+\/(log|backlog|handoff|docs)\//.exec(p);
+  const m = /^work\/[^/]+\/(log|backlog|docs)\//.exec(p);
   if (!m) return '';
   if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
   if (m[1] !== 'docs') return m[1];
@@ -1615,11 +1618,11 @@ function workType(p) {
 // loose slug of a display string, for "does the summary just repeat the file name" checks
 const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// the file's summary, or '' when it only repeats the file name (slug of the title without the backlog type prefix)
+// the file's summary, or '' when it only repeats the file name (slug of the file name)
 function sumOf(f) {
   if (!f.summary) return '';
   const base = f.p.split('/').pop().replace(/\.md$/, '');
-  return slugify(f.summary) !== slugify(base.replace(/^(fix|feat|discuss|spec|chore)-/, '')) ? f.summary : '';
+  return slugify(f.summary) !== slugify(base) ? f.summary : '';
 }
 
 function row(f, flat, pinned = false) {
@@ -1640,15 +1643,16 @@ function row(f, flat, pinned = false) {
   if (flat) sub.append(el('span', kind, 'pill pill-' + kind), scopeChip(f));
   else if (pinned) sub.append(scopeChip(f));
   const wt = workType(f.p);
-  const base = f.p.split('/').pop().replace(/\.md$/, '');
-  const bt = wt === 'backlog' && /^(fix|feat|discuss|spec|chore)-/.test(base) ? base.split('-')[0] : '';
-  if (wt && !pinned) sub.append(chip(bt || wt, 'chip-t chip-t-' + (bt || wt))); // Open work pins: no type chip, the id prefix shows it
+  if (wt && !pinned) {
+    if (wt === 'backlog' && f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind)); // backlog kind comes from frontmatter only
+    else sub.append(chip(wt, 'chip-t chip-t-' + wt)); // no kind: the generic type chip
+  }
   if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
-  if (f.state) sub.append(chip(f.state, 'chip-' + f.state));
+  if (f.state) for (const c of stateChips(f)) sub.append(c);
   else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
 
@@ -1722,7 +1726,7 @@ function draw() {
   });
 
   const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
-  const open = fs.filter(f => f.state === 'taken' || f.state === 'blocked');
+  const open = fs.filter(isOpenWork);
   if (open.length) {
     const rows = baseSort([...open]).map(f => row(f, false, true));
     const pg = group('📌 Open work', rows, '#open', filtering); pg.classList.add('pin'); t.append(pg);
@@ -1876,8 +1880,8 @@ function dash() {
   // Counts (the dashboard honours the project filter; stubs are not logs)
   const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
   const uncurated = S.files.filter(f => pf(f) && f.curated === false && workType(f.p) !== 'stub');
-  const openWork = S.files.filter(pf).filter(f => f.state === 'taken' || f.state === 'blocked');
-  const blockedCount = openWork.filter(f => f.state === 'blocked').length;
+  const openWork = S.files.filter(pf).filter(isOpenWork);
+  const blockedCount = openWork.filter(f => (f.flags || []).includes('blocked')).length;
   const deadKnowledge = S.files.filter(pf).filter(f => f.dead);
 
   // Stat cards
@@ -1942,7 +1946,7 @@ function dash() {
   if (!sortedOpen.length) l1.append(el('div', 'none', 'dash-empty'));
   else {
     for (const f of sortedOpen) {
-      const extra = f.state ? chip(f.state, 'chip-' + f.state) : chip('open', 'chip-open');
+      const extra = f.state ? stateChips(f)[0] : chip('open', 'chip-open');
       l1.append(dashItem(f, extra));
     }
   }

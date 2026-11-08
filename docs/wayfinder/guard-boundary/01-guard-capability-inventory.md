@@ -1,8 +1,6 @@
 ---
 label: wayfinder:research
-status: closed
 priority: 1
-assignee:
 blocked-by: []
 ---
 # Guard capability inventory

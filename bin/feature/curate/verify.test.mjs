@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync 
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
-import { put, g, runT as run, runId, runDir, prepBank, KN, rep, dedupFact, verify, flow, commitC } from '../../testkit.mjs';
+import { put, g, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -131,7 +131,6 @@ test('verify: skip naming a note written by another report of the same run passe
   rep(d, 'w1', { claims: [id1] }); rep(d, 'w2', { status: 'skip', reason: 'dup-note', summary: 'dup note', claims: [id2] }); // both reports name p/note-one
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   rep(d, 'w1', { status: 'updated', claims: [id1] }); r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  rmSync(join(d, 'writer', 'w1.json'));
   const mf = join(d, 'writer', 'manifest.json');
   if (existsSync(mf)) {
     const entries = JSON.parse(readFileSync(mf, 'utf8')).filter(e => e.status !== 'updated');
@@ -319,7 +318,6 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
   writeFileSync(join(d2, 'batch-1.json'), readFileSync(join(d, 'batch-1.json')));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
-  dedupFact(d2, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d2, 'claims-fact.json'), 'utf8')).map(x => x.id) }]);
   // Post-16b contract: verify needs drafts.json covering every lesson claim in any verified run dir
   const lessons2 = JSON.parse(readFileSync(join(d2, 'claims-lesson.json'), 'utf8'));
   writeFileSync(join(d2, 'drafts.json'), JSON.stringify([

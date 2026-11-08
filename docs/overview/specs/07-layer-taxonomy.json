@@ -2,35 +2,40 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "Phân loại tầng bộ nhớ — ADR 0037 Layer Taxonomy",
+    "title": "Phân loại tầng bộ nhớ — ADR 0037 Layer Taxonomy (5 layers)",
     "output": "docs/overview/07-layer-taxonomy.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "07a33b4a068648747c2cf9797a0fe17263d4c0e0"
+      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
     }
   },
   "lanes": [
     {
       "id": "work_lane",
-      "label": "1 · WORK (work/<p>/ — Task & Session State · Disposable)",
+      "label": "1 · WORK (work/<p>/ · Disposable)",
       "variant": "normal"
     },
     {
       "id": "knowledge_lane",
-      "label": "2 · KNOWLEDGE (knowledge/ — Declarative Truth · Search / 1 INDEX line)",
+      "label": "2 · KNOWLEDGE (knowledge/ · Declarative)",
       "variant": "normal"
     },
     {
       "id": "skills_lane",
-      "label": "3 · SKILLS (Outside Bank — Known-Moment Procedure · Load-on-Demand)",
+      "label": "3 · SKILLS (On-Demand)",
       "variant": "normal"
     },
     {
       "id": "rules_lane",
-      "label": "4 · RULES (rules/ — Self-Hidden Trigger Behaviour · Always-Loaded)",
+      "label": "4 · RULES (rules/ · Always-Loaded)",
+      "variant": "normal"
+    },
+    {
+      "id": "guards_lane",
+      "label": "5 · GUARDS (guards/ · Event Check)",
       "variant": "normal"
     }
   ],
@@ -389,6 +394,46 @@
           "label": "Rule: resident lesson loaded at session start"
         }
       ]
+    },
+    {
+      "id": "guard_gate",
+      "lane": "guards_lane",
+      "col": 3,
+      "type": "security",
+      "label": "3 Điều kiện Guard",
+      "sublabel": "Behaviour · Fact · Pre-step",
+      "tag": "glossary.md:115-120",
+      "sources": [
+        {
+          "path": "protocol/glossary.md",
+          "line": 115,
+          "end_line": 122,
+          "label": "Guard conditions and witness"
+        }
+      ]
+    },
+    {
+      "id": "guard_target",
+      "lane": "guards_lane",
+      "col": 5,
+      "type": "database",
+      "label": "GUARDS: guards/<scope>/",
+      "sublabel": "GUARD.md · check.mjs",
+      "tag": "guards.md:18-22",
+      "sources": [
+        {
+          "path": "protocol/glossary.md",
+          "line": 113,
+          "end_line": 124,
+          "label": "Guard: three conditions and witness"
+        },
+        {
+          "path": "docs/spec/memory/guards.md",
+          "line": 18,
+          "end_line": 22,
+          "label": "Storage: guards/<scope>/<id>/"
+        }
+      ]
     }
   ],
   "edges": [
@@ -462,9 +507,7 @@
       "to": "trigger_axis",
       "label": "What to do",
       "variant": "emphasis",
-      "role": "main",
-      "fromSide": "bottom",
-      "toSide": "left"
+      "role": "main"
     },
     {
       "id": "edge_trigger_skill",
@@ -489,17 +532,34 @@
       "label": "Đủ 4 điều kiện",
       "variant": "emphasis",
       "role": "main"
+    },
+    {
+      "id": "edge_trigger_guardgate",
+      "from": "trigger_axis",
+      "to": "guard_gate",
+      "label": "Event fact",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "edge_guardgate_guardtarget",
+      "from": "guard_gate",
+      "to": "guard_target",
+      "label": "Đủ 3 điều kiện",
+      "variant": "security",
+      "role": "branch"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Ma trận Không Chồng lấn: WORK vs KNOWLEDGE vs SKILLS vs RULES",
+      "title": "Ma trận Không Chồng lấn: WORK vs KNOWLEDGE vs SKILLS vs RULES vs GUARDS",
       "items": [
         "1. WORK (work/<p>/): trạng thái phiên & tác vụ phụ thuộc ngày/branch/code hiện tại (disposable) — gồm log/, backlog/, handoff/, docs/",
         "2. KNOWLEDGE (knowledge/<scope>/): sự thật khai báo ('what is true', external & stable, re-checkable, atomic, !1-search). Chi phí: 1 dòng INDEX, 0 body load, tìm qua bank search",
-        "3. SKILLS (ngoài bank): quy trình kích hoạt đúng lúc ('what to do at a known moment'). Chi phí: 1 dòng trigger description mỗi phiên, chỉ nạp body khi khớp",
-        "4. RULES (rules/<scope>/): hành vi có tình huống tự ẩn ('self-hidden recurring trigger', {P} C {Q} + witness source:, không demote sang Skill được). Chi phí: always-loaded mỗi phiên"
+        "3. SKILLS (skills/<scope>/ trong bank + skill ngoài bank): quy trình kích hoạt đúng lúc ('what to do at a known moment'). Chi phí: 1 dòng trigger description mỗi phiên, chỉ nạp body khi khớp",
+        "4. RULES (rules/<scope>/): hành vi có tình huống tự ẩn ('self-hidden recurring trigger', {P} C {Q} + witness source:, không demote sang Skill được). Chi phí: always-loaded mỗi phiên",
+        "5. GUARDS (guards/<scope>/<id>/): kiểm tra giữ một hành vi mong đợi mà không dựa vào agent nhớ (một hành vi, đọc fact của event, tác động trước bước kế tiếp). Chi phí: không nạp vào ngữ cảnh; một dispatcher của bank chạy lúc event, quản lý bằng bank guard list|show"
       ]
     },
     {
@@ -519,7 +579,8 @@
         "Hoare triple {P} C {Q}: kiểm toán 36 rules cho thấy mọi lỗi đều ở phía điều kiện kích hoạt P (applicability), không phải ở nguồn gốc bằng chứng",
         "Nếu bài học phát biểu được thành dòng description gọi đúng lúc -> sửa Skill hiện có (hoặc đề xuất Skill mới cần user duyệt), tuyệt đối không nạp thường trực làm Rule",
         "Định tuyến Scope sau khi qua 4 điều kiện: chỉ thuộc 1 dự án -> project; mọi dự án -> global; khi phân vân bắt buộc chọn project để tránh lãng phí ngân sách toàn cục",
-        "Ứng viên trượt cổng được giữ ở Session Log và ghi nguyên nhân gốc vào curate/decisions.jsonl; phát hiện trôi lệch (drift occasions) gắn trực tiếp vào bước Read/Change trong protocol"
+        "Ứng viên trượt cổng được giữ ở Session Log và ghi nguyên nhân gốc vào curate/decisions.jsonl; phát hiện trôi lệch (drift occasions) gắn trực tiếp vào bước Read/Change trong protocol",
+        "GUARDS: bài học có hành vi mong đợi mà một fact của event cho thấy được thì có thể thành guard (code, không phải instruction); witness là dòng Lessons:/Failures: kèm user quote hoặc user order; guard chỉ được tạo khi user ra lệnh hoặc đồng ý"
       ]
     }
   ]

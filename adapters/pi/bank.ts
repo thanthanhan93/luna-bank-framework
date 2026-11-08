@@ -43,15 +43,14 @@ type Ctx = {
   sessionManager: { getSessionId: () => string; getSessionFile?: () => string | undefined };
   getContextUsage?: () => { tokens?: number } | undefined;
   hasUI?: boolean;
-  ui?: { confirm: (title: string, message: string) => Promise<boolean>; notify?: (message: string, type?: string) => void };
+  ui?: { notify?: (message: string, type?: string) => void };
 };
 type BeforeAgentStartEvent = { systemPrompt: string };
 type ToolCallEvent = { toolName: string; input?: Record<string, unknown> }; // pi names the field toolName (ToolCallEventBase)
 type BlockResult = { block: boolean; reason: string };
-type Verdict = { kind: 'block' | 'ask' | 'none'; text: string; context?: string; systemMessage?: string };
+type Verdict = { kind: 'block' | 'none'; text: string; context?: string; systemMessage?: string };
 type InputEvent = { text: string; images?: unknown[]; source: 'interactive' | 'rpc' | 'extension' };
 type ToolResultEvent = { toolName: string; input?: Record<string, unknown>; content: { type: string; text?: string }[]; isError?: boolean };
-type SettleEvent = { outcome: 'completed' | 'aborted' | 'error' };
 type CompactEvent = { reason?: 'manual' | 'threshold' | 'overflow' };
 
 // Claude-style tool name for the guard payload: bash (any case, or shell) is Bash, else first letter upper-cased.
@@ -59,7 +58,7 @@ const canonTool = (name: string): string => /^(shell|bash)$/i.test(name) ? 'Bash
 // pi names the file key `path`, the canonical payload `file_path`; bash input passes through.
 const canonInput = (tool: string, input: Record<string, unknown> | undefined): Record<string, unknown> =>
   tool === 'Bash' || !input ? { ...input } : Object.fromEntries(Object.entries(input).map(([k, v]) => [k === 'path' ? 'file_path' : k, v]));
-// Reply JSON of `bank guard run`: a top-level {decision:'block', reason} (after-tool, turn-end, pre-compact, prompt-submit block) or hookSpecificOutput
+// Reply JSON of `bank guard run`: a top-level {decision:'block', reason} (after-tool, pre-compact, prompt-submit block) or hookSpecificOutput
 // deny blocks, anything else (empty, non-JSON, no hookSpecificOutput) is none.
 const replyOf = (out: string): Verdict => {
   let top: { decision?: unknown; reason?: unknown; systemMessage?: unknown } | undefined;
@@ -76,7 +75,7 @@ const replyOf = (out: string): Verdict => {
   const named = (x: unknown): string | undefined => typeof x === 'string' && x ? x : undefined;
   const reason = named(hso?.permissionDecisionReason) ?? named(top?.reason) ?? 'guard: blocked (no reason given)';
   const context = named(hso?.additionalContext);
-  const kind = hso?.permissionDecision === 'deny' || top?.decision === 'block' ? 'block' : hso?.permissionDecision === 'ask' ? 'ask' : 'none';
+  const kind = hso?.permissionDecision === 'deny' || top?.decision === 'block' ? 'block' : 'none';
   return { kind, text: reason, ...(context ? { context } : {}), ...(sys ? { systemMessage: sys } : {}) };
 };
 
@@ -133,6 +132,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
     detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited
+    detached(['backlog', 'sync', '--bg'], {}); // move landed backlog items for the cwd project; never awaited
   });
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
@@ -224,10 +224,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     } catch (e) { console.error('bank: input:', e instanceof Error ? e.message : e); return undefined; }
   });
 
-  // tool_result runs the after-tool guard: context, or a block reason (it arrives after the action), is appended as one text block; never sets isError.
+  // tool_result runs the after-tool guard: context, or a block reason (it arrives after the action), is appended as one text block; never sets isError; a failed call (isError) fires no after-tool guard.
   on('tool_result', async (event: ToolResultEvent, ctx?: Ctx): Promise<{ content: unknown[] } | undefined> => {
     try {
-      if (typeof event?.toolName !== 'string' || !Array.isArray(event.content)) return undefined;
+      if (typeof event?.toolName !== 'string' || !Array.isArray(event.content) || event.isError === true) return undefined;
       const sid = sidOf(ctx);
       if (!sid) return undefined;
       const tool = canonTool(event.toolName);
@@ -237,19 +237,6 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
       const text = v.kind === 'block' ? v.text : v.kind === 'none' ? v.context : undefined;
       return text ? { content: [...event.content, { type: 'text', text }] } : undefined;
     } catch (e) { console.error('bank: tool_result:', e instanceof Error ? e.message : e); return undefined; }
-  });
-
-  // turn-end guard: the dispatcher has no reply channel at turn-end (its reply envelope is empty), so no fire reaches this handler; the run proceeds unchanged.
-  on('agent_before_settle', async (event: SettleEvent, ctx?: Ctx): Promise<{ continue: true; entries: unknown[] } | undefined> => {
-    try {
-      if (event?.outcome !== 'completed') return undefined;
-      const sid = sidOf(ctx);
-      if (!sid) return undefined;
-      const v = await runGuard(bankFn, 'turn-end', { hook_event_name: 'Stop', session_id: sid, cwd: process.cwd(), stop_hook_active: false });
-      if (v.systemMessage) tell(ctx, v.systemMessage);
-      if (v.kind !== 'block') return undefined;
-      return { continue: true, entries: [{ type: 'custom_message', customType: 'bank-guard', content: v.text, display: true }] };
-    } catch (e) { console.error('bank: agent_before_settle:', e instanceof Error ? e.message : e); return undefined; }
   });
 
   // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —
@@ -279,11 +266,6 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
       const g = replyOf(gitOut);
       if (g.kind === 'block') return { block: true, reason: g.text };
       if (v.kind === 'block') return { block: true, reason: v.text };
-      if (v.kind === 'ask') {
-        if (!ctx?.hasUI || !ctx.ui) return { block: true, reason: `${v.text} (no UI to confirm)` };
-        try { if (await ctx.ui.confirm('Guard', v.text) === true) return undefined; } catch { /* unanswered question is not consent */ }
-        return { block: true, reason: v.text };
-      }
       return undefined;
     } catch (e) { console.error('bank: tool_call:', e instanceof Error ? e.message : e); return undefined; }
   });
