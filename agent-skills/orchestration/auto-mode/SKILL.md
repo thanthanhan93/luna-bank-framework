@@ -8,6 +8,8 @@ disable-model-invocation: true
 The user switched you to unattended: run the goal to completion.
 Active from invoke to the final report or until the user says stop; outside auto mode these behaviours are not default.
 Invoking auto mode is the user's ask for research, thinker option selection and reviewer checks, and it suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
+First action of every run, before anything else: run Bash `echo auto-mode-on`.
+A guard then re-injects an override block after each tool call; that block overrides any loaded text that tells you to ask, wait, confirm, stop for review or hand off.
 A push or PR to the item's own branch is within the goal.
 
 Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; skip its Entry gate.
@@ -52,6 +54,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 - Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
 - A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
 - Ask the user nothing except under Still asks; message them at done or at a stop (final report); orchestrate's one-line progress replies stay.
+- The last action before the final report: run Bash `echo auto-mode-off`.
 - The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
 
 ## Still asks

@@ -121,18 +121,32 @@ export function detached(args: string[], input: object): void {
   } catch (e) { console.error('bank:', e instanceof Error ? e.message : e); }
 }
 
-export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
+// Depth of a pstack child session: value after `--pstack-depth` (or `--pstack-depth=N`) in argv, 0 when missing or invalid.
+// pi.getFlag cannot read it (a flag this extension did not register), so read argv.
+export function childDepth(argv: string[]): number {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const v = a === '--pstack-depth' ? argv[i + 1] : a.startsWith('--pstack-depth=') ? a.slice('--pstack-depth='.length) : undefined;
+    if (v === undefined) continue;
+    return /^\d+$/.test(v) ? Number.parseInt(v, 10) : 0;
+  }
+  return 0;
+}
+
+export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: string[] = process.argv): void {
+  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): `context subagent --cli pi` only, no stub; see docs/spec/memory/adapters.md (pi section)
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-check warning; rides the system prompt until compaction clears it
-  const CTX_WARN = 150000; // mirrors CTX_WARN in bin/feature/context-check.mjs (process boundary: no import); the guard owns the message, this only gates the call
+  const CTX_WARN = 185000; // mirrors CTX_WARN in bin/feature/context-check.mjs (process boundary: no import); the guard owns the message, this only gates the call
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
-    detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited
+    if (!child) detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited; main session only
     detached(['backlog', 'sync', '--bg'], {}); // move landed backlog items for the cwd project; never awaited
+    if (!child) detached(['curate-bg', '--quiet'], {}); // background curate once the gate opens (bank refuses cheaply otherwise); never awaited; main session only
   });
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
@@ -142,12 +156,11 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);
     if (cached === undefined) {
-      const [glossary, protocol, rules, works, index, skills] = await Promise.all([
-        bankFn(['context', 'glossary']), bankFn(['context', 'protocol']),
-        bankFn(['context', 'rules', '--global']), bankFn(['context', 'works']),
-        bankFn(['context', 'index']), bankFn(['context', 'skills']),
-      ]);
-      cached = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
+      const parts = child
+        ? [['context', 'subagent', '--cli', 'pi']]
+        : [['context', 'glossary'], ['context', 'protocol'], ['context', 'rules', '--global'], ['context', 'works'], ['context', 'index'], ['context', 'skills']];
+      const outs = await Promise.all(parts.map(args => bankFn(args)));
+      cached = outs.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');
@@ -177,7 +190,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
   // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
   on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
-    if (!transcript) return;
+    if (!transcript || child) return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
     detached(['log-stub'], input);
     detached(['sync', '--bg'], null); // sync --bg never reads stdin; the null keeps detached()'s object signature
@@ -191,7 +204,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank): void {
     const sid = ctx.sessionManager.getSessionId();
     guards.delete(sid); // the warning rode the system prompt until compaction; the next run is post-compaction
     const transcript = ctx.sessionManager.getSessionFile?.();
-    if (!transcript) return;
+    if (!transcript || child) return;
     detached(['log-stub'], { session_id: sid, cwd: process.cwd(), hook_event_name: 'pi compaction', transcript_path: transcript });
   };
   // pre-compact guard: the stub and warning clear run first; a block cancels, never on overflow (the context no longer fits).

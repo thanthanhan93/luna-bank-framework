@@ -47,7 +47,7 @@ ___
 
 Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
 
-- Input (`--show` output), in order: the `MANIFEST` block (notes; already written, not re-rendered here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
+- Input (`--show` output), in order: the `MANIFEST` block (notes; staged in the run, written to the bank by apply unless vetoed; rendered in the Report block, not here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
 - `decline-hint:` is display-only: the covering rule/protocol/skill path or near-skip rationale the drafter weighed. Use it to frame the ask, never as a decision.
 - Map `NEW`→`[+] new`, `EDIT`→`[~] edit`, `move`→`[>] move` in the heading.
 - Skipped block first (when `--show` has `SKIPPED <n>`):
@@ -58,6 +58,11 @@ Rule and skill drafts share this flow; skill drafts differ only as listed under 
   - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
   - Group line `RULES` on its own line above the batch's rule drafts and `SKILLS` above its skill drafts; each type gets its group line even when alone in the batch.
   - `[i/n]` numbering is run-wide across all non-skip drafts; items separated by `---`, rendered as Markdown (not wrapped in one code block).
+  - Exception, one-sitting review of several runs: render one merged report in this order, numbering drafts globally across runs (oldest run first) instead of per run:
+    - Header `Summary: <r> runs, <d> drafts, <k> notes`, then a table `# | project | type | target` (one row per non-skip draft; `type` = `rule` or `skill`; `target` = the path apply writes in the bank).
+    - One KNOWLEDGE block grouped by project then scope, headed `(written unless vetoed)`; one `SKIPPED` and one `DROPS` count line summed over runs.
+    - One LESSONS block: each draft heading carries the global number and, as a suffix, `(run <id>, local <i>/<n>)`; the agent maps the global number back to (run, local n) for `apply`.
+    - Close with the answer format: `<#> y|n|e` per draft (`n` with the user's reason), `veto <note target>` per note.
 - When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
   - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
   - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.

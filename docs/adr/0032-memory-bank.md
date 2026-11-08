@@ -35,3 +35,10 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - Harder: the user must run `/curate` and answer y/n on each RULES change; until then logs pile up (the nudge reminds).
 - ADRs 0001-0031 are not migrated (history, [0033](https://github.com/thanthanhan93/personal-agent-teams/blob/main/docs/adr/0033-fresh-start-supersedes-all-prior-adrs.md)); `.memory/` lessons and Claude Code auto-memory migrated once through the curator (2026-10-17, [spec](../spec/memory/README.md#migration)).
 - Company project notes may reach whatever remote the bank uses; the user owns that choice.
+
+## Amendment (2026-11-08): background curate
+- "Curated manually" no longer holds for the mechanical stages.
+- They run automatically at session start, in the background, in all three CLIs (Claude Code, opencode, pi), gated on enough settled logs, one global lock and a reachable router.
+- They stage everything under `.cache/curate/<run>/`; nothing reaches `knowledge/`, `rules/` or `skills/` before review.
+- The user approves in one review (`/curate`), with no expiry on a ready run.
+- Design and evidence: `work/luna-bank-framework/docs/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank; spec: [curator](../spec/memory/curator.md).

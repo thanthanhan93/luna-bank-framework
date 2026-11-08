@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
+      "revision": "aec58fd535b08c2e8ce8961858171306868c58ae"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "17 command descriptors",
+      "label": "18 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -345,7 +345,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        40,
         304
       ],
       "size": [
@@ -364,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        266,
         304
       ],
       "size": [
@@ -383,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        492,
         304
       ],
       "size": [
@@ -402,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
+        718,
         304
       ],
       "size": [
@@ -421,8 +421,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
-        354
+        944,
+        304
       ],
       "size": [
         214,
@@ -440,7 +440,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        40,
         354
       ],
       "size": [
@@ -459,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        266,
         354
       ],
       "size": [
@@ -492,12 +492,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_bg_mjs",
+      "type": "backend",
+      "label": "bg.mjs",
+      "sublabel": "bank curate-bg entry (hooks and…",
+      "pos": [
+        266,
+        440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/bg.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_commit_mjs",
       "type": "backend",
       "label": "commit.mjs",
       "sublabel": "curate commit: stamps logs, runs…",
       "pos": [
-        266,
+        492,
         440
       ],
       "size": [
@@ -511,13 +530,51 @@
       ]
     },
     {
+      "id": "bin_feature_curate_drive_mjs",
+      "type": "backend",
+      "label": "drive.mjs",
+      "sublabel": "bank curate…",
+      "pos": [
+        718,
+        440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/drive.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_curate_driver_mjs",
+      "type": "backend",
+      "label": "driver.mjs",
+      "sublabel": "Curate run driver: prep --stage,…",
+      "pos": [
+        944,
+        440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/driver.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_index_mjs",
       "type": "backend",
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        492,
-        440
+        40,
+        490
       ],
       "size": [
         214,
@@ -535,8 +592,8 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        718,
-        440
+        266,
+        490
       ],
       "size": [
         214,
@@ -554,8 +611,8 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        944,
-        440
+        492,
+        490
       ],
       "size": [
         214,
@@ -573,7 +630,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        40,
+        718,
         490
       ],
       "size": [
@@ -592,7 +649,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        266,
+        944,
         490
       ],
       "size": [
@@ -611,8 +668,8 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        492,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -625,13 +682,32 @@
       ]
     },
     {
+      "id": "bin_feature_curate_runner_mjs",
+      "type": "backend",
+      "label": "runner.mjs",
+      "sublabel": "Curate role runner: spawns claude…",
+      "pos": [
+        266,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/runner.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_schema_mjs",
       "type": "backend",
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        718,
-        490
+        492,
+        540
       ],
       "size": [
         214,
@@ -649,8 +725,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        944,
-        490
+        718,
+        540
       ],
       "size": [
         214,
@@ -663,13 +739,32 @@
       ]
     },
     {
+      "id": "bin_feature_curate_stale_mjs",
+      "type": "backend",
+      "label": "stale.mjs",
+      "sublabel": "Stale-unit handling for staged…",
+      "pos": [
+        944,
+        540
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/stale.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_target_mjs",
       "type": "backend",
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
         40,
-        540
+        590
       ],
       "size": [
         214,
@@ -688,7 +783,7 @@
       "sublabel": "curate validate: checks batch…",
       "pos": [
         266,
-        540
+        590
       ],
       "size": [
         214,
@@ -707,7 +802,7 @@
       "sublabel": "curate verify: check writer…",
       "pos": [
         492,
-        540
+        590
       ],
       "size": [
         214,
@@ -726,7 +821,7 @@
       "sublabel": "owns backlog file layout (ADR…",
       "pos": [
         40,
-        640
+        690
       ],
       "size": [
         214,
@@ -745,7 +840,7 @@
       "sublabel": "owns bank's .cache root…",
       "pos": [
         266,
-        640
+        690
       ],
       "size": [
         214,
@@ -764,7 +859,7 @@
       "sublabel": "Context switch entity: the one…",
       "pos": [
         492,
-        640
+        690
       ],
       "size": [
         214,
@@ -783,7 +878,7 @@
       "sublabel": "File-history entity: path…",
       "pos": [
         718,
-        640
+        690
       ],
       "size": [
         214,
@@ -802,7 +897,7 @@
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
         944,
-        640
+        690
       ],
       "size": [
         214,
@@ -821,7 +916,7 @@
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
         40,
-        690
+        740
       ],
       "size": [
         214,
@@ -840,7 +935,7 @@
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
         266,
-        690
+        740
       ],
       "size": [
         214,
@@ -859,7 +954,7 @@
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
         492,
-        690
+        740
       ],
       "size": [
         214,
@@ -878,7 +973,7 @@
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
         718,
-        690
+        740
       ],
       "size": [
         214,
@@ -897,7 +992,7 @@
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
         944,
-        690
+        740
       ],
       "size": [
         214,
@@ -916,7 +1011,7 @@
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
         40,
-        740
+        790
       ],
       "size": [
         214,
@@ -935,7 +1030,7 @@
       "sublabel": "Session log listing and state, one…",
       "pos": [
         266,
-        740
+        790
       ],
       "size": [
         214,
@@ -954,7 +1049,7 @@
       "sublabel": "owns session log file format -…",
       "pos": [
         492,
-        740
+        790
       ],
       "size": [
         214,
@@ -973,7 +1068,7 @@
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
         718,
-        740
+        790
       ],
       "size": [
         214,
@@ -992,7 +1087,7 @@
       "sublabel": "owns project-name format…",
       "pos": [
         944,
-        740
+        790
       ],
       "size": [
         214,
@@ -1011,7 +1106,7 @@
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
         40,
-        790
+        840
       ],
       "size": [
         214,
@@ -1024,13 +1119,32 @@
       ]
     },
     {
+      "id": "bin_entity_run_state_mjs",
+      "type": "cloud",
+      "label": "run-state.mjs",
+      "sublabel": "owns a curate run's status.json,…",
+      "pos": [
+        266,
+        840
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/run-state.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_run_mjs",
       "type": "cloud",
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        266,
-        790
+        492,
+        840
       ],
       "size": [
         214,
@@ -1048,8 +1162,8 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
-        790
+        718,
+        840
       ],
       "size": [
         214,
@@ -1067,8 +1181,8 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
-        790
+        944,
+        840
       ],
       "size": [
         214,
@@ -1087,7 +1201,7 @@
       "sublabel": "Env-driven numeric settings: one…",
       "pos": [
         40,
-        890
+        940
       ],
       "size": [
         214,
@@ -1106,7 +1220,7 @@
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
         266,
-        890
+        940
       ],
       "size": [
         214,
@@ -1125,7 +1239,7 @@
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
         492,
-        890
+        940
       ],
       "size": [
         214,
@@ -1144,7 +1258,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         718,
-        890
+        940
       ],
       "size": [
         214,
@@ -1163,7 +1277,7 @@
       "sublabel": "Infra: git wrappers and…",
       "pos": [
         40,
-        940
+        990
       ],
       "size": [
         214,
@@ -1182,7 +1296,7 @@
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
         266,
-        940
+        990
       ],
       "size": [
         214,
@@ -1195,13 +1309,32 @@
       ]
     },
     {
+      "id": "bin_infra_lock_mjs",
+      "type": "security",
+      "label": "lock.mjs",
+      "sublabel": "Global background-curate lock: one…",
+      "pos": [
+        492,
+        990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/lock.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_roots_mjs",
       "type": "security",
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
-        940
+        718,
+        990
       ],
       "size": [
         214,
@@ -1219,8 +1352,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        940
+        40,
+        1040
       ],
       "size": [
         214,
@@ -1238,8 +1371,8 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
-        990
+        266,
+        1040
       ],
       "size": [
         214,
@@ -1257,8 +1390,8 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
-        990
+        492,
+        1040
       ],
       "size": [
         214,
@@ -1277,7 +1410,7 @@
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        890
+        940
       ],
       "size": [
         214,
@@ -1296,7 +1429,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        940
+        990
       ],
       "size": [
         214,
@@ -1315,7 +1448,7 @@
       "sublabel": "pi session source for the log…",
       "pos": [
         968,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1347,15 +1480,20 @@
         "bin_feature_context_check_mjs",
         "bin_feature_context_mjs",
         "bin_feature_curate_apply_mjs",
+        "bin_feature_curate_bg_mjs",
         "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_drive_mjs",
+        "bin_feature_curate_driver_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",
+        "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
+        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
@@ -1384,15 +1522,20 @@
       "label": "feature/curate/ - the curate pipeline",
       "wraps": [
         "bin_feature_curate_apply_mjs",
+        "bin_feature_curate_bg_mjs",
         "bin_feature_curate_commit_mjs",
+        "bin_feature_curate_drive_mjs",
+        "bin_feature_curate_driver_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",
+        "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
+        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs"
@@ -1419,6 +1562,7 @@
         "bin_entity_note_mjs",
         "bin_entity_project_mjs",
         "bin_entity_rule_mjs",
+        "bin_entity_run_state_mjs",
         "bin_entity_run_mjs",
         "bin_entity_skill_mjs",
         "bin_entity_stub_mjs"
@@ -1435,6 +1579,7 @@
         "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
+        "bin_infra_lock_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
         "bin_infra_time_mjs",

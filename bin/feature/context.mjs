@@ -1,16 +1,21 @@
 // Session-start context output (rules, works, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
+import { BANK, NO_BANK, ROOT, OUT_MAX } from '../infra/roots.mjs';
 import { project, git, worktrees } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
-import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
+import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
+import { CLIS } from '../entity/guard.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
+import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
+import { noticeRun, readyRuns, readyNoticeTail, STATES } from '../entity/run-state.mjs';
+import { readJson } from '../infra/util.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
@@ -56,7 +61,25 @@ function worktreeLines(proj, all, wts, me, out) {
   }
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: prints nothing.
+const SKIP_NOTICE_MS = 24 * 36e5, MIN_MS = 6e4, HOUR_MS = 36e5, DAY_MS = 24 * HOUR_MS; // skip notice window; age units
+// Age rule: under 1 h in minutes (`40m`), under 1 day in hours (`2h`), else days (`3d`).
+const age = ms => ms < HOUR_MS ? `${Math.floor(ms / MIN_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`;
+
+// One notice line for the bg curate state (ready > failed > skipped; 2+ ready runs: one count line, paused at READY_CAP), any project's, with a ` (project <p>)` suffix when it is not proj, or ''. Files only; any error drops the line.
+export function curateNoticeLine(proj, now = Date.now()) {
+  try {
+    const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
+    const of = p => p === proj ? '' : ` (project ${p})`;
+    const rr = readyRuns(dir, now);
+    if (rr.length >= 2) return `${rr.length} curate runs ready (projects ${rr.map(r => r.project).join(', ')})${readyNoticeTail(rr.length)}`;
+    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)})${readyNoticeTail(1)}${of(n.status.project)}`;
+    if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)${of(n.status.project)}`;
+    const s = readJson(join(dir, BG_SKIP_FILE));
+    return now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
+  } catch { return ''; }
+}
+
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: only the global curate notice line.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -80,6 +103,7 @@ export function worksOutput(proj) {
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
+  parts.push(curateNoticeLine(proj));
   if (list) parts.push(list);
   const b = parts.filter(Boolean).join('\n\n');
   return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';
@@ -126,15 +150,46 @@ export function skillsOutput(proj) {
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
 }
 
-// `bank context off|on [name...]` and `status`: names are SWITCHABLE entries; none given means all. Takes effect at the next SessionStart run (new session, /clear, or /compact).
-function switchMain(sub, names) {
+// rules and skills switch only the bank inject; what each CLI loads from its own dirs stays on (Claude Code: ~/.claude/rules/bank symlink; all CLIs: their skills dir).
+const SWITCH_NOTE = 'note: rules = project rules (opencode and pi: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
+
+// `bank context off|on [--subagent] [name...]` and `status`: names are SWITCHABLE entries (SUBAGENT_SWITCHABLE with --subagent); none given means all. Main takes effect at the next SessionStart run (new session, /clear, or /compact); subagent at the next subagent start.
+function switchMain(sub, args) {
   if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
-  const bad = names.filter(n => !SWITCHABLE.includes(n));
-  if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${SWITCHABLE.join(' | ')}`); return 0; }
+  const subagent = args.includes('--subagent'), names = args.filter(n => n !== '--subagent');
+  const all = subagent ? SUBAGENT_SWITCHABLE : SWITCHABLE, group = subagent ? 'subagent' : 'main';
+  if (subagent && names.includes('works')) { console.error('bank: works never goes to subagents'); return 0; }
+  const bad = names.filter(n => !all.includes(n));
+  if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${all.join(' | ')}`); return 0; }
+  const line = (label, list, group) => `${label} off: ${list.join(', ') || 'none'}; on: ${group.filter(n => !list.includes(n)).join(', ') || 'none'}`;
   try {
-    const off = sub === 'status' ? [...offSet(BANK)] : setOff(BANK, names.length ? names : SWITCHABLE, sub === 'off');
-    console.log(`context off: ${off.join(', ') || 'none'}; on: ${SWITCHABLE.filter(n => !off.includes(n)).join(', ') || 'none'}${sub === 'status' ? '' : '; applies at the next session start, /clear or /compact'}`);
+    if (sub === 'status') console.log(`${line('main', [...offSet(BANK)], SWITCHABLE)}\n${line('subagent', [...offSet(BANK, 'subagent')], SUBAGENT_SWITCHABLE)}`);
+    else {
+      const off = setOff(BANK, names.length ? names : all, sub === 'off', group);
+      console.log(subagent ? `${line('subagent', off, all)}; applies at the next subagent start` : `${line('main', off, all)}; applies at the next session start, /clear or /compact`);
+    }
+    console.log(SWITCH_NOTE);
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  return 0;
+}
+
+// `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, then cap rules, one stderr warning.
+function subagentMain(args) {
+  const cli = args[args.indexOf('--cli') + 1];
+  if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
+  if (!existsSync(BANK)) return 0;
+  try {
+    const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent');
+    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
+    let text = [rules, skills].filter(Boolean).join('\n\n');
+    if (!text) return 0;
+    if (claude && text.length >= OUT_MAX) {
+      text = rules;
+      if (text.length >= OUT_MAX) text = cap(text);
+      console.error(`bank: subagent context over ${OUT_MAX} chars; dropped skills${text === rules ? '' : ', capped rules'}`);
+    }
+    process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
+  } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(e.message)}`); } // claude: stdout must stay empty or JSON
   return 0;
 }
 
@@ -154,8 +209,9 @@ export async function contextMain([sub, ...rest]) {
     return 0;
   }
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
+  if (sub === 'subagent') return subagentMain(rest); // own group switch: the main isOff gate below must not apply
   if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | off|on [name...] | status>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode|pi> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)

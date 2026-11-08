@@ -1,6 +1,6 @@
 // Command registry: one owner of command names, help lines and order (USAGE order). Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
-  { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [rules|works|index|skills ...]', 'context status'], load: () => import('./cmd/context.mjs') },
+  { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode|pi>', 'context status'], load: () => import('./cmd/context.mjs') },
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
   { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
@@ -23,9 +23,11 @@ export const COMMANDS = [
     help: [
       'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>]',
       'curate validate|verify|grep|inputs|apply|commit --run <id>',
+      'curate ready (ready runs, oldest first: `<run> <project>` per line)',
     ],
     load: () => import('./cmd/curate.mjs'),
   },
+  { name: 'curate-bg', help: ['curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias)'], load: () => import('./cmd/curate-bg.mjs') },
   {
     name: 'search',
     help: [
