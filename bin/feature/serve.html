@@ -1292,9 +1292,27 @@ table.fm tr:last-child td {
 .sw-name { font-weight: 600; font-family: var(--font-mono); font-size: 13px; }
 .sw-sub { font-size: 11px; color: var(--text-faint); }
 .sw-chars { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
+.sub-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 10px 0 4px; border-top: 1px solid var(--border-subtle); margin-top: 6px; }
+.sub-sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.sub-sw .toggle { width: 32px; height: 18px; }
+.sub-sw .toggle::after { top: 3px; left: 3px; width: 12px; height: 12px; }
+.sub-sw .toggle[aria-checked="true"]::after { transform: translateX(14px); }
+.sub-sw.off .sw-name, .sub-sw.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
+.gview { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 24px; min-width: 0; }
+.gview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gview-sec { font-family: var(--font-mono); font-size: 13px; font-weight: 600; margin-top: 10px; }
+.gview-sec span { font-family: var(--font-sans, inherit); font-weight: 400; color: var(--text-muted); }
+.gbox { border: 1px solid var(--border-subtle); border-left: 3px solid var(--text-faint); border-radius: var(--radius-sm); background: var(--card-bg); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gbox-block { border-left-color: var(--danger); }
+.gbox-inject { border-left-color: var(--primary); }
+.chip-eff-block { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); text-transform: uppercase; }
+.chip-eff-inject { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); text-transform: uppercase; }
+.chip-eff-other { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border-subtle); text-transform: uppercase; }
+.gtop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.gnum { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.gbeh { font-size: 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.gdecl { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 6px; }
 .sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
-.sw-row.locked { opacity: .6; }
-.sw-lock { width: 40px; text-align: center; font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
 .toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
 .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
 .toggle[aria-checked="true"] { background: var(--primary); }
@@ -1449,6 +1467,7 @@ table.fm td:first-child {
     <span id=bpath></span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
+    <button id=guardsBtn class="badge" title="Read-only list of guards, grouped by when they fire">Guards</button>
     <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
     <button id=ahead class="badge" style="display:none;" aria-label="Unpushed commits"></button>
     <span id=cnt class=badge></span>
@@ -1855,10 +1874,14 @@ function contextCard(x, onChange) {
   head.append(el('div', 'Session context (main session)', 'dash-card-label'), badges);
   card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
   let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
-  const swRow = (n, off, group, chars) => { // one switch row; group picks the file the click writes
-    const row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
+  const toggle = (n, off, group) => { // group picks the file the click writes
+    const t = el('button', null, 'toggle');
     t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
     t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}${group === 'subagent' ? '&group=subagent' : ''}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
+    return t;
+  };
+  const swRow = (n, off, group, chars) => {
+    const row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = toggle(n, off, group);
     const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
     row.append(t, info, el('div', fmt(chars), 'sw-chars')); card.append(row);
   };
@@ -1867,13 +1890,15 @@ function contextCard(x, onChange) {
     swRow(n, off, 'main', x.chars[n]);
     if (off) saved += x.chars[n]; else total += x.chars[n];
   }
-  for (const [n, label, sub] of [['globalRules', 'global rules', 'no switch: loaded from ~/.claude/rules/bank'], ['globalSkills', 'global skills', 'no switch: descriptions linked into ~/.claude/skills'], ['glossary', 'glossary', 'no switch'], ['protocol', 'protocol', 'no switch']]) {
-    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', label, 'sw-name'), el('div', sub, 'sw-sub'));
-    row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
+  card.append(el('div', `always loaded, no switch: global rules ${fmt(x.shared.globalRules)} \u00b7 global skills ${fmt(x.shared.globalSkills)} \u00b7 glossary ${fmt(x.shared.glossary)} \u00b7 protocol ${fmt(x.shared.protocol)}`, 'hnote'));
+  const subRow = el('div', null, 'sub-row');
+  subRow.append(el('div', 'Subagents', 'sw-name'));
+  for (const n of x.subagent.switchable) {
+    const off = x.subagent.off.includes(n), sw = el('span', null, 'sub-sw' + (off ? ' off' : ''));
+    sw.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
+    subRow.append(sw);
   }
-  const subHead = el('div', 'Subagents', 'sw-name'); subHead.style.marginTop = '12px';
-  card.append(subHead, el('div', 'What a subagent gets at start: project rules, then project skills. Works, index, glossary and protocol never go to subagents.', 'hnote'));
-  for (const n of x.subagent.switchable) swRow(n, x.subagent.off.includes(n), 'subagent', x.subagent.chars[n]);
+  card.append(subRow, el('div', 'What a subagent gets at start: project rules, then project skills.', 'hnote'));
   const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
   l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
   foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
@@ -1889,23 +1914,37 @@ function healthRow() {
   return row;
 }
 
-// Guards card: read-only view of guards/ with signal counts; declaration shown inline via textContent only.
-function guardsCard(rows) {
-  const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
-  badges.append(hbadge(`${rows.length} guard${rows.length === 1 ? '' : 's'}`));
-  head.append(el('div', 'Guards', 'dash-card-label'), badges);
-  card.append(head, el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
-  for (const r of rows) {
-    const box = el('div', null, 'hmsg'), top = el('div', null);
-    top.append(el('strong', r.id), ' ', chip(r.scope, 'chip-t'), ' ', chip(r.effect, 'chip-t'), ` runs ${r.runs} \u00b7 fires ${r.fires} \u00b7 errors ${r.errors} \u00b7 last ${r.last}`);
-    const det = el('details'), pre = el('pre', r.body);
-    det.open = true;
-    det.append(el('summary', 'Show declaration'));
-    for (const [k, v] of Object.entries(r.fm ?? {})) det.append(el('div', `${k}: ${Array.isArray(v) ? v.join(', ') : v}`));
-    det.append(pre);
-    box.append(top, el('div', r.behaviour, 'hnote'), det); card.append(box);
+// Guards view (#guards): read-only list of guards/, one section per moment (CELLS key order, bin/entity/guard.mjs), text via el only.
+const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start'];
+const MOMENT_LABEL = { 'before-tool': 'before a tool call runs', 'after-tool': 'after a tool call finished', 'prompt-submit': 'when the user sends a prompt', 'pre-compact': 'before the context is compacted', 'subagent-start': 'when a subagent starts' };
+function guardsView(rows) {
+  const v = el('div', null, 'gview'), head = el('div', null, 'gview-head'), x = el('button', '\u2715', 'btn');
+  x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
+  head.append(el('h2', 'Guards'), x);
+  const nb = rows.filter(r => r.effect === 'block').length, ni = rows.filter(r => r.effect === 'inject').length;
+  v.append(head, el('div', rows.length ? `${rows.length} guard${rows.length === 1 ? '' : 's'}: ${nb} block, ${ni} inject` : 'No guards.', 'hnote'));
+  if (rows.length) v.append(el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
+  const known = r => (r.event ?? []).some(e => MOMENTS.includes(e));
+  for (const m of [...MOMENTS, null]) {
+    const here = m ? rows.filter(r => (r.event ?? []).includes(m)) : rows.filter(r => !known(r)); // null: guards with no known moment
+    if (!here.length) continue;
+    const sec = el('div', m ?? 'other', 'gview-sec'); sec.append(el('span', `: ${m ? MOMENT_LABEL[m] : 'no known moment declared'}`));
+    v.append(sec);
+    for (const r of here) {
+      const eff = r.effect === 'block' || r.effect === 'inject' ? r.effect : 'other', fm = r.fm ?? {};
+      const box = el('div', null, `gbox gbox-${eff}`), top = el('div', null, 'gtop');
+      top.append(el('strong', r.id), chip(r.effect, `chip-eff-${eff}`));
+      if (r.scope !== 'global') top.append(chip(r.scope, 'chip-t'));
+      top.append(el('span', `runs ${r.runs} \u00b7 fires ${r.fires} \u00b7 errors ${r.errors} \u00b7 last ${r.last}`, 'gnum'));
+      box.append(top, el('div', String(fm.behaviour ?? r.behaviour), 'gbeh'));
+      const lines = Object.entries(fm).filter(([k]) => !['id', 'behaviour', 'effect', 'event'].includes(k)).map(([k, val]) => `${k}: ${Array.isArray(val) ? val.join(', ') : val}`);
+      if (r.body) lines.push('', r.body);
+      const det = el('details');
+      det.append(el('summary', 'Declaration'), el('div', lines.join('\n'), 'gdecl'));
+      box.append(det); v.append(box);
+    }
   }
-  return card;
+  return v;
 }
 
 function dash() {
@@ -1975,9 +2014,7 @@ function dash() {
   c3.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  const guards = el('div', null, 'health');
-  api('/api/guards').then(async r => { if (r.ok) { const rows = await r.json(); if (rows.length) guards.append(guardsCard(rows)); } }).catch(() => {});
-  d.append(stats, healthRow(), guards);
+  d.append(stats, healthRow());
 
   // Lists section
   const secs = el('div', null, 'dash-sections');
@@ -2035,9 +2072,18 @@ function dash() {
 
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
-  if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
+  if (p === 'guards') { cur = null; draw(); openGuards(); }
+  else if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
   else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
 }
+async function openGuards() { // fetched once per open; a stale answer after leaving #guards is dropped
+  $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
+  try {
+    const res = await api('/api/guards'); if (location.hash !== '#guards') return;
+    $('r').replaceChildren(res.ok ? guardsView(await res.json()) : el('div', 'Could not load guards.', 'm empty-msg'));
+  } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
+}
+$('guardsBtn').onclick = () => { location.hash = '#guards'; };
 function home() { if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
 

@@ -413,6 +413,7 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
     assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
     assert.equal(two.runs, 0); assert.equal(two.last, '-');
     assert.deepEqual(nofm.fm, {});
+    assert.deepEqual(one.event, ['before-tool']); assert.deepEqual(nofm.event, []);
     assert.equal((await fetch(a.base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
     assert.equal((await fetch(a.base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
     assert.deepEqual(await get(b.base), []);
@@ -421,15 +422,47 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   } finally { a.srv.kill(); b.srv.kill(); c.srv.kill(); }
 });
 
-test('serve.html: Guards card reads /api/guards, is read-only and never uses innerHTML', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const serveHtml = () => readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
+
+test('serve.html: Guards is a header button routed by #guards, not a tab and not on the dashboard', () => {
+  const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.match(hdr, /<button[^>]*id=guardsBtn[^>]*>\s*Guards/);
+  assert.doesNotMatch(tabs, /Guards/);
+  assert.doesNotMatch(tabs, /data-val="guards"/);
+  assert.match(html, /guardsBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.hash\s*=\s*'#guards'/);
+  assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
+  assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
+  assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
+  assert.doesNotMatch(html, /health-col|function guardsCard/);
+});
+
+test('serve.html: guardsView groups by moment, tints block red and inject blue, text via el only', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
   assert.match(html, /\/api\/guards/);
-  assert.match(html, /Read-only\. Counts come from guard signals/);
-  const at = html.indexOf('function guardsCard');
-  assert.ok(at > 0, 'guardsCard exists');
-  const fn = html.slice(at, html.indexOf('\n}\n', at));
-  assert.ok(fn.length > 50);
   assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(html, /MOMENTS\s*=\s*\[\s*'prompt-submit',\s*'before-tool',\s*'after-tool',\s*'pre-compact',\s*'subagent-start'\s*\]/);
+  assert.match(fn, /No guards\./);
+  const css = n => (html.match(new RegExp(`\\.chip-eff-${n}\\s*\\{([^}]*)\\}`)) || [])[1];
+  assert.ok(css('block'), 'block chip rule'); assert.ok(css('inject'), 'inject chip rule'); assert.ok(css('other'), 'fallback chip rule');
+  assert.match(css('block'), /var\(--danger/);
+  assert.notEqual(css('block'), css('inject'));
+  assert.match(html, /\.gbox-block\s*\{[^}]*border-left[^}]*var\(--danger/);
+});
+
+test('serve.html: Guards declaration is closed by default and wraps long lines', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
+  assert.doesNotMatch(fn, /\.open\s*=\s*true|setAttribute\(\s*['"]open/);
+  assert.match(fn, /'Declaration'/);
+  assert.match(html, /\.gdecl\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere[^}]*min-width:\s*0/);
+});
+
+test('serve.html: Subagents is one compact row, switches keep their aria-labels', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'contextCard');
+  assert.doesNotMatch(fn, /subHead|marginTop/);
+  assert.match(fn, /aria-label', group === 'subagent' \? `subagent \$\{n\}`/);
+  assert.match(fn, /group=subagent/);
+  assert.match(fn, /'Subagents'/);
 });
 
 const openSrv = async bank => {
