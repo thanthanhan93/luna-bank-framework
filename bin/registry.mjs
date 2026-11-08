@@ -16,7 +16,6 @@ export const COMMANDS = [
     load: () => import('./cmd/guard.mjs'),
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
-  { name: 'migrate-work-layer', help: ['migrate-work-layer [--apply] [--repos <dir>] [--wayfinder <dir>] [--map-project <p>]'], load: () => import('./cmd/migrate-work-layer.mjs') },
   { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
   { name: 'recent', help: ['recent [--days N]'], load: () => import('./cmd/recent.mjs') },
   {
