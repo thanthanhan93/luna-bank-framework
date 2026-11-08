@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, g, mkrepo } from '../testkit.mjs';
 
@@ -35,28 +35,41 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
 });
 
-test('git-guard: push is denied when gh reports the branch PR MERGED, allowed when OPEN', () => {
+test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows', () => {
   const repo = mkrepo('r-merged', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  const dash = join(tmp(), 'wt-dash');
+  g(repo, 'worktree', 'add', '-q', dash, '-b', 'tmpd');
+  g(repo, 'update-ref', 'refs/heads/-dash', 'tmpd'); // git refuses to create a dash branch by name; point HEAD at it
+  g(dash, 'symbolic-ref', 'HEAD', 'refs/heads/-dash');
   const shim = tmp('ghshim-'), argsLog = join(shim, 'args.log');
-  writeFileSync(join(shim, 'gh'), `#!/bin/sh\necho "$@" >> "${argsLog}"\necho "$GH_STATE"\n`, { mode: 0o755 });
-  const push = (state, cwd, command = 'git push') => {
+  writeFileSync(join(shim, 'gh'), `#!/bin/sh\necho "$@" >> "${argsLog}"\nprintf '%s' "$GH_JSON"\n`, { mode: 0o755 });
+  const pr = (...states) => JSON.stringify(states.map((state, i) => ({ number: i + 1, state, baseRefName: 'main', mergedAt: state === 'MERGED' ? '2026-11-01T00:00:00Z' : null })));
+  const push = (json, cwd, command = 'git push', env = {}) => {
     const r = spawnSync('node', [SCRIPT, 'git-guard'], {
       input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }),
-      env: { ...process.env, PATH: `${shim}:${process.env.PATH}`, GH_STATE: state },
+      env: { ...process.env, PATH: `${shim}:${process.env.PATH}`, GH_JSON: json, ...env },
       encoding: 'utf8'
     });
     assert.equal(r.status, 0);
     return r.stdout;
   };
-  const o = JSON.parse(push('MERGED', wt));
+  const out = push(pr('MERGED'), wt);
+  assert.match(readFileSync(argsLog, 'utf8'), /^pr list --head feat --state all --json number,state,baseRefName,mergedAt$/m);
+  const o = JSON.parse(out);
   assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.equal(o.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(o.hookSpecificOutput.permissionDecisionReason, /PR for feat is merged/);
-  assert.match(readFileSync(argsLog, 'utf8'), /^pr view feat --json state/m);
-  assert.equal(push('OPEN', wt), '');
-  assert.equal(push('MERGED', repo), '', 'main branch is never gh-checked');
+  assert.equal(push(pr('OPEN'), wt), '');
+  assert.equal(push(pr('MERGED', 'OPEN'), wt), '', 'a newer open PR on the same head allows');
+  assert.notEqual(push(pr('MERGED', 'CLOSED'), wt), '', 'merged plus closed, no open: denies (changed from allow)');
+  assert.equal(push('not json', wt), '', 'gh failure allows');
+  assert.equal(push(pr('MERGED'), repo), '', 'main branch is never gh-checked');
+  assert.equal(push(pr('MERGED'), wt, 'git push', { PATH: dirname(process.execPath) + ':/usr/bin:/bin' }), '', 'gh missing from PATH allows');
+  rmSync(argsLog, { force: true });
+  assert.equal(push(pr('MERGED'), dash), '', 'branch starting with - allows');
+  assert.equal(existsSync(argsLog), false, 'branch starting with - never spawns gh');
 });
 
 test('git-guard: git global options before the verb do not bypass the deny', () => {
@@ -86,15 +99,16 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };
   const o = JSON.parse(gg('git worktree add .worktrees/feat-a -b feat-a'));
   assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.match(o.hookSpecificOutput.additionalContext, /worktree feat-a has no claimed backlog item/);
+  assert.match(o.hookSpecificOutput.additionalContext, /worktree feat-a has no linked item\. If its PR will not merge in this session, run "node bin\/bank\.mjs backlog add \\"<title>\\" --kind <fix\|feat\|chore\|decision> --intent \\"<finish line>\\"" then "node bin\/bank\.mjs backlog claim <id>" from inside it\./);
+  assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /discuss|spec/);
   assert.equal(o.hookSpecificOutput.permissionDecision, undefined, 'reminder, not a deny');
-  assert.match(JSON.parse(gg('git worktree add ../somewhere -B feat-b')).hookSpecificOutput.additionalContext, /worktree feat-b has no claimed/);
+  assert.match(JSON.parse(gg('git worktree add ../somewhere -B feat-b')).hookSpecificOutput.additionalContext, /worktree feat-b has no linked item/);
   mkdirSync(bd, { recursive: true });
   writeFileSync(join(bd, 'feat-a.md'), '---\n---\n# feat a\n');
   writeFileSync(join(bd, 'feat-a.claim'), 'feat-a\n');
   assert.equal(gg('git worktree add .worktrees/feat-a -b feat-a'), '', 'open claim matching the branch silences it');
   writeFileSync(join(bd, 'feat-c.claim'), 'feat-c\n'); // done item leftover: no open feat-c.md
-  assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no claimed/);
+  assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no linked item/);
   assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
   assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
 });

@@ -1,6 +1,6 @@
 // Git guard run as a PreToolUse hook. Used by: bin/bank.mjs `git-guard` (hooks/hooks.json).
 import { execFileSync } from 'node:child_process';
-import { envMs } from '../infra/env.mjs';
+import { prsByHead } from '../infra/gh.mjs';
 import { project, gitMs } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { claimedBy } from '../entity/backlog.mjs';
@@ -46,8 +46,8 @@ function gitGuard(input) {
   if (verb('push\\b').test(cmd)) {
     const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
     if (branch && !['main', 'master', 'HEAD'].includes(branch)) {
-      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '-q', '.state'], envMs('BANK_GH_TIMEOUT_MS', 5000));
-      if (state === 'MERGED') {
+      const { ok, prs } = prsByHead(cwd, branch);
+      if (ok && prs.some(p => p.state === 'MERGED') && !prs.some(p => p.state === 'OPEN')) {
         return deny(`git-guard: PR for ${branch} is merged; branch a new one from updated main (git fetch && git worktree add .worktrees/<new> -b <new> origin/main).`);
       }
     }
@@ -64,7 +64,7 @@ function gitGuard(input) {
       const proj = project(cwd);
       if (proj) {
         const claimed = !!claimedBy(proj, wtBranch);
-        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no claimed backlog item. If it serves one, run "node bin/bank.mjs backlog claim <id>" from inside it; if it is a new topic whose Intent can state a checkable finish line, run "node bin/bank.mjs backlog add <fix|feat|discuss|spec|chore> \"<title>\" --intent \"<finish line>\"" first.`);
+        if (!claimed) say('PreToolUse', `bank: worktree ${wtBranch} has no linked item. If its PR will not merge in this session, run "node bin/bank.mjs backlog add \\"<title>\\" --kind <fix|feat|chore|decision> --intent \\"<finish line>\\"" then "node bin/bank.mjs backlog claim <id>" from inside it.`);
       }
     }
   }
