@@ -204,7 +204,7 @@ test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 
 test('readyRuns: ready runs oldest first with their project; failed, running, reviewed and none give nothing', () => {
   const c = tmp(), now = Date.now();
   assert.deepEqual(readyRuns(c, now), []);
-  assert.equal(READY_CAP, 3);
+  assert.equal(READY_CAP, 5);
   mkrun(c, '20261108-100000-b', { project: 'my-b', status: { state: 'ready', at: now } });
   mkrun(c, '20261107-100000-a', { project: 'a', status: { state: 'ready', at: now } });
   mkrun(c, '20261106-100000-f', { project: 'f', status: { state: 'failed', at: now } });

@@ -236,15 +236,15 @@ test('chain: the lock is taken again between runs (second takeLock true after re
 
 test('chain with the real gate: stops at the cap mid-way; a cooling project is skipped; hyphenated names run', async () => {
   reset();
-  for (const p of ['a-1', 'b-2', 'c-3', 'd-4', 'e-5']) for (let i = 0; i < 5; i++) put(bank, `work/${p}/log/2025-0${'abcde'.indexOf(p[0]) + 1}-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
+  for (const p of ['a-1', 'b-2', 'c-3', 'd-4', 'e-5', 'f-6']) for (let i = 0; i < 5; i++) put(bank, `work/${p}/log/2025-0${'abcdef'.indexOf(p[0]) + 1}-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
   mkready('old', 'b-2', 'failed'); // b-2 in cooldown
   assert.ok(takeLock(cache));
   const ran = [];
   const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; }; // a real run holds the logs it curates
   const gateImpl = o => gate({ ...o, which: () => true, env, ping: async () => true });
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
-  assert.deepEqual(ran, ['a-1', 'c-3', 'd-4']);
-  assert.equal(READY_CAP, 3);
+  assert.deepEqual(ran, ['a-1', 'c-3', 'd-4', 'e-5', 'f-6']); // READY_CAP runs; the later qualifying project (demo) waits
+  assert.equal(READY_CAP, 5);
   reset(); rmSync(join(bank, 'work'), { recursive: true, force: true });
   for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 });

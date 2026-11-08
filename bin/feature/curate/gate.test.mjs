@@ -244,20 +244,20 @@ test('gate: logs held by the ready run do not count toward CURATE_AT -> below-th
 test('gate: READY_CAP ready runs refuse an explicit project that has enough logs outside them', async () => {
   fresh(); logsOn('d', five('01'));
   const now = Date.now(), c = tmp(), ping = spy();
-  ['a', 'b', 'c'].forEach((p, i) => readyRun(c, `r${i}`, p, now));
-  assert.deepEqual(await run('d', c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 3 });
+  Array.from({ length: READY_CAP }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c, `r${i}`, p, now));
+  assert.deepEqual(await run('d', c, { now, ping }), { ok: false, reason: 'unreviewed', ready: READY_CAP });
   assert.equal(ping.calls.length, 0);
 });
 
 test('gate (all projects): READY_CAP ready runs -> unreviewed with the count, ping not called; one fewer picks the next', async () => {
-  assert.equal(READY_CAP, 3);
+  assert.equal(READY_CAP, 5);
   fresh(); logsOn('d', five('01'));
   const now = Date.now(), c = tmp(), ping = spy();
-  ['a', 'b', 'c'].forEach((p, i) => readyRun(c, `r${i}`, p, now));
-  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 3 });
+  Array.from({ length: READY_CAP }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c, `r${i}`, p, now));
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: READY_CAP });
   assert.equal(ping.calls.length, 0);
   assert.equal(existsSync(join(c, 'bg.lock')), false);
-  const c2 = tmp(); ['a', 'b'].forEach((p, i) => readyRun(c2, `r${i}`, p, now));
+  const c2 = tmp(); Array.from({ length: READY_CAP - 1 }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c2, `r${i}`, p, now));
   assert.deepEqual(await any(c2, { now }), { ok: true, project: 'd' });
 });
 
