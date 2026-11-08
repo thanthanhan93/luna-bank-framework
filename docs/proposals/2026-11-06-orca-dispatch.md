@@ -48,6 +48,7 @@ Two later thinkers (sonnet, opus), given the goal and constraints but not this p
 
 One-shot brief at launch (`agent launch` in the task's worktree for implement tasks, plan and proposal; parallel-task worktrees are made with `git worktree add`, decision 4): short prompt pointing at files already on disk (item, proposal, rulings, plan task) plus a **mandated machine-readable final report line** (`REPORT:` with red evidence, the full-suite exit code, sha or path).
 No prose retelling of settled context.
+The launch pins `--surface terminal`.
 
 Git is the source of truth for results.
 Results return as **artifacts**: `Task <N>: done <sha>` appended to the plan (resume check unchanged), proposal/plan files, commits.
@@ -65,7 +66,7 @@ Curate stages (`curate-extractor`, `curate-writer`, `curate-drafter`) keep their
 
 The risk this proposal first flagged is now confirmed from code.
 `stub()` writes a stub for every non-child session (`adapters/opencode/bank.js:157-168`), so each Orca session of a curate run (one per batch, plus the writer and the drafter) would become input to the next `/curate`.
-`curate prep --skip-session` excludes exactly one session id (`bin/feature/curate/prep.mjs:38-58`).
+`curate prep --skip-session` excludes exactly one session id (`bin/feature/curate/prep.mjs:38-57`).
 The proposal's own revert rule therefore applies now.
 Rejected options and the flip: report Decision Q3 and "Rejected" below.
 
@@ -86,7 +87,7 @@ The skill creates parallel-task worktrees with `git worktree add` under `.worktr
 
 ### 5. Hooks, guards and session records on a dispatched session
 
-An Orca-launched opencode session is top-level (not a child session), so it gets the full session-start inject, the before/after-tool guards, git-guard, and a stub per turn end (legitimate curate input: implement work, carries `item:`).
+An Orca-launched opencode session is top-level (not a child session), so it gets the full session-start inject, the before/after-tool guards, git-guard, and a stub per turn end (legitimate curate input: implement work; carries `item:` when launched in the item worktree, a parallel task worktree does not claim, so its stubs carry none).
 It loses `subagent-start` (`tool-call-inject`) and the `agent_id`-keyed `tool-cap-warn` and `tool-cap-block`, plus `disallowedTools`.
 The brief carries the `tool-call-inject` budget text with the role's cap (implementer 60) and the write boundary.
 The hard cap stays lost, bounded by the card and `--timeout-ms`.
@@ -123,7 +124,6 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 - **Orchestration mailbox for result return**: artifact plus one screen read covers a single-coordinator loop; a mailbox adds state and the deepest Orca coupling without a coordination need.
 - **Report file at a fixed path**: adds an untracked file and a second contract; git already holds the truth.
-- **`--out` flag for curate prep**: unnecessary once production agents may write the bank run dir; revisit only if throwaway isolation becomes a recurring need.
 - **Edit the framework orchestrate and curate skills to dispatch via Orca**: puts Orca commands into the default path every user of the framework runs; the separate skill carries them instead.
 - **All calls, including review, to Orca**: review reports are judgment text the coordinator needs whole, and triage needs its context.
 - **`orchestration worker-start` / `worker_done` for the return path**: unproven for an opencode worker and couples to the supervised coordinator role (report Decision Q1).
@@ -138,13 +138,15 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 - **A dispatched agent overruns its budget or loops**: add a session marker read by the adapter (report Decision Q2).
 - **`gh` rate-limit or overlapping sync failures from per-session `backlog sync --bg`**: add a lock in `backlog-sync.mjs` (report Decision Q4).
 - **The Lumen gateway rejects or misattributes requests from the written `default` entry**: Orca dispatch needs a person to pick the ticket; if that blocks the use, fall back to subagents.
-- **The final screen line is truncated or scrolls away in the opencode TUI**: probe `worker-start`/`worker_done`, else a report file in the worktree.
+- **The final screen line is truncated or scrolls away in the opencode TUI, or `tui-idle` fires mid-turn**: probe `worker-start`/`worker_done`, else a report file in the worktree.
 - **Review calls regularly exceed ~10 minutes**: move review dispatch to Orca for card observability.
 
 ## Changes to ship (if approved)
 
-1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, task worktree does not claim, card comment command, removal order (`git worktree remove` after merge).
-2. After `bank setup` links the skill, before its first real use: one live smoke of the full cycle on a real backlog item.
+1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
+2. Before merge: one live smoke of the full cycle on a real backlog item.
+   The skill reaches `~/.claude/skills/` only via `bank setup` from the main checkout after merge, so the smoke loads it from the branch by a temporary symlink `~/.claude/skills/orca-dispatch -> <worktree>/agent-skills/orchestration/orca-dispatch` (and the opencode skills dir if opencode is the coordinator), removed after the smoke.
+   Merge and `bank setup` follow a passing smoke.
    First check that the bank plugin loads and its inject shows on turn 1 and a later turn of an Orca session.
    Then: proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree.
    The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs without the picker.
