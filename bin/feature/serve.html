@@ -1835,25 +1835,33 @@ function checkCard(c) {
 
 function contextCard(x, onChange) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
-  badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
-  head.append(el('div', 'Session context (main session; subagents: bank context --subagent)', 'dash-card-label'), badges);
+  const offN = x.off.length + x.subagent.off.length;
+  badges.append(hbadge(`${offN} off`, offN ? 'warn' : ''));
+  head.append(el('div', 'Session context (main session)', 'dash-card-label'), badges);
   card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
   let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
-  for (const n of x.switchable) {
-    const off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
-    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', n);
-    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
+  const swRow = (n, off, group, chars) => { // one switch row; group picks the file the click writes
+    const row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
+    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
+    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}${group === 'subagent' ? '&group=subagent' : ''}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
     const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
-    row.append(t, info, el('div', fmt(x.chars[n]), 'sw-chars')); card.append(row);
+    row.append(t, info, el('div', fmt(chars), 'sw-chars')); card.append(row);
+  };
+  for (const n of x.switchable) {
+    const off = x.off.includes(n);
+    swRow(n, off, 'main', x.chars[n]);
     if (off) saved += x.chars[n]; else total += x.chars[n];
   }
   for (const [n, label, sub] of [['globalRules', 'global rules', 'no switch: loaded from ~/.claude/rules/bank'], ['globalSkills', 'global skills', 'no switch: descriptions linked into ~/.claude/skills'], ['glossary', 'glossary', 'no switch'], ['protocol', 'protocol', 'no switch']]) {
     const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', label, 'sw-name'), el('div', sub, 'sw-sub'));
     row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
   }
+  const subHead = el('div', 'Subagents', 'sw-name'); subHead.style.marginTop = '12px';
+  card.append(subHead, el('div', 'What a subagent gets at start: project rules, then project skills. Works, index, glossary and protocol never go to subagents.', 'hnote'));
+  for (const n of x.subagent.switchable) swRow(n, x.subagent.off.includes(n), 'subagent', x.subagent.chars[n]);
   const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
   l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
-  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'));
+  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
   card.append(foot);
   return card;
 }

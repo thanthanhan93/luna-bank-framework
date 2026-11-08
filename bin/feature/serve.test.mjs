@@ -311,6 +311,48 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   } finally { srv.kill(); }
 });
 
+test('serve: /api/context group=subagent reads and writes context-off-subagent, rejects works', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+    const subFile = join(bank, '.cache/context-off-subagent');
+
+    let x = await (await fetch(`${base}/api/context`)).json();
+    assert.ok(x.subagent);
+    assert.deepEqual(x.subagent.switchable, ['rules', 'skills']);
+    assert.deepEqual(x.subagent.off, []);
+    assert.equal(x.subagent.chars.rules, x.chars.rules);
+    assert.equal(x.subagent.chars.skills, x.chars.skills);
+
+    x = await (await post('name=skills&set=off&group=subagent')).json();
+    assert.deepEqual(x.subagent.off, ['skills']);
+    assert.deepEqual(x.off, []);
+    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+    assert.ok(!existsSync(join(bank, '.cache/context-off'))); // a subagent write leaves the main file alone
+
+    x = await (await post('name=rules&set=off')).json();
+    assert.deepEqual(x.off, ['rules']);
+    assert.deepEqual(x.subagent.off, ['skills']); // a main write leaves the subagent file alone
+
+    assert.equal((await post('name=works&set=off&group=subagent')).status, 400);
+    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+    assert.equal((await post('name=skills&set=on&group=nope')).status, 400);
+
+    const cli = spawnSync('node', [BANK_CLI, 'context', 'status'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+    assert.match(cli.stdout, /subagent off: skills; on: rules/); // the CLI reads what the UI wrote
+  } finally { srv.kill(); }
+});
+
+test('serve.html: subagent switch label is current', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /subagents: bank context --subagent/);
+  assert.match(html, /group=subagent/);
+});
+
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');

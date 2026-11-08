@@ -12,7 +12,7 @@ import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlo
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
-import { SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
@@ -97,7 +97,8 @@ async function checkView() {
 async function contextState() {
   const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);
   const chars = { rules: z.rules, works: z.works, index: z.index, skills: z.skills };
-  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), chars, shared, scope };
+  const subagent = { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)), chars: { rules: chars.rules, skills: chars.skills } }; // the subagent group loads the same rules and skills text
+  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent, chars, shared, scope };
 }
 
 function restore(id, p) {
@@ -136,9 +137,9 @@ const server = createServer(async (req, res) => {
       case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
-        const n = q('name');
-        if (!SWITCHABLE.includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
-        setOff(BANK, [n], q('set') === 'off');
+        const n = q('name'), group = q('group') ?? 'main';
+        if (!['main', 'subagent'].includes(group) || !(group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE).includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
+        setOff(BANK, [n], q('set') === 'off', group);
         return send(200, JSON.stringify(await contextState()), 'application/json');
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
