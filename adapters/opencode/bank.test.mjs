@@ -339,7 +339,9 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // The adapter emits only deny (no ask kind): a stale ask reply degrades to no verdict.
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
-const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+const a = process.argv.slice(2);
+if (a[0] === 'curate') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
+const input = readFileSync(0, 'utf8');
 if (a[0] === 'guard') {
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
@@ -361,7 +363,7 @@ if (a[0] === 'guard') {
 `;
 
 // Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
-async function stubPlugin() {
+async function stubPlugin(get) {
   const root = t();
   mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
@@ -369,15 +371,16 @@ async function stubPlugin() {
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
   const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, hooks, calls, emit };
+  const curates = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  return { tools, perms, hooks, calls, curates, emit };
 }
-async function withMode(mode, fn) {
+async function withMode(mode, fn, get) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = mode; process.env.STUB_LOG = join(t(), 'log');
-  try { return await fn(await stubPlugin()); }
+  try { return await fn(await stubPlugin(get)); }
   finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 }
 const exec = (p, tool, input, sid = REC_SID) => p.tools['execute.before']({ tool, sessionID: sid, input });
@@ -693,4 +696,28 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
+});
+
+// Background curate trigger: the context miss branch spawns detached `curate --bg --quiet` once per main session (own Set, like subStarted).
+const ctxOnce = (p, sid) => p.hooks.context({ sessionID: sid, system: [] });
+const curatesAfter = async (p, n) => { for (let i = 0; i < 200 && p.curates().length < n; i++) await new Promise(f => setTimeout(f, 25)); await new Promise(f => setTimeout(f, 150)); return p.curates(); };
+
+test('context hook spawns curate --bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', () => withMode('allow', async p => {
+  await ctxOnce(p, 'ses_bg1'); await ctxOnce(p, 'ses_bg1');
+  await ctxOnce(p, 'ses_child_bg');
+  await ctxOnce(p, 'ses_bg2');
+  const c = await curatesAfter(p, 2);
+  assert.equal(c.length, 2);
+  assert.deepEqual(c.map(x => x.a), [['curate', '--bg', '--quiet'], ['curate', '--bg', '--quiet']]);
+  assert.equal(realpathSync(c[0].cwd), realpathSync(repo));
+}));
+
+test('context hook spawns curate --bg --quiet once when the first session lookup fails and the second succeeds', async () => {
+  let fail = true;
+  await withMode('allow', async p => {
+    await ctxOnce(p, 'ses_bgf'); await ctxOnce(p, 'ses_bgf'); // lookup fails, then not
+    fail = false; await ctxOnce(p, 'ses_bgf'); await ctxOnce(p, 'ses_bgf');
+    await ctxOnce(p, 'ses_bgsentinel');
+    assert.equal((await curatesAfter(p, 2)).length, 2);
+  }, async () => { if (fail) throw new Error('down'); return { location: { directory: repo } }; });
 });
