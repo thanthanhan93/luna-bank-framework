@@ -84,7 +84,7 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(w.status, 0); assert.equal(w.stdout, '');
 });
 
-test('rules and works split: rules carry rules only, works carry claimed item, nudge, list, recent', () => {
+test('rules and works split: rules carry rules only, works carry claimed item, nudge, list; no recent logs', () => {
   const bank = tmp(), repo = mkrepo('p1'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
@@ -98,8 +98,9 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   const w = run(bank, repo, 'context', 'works').stdout;
   assert.equal(w.split('# Bank works').length, 2); assert.match(w, /BACKLOG_ITEM/);
   assert.match(w, /\d+ session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
-  const [c, n, l, r] = ['Claimed by this branch', 'session logs not curated', 'Backlog (', 'Recent session logs'].map(s => w.indexOf(s));
-  assert.ok(c >= 0 && c < n && n < l && l < r, `order ${[c, n, l, r]}`);
+  assert.doesNotMatch(w, /Recent session logs/);
+  const [c, n, l] = ['Claimed by this branch', 'session logs not curated', 'Backlog ('].map(s => w.indexOf(s));
+  assert.ok(c >= 0 && c < n && n < l, `order ${[c, n, l]}`);
 });
 
 test('works: backlog list shows each item\'s Intent on its own line, clipped; no line for an empty Intent; backlog list CLI stays one line per item', () => {
@@ -125,13 +126,12 @@ test('works: nudge counts non-noise stubs only', () => {
   assert.match(run(bank, repo, 'context', 'works').stdout, /0 session logs not curated, 1 stubs → user can run \/curate/);
 });
 
-test('works: non-git cwd prints the recent line only, exit 0', () => {
+test('works: non-git cwd prints nothing, exit 0', () => {
   const bank = tmp(), day = new Date().toISOString().slice(0, 10);
   put(bank, 'work/wp/backlog/item.md', '# ITEM\n');
   put(bank, 'work/wp/log/2026-03-02-a.md', 'x'); put(bank, 'work/wp/log/2026-02-01-b.md', 'x'); put(bank, `work/wp/log/${day}-0900-recent.md`, 'x');
   const r = run(bank, tmp(), 'context', 'works');
-  assert.equal(r.status, 0); assert.match(r.stdout, /^Recent session logs \(/m); assert.match(r.stdout, /# Bank works/);
-  assert.doesNotMatch(r.stdout, /Backlog \(/); assert.doesNotMatch(r.stdout, /session logs not curated/); assert.doesNotMatch(r.stdout, /Claimed by this branch/);
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
 });
 
 test('index: skips invalid_at, includes global + project only', () => {
@@ -492,7 +492,7 @@ test('context rules loads all rules', () => {
   assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
   assert.equal(w.status, 0);
-  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb', 'Recent session logs (']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
+  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
   assert.doesNotMatch(w.stdout, /RULE-|not loaded/);
 });
 

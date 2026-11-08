@@ -10,7 +10,7 @@ import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
-import { logs, recentLine } from '../entity/log-list.mjs';
+import { logs } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
@@ -56,7 +56,7 @@ function worktreeLines(proj, all, wts, me, out) {
   }
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, recent line. Falsy proj: the recent line only.
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: prints nothing.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -81,9 +81,8 @@ export function worksOutput(proj) {
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
   if (list) parts.push(list);
-  try { parts.push(recentLine()); } catch {}
   const b = parts.filter(Boolean).join('\n\n');
-  return b ? `# Bank works: open backlog items and recent sessions of this project\n\n${b}\n` : '';
+  return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';
 }
 
 // Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.
