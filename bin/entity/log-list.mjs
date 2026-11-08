@@ -6,7 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { ageText } from '../infra/time.mjs';
+import { ageText, day, clock } from '../infra/time.mjs';
 import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
@@ -51,8 +51,6 @@ export function recentData(days) {
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.openMs - a.openMs || b.f.localeCompare(a.f)) }));
 }
-const z = n => String(n).padStart(2, '0');
-const day = d => `${z(d.getMonth() + 1)}-${z(d.getDate())}`, clock = d => `${z(d.getHours())}:${z(d.getMinutes())}`;
 // One log: `<MM-DD HH:MM> -> <close time | curated, no close time | open <age since last edit>>  <slug>`, then its backlog item's Intent. Local times.
 function logLines(proj, e, now) {
   const o = new Date(e.openMs), c = e.closedMs ? new Date(e.closedMs) : null;
