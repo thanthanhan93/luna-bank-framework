@@ -9,3 +9,4 @@ blocked-by: [02-score-options.md]
 
 Which scored options does the user take into backlog items, in what order, and which combine into one redesign of `orchestrate` and `auto-mode`?
 HITL: only the user resolves this ticket.
+Item: pick-pstack-redesign-options (`Parent: chore-pstack-gap-import-proposal`).
