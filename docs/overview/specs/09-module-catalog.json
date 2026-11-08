@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "e6c91600393eac84c28f13d03f6525a925bf8d4f"
+      "revision": "122209f16c56ba5e9e336bbf74076e119023c9d9"
     },
     "legend": {
       "entries": {
@@ -55,12 +55,31 @@
       ]
     },
     {
+      "id": "bin_feature_backlog_sync_mjs",
+      "type": "backend",
+      "label": "backlog-sync.mjs",
+      "sublabel": "Backlog sync: the only caller of…",
+      "pos": [
+        40,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/backlog-sync.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_backlog_mjs",
       "type": "backend",
       "label": "backlog.mjs",
       "sublabel": "backlogCmd: the backlog…",
       "pos": [
-        40,
+        266,
         154
       ],
       "size": [
@@ -79,7 +98,7 @@
       "label": "check.mjs",
       "sublabel": "Bank lint (bank check):…",
       "pos": [
-        266,
+        492,
         154
       ],
       "size": [
@@ -98,7 +117,7 @@
       "label": "context-check.mjs",
       "sublabel": "Context-size check run as a hook…",
       "pos": [
-        492,
+        718,
         154
       ],
       "size": [
@@ -117,7 +136,7 @@
       "label": "context.mjs",
       "sublabel": "Session-start context output…",
       "pos": [
-        718,
+        944,
         154
       ],
       "size": [
@@ -136,8 +155,8 @@
       "label": "git-guard.mjs",
       "sublabel": "Git guard run as a PreToolUse hook",
       "pos": [
-        944,
-        154
+        40,
+        204
       ],
       "size": [
         214,
@@ -155,7 +174,7 @@
       "label": "guard-check.mjs",
       "sublabel": "Guard check decision: match…",
       "pos": [
-        40,
+        266,
         204
       ],
       "size": [
@@ -174,7 +193,7 @@
       "label": "guard-dispatch.mjs",
       "sublabel": "Guard dispatcher: runs the guards…",
       "pos": [
-        266,
+        492,
         204
       ],
       "size": [
@@ -193,7 +212,7 @@
       "label": "guard-limits.mjs",
       "sublabel": "Guard dispatcher limits:…",
       "pos": [
-        492,
+        718,
         204
       ],
       "size": [
@@ -212,7 +231,7 @@
       "label": "guard-list.mjs",
       "sublabel": "Guard list: prints one row per…",
       "pos": [
-        718,
+        944,
         204
       ],
       "size": [
@@ -231,8 +250,8 @@
       "label": "guard-reply.mjs",
       "sublabel": "Reply composer: turns the fires of…",
       "pos": [
-        944,
-        204
+        40,
+        254
       ],
       "size": [
         214,
@@ -250,7 +269,7 @@
       "label": "guard-show.mjs",
       "sublabel": "Guard show: prints the full block…",
       "pos": [
-        40,
+        266,
         254
       ],
       "size": [
@@ -269,7 +288,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        266,
+        492,
         254
       ],
       "size": [
@@ -288,7 +307,7 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        492,
+        718,
         254
       ],
       "size": [
@@ -307,7 +326,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        718,
+        944,
         254
       ],
       "size": [
@@ -326,8 +345,8 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        944,
-        254
+        40,
+        304
       ],
       "size": [
         214,
@@ -345,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -872,32 +891,13 @@
       ]
     },
     {
-      "id": "bin_entity_handoff_mjs",
-      "type": "cloud",
-      "label": "handoff.mjs",
-      "sublabel": "owns handoff doc path…",
-      "pos": [
-        944,
-        690
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/entity/handoff.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_entity_layers_mjs",
       "type": "cloud",
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        40,
-        740
+        944,
+        690
       ],
       "size": [
         214,
@@ -915,7 +915,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        266,
+        40,
         740
       ],
       "size": [
@@ -934,7 +934,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        492,
+        266,
         740
       ],
       "size": [
@@ -953,7 +953,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        718,
+        492,
         740
       ],
       "size": [
@@ -972,7 +972,7 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        944,
+        718,
         740
       ],
       "size": [
@@ -991,8 +991,8 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        40,
-        790
+        944,
+        740
       ],
       "size": [
         214,
@@ -1010,7 +1010,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        266,
+        40,
         790
       ],
       "size": [
@@ -1029,7 +1029,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        492,
+        266,
         790
       ],
       "size": [
@@ -1048,7 +1048,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        718,
+        492,
         790
       ],
       "size": [
@@ -1067,7 +1067,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        944,
+        718,
         790
       ],
       "size": [
@@ -1138,13 +1138,32 @@
       ]
     },
     {
+      "id": "bin_infra_gh_mjs",
+      "type": "security",
+      "label": "gh.mjs",
+      "sublabel": "Infra: the one owner of spawning…",
+      "pos": [
+        718,
+        890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/gh.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_git_mjs",
       "type": "security",
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        718,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1162,7 +1181,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        40,
+        266,
         940
       ],
       "size": [
@@ -1181,7 +1200,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        266,
+        492,
         940
       ],
       "size": [
@@ -1200,7 +1219,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1219,8 +1238,8 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1238,7 +1257,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1322,6 +1341,7 @@
       "kind": "region",
       "label": "feature/ - use cases (each bank command)",
       "wraps": [
+        "bin_feature_backlog_sync_mjs",
         "bin_feature_backlog_mjs",
         "bin_feature_check_mjs",
         "bin_feature_context_check_mjs",
@@ -1392,7 +1412,6 @@
         "bin_entity_guard_signal_mjs",
         "bin_entity_guard_view_mjs",
         "bin_entity_guard_mjs",
-        "bin_entity_handoff_mjs",
         "bin_entity_layers_mjs",
         "bin_entity_ledger_mjs",
         "bin_entity_log_list_mjs",
@@ -1413,6 +1432,7 @@
         "bin_infra_env_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",
+        "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
         "bin_infra_roots_mjs",

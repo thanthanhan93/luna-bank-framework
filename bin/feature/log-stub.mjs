@@ -227,7 +227,7 @@ function stubRun(h, proj, cwdDir) {
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
   const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
-  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br), snip), body: stubBody(S), sig });
+  const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br)), body: stubBody(S), sig });
   const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
   // Every run rewrites the stub. `curated:` survives only while the content (everything below the frontmatter) is unchanged.
   const prevCurated = prev && prev.body === stubContent ? prev.fm?.curated : '';

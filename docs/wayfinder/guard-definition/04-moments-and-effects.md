@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 4
-assignee:
 blocked-by: [01-guard-conditions, 03-opencode-before-tool-block]
 ---
 # Moments and effects

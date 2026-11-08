@@ -8,6 +8,7 @@ Một proposal ghi quyết định: có đưa tầng dispatch của orchestrate 
 
 ## Notes
 
+- Item: chore-orca-dispatch-wayfinder-map
 - Domain: vận hành agent của luna. Orca là công cụ cá nhân: framework code không được phụ thuộc Orca CLI, orchestrate giữ nguyên quy ước `.worktrees/`; worktree của agent Orca để Orca tự chọn vị trí.
 - Agent Orca dispatch dùng opencode làm agent CLI (không phải claude) - user order 2026-11-06; mọi spike và dispatch sau này chạy `--agent opencode`.
 - Đọc `agent-skills/orchestrate/SKILL.md` và `agent-skills/curate/` trước khi làm ticket; lệnh Orca theo skill `orca-cli`.

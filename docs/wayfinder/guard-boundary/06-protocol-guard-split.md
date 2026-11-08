@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 6
-assignee: than.an
 blocked-by: [03-effect-properties]
 ---
 # Protocol guard.md split

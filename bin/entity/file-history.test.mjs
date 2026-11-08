@@ -93,6 +93,7 @@ const whyBank = () => {
   put(bank, L('0906-z.md'), 'Done:\n- w (backlog item-a)\n');
   put(bank, L('0904-stub-aaaa0005.md'), 'session: s5\nbacklog: Only title\n');
   put(bank, L('0907-stub-aaaa0006.md'), `session: s6\nbacklog: T - ${'x'.repeat(150)}\n`);
+  put(bank, L('0910-stub-aaaa0008.md'), 'session: s8\nitem: item-a\nuser:\n- L1: ignored\n');
   put(bank, L('0908-stub-aaaa0007.md'), 'session: s7\nuser:\n- L1: falls through\n');
   put(bank, L('0909-q.md'), 'session: s7\nDone:\n- y (backlog item-gone)\n');
   return bank;
@@ -108,6 +109,7 @@ test('whyOf: stub backlog intent, else paired log tag item intent, else first us
   assert.equal(why(bank, 's5', 'aaaa0005'), 'Only title');
   assert.equal(why(bank, 's6', 'aaaa0006').length, 100);
   assert.equal(why(bank, 's7', 'aaaa0007'), 'falls through');
+  assert.equal(why(bank, 's8', 'aaaa0008'), 'from the item');
 });
 
 test('fileScore: modified +2, narrow session +2 (<=3) or +1 (<=8)', () => {

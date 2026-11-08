@@ -1,8 +1,6 @@
 ---
 label: wayfinder:task
-status: out-of-scope
 priority: 1
-assignee: main
 blocked-by: []
 ---
 # Does our critic inflate findings

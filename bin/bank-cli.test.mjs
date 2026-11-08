@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add|claim|release|rename|drop|done [--project p] | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [rules|works|index|skills ...] | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p] | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
@@ -35,6 +35,16 @@ test('bank.mjs unknown or missing command prints exact USAGE to stderr and exits
     assert.equal(r.stdout, '');
     assert.equal(r.stderr, EXPECTED_USAGE);
   }
+});
+
+test('backlog sync --bg without a bank fails open: exit 0, no output; other backlog verbs still exit 2', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  const r = runT(missing, 'backlog', 'sync', '--bg');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, '');
+  assert.equal(runT(missing, 'backlog', 'list', '--project', 'p').status, 2);
+  assert.equal(runT(missing, 'backlog', 'sync', '--project', 'p').status, 2);
 });
 
 test('bank.mjs NO_BANK exit codes and byte-identical output per command', () => {
@@ -95,7 +105,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const blBad = run(b, repo, 'backlog', 'invalid-verb');
   assert.equal(blBad.status, 2);
-  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|rename|drop> [args]; add: bank backlog add <fix|feat|discuss|spec|chore> "<title>"\n');
+  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|rename|drop|sync> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]\n');
 
   const syncBad = run(b, repo, 'sync', '--msg');
   assert.equal(syncBad.status, 1);

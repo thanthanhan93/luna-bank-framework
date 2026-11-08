@@ -53,7 +53,9 @@ export function stubFiles(content) {
   return { modified, read: entries('files read'), omitted };
 }
 export const stubBranch = content => content.match(/^branch:[ \t]*(.*)$/m)?.[1].trim() ?? '';
-// `backlog: <title> - <intent>` -> { title, intent } split at the first ` - `; null without the line.
+// `item: <id>` -> id; '' without the line.
+export const stubItem = content => content.match(/^item:[ \t]*(\S+)/m)?.[1] ?? '';
+// Legacy stubs: `backlog: <title> - <intent>` -> { title, intent } split at the first ` - `; null without the line.
 export function stubBacklog(content) {
   const v = content.match(/^backlog:[ \t]*(.*)$/m)?.[1];
   if (v === undefined) return null;
@@ -107,9 +109,8 @@ export function renderFiles(modified, read, snip) {
 // Rendering: a section is `<name>:` plus its lines, empty when there are none.
 export const stubSec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
 export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${S.filesText ?? ''}`;
-export const INTENT_MAX = 300;
-// `backlog:` line for the item a session's branch claims ({ title, intent } or null): one line, intent cut at INTENT_MAX; snip(text, n) clips and redacts. '' without an item.
-export const backlogLine = (item, snip) => item ? `backlog: ${snip(item.title, 120)}${item.intent ? ` - ${snip(item.intent, INTENT_MAX)}` : ''}\n` : '';
+// `item: <id>` line for the item a session's branch claims ({ id } or null); the id is a validated slug. '' without an item.
+export const backlogLine = item => item ? `item: ${item.id}\n` : '';
 // Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch, backlog}; backlog = a pre-rendered backlogLine() or ''; body and sig are pre-rendered.
 export const stubText = ({ event, wrote, sid, transcript, cwd, branch, backlog = '', body, sig }) => {
   const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';

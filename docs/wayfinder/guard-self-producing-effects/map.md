@@ -1,6 +1,5 @@
 ---
 label: wayfinder:map
-status: open
 ---
 # Map: guard self-producing effects
 
@@ -21,7 +20,7 @@ An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md`
 - Evidence: PR 271 (`tool-call-cap-guard-1105`), PR 272 (`pull-main-bank-guard-1105`: "path-less `fix`, result `ran`, fix stdout as a message, opencode after-tool route"); current owners: `bin/entity/guard-effects.mjs` (`PATHS`, `DISABLED_EFFECTS`), proposal `docs/proposals/2026-11-06-guard-boundary-and-effect-model.md` Section 5.
 - Prior maps: `docs/wayfinder/guard-definition/`, `docs/wayfinder/guard-boundary/` (both closed).
 - Skills to consult: `grilling` and `domain-modeling` on every grilling ticket; `editing-agent-files` before proposal text about `protocol/`.
-- Tracker: local markdown, this folder; `blocked-by`, `assignee`, `priority` in frontmatter; the frontier is picked by `priority` among open, unblocked, unassigned tickets.
+- Tracker: local markdown, this folder; `blocked-by` and `priority` in frontmatter; the frontier is picked by `priority` among open, unblocked tickets.
 
 ## Decisions so far
 

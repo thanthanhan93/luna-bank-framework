@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 2
-assignee: than.an
 blocked-by: [01-guard-capability-inventory]
 ---
 # Guard boundary

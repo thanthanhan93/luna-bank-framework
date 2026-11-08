@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 4
-assignee: than.an
 blocked-by: [02-guard-boundary]
 ---
 # Tool-cap ownership

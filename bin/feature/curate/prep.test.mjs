@@ -47,9 +47,9 @@ test('prep: unit whose extract sections slice blank routes to noise (signals-les
   assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
 });
 
-test('prep: signal-less stub with files and backlog: lines is noise, its sliced text is empty', () => {
+test('prep: signal-less stub with files and item: lines is noise, its sliced text is empty', () => {
   const b = mkbank(), L = 'work/p/log/', S = '2026-01-01-0100-stub-files123.md';
-  put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: files123\ntranscript: /tmp/x.jsonl\ncwd: /w\nbranch: b\nbacklog: T - an intent\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nfiles modified:\n- /r/a.ts t1 L3\nfiles read:\n- /r/b.ts\n\nCurator: triage\n');
+  put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: files123\ntranscript: /tmp/x.jsonl\ncwd: /w\nbranch: b\nitem: t-item\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nfiles modified:\n- /r/a.ts t1 L3\nfiles read:\n- /r/b.ts\n\nCurator: triage\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units, []); assert.deepEqual(u.noise, [S]);
