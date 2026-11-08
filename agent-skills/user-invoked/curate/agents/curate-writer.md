@@ -34,7 +34,7 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
    - A claim whose topic matches a skip line in `decisions=` is weighed in the judgment: a past `thin` with no new anchor stays a skip; fresh evidence can overturn it. Never auto-skip on a past skip line alone.
    - Then write every group's keep/skip decision to `out=` (full Step 4 schema, every claim id in exactly one entry) before any note Write.
 3. Write only the `new`/`updated` entries of `out=` into the bank, each target once, never `rm`'d: `new` creates `knowledge/<target>.md`; `updated` edits the existing note in place, only changed lines. Before the Write, check `summary` is at most 80 chars and `source` is not a log path. Frontmatter and body per the Note format slice: `source` comes from the Fact line's own `(source: …)` (a repo path, commit or user quote), never the log path itself (a log is disposable, not re-checkable); `summary` one line of at most 80 chars; body short, dense, one fact per line.
-4. The manifest at `out=` (written in Step 2; JSON array, one entry per target group, status `new|updated|skip`, no prose, no code fence), then reply exactly: `wrote <out>`.
+4. Finish the manifest at `out=` (written in Step 2; JSON array, one entry per target group, status `new|updated|skip`, no prose, no code fence): set each written note's final status, then reply exactly: `wrote <out>`.
 ```json
 [
   {"target": "<scope>/<slug>", "status": "new", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>"},
