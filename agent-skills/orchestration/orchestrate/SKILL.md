@@ -23,7 +23,7 @@ Questions, research, comparisons, check/decide, brainstorm, grill, `decision` it
 
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
-Set `model` on every Agent call; band S/M/L/XL and model refs: `pick-model` skill.
+Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill.
 
 ## Loop per request
 
