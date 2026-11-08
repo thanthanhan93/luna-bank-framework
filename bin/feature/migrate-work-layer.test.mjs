@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, chmodSync } from 'node:fs';
+import { readdirSync, statSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, chmodSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { tmp, mkbank, run, put, g, mkrepo, mkEnv, runEnv, bin, BASE } from '../testkit.mjs';
 import { realOrSelf } from '../infra/fs.mjs';
 import { today } from '../infra/time.mjs';
+import { parse } from '../infra/frontmatter.mjs';
+import { linkText } from '../entity/backlog.mjs';
 import * as mig from './migrate-work-layer.mjs';
 const kindFromPrefix = id => mig.kindFromPrefix(id);
 
@@ -310,4 +313,113 @@ test('default --wayfinder is this repo docs/wayfinder: exit 0, five section head
   const heads = r.stdout.match(/^## (\S+) \(\d+\)$/gm).map(h => h.replace(/ \(\d+\)$/, ''));
   assert.deepEqual(heads, [...SECTIONS, 'item-edits'].map(s => `## ${s}`));
   assert.equal(g(REAL, 'status', '--porcelain', 'docs/wayfinder').trim(), '');
+});
+
+// Task 6: --apply. Fixture banks only; the dry-run and apply both go through run() (child process, MEMORY_BANK = fixture).
+const full = root => readdirSync(root, { recursive: true }).map(String).filter(f => !f.startsWith('.git')).sort().map(f => { const p = join(root, f), s = statSync(p); return `${f}:${s.mtimeMs}:${s.isFile() ? createHash('sha1').update(readFileSync(p)).digest('hex') : 'dir'}`; });
+const HERMES = 'orient ünï\n';
+const richBank = () => {
+  const { repos, common } = reposWith('px', 'feat-s');
+  const b = mkbank();
+  put(b, 'work/p/backlog/fix-a.md', '# T fix-a\n\nHandoff:\n');
+  for (const id of ['feat-b', 'chore-c', 'discuss-d', 'spec-e']) put(b, `work/p/backlog/${id}.md`, `# T ${id}\n`);
+  put(b, 'work/p/backlog/real-parent.md', '# P\n');
+  put(b, 'work/p/backlog/feat-child.md', '# C\r\n\r\nSlice: real-parent\r\n- [ ] Slice: x\r\n');
+  put(b, 'work/p/backlog/feat-pathslice.md', '# S\n\nSlice: docs/x.md\n');
+  put(b, `work/p/backlog/done/old-${today()}.md`, '# Old\n\nHandoff: work/p/handoff/gone.md\n');
+  put(b, 'work/p/log/2026-11-01-0100-a.md', 'log\n');
+  put(b, 'work/cds-morpheus/handoff/master.md', 'folded text\n---\nmore\n');
+  put(b, 'work/cds-morpheus/backlog/spec-cds-3730-v2-reps-estimate.md', '# S\n\n- [ ] t\n\nHandoff: work/cds-morpheus/handoff/master.md\n');
+  put(b, 'work/luna-bank-framework/handoff/main.md', 'dropped\n');
+  put(b, 'work/luna-bank-framework/handoff/fix-paths-inject-routes-1106.md', 'dropped too\n');
+  put(b, 'work/hermes-agent/handoff/main.md', HERMES);
+  claim(b, 'px', 'a', 'feat-s\n', '2026-11-01T00:00:00Z');
+  claim(b, 'px', 'b', 'gone-branch\n');
+  claim(b, 'px', 'c', `feat-s\ncheckout: ${common}\nlinked: 2026-11-02T00:00:00.000Z\n`);
+  return { b, repos, common };
+};
+const mig6 = (b, repos, ...extra) => run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--map-project', 'p', '--repos', repos, ...extra);
+
+test('dry-run writes nothing: full-bank snapshot and repo snapshot identical', () => {
+  const { b, repos } = richBank();
+  const before = full(b), repoBefore = g(REAL, 'status', '--porcelain');
+  const r = mig6(b, repos);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.split('\n')[0], 'migrate-work-layer: dry-run, nothing written');
+  assert.deepEqual(full(b), before);
+  assert.equal(g(REAL, 'status', '--porcelain'), repoBefore);
+});
+
+test('--apply on the fixture bank writes only what the plan lists, then a second apply writes nothing', () => {
+  const { b, repos, common } = richBank();
+  const keep = ['work/p/backlog/spec-e.md', `work/p/backlog/done/old-${today()}.md`, 'work/p/log/2026-11-01-0100-a.md', 'work/px/backlog/b.claim', 'work/px/backlog/c.claim'];
+  const kept = Object.fromEntries(keep.map(k => [k, slurp(b, k)]));
+  const r = mig6(b, repos, '--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.split('\n')[0], 'migrate-work-layer: apply');
+  const fixA = slurp(b, 'work/p/backlog/fix-a.md');
+  assert.ok(fixA.includes('kind: fix') && !fixA.includes('Handoff:'), fixA);
+  assert.equal(slurp(b, 'work/p/backlog/feat-pathslice.md'), '---\nkind: feat\n---\n# S\n\nSlice: docs/x.md\n');
+  assert.ok(slurp(b, 'work/p/backlog/discuss-d.md').includes('kind: decision'));
+  for (const k of keep) assert.equal(slurp(b, k), kept[k], k);
+  assert.equal(slurp(b, 'work/p/backlog/feat-child.md'), '---\r\nkind: feat\r\n---\r\n# C\r\n\r\nParent: real-parent\r\n- [ ] Slice: x\r\n');
+  const spec = slurp(b, 'work/cds-morpheus/backlog/spec-cds-3730-v2-reps-estimate.md');
+  assert.ok(spec.includes('## Notes\n\nfolded text\n---\nmore\n') && !spec.includes('Handoff:'), spec);
+  for (const gone of ['work/cds-morpheus/handoff/master.md', 'work/luna-bank-framework/handoff/main.md', 'work/luna-bank-framework/handoff/fix-paths-inject-routes-1106.md', 'work/hermes-agent/handoff/main.md']) assert.ok(!existsSync(join(b, gone)), gone);
+  assert.equal(slurp(b, `work/hermes-agent/docs/${today()}-project-orientation-design.md`), HERMES);
+  const co = r.stdout.match(/^- px\/a: feat-s -> checkout (\S+), linked/m)[1];
+  assert.equal(realOrSelf(co), common);
+  assert.equal(slurp(b, 'work/px/backlog/a.claim'), linkText('feat-s', co, '2026-11-01T00:00:00.000Z'));
+  assert.match(r.stdout, /^written: \d+ files$/m);
+  const after = full(b);
+  const r2 = mig6(b, repos, '--apply');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(r2.stdout, /^written: 0 files$/m);
+  assert.deepEqual(full(b), after);
+});
+
+test('rewriteItem edge rows', () => {
+  const rw = mig.rewriteItem;
+  assert.equal(rw('# T\n\n## Notes\n\nold\n', { notes: ['new\n'] }), '# T\n\n## Notes\n\nold\n\nnew\n');
+  assert.equal(rw('# T\n\n## Notes\n\nold\n\n## Other\n\nx\n', { notes: ['new'] }), '# T\n\n## Notes\n\nold\n\nnew\n\n## Other\n\nx\n');
+  assert.equal(rw('# T\n', { notes: ['n'] }), '# T\n\n## Notes\n\nn\n');
+  assert.equal(rw('', { kind: 'fix' }), '---\nkind: fix\n---\n');
+  assert.equal(rw('# T\n', { kind: 'chore' }), '---\nkind: chore\n---\n# T\n');
+  assert.equal(rw('---\nkind: "feat"\n---\n# T\n', { kind: 'fix' }), '---\nkind: "feat"\n---\n# T\n');
+  assert.equal(rw('---\r\ntitle: t\r\n---\r\n# T\r\nHandoff: x\r\n', { kind: 'feat', stripHandoff: true }), '---\r\ntitle: t\r\nkind: feat\r\n---\r\n# T\r\n');
+  assert.equal(rw('# T\n\n- [ ] a\nHandoff: p.md\n', { stripHandoff: true }), '# T\n\n- [ ] a\n');
+  assert.equal(rw('# T\n\n- [ ] see Handoff: foo\n', { stripHandoff: true }), '# T\n\n- [ ] see Handoff: foo\n');
+  assert.equal(rw('# T\nHandoff: a\n- [ ] t\n', { stripHandoff: true }), '# T\n- [ ] t\n');
+  // Slice -> Parent: id value renamed, path value kept (option off), Todo text untouched, CRLF kept
+  assert.equal(rw('# T\n\nSlice: real-parent\n- [ ] Slice: x\n', { parent: true }), '# T\n\nParent: real-parent\n- [ ] Slice: x\n');
+  assert.equal(rw('# T\n\nSlice: docs/x.md\n', {}), '# T\n\nSlice: docs/x.md\n');
+  assert.equal(rw('# T\r\nSlice: a-b\r\n', { parent: true }), '# T\r\nParent: a-b\r\n');
+  assert.equal(rw('# Đổi tên\n', { notes: ['ünï'] }), '# Đổi tên\n\n## Notes\n\nünï\n');
+  const out = rw('---\ntitle: t\n---\n# T\n', { kind: 'feat', notes: ['a\n---\n---\nb\n'] });
+  assert.equal(parse(out).fm.kind, 'feat');
+  assert.ok(out.endsWith('## Notes\n\na\n---\n---\nb\n'), out);
+});
+
+test('a failed write is reported, run continues, exit 1', () => {
+  const b = mkbank();
+  put(b, 'work/p/backlog/fix-a.md', '# A\n');
+  put(b, 'work/p/backlog/fix-blocked.md', '# B\n');
+  mkdirSync(join(b, 'work/p/backlog/fix-blocked.md.migrate-tmp'));
+  put(b, 'work/cds-morpheus/handoff/master.md', 'folded\n');
+  const specRel = 'work/cds-morpheus/backlog/spec-cds-3730-v2-reps-estimate.md', specText = '# S\n\nHandoff: work/cds-morpheus/handoff/master.md\n';
+  put(b, specRel, specText);
+  mkdirSync(join(b, specRel + '.migrate-tmp'));
+  put(b, 'work/hermes-agent/handoff/main.md', HERMES);
+  put(b, 'work/hermes-agent/docs', 'i am a file');
+  const r = mig6(b, tmp(), '--apply');
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(join(b, 'work/p/backlog/fix-blocked.md')), r.stderr);
+  assert.ok(r.stderr.includes(join(b, specRel)), r.stderr);
+  assert.ok(r.stderr.includes(join(b, 'work/hermes-agent/docs')), r.stderr);
+  assert.match(r.stdout, /^errors: /m);
+  assert.ok(slurp(b, 'work/p/backlog/fix-a.md').includes('kind: fix'));
+  assert.equal(slurp(b, 'work/p/backlog/fix-blocked.md'), '# B\n');
+  assert.equal(slurp(b, specRel), specText);
+  assert.equal(slurp(b, 'work/cds-morpheus/handoff/master.md'), 'folded\n');
+  assert.equal(slurp(b, 'work/hermes-agent/handoff/main.md'), HERMES);
 });

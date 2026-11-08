@@ -1,14 +1,14 @@
-// Work-layer migration (slice 6): pure-read planMigration(), formatReport() dry-run text, migrateMain() flags; one-off, cold. Used by: bin/cmd/migrate-work-layer.mjs
-import { join } from 'node:path';
+// Work-layer migration (slice 6): pure-read planMigration(), formatReport() dry-run text, write-only applyPlan() behind --apply, migrateMain() flags; one-off, cold. Used by: bin/cmd/migrate-work-layer.mjs
+import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirs, mds } from '../infra/fs.mjs';
-import { parse } from '../infra/frontmatter.mjs';
+import { parse, setFm } from '../infra/frontmatter.mjs';
 import { project, git, worktrees } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { KINDS, items, itemPath, isOpen, doneChecker, okId, bdir, claimPath, linkOf } from '../entity/backlog.mjs';
+import { KINDS, items, itemPath, isOpen, doneChecker, okId, bdir, claimPath, linkOf, linkText } from '../entity/backlog.mjs';
 
 const USAGE = 'usage: bank migrate-work-layer [--apply] [--repos <dir>] [--wayfinder <dir>] [--map-project <p>]';
 const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
@@ -187,6 +187,68 @@ export function formatReport(plan, { apply = false } = {}) {
   ];
 }
 
+// Inserts one doc under `## Notes` (heading added at the end when absent), separated by one blank line; works on LF lines.
+function addNotes(lines, doc) {
+  const d = doc.replace(/\r\n/g, '\n').trimEnd().split('\n'), i = lines.indexOf('## Notes');
+  if (i < 0) {
+    const head = [...lines]; while (head.length && head.at(-1) === '') head.pop();
+    return [...head, ...(head.length ? [''] : []), '## Notes', '', ...d, ''];
+  }
+  let end = lines.findIndex((l, j) => j > i && l.startsWith('## ')); if (end < 0) end = lines.length;
+  let k = end; while (k > i + 1 && lines[k - 1] === '') k--;
+  return [...lines.slice(0, k), '', ...d, ...(end < lines.length ? ['', ...lines.slice(end)] : [''])];
+}
+
+// Pure. Edits one item text: `Handoff:` lines out, first `Slice:` line to `Parent:` (parent), docs under `## Notes`, `kind:` via setFm when none is valid. CRLF in, CRLF out.
+export function rewriteItem(text, { kind = '', stripHandoff = false, parent = false, notes = [] } = {}) {
+  const crlf = text.includes('\r\n');
+  let lines = text.replace(/\r\n/g, '\n').split('\n');
+  if (stripHandoff) lines = lines.filter(l => !HANDOFF_LINE.test(l));
+  const si = parent ? lines.findIndex(l => SLICE_LINE.test(l)) : -1;
+  if (si >= 0) lines[si] = lines[si].replace(/^Slice:/, 'Parent:');
+  for (const doc of notes) lines = addNotes(lines, doc);
+  let out = lines.join('\n');
+  if (kind && !KINDS.includes(parse(out).fm?.kind)) out = setFm(out, { kind });
+  return crlf ? out.replace(/\n/g, '\r\n') : out;
+}
+
+// Write-only (seam Plan): item edits, link rewrites, handoff docs, in that order. Failures go to `errors` as `<path>: <message>`; the run continues.
+export function applyPlan(plan) {
+  const written = [], errors = [];
+  const attempt = (path, fn) => { try { fn(); return true; } catch (e) { errors.push(`${path}: ${e.message}`); return false; } };
+  const atomic = (path, text) => {
+    if (existsSync(path) && readFileSync(path, 'utf8') === text) return;
+    const tmp = `${path}.migrate-tmp`;
+    try { writeFileSync(tmp, text); renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
+    written.push(path);
+  };
+  const folded = new Set();
+  for (const e of plan.itemEdits) {
+    const path = itemPath(e.proj, e.id);
+    attempt(path, () => {
+      const docs = e.notes.map(d => readFileSync(join(BANK, d), 'utf8'));
+      atomic(path, rewriteItem(readFileSync(path, 'utf8'), { kind: e.kind, stripHandoff: e.stripHandoff, parent: e.sliceToParent, notes: docs }));
+      for (const d of e.notes) folded.add(d);
+    });
+  }
+  for (const l of plan.linkBackfill) { const path = claimPath(l.proj, l.id); attempt(path, () => atomic(path, linkText(l.branch, l.checkout, l.linked))); }
+  for (const a of plan.handoffActions) {
+    const src = join(BANK, a.doc);
+    if (a.action === 'fold') { if (folded.has(a.doc)) attempt(src, () => { unlinkSync(src); written.push(src); }); }
+    else if (a.action === 'drop') attempt(src, () => { unlinkSync(src); written.push(src); });
+    else {
+      const dest = join(BANK, a.dest);
+      attempt(dest, () => {
+        const text = readFileSync(src);
+        if (existsSync(dest)) { if (!readFileSync(dest).equals(text)) throw new Error('exists, not overwritten'); }
+        else { mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, text, { flag: 'wx' }); written.push(dest); }
+        unlinkSync(src); written.push(src);
+      });
+    }
+  }
+  return { written, errors };
+}
+
 function parseFlags(args) {
   const o = { apply: false, repos: process.env.BANK_REPOS_DIR || join(homedir(), 'workspace'), wayfinder: join(ROOT, 'docs', 'wayfinder'), mapProject: '' };
   const val = { '--repos': 'repos', '--wayfinder': 'wayfinder', '--map-project': 'mapProject' };
@@ -204,6 +266,10 @@ export async function migrateMain(args) {
   const o = parseFlags(args);
   if (!o) { console.error(USAGE); return 2; }
   const plan = planMigration({ repos: o.repos, wayfinder: o.wayfinder, mapProject: o.mapProject });
+  const res = o.apply ? applyPlan(plan) : { written: [], errors: [] };
   for (const l of formatReport(plan, { apply: o.apply })) console.log(l);
-  return 0;
+  if (!o.apply) return 0;
+  console.log(`written: ${res.written.length} files`);
+  if (res.errors.length) { console.log(`errors: ${res.errors.join('; ')}`); for (const e of res.errors) console.error(e); }
+  return res.errors.length ? 1 : 0;
 }
