@@ -9,6 +9,7 @@ import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
+import { CLIS } from '../entity/guard.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
 
@@ -148,7 +149,7 @@ function switchMain(sub, args) {
 // `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, then cap rules, one stderr warning.
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
-  if (!args.includes('--cli') || !['claude', 'opencode', 'pi'].includes(cli)) { console.error('usage: bank context subagent --cli <claude|opencode|pi>'); return 0; }
+  if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
     const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent');
@@ -161,7 +162,7 @@ function subagentMain(args) {
       console.error(`bank: subagent context over ${OUT_MAX} chars; dropped skills${text === rules ? '' : ', capped rules'}`);
     }
     process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
-  } catch (e) { console.log(`bank: context subagent failed: ${clip(e.message)}`); }
+  } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(e.message)}`); } // claude: stdout must stay empty or JSON
   return 0;
 }
 

@@ -21,7 +21,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic link (`.claim`) per branch; `backlog list\|add\|claim\|release\|drop\|done\|rename\|sync` | yes | yes |
-| `context off\|on\|status` | switch SessionStart output blocks on or off; `bank ui` shows live switches | CLI | CLI |
+| `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
 | `context-check` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
