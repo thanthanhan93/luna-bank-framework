@@ -56,7 +56,7 @@ This proposal owns the tables, finish lines and sizes below.
 |-|-|-|-|-|-|-|
 | Stall give-up rule | `skills/poteto-mode/playbooks/orchestrate.md:22` | fix recorded miss | `agent-skills/orchestration/delegate-to-subagent/SKILL.md:15` (time box only) | seen (Luna miss) | adopt | S |
 | Missing or INCONCLUSIVE result is a gap, not a pass | `skills/swarm/SKILL.md:37` | extend owner | `delegate-to-subagent/SKILL.md` "Using the report" | claimed | adapt (one line) | S |
-| `git patch-id` verdict matches pushed head | `shipping.md:5-9` (report) | extend owner; `orchestrate/SKILL.md:54` merges `origin/main` after review at `:52` | `/Users/than.an/bank/skills/global/ready-to-merge-claim/SKILL.md` | seen | adapt (one line) | S |
+| `git patch-id` verdict matches pushed head | `shipping.md:5-9` (report) | extend owner; `orchestrate/SKILL.md:55` merges `origin/main` after review at `:52` | `/Users/than.an/bank/skills/global/ready-to-merge-claim/SKILL.md` | seen | adapt (one line) | S |
 | Plan linter `check-plan.mjs` | `skills/poteto-mode/scripts/check-plan.mjs` | adds capability | hand check `orchestrate/SKILL.md:37` | seen | park: no recorded miss | M |
 | Different-family verifier | `orchestrate.md:13` | add | `orchestrate/SKILL.md:52` | claimed | park: 84% substitution decides if it has value | S |
 | Auto-mode decision log TSV | `show-me-your-work` | add | `agent-skills/orchestration/auto-mode/SKILL.md` | seen | park: no witness | M |
@@ -155,12 +155,12 @@ pstack principle mapping (merged from two thinkers; 10 of 24 bodies read, rest f
 
 Round 3, user verbatim: "Tôi muốn lấy ý tưởng, redesign hoặc mở rộng Luna từ pstack, không chỉ sửa nhỏ" and "các ý tưởng reject hay park đều đáng xem xét, tôi muốn mở rộng proposal để có nhiều option".
 Translation: take ideas, redesign or extend Luna from pstack, not only small fixes; the rejected and parked ideas are worth considering; widen the proposal to many options.
-This section lists every big idea, including the ones rejected or parked above, ranked by goal fit.
+This section ranks every big idea by goal fit, including the ones rejected or parked above; smaller ideas folded into an option or not ranked are listed under "Not ranked" with the reason.
 The user picks which become backlog items (wayfinder map `docs/wayfinder/pstack-redesign/map.md`, ticket "Pick which options become backlog items").
 
 Sources:
 - pstack pieces read in full this round: `docs/wayfinder/pstack-redesign/research/01-fanout-skills.md`, `docs/wayfinder/pstack-redesign/research/02-playbooks-principles.md`.
-- Scores: two `thinker` agents (sonnet, opus), each briefed with the user's goal and the rubric below, not with a recommendation; disagreements stay visible.
+- Scores: two `thinker` agents (sonnet, opus), each briefed with the user's goal and the rubric below, not with a recommendation; disagreements stay visible. Per-goal scores: `docs/wayfinder/pstack-redesign/research/03-thinker-scores.md`.
 - Every score is judgement; nothing is measured. The trial column exists to measure.
 
 ### Rubric
@@ -179,7 +179,7 @@ Earlier verdict: the verdict this proposal gave before this round (`-` = not ass
 
 | # | Option | sonnet | opus | sum | size | earlier verdict |
 |-|-|-|-|-|-|-|
-| R5 | Lessons become checks (`correct` ladder) | 11 | 12 | 23 | L | park (M1 kept enforcer column only) |
+| R5 | Lessons become checks (`correct` ladder) | 11 | 12 | 23 | L | adapt (enforcer column only); drafter outcome parked |
 | R4 | Unattended-run contract: exit predicate, keep-or-revert, decision log | 10 | 10 | 20 | M-L | reject / park |
 | R20 | Hillclimb a Luna metric | 11 | 9 | 20 | M | reject / park |
 | R8 | Three-valued verdict, a missing proof is a gap | 12 | 7 | 19 | S | O2 one line |
@@ -206,7 +206,7 @@ Both thinkers have R5, R4, R20, R2 and R10 in their top 8.
 Disagreements, kept visible:
 - **R8:** sonnet ranks it first (no token cost, closes the silent-pass path); opus scores it 7 because O2 already covers the one-line form.
 - **R9:** opus 9, citing witnessed false review findings; sonnet 5 because docs reviews rarely get a repro step today.
-- **R7:** opus ranks it 7th over higher sums: the smaller-change tie-break in `agent-skills/orchestration/auto-mode/SKILL.md:28` is a fresh recorded miss (this proposal parked every big idea through it); sonnet 4, because arena fits artifact drafts, not approach choice.
+- **R7:** opus scores it 6 but still puts it in its top 8 by judgement: the smaller-change tie-break in `agent-skills/orchestration/auto-mode/SKILL.md:28` is a fresh recorded miss (this proposal parked every big idea through it); sonnet 4, because arena fits artifact drafts, not approach choice.
 
 ### Three redesign tracks
 
@@ -226,7 +226,7 @@ Each track can start with its cheapest trial; the options inside it stand alone 
 - Cross-family verifier: open while the cause of the 84% model substitution is unknown; the verifier role holds without it.
 
 **Track C: measured loops** (R4, R20, R10; candidates R1, R7).
-- Today: auto-mode's Done section stops after more than 3 fix calls (`auto-mode/SKILL.md:53`) and keeps no per-step log; `eval/run.mjs` has `--repeat` (`:19`) and `eval/curate-roles/cases.mjs` holds 15 cases, but no skill change is gated on them (`docs/map.md:18`).
+- Today: auto-mode's Done section stops after more than 3 fix calls (`auto-mode/SKILL.md:53`) and keeps no per-step log; `eval/run.mjs` has `--repeat` (`:19`) and `eval/curate-roles/cases.mjs` holds 13 cases, but no skill change is gated on them (`docs/map.md:18`).
 - Change: an unattended run states a checkable exit predicate, keeps or reverts each step by it, and appends a decision row (ts, phase, decision, why, evidence pointer, result) audited against the transcript at the end; a skill or prompt change passes a repeated, blinded eval before merge; one Luna metric (curate drafter wrong rejections, 19 of 69 per the 2026-11-02 report; or search hit rate) is hill-climbed as the first user of the loop.
 - Larger variants: playbooks per task type inside `orchestrate` (R1; one router, not a second owner), arena for option choice (R7).
 - Collides with: `eval/run.mjs` allows no `Agent` tool and kills runs at 180000 ms (`:116`), so orchestration cases need a new harness.
@@ -238,7 +238,7 @@ Witnesses marked UNVERIFIED come from a thinker's log grep, not re-opened.
 
 - **R5 Lessons become checks.** Situation: drafter outputs rule, skill or skip only (`curate-drafter.md:36`). Fit: no npm deps; both runtimes (guards run through hooks and adapters). Trial: classify the 26 global rules by "a machine can check it", then write `check.mjs` plus a fire and a pass fixture from the witness of the top 3. Kill: fewer than 3 rules checkable.
 - **R4 Unattended-run contract.** Situation: no per-step log; the review overrun of 6 bursts against a 2-round cap (cost audit `:90-95`). Fit: Claude Code background runs; opencode loop support UNVERIFIED. Trial: one auto-mode run on a fixture goal with a failing test as predicate and a decision log, then a script compares rows with the transcript. Kill: zero unlogged decisions and the log adds nothing the final report missed.
-- **R20 Hillclimb a Luna metric.** Situation: 28% drafter wrong rejections; `eval/search.mjs`, `eval/curate-roles/` exist. Fit: reuses harnesses. Trial: 5 attempts on one drafter prompt over the 15 curate-roles cases with `--repeat 3`, logging each in a decision table. Kill: no accepted change beats the run-to-run spread.
+- **R20 Hillclimb a Luna metric.** Situation: 28% drafter wrong rejections; `eval/search.mjs`, `eval/curate-roles/` exist. Fit: reuses harnesses. Trial: 5 attempts on one drafter prompt over the 13 curate-roles cases with `--repeat 3`, logging each in a decision table. Kill: no accepted change beats the run-to-run spread.
 - **R8 Three-valued verdict.** Situation: no INCONCLUSIVE anywhere. Fit: prose in `delegate-to-subagent` and `reviewer.md`. Trial: read 20 past subagent reports and count missing-proof items carried into a decision. Kill: 0.
 - **R2 Independent verifier keyed by patch-id.** Situation: review before the step-6 merge (`orchestrate/SKILL.md:52,55`). Fit: git only. Trial: compare `git patch-id --stable` at the reviewed sha with the merged head for the last 20 PRs (reconstruct the reviewed sha from plan `done` lines where recorded). Kill: differs on 0 of 20.
 - **R10 Blinded eval gate.** Situation: `docs/map.md:18` "no automated check" for skills. Fit: needs `claude` CLI; opencode not applicable. Trial: revert one past fixed protocol bug and run `node eval/run.mjs --repeat 3` on the touched cases, old vs new text. Kill: old and new pass at the same rate.
@@ -258,6 +258,17 @@ Witnesses marked UNVERIFIED come from a thinker's log grep, not re-opened.
 - **R15 Reflect in-session.** Situation: none found. Fit: second owner beside `/curate`. Trial: run on 2 already-curated transcripts. Kill: its lessons are a subset of curate's.
 - **R18 Fail-closed external writes.** Situation: `bank sync` once committed another session's staged files (log `2026-11-02-0528-guard-engine-plan.md`, UNVERIFIED content). Fit: preflight in `sync`. Trial: a preflight warning for staged paths not written by this session, for 2 weeks. Kill: never fires.
 - **R19 Help router.** Situation: none. Trial: 5 "how do I" questions. Kill: `find-skills` answers all 5.
+
+### Not ranked
+
+Earlier rejected or parked ideas that are not separate options, with where each went; any can be promoted to an option on the user's word.
+- **Plan linter `check-plan.mjs`:** a check on plan files; folded into R5 (a plan rule becomes a lint) and R1 (playbook plans). Earlier parked for "no recorded miss", the rule this round drops.
+- **`recall`:** episodic recall; owned by backlog item `feat-episodic-recall-by-time-and-by-file` (PR 329), so not a second option here.
+- **Blast-radius ladder, benchmark-checklist:** verification steps; folded into R2 (verifier checklist) and R20 (noise floor, repeated runs).
+- **`bootstrap.ts`, `setup-pstack` model roles:** Bun installer and model roles; `pick-model` owns bands, no design idea beyond it.
+- **`ketchup`, `teach`:** read-only catch-up and explainer; no Luna situation found; candidates for R19's trial.
+- **`automate-me`:** mines transcripts into a personal mode skill; the curate pipeline owns this, see R15.
+- **Principles Subtract Before You Add, Foundational Thinking, Model the Domain, Type System Discipline, Experience First:** code-design principles; rows for the P1 index (R17), each kept only with an enforcer per Track A.
 
 ### Reversal conditions (redesign)
 

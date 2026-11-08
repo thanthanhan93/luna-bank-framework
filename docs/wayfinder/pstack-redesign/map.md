@@ -17,6 +17,7 @@ The user picks which options become backlog items; nothing is built on this map.
 - Research: [fan-out, prose and automation skills](research/01-fanout-skills.md), [playbooks, router, principle bodies](research/02-playbooks-principles.md); earlier reports in bank `work/luna-bank-framework/docs/2026-11-08-pstack-analysis-report.md`.
 - Skills to consult: `redesign`, `grilling`, `domain-modeling`; `present-decisions` rule for option tables.
 - Tracker: local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter.
+- Frontier is picked by `priority` (1 = first), not file number.
 - Item: chore-pstack-gap-import-proposal
 
 ## Decisions so far
