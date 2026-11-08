@@ -225,3 +225,89 @@ test('git runs only in the project repo', () => {
   assert.ok(cwds.length > 0);
   for (const c of cwds) { assert.ok(realpathSync(c).startsWith(realpathSync(repos)), c); assert.ok(!realpathSync(c).startsWith(realpathSync(b)), c); }
 });
+
+// Wayfinder fixtures: a topic dir holds map.md plus ticket files (and a tickets/ subdir).
+const REAL = process.cwd();
+const wfBank = () => {
+  const b = mkbank();
+  put(b, 'work/p/backlog/real-item.md', '# Real\n');
+  put(b, `work/p/backlog/done/old-item-${today()}.md`, '# Old\n');
+  return b;
+};
+const wfPut = (wf, rel, text) => { mkdirSync(dirname(join(wf, rel)), { recursive: true }); writeFileSync(join(wf, rel), text); };
+const wfRun = (b, wf) => run(b, tmp(), 'migrate-work-layer', '--wayfinder', wf, '--map-project', 'p', '--repos', tmp());
+const RES = '# T\n\n## Resolution (closed 2026-11-06)\n\ndone\n';
+
+test('map-item-missing and ticket-resolution-added on fixture maps', () => {
+  const b = wfBank(), wf = tmp();
+  wfPut(wf, 'ok-open/map.md', '# M\n\n- Item: real-item\n');
+  wfPut(wf, 'ok-open/02-a.md', '---\nstatus: resolved\n---\n# T\n');
+  wfPut(wf, 'ok-open/03-b.md', '---\nstatus: open\n---\n# T\n');
+  wfPut(wf, 'ok-done/map.md', '# M\n\n- Item: old-item\n');
+  wfPut(wf, 'no-item/map.md', '# M\n\nno bullets\n');
+  wfPut(wf, 'ghost/map.md', '# M\n\n- Backlog item: `feat-ghost-item` (branch x)\n\n## Out of scope\n\n- [x](06-x.md)\n\n## Other\n');
+  wfPut(wf, 'ghost/01-r.md', RES);
+  wfPut(wf, 'ghost/04-routing.md', '# T\n');
+  wfPut(wf, 'ghost/05-draft.md', '# T\n');
+  wfPut(wf, 'ghost/06-x.md', '# T\n');
+  wfPut(wf, 'gone/map.md', '# M\n\n- Item: missing-one\n');
+  wfPut(wf, 'gone/tickets/07-t.md', RES);
+  const before = snap(wf);
+  const r = wfRun(b, wf);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r.stdout, 'map-item-missing'), [
+    '- ghost: item feat-ghost-item not in open or done backlog (item feat-ghost-item)',
+    '- gone: item missing-one not in open or done backlog (item missing-one)',
+    '- no-item: no Item line (item -)',
+  ]);
+  assert.deepEqual(lines(r.stdout, 'ticket-resolution-added'), [
+    '- ghost/04-routing.md: needs user decision',
+    '- ghost/05-draft.md: needs user decision',
+    '- ok-open/02-a.md: needs Resolution (status resolved, no ## Resolution)',
+  ]);
+  assert.deepEqual(snap(wf), before);
+});
+
+test('map parsing edge rows', () => {
+  const b = wfBank(), wf = tmp();
+  wfPut(wf, 'crlf/map.md', '---\r\ntitle: m\r\n---\r\n# M\r\n- Item: real-item\r\n');
+  wfPut(wf, 'crlf/01-c.md', '---\r\nstatus: closed\r\n---\r\n# T\r\n');
+  wfPut(wf, 'ticks/map.md', '# M\n- Item: `real-item`\n- Item: real-item trailing\n');
+  wfPut(wf, 'empty/map.md', '');
+  wfPut(wf, 'bản-đồ/map.md', '# Đổi\n- Item: old-item\n');
+  wfPut(wf, 'bản-đồ/01-bare.md', 'no frontmatter\n');
+  wfPut(wf, 'bản-đồ/02-res.md', '---\nstatus: superseded\n---\n# T\n\n## Resolution\n');
+  wfPut(wf, 'nomap/01-x.md', '# T\n');
+  const r = wfRun(b, wf);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r.stdout, 'map-item-missing'), ['- empty: no Item line (item -)', '- ticks: no Item line (item -)']);
+  assert.deepEqual(lines(r.stdout, 'ticket-resolution-added'), ['- crlf/01-c.md: needs Resolution (status closed, no ## Resolution)']);
+  const r2 = wfRun(b, join(tmp(), 'missing'));
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(bodies(r2.stdout)['map-item-missing'], 'none');
+  assert.equal(bodies(r2.stdout)['ticket-resolution-added'], 'none');
+});
+
+test('legacy and missing Item cases on a fixture wayfinder dir (no text of the real maps pinned)', () => {
+  const b = wfBank(), wf = tmp();
+  wfPut(wf, 'reserved-shape/map.md', '# M\n\n- Backlog item: `feat-extract-graph-on-worktree-create` (branch x)\n');
+  wfPut(wf, 'reserved-shape/04-routing.md', '# T\n');
+  wfPut(wf, 'reserved-shape/05-draft.md', '# T\n');
+  const wfBefore = snap(wf), bankBefore = snap(b);
+  const r = wfRun(b, wf);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r.stdout, 'map-item-missing'), ['- reserved-shape: item feat-extract-graph-on-worktree-create not in open or done backlog (item feat-extract-graph-on-worktree-create)']);
+  assert.deepEqual(lines(r.stdout, 'ticket-resolution-added'), ['- reserved-shape/04-routing.md: needs user decision', '- reserved-shape/05-draft.md: needs user decision']);
+  assert.deepEqual(snap(wf), wfBefore);
+  assert.deepEqual(snap(b), bankBefore);
+});
+
+test('default --wayfinder is this repo docs/wayfinder: exit 0, five section headers', () => {
+  const b = mkbank();
+  mkdirSync(join(b, 'work/p/backlog'), { recursive: true });
+  const r = run(b, tmp(), 'migrate-work-layer', '--map-project', 'p', '--repos', tmp());
+  assert.equal(r.status, 0, r.stderr);
+  const heads = r.stdout.match(/^## (\S+) \(\d+\)$/gm).map(h => h.replace(/ \(\d+\)$/, ''));
+  assert.deepEqual(heads, [...SECTIONS, 'item-edits'].map(s => `## ${s}`));
+  assert.equal(g(REAL, 'status', '--porcelain', 'docs/wayfinder').trim(), '');
+});

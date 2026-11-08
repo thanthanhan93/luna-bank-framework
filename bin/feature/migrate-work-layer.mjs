@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirs, mds } from '../infra/fs.mjs';
+import { parse } from '../infra/frontmatter.mjs';
 import { project, git, worktrees } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
@@ -73,7 +74,47 @@ function planLinks(plan, repos) {
   plan.linkUnresolved.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
 }
 
-// Read-only. Fills kindNeeded, itemEdits, handoffActions, handoffUnmapped, linkBackfill, linkUnresolved; Task 5 fills the rest.
+// Map item lines (owner: bank rule wayfinder-maps-in-repo-docs): plain `- Item: <id>`, else the legacy `- Backlog item: \`<id>\``.
+const ITEM_LINE = /^- Item: ([a-z0-9-]+)$/;
+const LEGACY_ITEM_LINE = /^- Backlog item: `([a-z0-9-]+)`/;
+const RESOLVED = new Set(['closed', 'resolved', 'superseded']);
+const hasResolution = text => textLines(text).some(l => l.startsWith('## Resolution'));
+
+// Text of the `## Out of scope` section: from that heading to the next `## ` heading.
+function outOfScope(text) {
+  const out = []; let on = false;
+  for (const l of textLines(text)) {
+    if (l.startsWith('## ')) on = l.startsWith('## Out of scope');
+    else if (on) out.push(l);
+  }
+  return out.join('\n');
+}
+
+// Wayfinder maps (read-only): fills mapItemMissing and ticketNeeds from `<wayfinder>/<topic>/map.md` and its tickets.
+function planMaps(plan, wayfinder, mapProject) {
+  const done = doneChecker(mapProject);
+  for (const topic of dirs(wayfinder).sort()) {
+    const dir = join(wayfinder, topic);
+    if (!existsSync(join(dir, 'map.md'))) continue;
+    const mapText = readText(join(dir, 'map.md')), ls = textLines(mapText);
+    const id = (ls.map(l => ITEM_LINE.exec(l)).find(Boolean) || ls.map(l => LEGACY_ITEM_LINE.exec(l)).find(Boolean) || [])[1];
+    let missing = false;
+    if (!id) { plan.mapItemMissing.push({ map: topic, item: '-', reason: 'no Item line' }); missing = true; }
+    else if (!isOpen(mapProject, id) && !done(id)) { plan.mapItemMissing.push({ map: topic, item: id, reason: `item ${id} not in open or done backlog` }); missing = true; }
+    const skip = outOfScope(mapText);
+    const tickets = [...mds(dir).filter(f => f !== 'map.md').map(f => [f, join(dir, f)]), ...mds(join(dir, 'tickets')).map(f => [f, join(dir, 'tickets', f)])];
+    for (const [name, file] of tickets) {
+      const text = readText(file), status = parse(text).fm?.status;
+      if (hasResolution(text)) continue;
+      if (RESOLVED.has(status)) plan.ticketNeeds.push({ ticket: `${topic}/${name}`, need: 'resolution', status });
+      else if (missing && !skip.includes(`](${name})`)) plan.ticketNeeds.push({ ticket: `${topic}/${name}`, need: 'user decision' });
+    }
+  }
+  plan.mapItemMissing.sort((a, b) => byKey(a.map, b.map));
+  plan.ticketNeeds.sort((a, b) => byKey(a.ticket, b.ticket));
+}
+
+// Read-only. Fills every Plan field.
 export function planMigration({ repos, wayfinder, mapProject } = {}) {
   const plan = emptyPlan();
   plan.projects = dirs(join(BANK, 'work')).filter(isProjectName);
@@ -117,6 +158,7 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
   plan.handoffUnmapped.sort((a, b) => byKey(a.key, b.key));
   plan.handoffActions.sort((a, b) => byKey(a.doc, b.doc));
   planLinks(plan, repos);
+  planMaps(plan, wayfinder, mapProject);
   return plan;
 }
 
@@ -138,8 +180,8 @@ export function formatReport(plan, { apply = false } = {}) {
     `plan: done items carrying Handoff: ${plan.doneWithHandoff || 0}, left untouched (user to confirm)`,
     ...section('kind-needed', plan.kindNeeded.map(k => `- ${k.proj}/${k.id}: kind needed, proposed none (pick one of ${KINDS.join('|')})`)),
     ...section('handoff-unmapped', plan.handoffUnmapped.map(h => `- ${h.key}: ${h.reason}`)),
-    ...section('map-item-missing', []),
-    ...section('ticket-resolution-added', []),
+    ...section('map-item-missing', plan.mapItemMissing.map(m => `- ${m.map}: ${m.reason} (item ${m.item})`)),
+    ...section('ticket-resolution-added', plan.ticketNeeds.map(t => t.need === 'resolution' ? `- ${t.ticket}: needs Resolution (status ${t.status}, no ## Resolution)` : `- ${t.ticket}: needs user decision`)),
     ...section('link-backfill', [...plan.linkBackfill.map(l => `- ${l.proj}/${l.id}: ${l.branch} -> checkout ${l.checkout}, linked ${l.linked}`), ...plan.linkUnresolved.map(l => `- ${l.proj}/${l.id}: unresolved: ${l.reason}`)]),
     ...section('item-edits', plan.itemEdits.map(editLine)),
   ];
