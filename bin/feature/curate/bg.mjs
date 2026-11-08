@@ -7,7 +7,7 @@ import { project as cwdProject } from '../../infra/git.mjs';
 import { envMs } from '../../infra/env.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
-import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogCount } from '../../entity/log-list.mjs';
 import { STATES, openRuns, recentFailure, pruneRuns } from '../../entity/run-state.mjs';
 
@@ -93,7 +93,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   let err = '', logFd = null;
   try {
     mkdirSync(cacheDir, { recursive: true });
-    logFd = openSync(join(cacheDir, 'bg.log'), 'a'); // the child's stderr: a failed run leaves a trace
+    logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a'); // the child's stderr: a failed run leaves a trace
     const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', project], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
     const e = await spawned(c);
     if (e) err = e.message;

@@ -7,7 +7,7 @@ import { project as cwdProject } from '../../infra/git.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { envMs } from '../../infra/env.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
-import { curateDir } from '../../entity/cache.mjs';
+import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { logs } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readStatus, runState } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
@@ -26,7 +26,7 @@ const needWork = (cacheDir, open) => dirs(join(BANK, 'work')).sort().filter(p =>
 // Detached child; resolves {err} on spawn error. `exit` holds the exit code once the child is gone.
 function startChild(cacheDir, argv, spawnImpl) {
   mkdirSync(cacheDir, { recursive: true });
-  const fd = openSync(join(cacheDir, 'bg.log'), 'a');
+  const fd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
   const st = { exit: null, err: null };
   try {
     const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
@@ -95,7 +95,7 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   }
   if (st.exit !== null) releaseLock(cacheDir);
   const why = st.exit === null ? `no run created within ${startMs} ms` : `driver exited ${st.exit} before creating a run`;
-  console.error(`bank: curate drive: ${why}; see ${join(cacheDir, 'bg.log')}`);
+  console.error(`bank: curate drive: ${why}; see ${join(cacheDir, BG_LOG_FILE)}`);
   return 1;
 }
 
