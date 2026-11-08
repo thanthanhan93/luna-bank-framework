@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, blame, takeReady, BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
@@ -230,4 +230,14 @@ test('blame: draft error lines go to the drafter, everything else to the writer,
   assert.deepEqual(blame(['false receipt: new note-one but knowledge/demo/note-one.md not written during run']), { writer: true, drafter: false });
   assert.deepEqual(blame(['draft rules/p/r.md: quote missing', 'duplicate draft target rules/p/r.md', 'claim a:1:1 not in claims-lesson.json', 'drafts.json missing']), { writer: false, drafter: true });
   assert.deepEqual(blame(["claim id 'a:1:1' missing from writer manifest", 'draft rules/p/r.md: staged file missing']), { writer: true, drafter: true });
+});
+
+test('driver: role prompts and runDir carry realpaths when the bank is reached through a symlink', async () => {
+  const w = world();
+  const link = join(tmp(), 'link');
+  symlinkSync(join(w.cacheDir, '..'), link);
+  assert.equal(await w.run({ bank: link }), 0);
+  const real = realpathSync(link);
+  assert.ok(w.roles.length > 0);
+  for (const r of w.roles) assert.ok(r.prompt.includes(`bank=${real}`) && !r.prompt.includes(`bank=${link}`), r.prompt.slice(0, 120));
 });
