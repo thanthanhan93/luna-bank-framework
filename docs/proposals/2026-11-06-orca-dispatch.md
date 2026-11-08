@@ -1,6 +1,6 @@
 # Proposal: Orca dispatch for orchestrate
 
-Date: 2026-11-06, revised 2026-11-08 · Status: draft for approval · Map: `docs/wayfinder/orca-ops-dispatch/map.md`
+Date: 2026-11-06, revised 2026-11-08 · Status: accepted 2026-11-08 (decision record below; smoke in Evidence) · Map: `docs/wayfinder/orca-ops-dispatch/map.md`
 
 Revision 2026-11-08 aligns the proposal with the repo after the skill regroup (PR 315/316), the work-layer rework (ADR 0039), the guard engine (`subagent-start`, tool-cap guards) and the curate writer on sonnet (PR 336).
 Decision record for this revision: `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-orca-dispatch-realign-report.md` (`## Decision`).
@@ -58,7 +58,7 @@ The line is a completion signal, never the verdict.
 Continuing work = a new brief via `terminal send`.
 The coordinator verifies by running tests inside the task's worktree; exit codes are the truth (verifier-only holds).
 
-The agent updates its card comment at checkpoints (implementing, done, blocker) for the human, with `orca worktree set --worktree <sel> --comment <text>`; the coordinator monitors mechanically via `tui-idle` and `worktree ps`.
+The agent updates its card comment at checkpoints (implementing, done, blocker) for the human, with `orca worktree set --worktree <sel> --comment <text>`; the coordinator monitors mechanically via `tui-idle`.
 
 ### 3. Curate stays on subagents (map tickets 2, 3; revised)
 
@@ -79,7 +79,7 @@ A probe on 2026-11-06 (one throwaway worktree, `glm-5p3-flash` answered in 3.1s)
 The entry keeps `source_tool: pi` (the plugin deletes a `default` owned by `opencode2`) and sets `branch_at_confirmation` to the worktree's branch (the plugin rejects a context whose branch differs when the branch name matches a Jira key pattern, a trailing `-<digits>`).
 The ticket is the project's `default`; the probe did not check the gateway's spend log for it.
 The exact steps live in the skill (`agent-skills/orchestration/orca-dispatch/SKILL.md`, "Before launch"), not here.
-Dispatch is unattended.
+Dispatch is unattended: the plugin's startup picker still opens in each new session, and the coordinator dismisses it with Escape before a `terminal send` (an Enter there picks a ticket).
 
 Orca's help does not state where `worktree create` places worktrees.
 The skill creates parallel-task worktrees with `git worktree add` under `.worktrees/` and passes them to `agent launch --worktree path:`, so placement does not matter; `worktree create` is not used.
@@ -92,8 +92,9 @@ It loses `subagent-start` (`tool-call-inject`) and the `agent_id`-keyed `tool-ca
 The brief carries the `tool-call-inject` budget text with the role's cap (implementer 60) and the write boundary.
 The hard cap stays lost, bounded by the card and `--timeout-ms`.
 One `backlog sync --bg` per dispatched session is accepted.
-The session also gets the protocol and works inject (`adapters/opencode/bank.js:64-76`): it sees the claimed item in full (`bin/feature/context.mjs:68`) and receives the session-owner duties to write a log, update the item's Todo and run `backlog add`/`claim` (`protocol/protocol.md:56,63-64`), which Claude Code subagents never receive (`hooks/hooks.json:90-95`).
+The session also gets the protocol and works inject (`adapters/opencode/bank.js:64-76`): it sees the claimed item in full (`bin/feature/context.mjs:67`) and receives the session-owner duties to write a log, update the item's Todo and run `backlog add`/`claim` (`protocol/protocol.md:56,63-64`), which Claude Code subagents never receive (`hooks/hooks.json:90-95`).
 The brief therefore states that the coordinator owns the item, its Todo, the session log and every `bank backlog` command: the agent runs none and writes no bank file outside its write boundary.
+This also covers the item's `Plan:` line that `writing-plans` asks for (`agent-skills/orchestration/writing-plans/SKILL.md:16`): the plan brief tells the agent to skip it, and the coordinator writes it.
 Rejected options and flips: report Decisions Q2 and Q4.
 
 ### 6. Where the Orca dispatch lives
@@ -110,7 +111,7 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 ## Evidence
 
-- **Implementer spike**: a real red-green task via Orca (`--agent claude`) completed clean in 1m32s; a one-shot self-contained brief sufficed; the mandated report line made the screen read reliable.
+- **Implementer spike** (`--agent claude`, before the opencode order): a real red-green task via Orca completed clean in 1m32s; a one-shot self-contained brief sufficed; the mandated report line made the screen read reliable.
 - **Context parity** (report 3): an Orca-launched opencode session gets the full session-start inject, no `subagent-start` text, no per-type tool cap.
   Independence from Orca is conversation-history isolation, not information isolation.
   Real differences: return path (tool result vs screen), the Lumen setup step, no subagent-only guards (decision 5), and a separate session record per Orca agent.
@@ -148,10 +149,10 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 - **The final screen line is truncated or scrolls away in the opencode TUI, or `tui-idle` fires mid-turn**: probe `worker-start`/`worker_done`, else a report file in the worktree.
 - **Review calls regularly exceed ~10 minutes**: move review dispatch to Orca for card observability.
 
-## Changes to ship (if approved)
+## Changes to ship
 
 1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, the coordinator-owns-backlog line in the brief (decision 5), task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
-2. Before merge: one live smoke of the full cycle on a real backlog item.
+2. Done 2026-11-08 (Evidence, "Live smoke"): one live smoke of the full cycle before merge, on a throwaway backlog item claimed in a real worktree so the item, its `.claim` and the log dir could be checked without touching live work.
    The skill reaches `~/.claude/skills/` only via `bank setup` from the main checkout after merge, so the smoke loads it from the branch by a temporary symlink `~/.claude/skills/orca-dispatch -> <worktree>/agent-skills/orchestration/orca-dispatch` (and the opencode skills dir if opencode is the coordinator), removed after the smoke.
    Merge and `bank setup` follow a passing smoke.
    First check that the bank plugin loads and its inject shows on turn 1 and a later turn of an Orca session.
