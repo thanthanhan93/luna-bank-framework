@@ -431,3 +431,40 @@ test('serve.html: Guards card reads /api/guards, is read-only and never uses inn
   assert.ok(fn.length > 50);
   assert.doesNotMatch(fn, /innerHTML/);
 });
+
+const openSrv = async bank => {
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
+  const [line] = await once(srv.stdout, 'data');
+  return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
+};
+const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return res.json(); };
+
+test('serve: /api/state carries curate notice line', async () => {
+  const bank = tmp(), bare = tmp();
+  put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: 'zz', reason: 'no-key', at: Date.now() }));
+  const a = await openSrv(bank), b = await openSrv(bare);
+  try {
+    assert.match((await stateOf(a.base)).curate, /bg curate skipped: no-key/);
+    assert.equal((await stateOf(b.base)).curate, '');
+  } finally { a.srv.kill(); b.srv.kill(); }
+});
+
+test('serve: /api/state ahead counts unpushed commits, null without upstream', async () => {
+  const lone = mkbank(), bank = mkbank(), remote = tmp();
+  g(remote, 'init', '--bare', '-q');
+  g(bank, 'remote', 'add', 'origin', remote);
+  g(bank, 'push', '-q', '-u', 'origin', 'HEAD');
+  const a = await openSrv(lone), b = await openSrv(bank);
+  try {
+    assert.equal((await stateOf(a.base)).ahead, null);
+    assert.equal((await stateOf(b.base)).ahead, 0);
+    g(bank, 'commit', '-q', '--allow-empty', '-m', 'x');
+    assert.equal((await stateOf(b.base)).ahead, 1);
+  } finally { a.srv.kill(); b.srv.kill(); }
+});
+
+test('serve.html: curate line and ahead badge exist', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.match(html, /id=ahead/);
+  assert.match(html, /S\.curate/);
+});

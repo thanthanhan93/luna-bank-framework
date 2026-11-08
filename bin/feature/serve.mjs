@@ -79,7 +79,8 @@ function state() {
     for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && f.state !== 'done') Object.assign(f, { state: x.state, reason: x.reason, flags: x.flags, pr: x.pr }); }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
-  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
+  const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
+  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, ahead: a === '' ? null : +a };
 }
 
 // rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
@@ -123,7 +124,11 @@ const server = createServer(async (req, res) => {
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
-      case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
+      case 'GET /api/state': {
+        let curate = ''; // notice failure must not break the state
+        try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { /* keep '' */ }
+        return send(200, JSON.stringify({ ...state(), curate }), 'application/json');
+      }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/search': {

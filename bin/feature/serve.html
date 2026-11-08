@@ -749,6 +749,13 @@ details > .f {
   background: var(--warn-border);
 }
 
+#ahead {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+  cursor: default;
+}
+
 #dirty::before {
   content: "";
   display: inline-block;
@@ -1265,6 +1272,7 @@ table.fm tr:last-child td {
 .hbadge.bad { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
 .hbadge.warn { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-border); }
 .hnote { font-size: 11px; color: var(--text-faint); }
+.dash-notice { font-size: 12px; color: var(--text-faint); }
 .bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; font-size: 12px; }
 .bar-row .bar { grid-column: 1 / -1; grid-row: 2; }
@@ -1442,6 +1450,7 @@ table.fm td:first-child {
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
     <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
+    <button id=ahead class="badge" style="display:none;" aria-label="Unpushed commits"></button>
     <span id=cnt class=badge></span>
   </div>
 </header>
@@ -1557,6 +1566,12 @@ async function load() {
       $('warn').style.display = 'none';
     }
   }
+  const aheadBtn = $('ahead');
+  if (S.ahead > 0) {
+    aheadBtn.style.display = 'inline-flex';
+    aheadBtn.textContent = `${S.ahead} unpushed`;
+    aheadBtn.title = `${S.ahead} commit(s) in ${S.bank} not pushed to its upstream`;
+  } else aheadBtn.style.display = 'none';
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   pj.replaceChildren(el('option', '◎ all projects', ''));
@@ -1903,6 +1918,7 @@ function dash() {
   const meta = el('div', S.bank, 'dash-meta');
   hdr.append(title, meta);
   d.append(hdr);
+  if (S.curate) d.append(el('div', S.curate, 'dash-notice'));
 
   // Counts (the dashboard honours the project filter; stubs are not logs)
   const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
