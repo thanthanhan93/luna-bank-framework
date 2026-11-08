@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank, run, put } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
@@ -95,4 +95,61 @@ test('kind parsing edge rows', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(lines(r.stdout, 'kind-needed'), [`- p/spec-unicode: ${NEEDED}`]);
   assert.ok(r.stdout.includes('plan: kind from prefix: 2 items'), r.stdout);
+});
+
+const dl = (out, name) => name === 'item-edits' ? out.split(/^## item-edits \(\d+\)$/m)[1].split('\n').filter(Boolean) : lines(out, name);
+const HO = 'handoff target';
+const slurp = (b, rel) => readFileSync(join(b, rel), 'utf8');
+
+test('handoff-unmapped: unlisted doc and open item pointing at a dropped or foreign doc', () => {
+  const b = mkbank();
+  put(b, 'work/cds-morpheus/handoff/master.md', 'folded text\n');
+  put(b, 'work/cds-morpheus/backlog/spec-cds-3730-v2-reps-estimate.md', '# S\n\nHandoff: work/cds-morpheus/handoff/master.md\n');
+  put(b, 'work/luna-bank-framework/handoff/main.md', 'dropped\n');
+  put(b, 'work/luna-bank-framework/backlog/chore-derive-x.md', '# C\n\nHandoff: work/luna-bank-framework/handoff/main.md\n');
+  put(b, 'work/luna-bank-framework/handoff/new-unlisted.md', 'x\n');
+  put(b, 'work/p/backlog/empty-handoff.md', '# E\n\nHandoff:\n');
+  const doneRel = `work/p/backlog/done/old-${today()}.md`;
+  const doneText = '# Old\n\nHandoff: work/p/handoff/gone.md\n';
+  put(b, doneRel, doneText);
+  for (const id of ['fix-a', 'feat-b', 'chore-c', 'discuss-d']) put(b, `work/p/backlog/${id}.md`, `# T ${id}\n`);
+  const r = run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--repos', tmp());
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(dl(r.stdout, 'handoff-unmapped'), [
+    `- luna-bank-framework/chore-derive-x: ${HO} work/luna-bank-framework/handoff/main.md not folded into this item (pointer kept)`,
+    '- work/luna-bank-framework/handoff/new-unlisted.md: doc not in table',
+  ].sort());
+  assert.ok(r.stdout.includes('plan: handoff docs: 1 fold, 1 drop, 0 move'), r.stdout);
+  assert.ok(r.stdout.includes('plan: done items carrying Handoff: 1, left untouched (user to confirm)'), r.stdout);
+  const edits = dl(r.stdout, 'item-edits');
+  for (const [id, k] of [['fix-a', 'fix'], ['feat-b', 'feat'], ['chore-c', 'chore'], ['discuss-d', 'decision']]) assert.ok(edits.includes(`- p/${id}: kind ${k} from prefix`), edits.join('\n'));
+  assert.ok(edits.some(l => l.startsWith('- cds-morpheus/spec-cds-3730-v2-reps-estimate:') && l.includes('strip Handoff') && l.includes('fold work/cds-morpheus/handoff/master.md')), edits.join('\n'));
+  assert.ok(edits.includes('- p/empty-handoff: strip Handoff'), edits.join('\n'));
+  assert.ok(!edits.some(l => l.includes('chore-derive-x: ') && l.includes('strip')), edits.join('\n'));
+  assert.ok(!r.stdout.includes('p/old'), r.stdout);
+  assert.equal(slurp(b, doneRel), doneText);
+});
+
+test('handoff parsing edge rows', () => {
+  const b = mkbank();
+  const doc = 'work/x/handoff/a.md';
+  put(b, 'work/x/handoff/a.md', '');
+  put(b, 'work/x/backlog/crlf.md', `---\r\ntitle: t\r\n---\r\n# C\r\nHandoff: ${doc}\r\n`);
+  put(b, 'work/x/backlog/after-todo.md', `# A\n\nIntent: i\n\n- [ ] one\n- [ ] see Handoff: foo\n\nHandoff: work/x/handoff/ünï"q.md\n`);
+  put(b, 'work/x/backlog/after-intent.md', '# I\n\nIntent: i\nHandoff: work/x/handoff/b.md\n- [ ] t\n');
+  put(b, 'work/x/backlog/todo-only.md', '# T\n\n- [ ] see Handoff: foo\n');
+  put(b, 'work/x/backlog/bare.md', 'no frontmatter\nHandoff: work/x/handoff/c.md\n');
+  put(b, 'work/hermes-agent/handoff/main.md', 'orient\n');
+  const r = run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--repos', tmp());
+  assert.equal(r.status, 0, r.stderr);
+  const un = dl(r.stdout, 'handoff-unmapped');
+  const T = p => `- x/${p === 'crlf' ? 'crlf' : p}: ${HO}`;
+  assert.ok(un.includes(`${T('crlf')} ${doc} not folded into this item (pointer kept)`), un.join('\n'));
+  assert.ok(un.includes(`${T('after-todo')} work/x/handoff/ünï"q.md not folded into this item (pointer kept)`), un.join('\n'));
+  assert.ok(un.includes(`${T('after-intent')} work/x/handoff/b.md not folded into this item (pointer kept)`), un.join('\n'));
+  assert.ok(un.includes(`${T('bare')} work/x/handoff/c.md not folded into this item (pointer kept)`), un.join('\n'));
+  assert.ok(!un.some(l => l.includes('todo-only')), un.join('\n'));
+  assert.ok(un.includes(`- ${doc}: doc not in table`), un.join('\n'));
+  assert.ok(r.stdout.includes(`plan: move work/hermes-agent/handoff/main.md to work/hermes-agent/docs/${today()}-project-orientation-design.md`), r.stdout);
+  assert.ok(r.stdout.includes('plan: handoff docs: 0 fold, 0 drop, 1 move'), r.stdout);
 });

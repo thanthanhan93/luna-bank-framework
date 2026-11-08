@@ -2,10 +2,12 @@
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
-import { dirs } from '../infra/fs.mjs';
+import { readFileSync } from 'node:fs';
+import { dirs, mds } from '../infra/fs.mjs';
 import { project } from '../infra/git.mjs';
+import { today } from '../infra/time.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { KINDS, items } from '../entity/backlog.mjs';
+import { KINDS, items, itemPath, isOpen, doneChecker, okId } from '../entity/backlog.mjs';
 
 const USAGE = 'usage: bank migrate-work-layer [--apply] [--repos <dir>] [--wayfinder <dir>] [--map-project <p>]';
 const SECTIONS = ['kind-needed', 'handoff-unmapped', 'map-item-missing', 'ticket-resolution-added', 'link-backfill'];
@@ -22,34 +24,100 @@ export function kindFromPrefix(id) {
 
 const emptyPlan = () => ({ kindNeeded: [], itemEdits: [], handoffActions: [], handoffUnmapped: [], linkBackfill: [], linkUnresolved: [], mapItemMissing: [], ticketNeeds: [] });
 
-// Read-only. Fills nothing yet (Tasks 2-5 fill the arrays).
+// Handoff docs by bank-relative path: the proposal 118-124 table as data (the one owner here). fold: into `item`'s `## Notes` (item open); drop: item is done; move: no item, to `dest`.
+const HANDOFF_TABLE = {
+  'work/cds-morpheus/handoff/master.md': { action: 'fold', item: 'spec-cds-3730-v2-reps-estimate' },
+  'work/morpheus-jobs/handoff/curate-missed-log-scope-recheck.md': { action: 'fold', item: 'curate-missed-log-scope-recheck-morpheus-jobs-log-a-b-gate-s' },
+  'work/luna-bank-framework/handoff/main.md': { action: 'drop', item: 'feat-guard-engine-v2' },
+  'work/luna-bank-framework/handoff/fix-paths-inject-routes-1106.md': { action: 'drop', item: 'fix-fix-paths-inject-routes' },
+  'work/hermes-agent/handoff/main.md': { action: 'move', dest: () => `work/hermes-agent/docs/${today()}-project-orientation-design.md` },
+};
+
+const HANDOFF_LINE = /^Handoff:[ \t]*(\S*)/;
+const SLICE_LINE = /^Slice:[ \t]*(\S*)/;
+const textLines = text => (text || '').split(/\r?\n/);
+const hasHandoffLine = text => textLines(text).some(l => HANDOFF_LINE.test(l));
+
+// Path of the first column-0 `Handoff:` line anywhere in the file; null for no line or an empty value.
+export function handoffTarget(text) {
+  for (const l of textLines(text)) {
+    const m = HANDOFF_LINE.exec(l);
+    if (m) return m[1] || null;
+  }
+  return null;
+}
+
+const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Read-only. Fills kindNeeded, itemEdits, handoffActions, handoffUnmapped; Tasks 4-5 fill the rest.
 export function planMigration({ repos, wayfinder, mapProject } = {}) {
   const plan = emptyPlan();
   plan.projects = dirs(join(BANK, 'work')).filter(isProjectName);
+  plan.doneWithHandoff = 0;
+  const folds = new Map(); // `proj/id` -> [docRel]
   for (const proj of plan.projects) {
-    for (const it of items(proj, { states: false }).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      if (it.kind) continue;
-      const kind = kindFromPrefix(it.id);
-      if (kind) plan.itemEdits.push({ proj, id: it.id, kind, stripHandoff: false, sliceToParent: false, notes: [] });
-      else plan.kindNeeded.push({ proj, id: it.id, proposed: null });
+    for (const f of mds(join(BANK, 'work', proj, 'handoff'))) {
+      const doc = `work/${proj}/handoff/${f}`, row = HANDOFF_TABLE[doc];
+      if (!row) { plan.handoffUnmapped.push({ key: doc, reason: 'doc not in table' }); continue; }
+      const act = { doc, action: row.action };
+      if (row.item) act.item = row.item;
+      if (row.dest) act.dest = row.dest();
+      plan.handoffActions.push(act);
+      if (row.action === 'fold' && isOpen(proj, row.item)) folds.set(`${proj}/${row.item}`, [...(folds.get(`${proj}/${row.item}`) || []), doc]);
+    }
+    const done = doneChecker(proj);
+    for (const f of mds(join(BANK, 'work', proj, 'backlog', 'done'))) {
+      if (handoffTarget(readText(join(BANK, 'work', proj, 'backlog', 'done', f)))) plan.doneWithHandoff++;
+    }
+    for (const it of items(proj, { states: false })) {
+      const text = readText(itemPath(proj, it.id)), edit = { proj, id: it.id, kind: '', stripHandoff: false, sliceToParent: false, sliceKept: false, notes: folds.get(`${proj}/${it.id}`) || [] };
+      if (!it.kind) {
+        edit.kind = kindFromPrefix(it.id) || '';
+        if (!edit.kind) plan.kindNeeded.push({ proj, id: it.id, proposed: null });
+      }
+      const target = handoffTarget(text);
+      if (target) {
+        if (edit.notes.includes(target)) edit.stripHandoff = true;
+        else plan.handoffUnmapped.push({ key: `${proj}/${it.id}`, reason: `handoff target ${target} not folded into this item (pointer kept)` });
+      } else if (hasHandoffLine(text)) edit.stripHandoff = true;
+      const slice = textLines(text).map(l => SLICE_LINE.exec(l)).find(Boolean);
+      if (slice && slice[1]) {
+        if (okId(slice[1]) && (isOpen(proj, slice[1]) || done(slice[1]))) edit.sliceToParent = true;
+        else edit.sliceKept = true;
+      }
+      if (edit.kind || edit.stripHandoff || edit.sliceToParent || edit.sliceKept || edit.notes.length) plan.itemEdits.push(edit);
     }
   }
+  plan.itemEdits.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+  plan.kindNeeded.sort((a, b) => byKey(`${a.proj}/${a.id}`, `${b.proj}/${b.id}`));
+  plan.handoffUnmapped.sort((a, b) => byKey(a.key, b.key));
+  plan.handoffActions.sort((a, b) => byKey(a.doc, b.doc));
   return plan;
 }
+
+const editLine = e => {
+  const tokens = [e.kind && `kind ${e.kind} from prefix`, e.stripHandoff && 'strip Handoff', e.sliceToParent && 'Slice -> Parent', e.sliceKept && 'Slice: kept (value not an item id)', ...e.notes.map(d => `fold ${d}`)].filter(Boolean);
+  return `- ${e.proj}/${e.id}: ${tokens.join('; ')}`;
+};
 
 const section = (name, lines) => [`## ${name} (${lines.length})`, ...(lines.length ? lines : ['none'])];
 
 export function formatReport(plan, { apply = false } = {}) {
   const kindEdits = plan.itemEdits.filter(e => e.kind).length;
+  const n = a => plan.handoffActions.filter(x => x.action === a).length;
   return [
     apply ? 'migrate-work-layer: apply' : 'migrate-work-layer: dry-run, nothing written',
     `plan: kind from prefix: ${kindEdits} items`,
+    `plan: handoff docs: ${n('fold')} fold, ${n('drop')} drop, ${n('move')} move`,
+    ...plan.handoffActions.filter(x => x.action === 'move').map(x => `plan: move ${x.doc} to ${x.dest}`),
+    `plan: done items carrying Handoff: ${plan.doneWithHandoff || 0}, left untouched (user to confirm)`,
     ...section('kind-needed', plan.kindNeeded.map(k => `- ${k.proj}/${k.id}: kind needed, proposed none (pick one of ${KINDS.join('|')})`)),
-    ...section('handoff-unmapped', []),
+    ...section('handoff-unmapped', plan.handoffUnmapped.map(h => `- ${h.key}: ${h.reason}`)),
     ...section('map-item-missing', []),
     ...section('ticket-resolution-added', []),
     ...section('link-backfill', []),
-    ...section('item-edits', []),
+    ...section('item-edits', plan.itemEdits.map(editLine)),
   ];
 }
 
