@@ -6,8 +6,8 @@ export default {
   async run(args) {
     if (BG_FORMS.includes(args[0])) return await (await import('../feature/curate/bg.mjs')).curateBg(args); // hot path, lazy
     const [sub, ...rest] = args;
-    if (!['prep', 'validate', 'verify', 'grep', 'inputs', 'apply', 'commit'].includes(sub)) {
-      console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] [--stage] [--json] [--manual] | validate|verify|grep|inputs|apply|commit --run <id> | curate --bg [--quiet] [--project <p>]');
+    if (!['prep', 'drive', 'status', '--drive-run', 'validate', 'verify', 'grep', 'inputs', 'apply', 'commit'].includes(sub)) {
+      console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>] [--stage] [--json] [--manual] | validate|verify|grep|inputs|apply|commit --run <id> | drive [--project <p>|--all] [--skip-session <id>] | status <run> [--wait] | curate --bg [--quiet] [--project <p>]');
       return 2;
     }
     const { curateCmd } = await import('../feature/curate/index.mjs'); // script layer, lazy
