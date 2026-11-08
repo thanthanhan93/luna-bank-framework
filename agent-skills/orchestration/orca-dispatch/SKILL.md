@@ -10,7 +10,7 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - When the user says to use subagents for this run, skip this skill.
 
 ## Before launch
-- Pick the model by the `pick-model` skill's band for the call, opencode column, and pass that ref as `--model`.
+- Pick the model by the `pick-model` skill's band for the call and pass its 9router group as `--model 9router/<group>`.
 - Sequential task, plan, proposal: use the item worktree.
 - Parallel task: use `git worktree add` under `.worktrees/` from the item branch's HEAD, and pass it to the launch as `path:<worktree>`.
   ```
@@ -20,20 +20,6 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
     <item branch>
   ```
   - A task worktree does not claim the item: the claim stays on the item worktree.
-- Write the Lumen work context into the worktree before the launch:
-  ```
-  cd <worktree>
-  node -e '
-  const fs = require("fs")
-  const src = require("<main checkout>/.lumen/contexts.json").contexts.default
-  const b = process.argv[1]
-  const d = { ...src, branch: b, branch_at_confirmation: b }
-  fs.mkdirSync(".lumen", { recursive: true })
-  fs.writeFileSync(".lumen/contexts.json", JSON.stringify({ contexts: { default: d } }, null, 2))
-  ' "$(git branch --show-current)"
-  ```
-  - Keep `source_tool` as copied (`pi`), and keep `branch_at_confirmation` equal to the worktree's branch.
-  - The ticket is the project's `default`; write the coordinator's ticket instead only when the user names one.
 
 ## Brief
 - Implement or fix call: run `implementer-brief` first; it owns the brief content, including the plan task and `Ruling:` paste (orchestrate step 3).
@@ -62,7 +48,8 @@ orca agent launch \
   --prompt "<brief>" \
   --json
 ```
-- Take the handle from `result.launch.outcome.handle`; `outcome.kind` must be `terminal`, else stop and tell the user.
+- Take the handle from `result.outcome.handle`; `result.outcome.kind` must be `terminal`, else stop and tell the user.
+- Read the screen once after the launch: when the "Lumen Work Context" picker is open, send Escape (`--text $'\x1b'`, no `--enter`); when the brief still sits unsent in the input (`[Pasted`), then send Enter (`--text $'\r'`).
 - Parallel tasks: launch every task of the frontier before the first wait.
 
 ## Collect

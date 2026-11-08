@@ -72,6 +72,11 @@ Rejected options and the flip: report Decision Q3 and "Rejected" below.
 
 ### 4. Agent CLI, models and Lumen setup
 
+Revised 2026-11-08 (user order "nhớ dùng 9router model"): dispatch agents run 9router models, `--model 9router/<group>` with the group from `pick-model`'s 9router column, and the Lumen context write below is dropped: the Lumen plugin tags only requests to LiteLLM providers, so a 9router session needs no ticket.
+The Lumen startup picker still opens in each new session and can hold the pasted brief unsent; the coordinator reads the screen once after launch, sends Escape, then Enter when the brief is still in the input.
+The rest of this section records the Lumen path as it was decided and smoked.
+
+
 Dispatch agents run **opencode** (user order 2026-11-06): `--agent opencode`, models and prefixes per the `pick-model` skill (`agent-skills/orchestration/pick-model/SKILL.md`), passed via `--model` at launch (this corrects ticket 04, whose "M = sonnet pool" differs from the table: M is the same pool as S).
 
 A fresh Orca session lacks the Lumen work context, which blocks every Lumen-backed ref in that table until set (picker, one ticket ID, then resend the prompt; ticket 06, item 2).
@@ -127,7 +132,8 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   - Lumen: every launch ran on the written `default` context (footer `Lumen CDS-3333`), but the plugin's startup picker still opens in each new session and keeps focus; the skill sends Escape before a `terminal send`.
   - Auto trigger: a headless Claude Code coordinator (`claude -p "go on backlog item orca-smoke-run: implement the plan's tasks ..."`, sonnet, skill linked from the branch) loaded `orca-dispatch` on its own and launched an Orca agent in 3 of 3 runs on the description naming the spawn moment; on the earlier description it spawned `luna-bank:implementer` subagents in 1 of 2 runs.
   - Opencode coordinator: `opencode run --model jet-planner/glm-5p3 "go on backlog item orca-smoke-oc: implement the plan's tasks ..."` loaded `orchestrate`, `pick-model`, `implementer-brief` and `orca-dispatch` on its own, launched an Orca agent (`jet-executor/glm-5p3-flash`), verified with the full suite, appended `Task 1: done <sha>`, closed the terminal, and kept review on in-session subagents.
-- **Not yet proven**: the Lumen gateway's spend log for the written ticket; `jetdev lumen usage` reports `connected: false`, and `jetdev lumen login` needs a person in the browser.
+  - 9router agent (`9router/role-strong`, after the switch): red on assertion, commit, test exit 0; the launch left the brief unsent behind the Lumen picker until Escape then Enter. `9router/role-standard` failed with "No active credentials for provider: antigravity" (router setup, not the skill).
+- **Out of scope after the switch**: Lumen spend attribution per ticket.
 
 ## Rejected
 
