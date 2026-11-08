@@ -127,6 +127,9 @@ export function skillsOutput(proj) {
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
 }
 
+// rules and skills switch only the bank inject; what each CLI loads from its own dirs stays on (Claude Code: ~/.claude/rules/bank symlink; all CLIs: their skills dir).
+const SWITCH_NOTE = 'note: rules = project rules (opencode and pi: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
+
 // `bank context off|on [--subagent] [name...]` and `status`: names are SWITCHABLE entries (SUBAGENT_SWITCHABLE with --subagent); none given means all. Main takes effect at the next SessionStart run (new session, /clear, or /compact); subagent at the next subagent start.
 function switchMain(sub, args) {
   if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
@@ -137,11 +140,12 @@ function switchMain(sub, args) {
   if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${all.join(' | ')}`); return 0; }
   const line = (label, list, group) => `${label} off: ${list.join(', ') || 'none'}; on: ${group.filter(n => !list.includes(n)).join(', ') || 'none'}`;
   try {
-    if (sub === 'status') console.log(`${line('context', [...offSet(BANK)], SWITCHABLE)}\n${line('subagent', [...offSet(BANK, 'subagent')], SUBAGENT_SWITCHABLE)}`);
+    if (sub === 'status') console.log(`${line('main', [...offSet(BANK)], SWITCHABLE)}\n${line('subagent', [...offSet(BANK, 'subagent')], SUBAGENT_SWITCHABLE)}`);
     else {
       const off = setOff(BANK, names.length ? names : all, sub === 'off', group);
-      console.log(subagent ? `${line('subagent', off, all)}; applies at the next subagent start` : `${line('context', off, all)}; applies at the next session start, /clear or /compact`);
+      console.log(subagent ? `${line('subagent', off, all)}; applies at the next subagent start` : `${line('main', off, all)}; applies at the next session start, /clear or /compact`);
     }
+    console.log(SWITCH_NOTE);
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
   return 0;
 }

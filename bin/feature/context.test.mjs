@@ -821,7 +821,7 @@ test('context subagent: own switch, independent of the main switch; works is rej
   const w = ctl('off', '--subagent', 'works'); assert.equal(w.status, 0); assert.match(w.stderr, /bank: works never goes to subagents/);
   const u = ctl('off', '--subagent', 'index'); assert.match(u.stderr, /unknown context name index; use rules \| skills/);
   assert.match(ctl('off', '--subagent').stdout, /subagent off: rules, skills; on: none/); // no names = all subagent parts
-  assert.equal(sub(), ''); assert.match(ctl('status').stdout, /^context off: none; on: rules, index, skills, works/m);
+  assert.equal(sub(), ''); assert.match(ctl('status').stdout, /^main off: none; on: rules, index, skills, works/m);
   assert.equal(readFileSync(join(bank, '.cache/context-off-subagent'), 'utf8'), 'rules\nskills\n');
   assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), '', 'main file untouched by subagent writes');
 });
