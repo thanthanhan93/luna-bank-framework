@@ -69,3 +69,28 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
   const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).stubs, 2);
 });
+
+const withEnv = (name, value, fn) => {
+  const prev = process.env[name];
+  process.env[name] = value;
+  try { return fn(); } finally { if (prev === undefined) delete process.env[name]; else process.env[name] = prev; }
+};
+
+test('logState: BANK_LOG_FRESH_MS sets fresh, BANK_TRANSCRIPT_FRESH_MS sets liveTr', () => {
+  const s = () => stubState(() => '?', 10 * MIN);
+  assert.equal(s().fresh, true);
+  assert.equal(s().liveTr, true);
+  const a = withEnv('BANK_LOG_FRESH_MS', String(5 * MIN), s);
+  assert.equal(a.fresh, false);
+  assert.equal(a.liveTr, true);
+  const b = withEnv('BANK_TRANSCRIPT_FRESH_MS', String(5 * MIN), s);
+  assert.equal(b.liveTr, false);
+  assert.equal(b.fresh, true);
+});
+
+test('TRANSCRIPT_FRESH pin ignores env: it keeps the file default while cfg follows env', () => {
+  const logList = new URL('./log-list.mjs', import.meta.url).href, config = new URL('../infra/config.mjs', import.meta.url).href;
+  const code = `Promise.all([import('${logList}'), import('${config}')]).then(([m, c]) => console.log(JSON.stringify([m.TRANSCRIPT_FRESH, c.cfg('windows.transcript_fresh_ms')])))`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_TRANSCRIPT_FRESH_MS: '300000' }, encoding: 'utf8' });
+  assert.equal(r.stdout, '[3600000,300000]\n', r.stderr);
+});
