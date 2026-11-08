@@ -106,7 +106,7 @@ const dl = (out, name) => name === 'item-edits' ? out.split(/^## item-edits \(\d
 const HO = 'handoff target';
 const slurp = (b, rel) => readFileSync(join(b, rel), 'utf8');
 
-test('handoff-unmapped: unlisted doc and open item pointing at a dropped or foreign doc', () => {
+test('handoff-unmapped: unlisted doc; an open item pointing at a dropped doc loses the pointer', () => {
   const b = mkbank();
   put(b, 'work/cds-morpheus/handoff/master.md', 'folded text\n');
   put(b, 'work/cds-morpheus/backlog/spec-cds-3730-v2-reps-estimate.md', '# S\n\nHandoff: work/cds-morpheus/handoff/master.md\n');
@@ -121,7 +121,6 @@ test('handoff-unmapped: unlisted doc and open item pointing at a dropped or fore
   const r = run(b, tmp(), 'migrate-work-layer', '--wayfinder', tmp(), '--repos', tmp());
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(dl(r.stdout, 'handoff-unmapped'), [
-    `- luna-bank-framework/chore-derive-x: ${HO} work/luna-bank-framework/handoff/main.md not folded into this item (pointer kept)`,
     '- work/luna-bank-framework/handoff/new-unlisted.md: doc not in table',
   ].sort());
   assert.ok(r.stdout.includes('plan: handoff docs: 1 fold, 1 drop, 0 move'), r.stdout);
@@ -130,7 +129,7 @@ test('handoff-unmapped: unlisted doc and open item pointing at a dropped or fore
   for (const [id, k] of [['fix-a', 'fix'], ['feat-b', 'feat'], ['chore-c', 'chore'], ['discuss-d', 'decision']]) assert.ok(edits.includes(`- p/${id}: kind ${k} from prefix`), edits.join('\n'));
   assert.ok(edits.some(l => l.startsWith('- cds-morpheus/spec-cds-3730-v2-reps-estimate:') && l.includes('strip Handoff') && l.includes('fold work/cds-morpheus/handoff/master.md')), edits.join('\n'));
   assert.ok(edits.includes('- p/empty-handoff: strip Handoff'), edits.join('\n'));
-  assert.ok(!edits.some(l => l.includes('chore-derive-x: ') && l.includes('strip')), edits.join('\n'));
+  assert.ok(edits.includes('- luna-bank-framework/chore-derive-x: kind chore from prefix; strip Handoff'), edits.join('\n'));
   assert.ok(!r.stdout.includes('p/old'), r.stdout);
   assert.equal(slurp(b, doneRel), doneText);
 });

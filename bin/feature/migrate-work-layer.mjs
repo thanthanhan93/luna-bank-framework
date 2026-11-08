@@ -30,6 +30,7 @@ const HANDOFF_TABLE = {
   'work/morpheus-jobs/handoff/curate-missed-log-scope-recheck.md': { action: 'fold', item: 'curate-missed-log-scope-recheck-morpheus-jobs-log-a-b-gate-s' },
   'work/luna-bank-framework/handoff/main.md': { action: 'drop', item: 'feat-guard-engine-v2' },
   'work/luna-bank-framework/handoff/fix-paths-inject-routes-1106.md': { action: 'drop', item: 'fix-fix-paths-inject-routes' },
+  'work/luna-bank-framework/handoff/work-layer-rework-1107.md': { action: 'fold', item: 'feat-implement-work-layer-rework' },
   'work/hermes-agent/handoff/main.md': { action: 'move', dest: () => `work/hermes-agent/docs/${today()}-project-orientation-design.md` },
 };
 
@@ -123,6 +124,7 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
   plan.projects = dirs(join(BANK, 'work')).filter(isProjectName);
   plan.doneWithHandoff = 0;
   const folds = new Map(); // `proj/id` -> [docRel]
+  const dropped = new Set(); // docs the apply deletes: an open item pointing at one loses the dangling pointer
   for (const proj of plan.projects) {
     for (const f of mds(join(BANK, 'work', proj, 'handoff'))) {
       const doc = `work/${proj}/handoff/${f}`, row = HANDOFF_TABLE[doc];
@@ -131,6 +133,7 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
       if (row.item) act.item = row.item;
       if (row.dest) act.dest = row.dest();
       plan.handoffActions.push(act);
+      if (row.action === 'drop') dropped.add(doc);
       if (row.action === 'fold' && isOpen(proj, row.item)) folds.set(`${proj}/${row.item}`, [...(folds.get(`${proj}/${row.item}`) || []), doc]);
     }
     const done = doneChecker(proj);
@@ -146,7 +149,7 @@ export function planMigration({ repos, wayfinder, mapProject } = {}) {
       }
       const target = handoffTarget(text);
       if (target) {
-        if (edit.notes.includes(target)) edit.stripHandoff = true;
+        if (edit.notes.includes(target) || dropped.has(target)) edit.stripHandoff = true;
         else plan.handoffUnmapped.push({ key: `${proj}/${it.id}`, reason: `handoff target ${target} not folded into this item (pointer kept)` });
       } else if (hasHandoffLine(text)) edit.stripHandoff = true;
       const slice = textLines(text).map(l => SLICE_LINE.exec(l)).find(Boolean);
