@@ -12,7 +12,7 @@ process.env.MEMORY_BANK = bank;
 delete process.env.BANK_BG;
 for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 const { curateBg } = await import('./bg.mjs');
-const { gate } = await import('./gate.mjs');
+const { gate } = await import('./bg.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
 const { lockToken, takeLock } = await import('../../infra/lock.mjs');
 
@@ -37,12 +37,12 @@ test('gate refusal with --quiet: exit 0, prints nothing', async () => {
   assert.deepEqual(out, []);
 });
 
-test('gate refusal without --quiet: exit 1, one line "bank: curate --bg: <reason>: <text>"', async () => {
+test('gate refusal without --quiet: exit 1, one line "bank: curate-bg: <reason>: <text>"', async () => {
   reset();
   const { code, out } = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: refuse('below-threshold') }));
   assert.equal(code, 1);
   assert.equal(out.length, 1);
-  assert.match(out[0], /^bank: curate --bg: below-threshold: .+/);
+  assert.match(out[0], /^bank: curate-bg: below-threshold: .+/);
 });
 
 test('isBg() true: no-op returning 0, gate not called', async () => {
@@ -63,7 +63,7 @@ test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockT
   assert.equal(code, 0);
   assert.equal(sp.calls.length, 1);
   const { argv, opts } = sp.calls[0];
-  assert.deepEqual(argv.slice(1), ['curate', '--bg-run', '--project', 'demo']);
+  assert.deepEqual(argv.slice(1), ['curate-bg', '--bg-run', '--project', 'demo']);
   assert.match(argv[0], /bin\/bank\.mjs$/);
   assert.equal(opts.detached, true);
   assert.equal(opts.env.BANK_BG, '1');
@@ -136,7 +136,7 @@ test('skip record is deleted by a passing gate and by an unreviewed (ready) refu
 
 test('CLI: --bg --quiet with MEMORY_BANK at a missing dir exits 0 and prints nothing', () => {
   const missing = join(tmp(), 'nope');
-  const r = spawnSync(process.execPath, [SCRIPT, 'curate', '--bg', '--quiet'], { env: { ...process.env, MEMORY_BANK: missing }, cwd: tmp(), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate-bg', '--quiet'], { env: { ...process.env, MEMORY_BANK: missing }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.equal(r.stdout + r.stderr, '');
   assert.ok(!existsSync(missing));
@@ -146,7 +146,7 @@ test('CLI: --bg-run with a wrong token exits 0 and leaves the lock', () => {
   reset();
   mkdirSync(lockDir, { recursive: true });
   writeFileSync(join(lockDir, 'owner'), 'mine');
-  const r = spawnSync(process.execPath, [SCRIPT, 'curate', '--bg-run', '--project', 'demo'], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1', BANK_BG_LOCK: 'wrong' }, cwd: tmp(), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate-bg', '--bg-run', '--project', 'demo'], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1', BANK_BG_LOCK: 'wrong' }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(lockDir));
 });

@@ -26,6 +26,7 @@ export const COMMANDS = [
     ],
     load: () => import('./cmd/curate.mjs'),
   },
+  { name: 'curate-bg', help: ['curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias)'], load: () => import('./cmd/curate-bg.mjs') },
   {
     name: 'search',
     help: [

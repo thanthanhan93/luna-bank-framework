@@ -161,6 +161,7 @@ Entry points:
   - `uninstall`: loaded from `bin/cmd/uninstall.mjs` by dynamic import of `bin/feature/uninstall.mjs`; `--dry` previews.
   - `ui`: loaded from `bin/cmd/ui.mjs` by dynamic import of `bin/feature/serve.mjs`.
   - `log-sweep`: `runSweep()` from `bin/feature/log-sweep.mjs` (`bin/cmd/log-sweep.mjs`); `--bg` spawns detached.
+  - `curate-bg`: `curateBg()` from `bin/feature/curate/bg.mjs` (`bin/cmd/curate-bg.mjs`); hook and adapter trigger: start gate, then a detached `--bg-run` child runs the driver; `bank curate --bg` forwards to it.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `guard`: `bank guard run <moment> --cli <claude|opencode|pi>` reads hook JSON on stdin, prints the reply JSON, exit 0 always (hot path, silence on failure); `list|show` are the read subs (`main()`, lazily loaded).
   - `context-check`: `contextCheck()`; `git-guard`: `gitGuard()`.

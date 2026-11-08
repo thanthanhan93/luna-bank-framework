@@ -8,7 +8,7 @@ import { writeJson } from '../../infra/util.mjs';
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { gate, GATE_SKIP_NOTICE } = await import('./gate.mjs');
+const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
 const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
 const { FAILED_COOLDOWN_MS, RUN_STALE_MS } = await import('../../entity/run-state.mjs');
 

@@ -340,7 +340,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2);
-if (a[0] === 'curate') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
+if (a[0] === 'curate-bg') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
 const input = readFileSync(0, 'utf8');
 if (a[0] === 'guard') {
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
@@ -698,21 +698,21 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
   }
 });
 
-// Background curate trigger: the context miss branch spawns detached `curate --bg --quiet` once per main session (own Set, like subStarted).
+// Background curate trigger: the context miss branch spawns detached `curate-bg --quiet` once per main session (own Set, like subStarted).
 const ctxOnce = (p, sid) => p.hooks.context({ sessionID: sid, system: [] });
 const curatesAfter = async (p, n) => { for (let i = 0; i < 200 && p.curates().length < n; i++) await new Promise(f => setTimeout(f, 25)); await new Promise(f => setTimeout(f, 150)); return p.curates(); };
 
-test('context hook spawns curate --bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', () => withMode('allow', async p => {
+test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', () => withMode('allow', async p => {
   await ctxOnce(p, 'ses_bg1'); await ctxOnce(p, 'ses_bg1');
   await ctxOnce(p, 'ses_child_bg');
   await ctxOnce(p, 'ses_bg2');
   const c = await curatesAfter(p, 2);
   assert.equal(c.length, 2);
-  assert.deepEqual(c.map(x => x.a), [['curate', '--bg', '--quiet'], ['curate', '--bg', '--quiet']]);
+  assert.deepEqual(c.map(x => x.a), [['curate-bg', '--quiet'], ['curate-bg', '--quiet']]);
   assert.equal(realpathSync(c[0].cwd), realpathSync(repo));
 }));
 
-test('context hook spawns curate --bg --quiet once when the first session lookup fails and the second succeeds', async () => {
+test('context hook spawns curate-bg --quiet once when the first session lookup fails and the second succeeds', async () => {
   let fail = true;
   await withMode('allow', async p => {
     await ctxOnce(p, 'ses_bgf'); await ctxOnce(p, 'ses_bgf'); // lookup fails, then not

@@ -767,7 +767,7 @@ const fakeNodeBin = () => {
   return bin;
 };
 
-test('session_start spawns curate --bg --quiet after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
+test('session_start spawns curate-bg --quiet after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
   const log = join(tmp(), 'node.log'), h = await setup();
   const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
   process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
@@ -776,7 +776,7 @@ test('session_start spawns curate --bg --quiet after backlog sync --bg; the hand
     assert.equal(ret, undefined);
     assert.ok(await ghSeen(log, /^(.*\n){3}/), 'all three bg commands were spawned');
     const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
-    assert.deepEqual(argv.sort(), ['backlog sync --bg', 'curate --bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
+    assert.deepEqual(argv.sort(), ['backlog sync --bg', 'curate-bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
   } finally {
     for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }

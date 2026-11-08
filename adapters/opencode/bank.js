@@ -71,11 +71,11 @@ async function setup(ctx) {
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
-      // Per session start: detached `curate --bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
+      // Per session start: detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
       if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID)) {
         bgStarted.add(e.sessionID);
         try {
-          const c = spawn('node', [SCRIPT, 'curate', '--bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
+          const c = spawn('node', [SCRIPT, 'curate-bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
           c.on('error', err => console.error('bank: curate:', err.message));
           c.unref();
         } catch (err) { console.error('bank: curate:', err.message); }
