@@ -1,14 +1,13 @@
 // Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
 import { statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { ageText, day, clock } from '../infra/time.mjs';
 import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
-import { isStub, stubNoise } from './stub.mjs';
+import { isStub, stubNoise, stubTranscript } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
 
 const LOG_FRESH = 45 * 60 * 1000;
@@ -28,7 +27,7 @@ export function logState(fullPath, f, p, now = Date.now()) {
   const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
   let liveTr = false;
   if (isStub(f) && !isClosed) {
-    const tr = p?.raw?.match(/^transcript:[ \t]*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+    const { value: tr, path: x } = stubTranscript(p?.raw);
     let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
     liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < TRANSCRIPT_FRESH;
   }

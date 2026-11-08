@@ -1,10 +1,11 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, existsSync, readdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { envMs } from '../../infra/env.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { runStamp } from '../../entity/run.mjs';
@@ -66,7 +67,7 @@ function prepStep(S) {
     return { done: S.fail('prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
   }
   S.id = j.run; S.units = j.units; S.nb = j.batches;
-  S.runDir = real(j.dir || join(S.cacheDir, S.id)); // prompts carry realpaths: the runner's Edit scope is a realpath rule (/tmp -> /private/tmp)
+  S.runDir = realOrSelf(j.dir || join(S.cacheDir, S.id)); // prompts carry realpaths: the runner's Edit scope is a realpath rule (/tmp -> /private/tmp)
   S.common = { bank: S.bank, repo: ROOT, project: S.project };
   return null;
 }
@@ -148,10 +149,8 @@ function receiptMissing(S) {
 }
 
 // mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
-const real = p => { try { return realpathSync(p); } catch { return p; } };
-
 export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole }) {
-  bank = real(bank);
+  bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
   let called = false, currentStep = 'prep';

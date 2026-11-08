@@ -1,11 +1,13 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools. Feature module; imports infra only.
 import { spawn } from 'node:child_process';
-import { realpathSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOME, ROOT } from '../../infra/roots.mjs';
+import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
+import { stubTranscript } from '../../entity/stub.mjs';
 import { envMs } from '../../infra/env.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 
 // Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it). Caps are tuned later from `costUsd` in status.json.
@@ -31,9 +33,8 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
   return JSON.stringify({ [r.agent]: def });
 }
 
-const real = p => { try { return realpathSync(p); } catch { return p; } };
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
-const scope = (tool, p) => `${tool}(//${real(p)}/**)`;
+const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
 // Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. Unreadable stubs and non-file values (`?`, `opencode ...`) give none.
 export function batchTranscripts({ runDir, bank, project, k }) {
@@ -42,8 +43,7 @@ export function batchTranscripts({ runDir, bank, project, k }) {
     const R = readJson(unitsFile(runDir));
     for (const u of R.units.slice((k - 1) * R.batch, k * R.batch)) {
       if (!u.stub) continue;
-      const tr = readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8').match(/^transcript:\s*(.*)$/m)?.[1]?.trim() || '';
-      const f = tr.startsWith('~') ? join(HOME, tr.slice(1)) : tr;
+      const f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8')).path;
       if (f.startsWith('/')) out.push(f);
     }
   } catch {}
@@ -56,7 +56,7 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
-    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${real(f)})`), scope('Edit', runDir), scope('Write', runDir)];
+    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir)];
 }
 
 // 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
