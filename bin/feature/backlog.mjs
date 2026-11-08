@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, project } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
+import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 
@@ -121,6 +122,12 @@ export function backlogCmd(proj, [verb, ...args]) {
 // `bank backlog <verb> [--project p]`: project and verb check, error mapping (moved from bin/cmd/backlog.mjs). Returns the exit code.
 export async function backlogMain([sub, ...rest]) {
   const allRest = [sub, ...rest].filter(Boolean);
+  // No bank: the hook-spawned `sync --bg` fails open (exit 0, silent, like the sibling SessionStart hooks); every other verb exits 2 with NO_BANK.
+  if (!existsSync(BANK)) {
+    if (allRest[0] === 'sync' && allRest.includes('--bg')) return 0;
+    console.error(NO_BANK);
+    return 2;
+  }
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
   if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop', 'sync'].includes(verb)) {

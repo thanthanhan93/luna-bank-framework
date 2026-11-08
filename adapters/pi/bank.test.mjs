@@ -3,10 +3,10 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkrepo } from '../../bin/testkit.mjs';
+import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 
 const canTs = !!process.features.typescript;
 // session_start spawns `log-sweep --bg`, which reads ~/.pi and ~/.claude: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -107,7 +107,7 @@ test('every awaited spawn is bounded at BANK_ADAPTER_TIMEOUT_MS', { skip: !canTs
   const h = await setup(cannedExec());
   await h.run('s-timeout');
   assert.equal(h.calls.length, 6);
-  for (const c of h.calls) assert.equal(c.opts.timeout, Number(process.env.BANK_ADAPTER_TIMEOUT_MS));
+  for (const c of h.calls) assert.equal(c.opts.timeout, Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000));
   const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
     process.env.BANK_ADAPTER_TIMEOUT_MS = '1234';
@@ -715,4 +715,45 @@ test('systemMessage in guard reply is forwarded to the user via notify across mo
   const ctx = uiCtx(h, 's-sys1', true);
   await h.events.tool_call(bashCall('ls'), ctx);
   assert.deepEqual(ctx.notes, ['guard g-broken: check crashed (failed open; later errors are recorded only)']);
+});
+
+// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, blocks until the $GH_GATE file exists, then appends a line to $GH_DONE, prints [] for `pr`, the default branch for `repo`.
+const fakeGhBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', 'while [ -n "$GH_GATE" ] && [ ! -e "$GH_GATE" ]; do sleep 0.05; done', 'echo done >> "$GH_DONE"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  return bin;
+};
+const PR_LIST = /pr list --head feat-s --state all/g;
+// Poll the gh log until `re` matches; the bound is BANK_ADAPTER_TIMEOUT_MS (env override from bin/testkit.mjs), not a literal.
+const ghSeen = async (log, re) => {
+  const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000);
+  while (Date.now() < end) { if (existsSync(log) && re.test(readFileSync(log, 'utf8'))) return true; await new Promise(f => setTimeout(f, 50)); }
+  return false;
+};
+const linkItem = (bank, repo) => {
+  const k = mkput(0);
+  k(bank, 'work/px/backlog/a.md', '# a\n\nTodo:\n');
+  k(bank, 'work/px/backlog/a.claim', `feat-s\ncheckout: ${realpathSync(join(repo, '.git'))}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+};
+
+test('session_start spawns backlog sync --bg for the cwd project; the handler returns synchronously', { skip: !canTs }, async () => {
+  const env = stubEnv(), log = join(tmp(), 'gh.log'), gate = join(tmp(), 'gate'), done = join(tmp(), 'gh.done'), h = await setup();
+  linkItem(env.bank, env.repo);
+  const saved = { PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_GATE: process.env.GH_GATE, GH_DONE: process.env.GH_DONE, cwd: process.cwd() };
+  process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_GATE = gate; process.env.GH_DONE = done;
+  try {
+    process.chdir(env.repo);
+    const ret = h.events.session_start(EV.session_start, h.ctx('sync1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(await ghSeen(log, /pr list --head feat-s/), 'sync reached gh pr list');
+    assert.ok(!existsSync(done), 'gh is still blocked on the gate: the handler did not wait for it');
+    writeFileSync(gate, '');
+    for (const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000); !existsSync(done) && Date.now() < end;) await new Promise(f => setTimeout(f, 50));
+    assert.ok(existsSync(done), 'gh finished once released');
+  } finally {
+    process.chdir(saved.cwd);
+    for (const k of ['PATH', 'GH_LOG', 'GH_GATE', 'GH_DONE']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
 });
