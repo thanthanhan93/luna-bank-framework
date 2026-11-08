@@ -71,7 +71,7 @@ test('secrets: env assignment flags env-style secret assignments', () => {
 });
 
 test('secrets: env assignment leaves non-secrets alone', () => {
-  for (const s of ['ANTHROPIC_AUTH_TOKEN=$NINEROUTER_KEY', 'max_tokens=4096', 'key: true', 'TOKEN=<your-token>', 'KEY=${KEY}', 'MY_KEY=abc', 'password=hunter2']) {
+  for (const s of ['ANTHROPIC_AUTH_TOKEN=$NINEROUTER_KEY', 'max_tokens=4096', 'key: true', 'TOKEN=<your-token>', 'KEY=${KEY}', 'MY_KEY=abc', 'password=hunter2', 'BANK_CTX_WARN_TOKENS=1000', 'GIT_CONFIG_KEY_0=core.hooksPath', 'MAX_TOKEN=100000']) {
     assert.ok(!envRule(s), s);
     assert.equal(redact(s), s);
   }
