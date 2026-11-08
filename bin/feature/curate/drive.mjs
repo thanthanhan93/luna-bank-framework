@@ -88,6 +88,12 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   }
   if (st.err) { console.error(`bank: curate drive: ${st.err}`); return 1; }
   if (st.exit === 0) { console.log('nothing to curate'); return 0; }
+  if (st.exit !== null && !takeLock(cacheDir)) { // a session start won the lock in the gap before the child took it
+    console.error('bank: curate drive: locked (another run holds the lock)');
+    console.log('locked');
+    return 1;
+  }
+  if (st.exit !== null) releaseLock(cacheDir);
   const why = st.exit === null ? `no run created within ${startMs} ms` : `driver exited ${st.exit} before creating a run`;
   console.error(`bank: curate drive: ${why}; see ${join(cacheDir, 'bg.log')}`);
   return 1;

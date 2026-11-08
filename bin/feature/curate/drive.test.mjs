@@ -101,6 +101,16 @@ test('drive: lock held -> prints locked, exit 1, no spawn', async () => {
   reset();
 });
 
+test('drive: child exits 1 because a session start took the lock in the gap -> locked, exit 1', async () => {
+  reset();
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache)), exit: 1 });
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  assert.equal(code, 1);
+  assert.ok(out.includes('locked'));
+  assert.doesNotMatch(out.join('\n'), /before creating a run/);
+  reset();
+});
+
 test('drive --all: lists runs of two projects, child argv has --all', async () => {
   reset();
   const sp = fakeSpawn({ onSpawn: () => { mkRun('20260103-000000-demo', 'demo', 'running'); mkRun('20260103-000001-other', 'other', 'ready'); } });
