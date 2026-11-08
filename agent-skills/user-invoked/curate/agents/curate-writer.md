@@ -40,9 +40,9 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
 [
   {"target": "<scope>/<slug>", "status": "new", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>"},
   {"target": "<scope>/<slug>", "status": "updated", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>"},
-  {"target": "<scope>/<slug>", "status": "updated", "claims": ["<log>:<line>:<k>"], "summary": "<one line>", "ungrepped": true},
-  {"target": "<scope>/<slug>", "status": "skip", "claims": ["<log>:<line>:<k>"], "summary": "<one line>", "reason": "in-repo|dup-note|thin|pointer|unstable|procedure|user-ordered"},
-  {"target": "<scope>/<slug>", "status": "updated", "claims": ["<log>:<line>:<k>"], "summary": "<one line>", "skipped_before": {"date": "YYYY-MM-DD", "reason": "<reason from the slice line>"}}
+  {"target": "<scope>/<slug>", "status": "updated", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>", "ungrepped": true},
+  {"target": "<scope>/<slug>", "status": "skip", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>", "reason": "in-repo|dup-note|thin|pointer|unstable|procedure|user-ordered"},
+  {"target": "<scope>/<slug>", "status": "updated", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>", "skipped_before": {"date": "YYYY-MM-DD", "reason": "<reason from the slice line>"}}
 ]
 ```
    Every claim id of `facts=` lands in exactly one entry's `claims`; a group with both kept and rejected claims splits into a `new`/`updated` entry (kept ids) plus a `skip` entry (rejected ids), same target. `ungrepped: true` when any of the entry's claims was `ungrepped` in `facts=`. `skipped_before` (optional, any status): the group's topic matches a skip line in `decisions=` the writer weighed; `date` and `reason` come from that slice line.

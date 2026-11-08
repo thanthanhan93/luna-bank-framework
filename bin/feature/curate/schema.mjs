@@ -67,7 +67,7 @@ export function validateReport(r) {
   if (typeof r.summary !== 'string' || !r.summary.trim()) {
     e.push('summary missing');
   } else if (r.summary.length > 80) {
-    e.push('summary exceeds 80 chars');
+    e.push(`summary exceeds 80 chars (${r.summary.length}); shorten it`);
   }
   if (!Array.isArray(r.claims) || r.claims.length === 0 || !r.claims.every(id => typeof id === 'string' && id.trim())) {
     e.push('claims must be a non-empty array');
