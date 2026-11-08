@@ -1,6 +1,6 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, existsSync, readdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
@@ -153,6 +153,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
+  const attempts = {}; // role calls so far in this run, respawns included
   let called = false, currentStep = 'prep';
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
@@ -172,8 +173,15 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
     ask: async (role, prompt, reads) => {
+      const attempt = (attempts[role] = (attempts[role] || 0) + 1);
+      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
+      const t0 = Date.now();
       const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads });
+      const at = Date.now();
       called = true;
+      try { // one line per role call; a log failure never fails the run
+        appendFileSync(join(S.runDir, 'roles.jsonl'), JSON.stringify({ role, attempt, step: currentStep, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }) + '\n');
+      } catch {}
       cost[role] += typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;

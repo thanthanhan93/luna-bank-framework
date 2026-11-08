@@ -10,10 +10,10 @@ import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 
-// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it). Caps are tuned later from `costUsd` in status.json.
+// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it); `effort` is not in frontmatter and goes to `--effort`. Caps are tuned later from `costUsd` in status.json.
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: 'haiku', budgetUsd: 0.5, timeoutMs: cfg('timeouts.curate_extractor_ms') },
-  writer: { agent: 'curate-writer', model: 'sonnet', budgetUsd: 1.0, timeoutMs: cfg('timeouts.curate_writer_ms') },
+  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: 1.0, timeoutMs: cfg('timeouts.curate_writer_ms') },
   drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 1.0, timeoutMs: cfg('timeouts.curate_drafter_ms') },
 };
 
@@ -56,7 +56,8 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
-    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir)];
+    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir),
+    ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
 // 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
@@ -101,8 +102,9 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     c.on('close', code => {
       if (timedOut) return fin({ ok: false, code, error: 'timeout' });
       const res = { ok: code === 0, code };
-      if (code !== 0) res.error = tail(err.trim()) || `exit ${code}`;
       const p = parseResult(out);
+      // the stdout result entry holds the real reason (subtype); stderr carries only warnings
+      if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
       fin(res);

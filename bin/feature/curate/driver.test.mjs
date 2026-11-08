@@ -137,6 +137,36 @@ test('driver: verify blame respawns only the blamed role', async () => {
   assert.match(w.roles.filter(r => r.role === 'writer')[1].prompt, /false receipt: new n1/);
 });
 
+const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+
+test('driver: roles.jsonl has one line per role call, the respawned writer is attempt 2', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
+  assert.equal(await w.run(), 0);
+  const L = jsonl(join(w.runDir, 'roles.jsonl'));
+  assert.equal(L.length, w.roles.length);
+  assert.deepEqual(L.filter(l => l.role === 'writer').map(l => l.attempt), [1, 2]);
+  assert.deepEqual(L.filter(l => l.role === 'drafter').map(l => l.attempt), [1]);
+  const l = L.find(x => x.role === 'writer' && x.attempt === 2);
+  assert.equal(l.step, 'verify'); assert.equal(l.ok, true); assert.equal(l.costUsd, 0.01);
+  assert.ok(!('error' in l));
+  assert.equal(typeof l.durationMs, 'number'); assert.equal(typeof l.at, 'number');
+});
+
+test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {
+  const w = world({ role: role => role === 'writer' ? { ok: false, code: 1, error: 'error_max_budget_usd', costUsd: 0.4 } : null });
+  assert.equal(await w.run(), 1);
+  const l = jsonl(join(w.runDir, 'roles.jsonl')).find(x => x.role === 'writer');
+  assert.equal(l.ok, false); assert.equal(l.code, 1); assert.equal(l.error, 'error_max_budget_usd'); assert.equal(l.costUsd, 0.4); assert.equal(l.step, 'write');
+  assert.equal(w.status().error, 'error_max_budget_usd');
+});
+
+test('driver: status names the role and attempt while a call runs', async () => {
+  const seen = [];
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role, n) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
+  assert.equal(await w.run(), 0);
+  assert.deepEqual(seen, [['writer', 1, 'write'], ['writer', 2, 'verify']]);
+});
+
 test('driver: verify failing twice ends failed at verify', async () => {
   const w = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
   assert.equal(await w.run(), 1);

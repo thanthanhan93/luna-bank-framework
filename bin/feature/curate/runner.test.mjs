@@ -50,6 +50,14 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
 });
 
+test('runnerArgv: writer runs at effort low, other roles carry no --effort, prompt and --bare keep their slots', () => {
+  const w = runnerArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
+  assert.equal(w[w.indexOf('--effort') + 1], 'low');
+  assert.ok(w.includes('--effort'));
+  assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
+  assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
+});
+
 test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {
   const dir = tmp(), f = join(dir, 'x.md');
   const body = 'Say "hi" and `code`\nline two \\ back\tslash é \u{1F600} 中';
@@ -91,6 +99,17 @@ test('runRole: success, nonzero exit, timeout', async () => {
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
   const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
   assert.equal(to.ok, false); assert.equal(to.error, 'timeout');
+});
+
+test('runRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
+  const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0.4 }]);
+  const r = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
+  assert.equal(r.ok, false); assert.match(r.error, /error_max_budget_usd/); assert.equal(r.costUsd, 0.4); assert.equal(r.code, 1);
+  const e = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  assert.equal(e.error, 'boom');
+  const n = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
+  assert.equal(n.error, 'exit 3');
 });
 
 test('batchTranscripts: transcript paths of batch units', () => {
