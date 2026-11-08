@@ -92,6 +92,8 @@ It loses `subagent-start` (`tool-call-inject`) and the `agent_id`-keyed `tool-ca
 The brief carries the `tool-call-inject` budget text with the role's cap (implementer 60) and the write boundary.
 The hard cap stays lost, bounded by the card and `--timeout-ms`.
 One `backlog sync --bg` per dispatched session is accepted.
+The session also gets the protocol and works inject (`adapters/opencode/bank.js:64-76`): it sees the claimed item in full (`bin/feature/context.mjs:68`) and receives the session-owner duties to write a log, update the item's Todo and run `backlog add`/`claim` (`protocol/protocol.md:56,63-64`), which Claude Code subagents never receive (`hooks/hooks.json:90-95`).
+The brief therefore states that the coordinator owns the item, its Todo, the session log and every `bank backlog` command: the agent runs none and writes no bank file outside its write boundary.
 Rejected options and flips: report Decisions Q2 and Q4.
 
 ### 6. Where the Orca dispatch lives
@@ -143,12 +145,13 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
 
 ## Changes to ship (if approved)
 
-1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
+1. Align `agent-skills/orchestration/orca-dispatch/SKILL.md` per this proposal: new paths, drop curate from description and scope, `implementer-brief` step, plan task + `Ruling:` paste, `--timeout-ms`, budget text + write boundary in the brief, the coordinator-owns-backlog line in the brief (decision 5), task worktree does not claim, card comment command, removal order (`git worktree remove` after merge), pin `--surface terminal` on `orca agent launch` (it opens as a chat when the Chat UI setting is on; the return path needs a terminal handle), and drop the claim that `orca worktree create` places worktrees outside `.worktrees/` (placement is unstated and irrelevant: the skill uses `git worktree add` + `path:`).
 2. Before merge: one live smoke of the full cycle on a real backlog item.
    The skill reaches `~/.claude/skills/` only via `bank setup` from the main checkout after merge, so the smoke loads it from the branch by a temporary symlink `~/.claude/skills/orca-dispatch -> <worktree>/agent-skills/orchestration/orca-dispatch` (and the opencode skills dir if opencode is the coordinator), removed after the smoke.
    Merge and `bank setup` follow a passing smoke.
    First check that the bank plugin loads and its inject shows on turn 1 and a later turn of an Orca session.
    Then: proposal write, plan write, a sequential implement, a parallel implement in its own worktree, a fix via `terminal send`, verify in the task's worktree.
+   After the run, the item file, its `.claim` and `work/<project>/log/` show no write by a dispatched agent (stubs from the hook excepted).
    The Lumen probe is done (decision 4); the smoke's launches use the skill's write step, and the check is that each runs without the picker.
    Start the smoke without naming the skill, and check that it loads and the Orca dispatch triggers on its own.
    A failed implement or plan path removes the skill again; orchestrate and curate are untouched either way.
