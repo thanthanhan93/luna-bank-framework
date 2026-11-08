@@ -126,7 +126,8 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   - Bank: the item file and its `.claim` kept their hashes; the only new files under `work/<project>/log/` were hook stubs (one per agent turn end; the item worktree's carry `item:`, the task worktree's none).
   - Lumen: every launch ran on the written `default` context (footer `Lumen CDS-3333`), but the plugin's startup picker still opens in each new session and keeps focus; the skill sends Escape before a `terminal send`.
   - Auto trigger: a headless Claude Code coordinator (`claude -p "go on backlog item orca-smoke-run: implement the plan's tasks ..."`, sonnet, skill linked from the branch) loaded `orca-dispatch` on its own and launched an Orca agent in 3 of 3 runs on the description naming the spawn moment; on the earlier description it spawned `luna-bank:implementer` subagents in 1 of 2 runs.
-- **Not yet proven**: the Lumen gateway's spend log for the written ticket (`jetdev lumen usage` reports `connected: false` on this machine); an opencode coordinator (the smoke coordinator was Claude Code).
+  - Opencode coordinator: `opencode run --model jet-planner/glm-5p3 "go on backlog item orca-smoke-oc: implement the plan's tasks ..."` loaded `orchestrate`, `pick-model`, `implementer-brief` and `orca-dispatch` on its own, launched an Orca agent (`jet-executor/glm-5p3-flash`), verified with the full suite, appended `Task 1: done <sha>`, closed the terminal, and kept review on in-session subagents.
+- **Not yet proven**: the Lumen gateway's spend log for the written ticket; `jetdev lumen usage` reports `connected: false`, and `jetdev lumen login` needs a person in the browser.
 
 ## Rejected
 
