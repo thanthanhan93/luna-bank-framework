@@ -20,14 +20,12 @@ const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(envMs('BANK_ROUTER_PING_MS', 2000)) }); return true; } catch { return false; }
 };
 
-// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). A project holding an open (running or ready) run is skipped. Returns {project} or the refusal.
+// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run do not count, so a project with a ready run qualifies again once CURATE_AT settled logs lie outside every open run of it. Returns {project} or the refusal.
 function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   let cooling = null, best = null;
-  const held = new Set(open.map(r => r.project));
   for (const p of names) {
-    if (held.has(p)) continue;
-    const dates = settledLogDates(p, now);
+    const dates = settledLogDates(p, now, new Set(open.filter(r => r.project === p).flatMap(r => r.files)));
     if (dates.length < CURATE_AT) continue;
     const failed = recentFailure(cacheDir, p, now);
     if (failed) { cooling ||= failed; continue; }
@@ -37,14 +35,14 @@ function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, READY_CAP ready runs, project pick (skips projects with an open run), router, lock. An explicit project holding a ready run is refused `unreviewed`. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, READY_CAP ready runs, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
   const ready = readyRuns(cacheDir, now);
-  if (ready.length >= READY_CAP || (project && ready.some(r => r.project === project))) return { ok: false, reason: 'unreviewed', ready: ready.length };
+  if (ready.length >= READY_CAP) return { ok: false, reason: 'unreviewed', ready: ready.length };
   const picked = pick(project, cacheDir, now, open);
   if (picked.reason) return { ok: false, ...picked };
   let up = false;

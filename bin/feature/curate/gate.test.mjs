@@ -13,10 +13,10 @@ const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
 const { FAILED_COOLDOWN_MS, RUN_STALE_MS, READY_CAP } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
-const mkrun = (cache, id, { project = 'p', status } = {}) => {
+const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
-  writeJson(join(d, 'units.json'), { project, files: { 'a.md': 'h' } });
+  writeJson(join(d, 'units.json'), { project, files: Object.fromEntries(files.map(f => [f, 'h'])) });
   if (status) writeJson(join(d, 'status.json'), { project, ...status });
   return d;
 };
@@ -59,23 +59,30 @@ test('gate: check order claude before key, key before file checks', async () => 
   assert.deepEqual(await run('g3', tmp(), { env: {} }), { ok: false, reason: 'no-key' });
 });
 
-test('gate: a running run of another project blocks; the project\'s own ready run (any age) is unreviewed; ping not called', async () => {
+test('gate: a running run of any project blocks; ping not called', async () => {
   logs('g4', 5);
   const now = Date.now();
-  for (const [o, want] of [
-    [{ project: 'other', status: { state: 'running', at: now } }, { ok: false, reason: 'running' }],
-    [{ project: 'g4', status: { state: 'ready', at: now } }, { ok: false, reason: 'unreviewed', ready: 1 }],
-    [{ project: 'g4', status: { state: 'ready', at: now - 8 * D } }, { ok: false, reason: 'unreviewed', ready: 1 }],
-  ]) {
+  for (const o of [{ project: 'other', status: { state: 'running', at: now } }, { project: 'g4', status: { state: 'running', at: now } }]) {
     const c = tmp(), ping = spy();
     mkrun(c, 'r', o);
-    assert.deepEqual(await run('g4', c, { now, ping }), want);
+    assert.deepEqual(await run('g4', c, { now, ping }), { ok: false, reason: 'running' });
     assert.equal(ping.calls.length, 0);
     assert.equal(existsSync(join(c, 'bg.lock')), false);
   }
-  const c = tmp();
-  mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now } });
-  assert.deepEqual(await run('g4', c, { now }), { ok: true, project: 'g4' }, 'a ready run of another project does not block an explicit project');
+});
+
+test('gate: a ready run (any age) of the project or of another project does not block an explicit project with enough logs outside the run', async () => {
+  logs('g4', 5);
+  const now = Date.now();
+  for (const o of [
+    { project: 'g4', status: { state: 'ready', at: now } },
+    { project: 'g4', status: { state: 'ready', at: now - 8 * D } },
+    { project: 'other', status: { state: 'ready', at: now } },
+  ]) {
+    const c = tmp();
+    mkrun(c, 'r', o);
+    assert.deepEqual(await run('g4', c, { now }), { ok: true, project: 'g4' });
+  }
 });
 
 test('gate: below-threshold does not ping', async () => {
@@ -198,14 +205,48 @@ test('gate (all projects): a running run of any project blocks before the pick; 
 
 const readyRun = (c, id, project, now) => mkrun(c, id, { project, status: { state: 'ready', at: now } });
 
-test('gate (all projects): ready runs of A and B, C qualifies -> picks C; a ready run never re-picks its own project', async () => {
+test('gate (all projects): ready runs of A and B hold all their logs, C qualifies -> picks C; a ready run holding all of its project\'s logs does not re-pick it', async () => {
   fresh(); logsOn('a', five('01')); logsOn('b', five('02')); logsOn('c', five('03'));
-  const now = Date.now(), c = tmp();
-  readyRun(c, 'r1', 'a', now); readyRun(c, 'r2', 'b', now);
+  const now = Date.now(), c = tmp(), held = start => Array.from({ length: 5 }, (_, i) => `2025-${start}-0${i + 1}-1000-l${i}.md`);
+  mkrun(c, 'r1', { project: 'a', files: held('01'), status: { state: 'ready', at: now } });
+  mkrun(c, 'r2', { project: 'b', files: held('02'), status: { state: 'ready', at: now } });
   assert.deepEqual(await any(c, { now }), { ok: true, project: 'c' });
   fresh(); logsOn('a', five('01'));
-  const c2 = tmp(); readyRun(c2, 'r1', 'a', now);
+  const c2 = tmp(); mkrun(c2, 'r1', { project: 'a', files: held('01'), status: { state: 'ready', at: now } });
   assert.deepEqual(await any(c2, { now }), { ok: false, reason: 'below-threshold' });
+});
+
+// 7 settled logs; the ready run holds the first `held` of them.
+const heldRun = (c, project, held, now) => {
+  const dates = Array.from({ length: 7 }, (_, i) => `2025-01-0${i + 1}`);
+  logsOn(project, dates);
+  mkrun(c, 'r', { project, files: dates.slice(0, held).map((d, i) => `${d}-1000-l${i}.md`), status: { state: 'ready', at: now } });
+};
+
+test('gate: a project with a ready run and CURATE_AT settled logs outside it is picked, explicit or not', async () => {
+  fresh();
+  const now = Date.now(), c = tmp();
+  heldRun(c, 'again', 2, now);
+  assert.deepEqual(await run('again', c, { now }), { ok: true, project: 'again' });
+  const c2 = tmp(); mkrun(c2, 'r', { project: 'again', files: ['2025-01-01-1000-l0.md', '2025-01-02-1000-l1.md'], status: { state: 'ready', at: now } });
+  assert.deepEqual(await any(c2, { now }), { ok: true, project: 'again' });
+});
+
+test('gate: logs held by the ready run do not count toward CURATE_AT -> below-threshold', async () => {
+  fresh();
+  const now = Date.now(), c = tmp(), ping = spy();
+  heldRun(c, 'again', 3, now);
+  assert.deepEqual(await run('again', c, { now, ping }), { ok: false, reason: 'below-threshold' });
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'below-threshold' });
+  assert.equal(ping.calls.length, 0);
+});
+
+test('gate: READY_CAP ready runs refuse an explicit project that has enough logs outside them', async () => {
+  fresh(); logsOn('d', five('01'));
+  const now = Date.now(), c = tmp(), ping = spy();
+  ['a', 'b', 'c'].forEach((p, i) => readyRun(c, `r${i}`, p, now));
+  assert.deepEqual(await run('d', c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 3 });
+  assert.equal(ping.calls.length, 0);
 });
 
 test('gate (all projects): READY_CAP ready runs -> unreviewed with the count, ping not called; one fewer picks the next', async () => {

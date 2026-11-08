@@ -35,11 +35,11 @@ export function logState(fullPath, f, p, now = Date.now()) {
 }
 
 export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
-// Dates (name head, oldest first) of the uncurated non-stub logs of a project whose logState is readable and not fresh. The curate gate counts them against CURATE_AT and picks the project whose first date is oldest.
-export function settledLogDates(proj, now = Date.now()) {
+// Dates (name head, oldest first) of the uncurated non-stub logs of a project whose logState is readable and not fresh, minus the file names in `held` (logs an open run holds, `openRuns()[].files`). The curate gate counts them against CURATE_AT and picks the project whose first date is oldest.
+export function settledLogDates(proj, now = Date.now(), held = new Set()) {
   const dir = join(BANK, 'work', proj, 'log');
   return mds(dir).filter(f => {
-    if (isStub(f)) return false;
+    if (isStub(f) || held.has(f)) return false;
     const t = load2(join(dir, f));
     if (isCuratedText(t)) return false;
     const S = logState(join(dir, f), f, parse(t), now);

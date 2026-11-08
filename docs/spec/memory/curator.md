@@ -11,11 +11,11 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 - Background start gate (`gate()` in `bin/feature/curate/bg.mjs`, checked in this order, first refusal wins):
   - `claude` is on PATH.
   - `NINEROUTER_KEY` and `NINEROUTER_URL` are set.
-  - No run of any project is running and none is ready for review.
+  - No run of any project is running and fewer than `READY_CAP` are ready for review.
   - A project qualifies: at least `CURATE_AT` (5, `bin/entity/log-list.mjs`) settled uncurated logs (`settledLogDates()`) and no failed run of its own in the last 6 h (`FAILED_COOLDOWN_MS`, `bin/entity/run-state.mjs`). The gate looks across all projects under `work/`, not the session's; the run covers the one whose oldest settled log is oldest (ties by name). An explicit `--project <p>` is the only candidate.
   - 9router answers a ping at `NINEROUTER_URL`.
   - One global lock, `.cache/curate/bg.lock` (`bin/infra/lock.mjs`), is free; in-session `/curate` takes the same lock.
-  A running run of any project refuses (`running`); `READY_CAP` (3) ready runs refuse (`unreviewed`, with the count); an explicit `--project` holding a ready run refuses. A ready run otherwise blocks only its own project: the pick skips every project holding a running or ready run.
+  A running run of any project refuses (`running`); `READY_CAP` (3) ready runs refuse (`unreviewed`, with the count). A ready run does not block its project: logs it holds (`openRuns()[].files`) are not counted, so the project qualifies again at `CURATE_AT` settled logs outside every open run.
   A refusal exits 0 with no run; a refusal the user must see (`no-claude`, `no-key`, `no-router`) is written to `.cache/curate/bg-skip.json` and shown by `context works` (adapters.md#notice-lines).
 - Background run: `curate-bg` spawns a detached `curate-bg --bg-run` child that runs `runChain()` (`bin/feature/curate/bg.mjs`), which calls `runDriver()` (`bin/feature/curate/driver.mjs`) and, after a run ended `ready`, releases and re-takes the lock, gates again and runs the next qualifying project (one run dir per project); the chain stops when nothing qualifies, at the cap, or after any failed run. Each run: prep with `--stage`, then extract, writer and drafter as separate `claude -p --bare` processes on 9router (`ROLES` in `bin/feature/curate/runner.mjs` sets agent, model, budget and timeout per role; the child env sets `BANK_BG=1`, so it never starts another run).
   The child's stderr goes to `.cache/curate/bg.log`.

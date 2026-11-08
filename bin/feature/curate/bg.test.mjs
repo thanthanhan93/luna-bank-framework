@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
@@ -194,9 +194,9 @@ test('--bg-run without --project prints bg-run: no --project and exits 1', async
 const { runChain } = await import('./bg.mjs');
 const { READY_CAP } = await import('../../entity/run-state.mjs');
 const { writeJson } = await import('../../infra/util.mjs');
-const mkready = (id, project, state = 'ready') => {
+const mkready = (id, project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
-  writeJson(join(d, 'units.json'), { project, files: { 'a.md': 'h' } });
+  writeJson(join(d, 'units.json'), { project, files: Object.fromEntries(files.map(f => [f, 'h'])) });
   writeJson(join(d, 'status.json'), { project, state, at: Date.now() });
 };
 const { releaseLock } = await import('../../infra/lock.mjs');
@@ -240,7 +240,7 @@ test('chain with the real gate: stops at the cap mid-way; a cooling project is s
   mkready('old', 'b-2', 'failed'); // b-2 in cooldown
   assert.ok(takeLock(cache));
   const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project); return 0; };
+  const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; }; // a real run holds the logs it curates
   const gateImpl = o => gate({ ...o, which: () => true, env, ping: async () => true });
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
   assert.deepEqual(ran, ['a-1', 'c-3', 'd-4']);
