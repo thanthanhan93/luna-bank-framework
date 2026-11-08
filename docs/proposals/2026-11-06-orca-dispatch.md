@@ -139,6 +139,7 @@ This departs from ticket 05's earlier list of changes (edit orchestrate SKILL.md
   - Implement then fix via `terminal send` on `9router/role-fast`: `half(x)` shipped as `x / 2`; the fix call ("half(5) returned 2.5, expected 2") went to the same agent, which pasted the red assertion (actual 2.5, expected 2), fixed it and committed on the same chain; the coordinator's own test run exited 0 and `half(5)` returned 2.
   - The item's `.claim` kept its hash; no agent wrote a log.
   - `9router/role-standard` (pick-model's M group) fails with "No active credentials for provider: antigravity", a router setup issue: every model in that combo is on an `antigravity` or `codex` connection, and those connections are inactive in 9router; `role-fast`, `role-strong`, `role-lead` and `role-specialist` answer.
+  - Band fallback: a self-triggered Claude Code coordinator on an M-band call launched `9router/role-standard`, saw `No active credentials` on the screen, closed it, relaunched on `role-strong`, which committed with red evidence; the coordinator's test and full-suite runs exited 0.
 - **Out of scope after the switch**: Lumen spend attribution per ticket.
 
 ## Rejected
