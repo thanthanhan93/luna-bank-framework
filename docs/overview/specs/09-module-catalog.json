@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
+      "revision": "c4b2eb837ff75cb1248fd39f93886dd35467c063"
     },
     "legend": {
       "entries": {
@@ -345,7 +345,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        40,
         304
       ],
       "size": [
@@ -364,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        266,
         304
       ],
       "size": [
@@ -383,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        492,
         304
       ],
       "size": [
@@ -402,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
+        718,
         304
       ],
       "size": [
@@ -421,8 +421,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
-        354
+        944,
+        304
       ],
       "size": [
         214,
@@ -440,7 +440,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        40,
         354
       ],
       "size": [
@@ -459,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        266,
         354
       ],
       "size": [
@@ -1081,12 +1081,31 @@
       ]
     },
     {
+      "id": "bin_infra_config_mjs",
+      "type": "security",
+      "label": "config.mjs",
+      "sublabel": "Infra: central config reader:…",
+      "pos": [
+        40,
+        890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/config.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_env_mjs",
       "type": "security",
       "label": "env.mjs",
       "sublabel": "Env-driven numeric settings: one…",
       "pos": [
-        40,
+        266,
         890
       ],
       "size": [
@@ -1105,7 +1124,7 @@
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
-        266,
+        492,
         890
       ],
       "size": [
@@ -1124,7 +1143,7 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        492,
+        718,
         890
       ],
       "size": [
@@ -1143,8 +1162,8 @@
       "label": "gh.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        718,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1162,7 +1181,7 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        40,
+        266,
         940
       ],
       "size": [
@@ -1181,7 +1200,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        266,
+        492,
         940
       ],
       "size": [
@@ -1200,7 +1219,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1219,8 +1238,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1238,7 +1257,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1257,7 +1276,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         990
       ],
       "size": [
@@ -1429,6 +1448,7 @@
       "kind": "region",
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
+        "bin_infra_config_mjs",
         "bin_infra_env_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",

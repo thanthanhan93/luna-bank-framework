@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { cfg, cfgDefault, DAY_MS } from './config.mjs';
 
 const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
@@ -53,4 +57,97 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
 
 test('defaults.json: no env name appears twice', () => {
   assert.equal(new Set(flat().map(([, v]) => v.env)).size, flat().length);
+});
+
+// Temp tree with a copy of the real module and config/defaults.json holding fileText (no file when undefined).
+// Each call uses a new dir, so the module cache never shares state between tests.
+const MODULE = new URL('./config.mjs', import.meta.url);
+const copyTree = (fileText) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bank-config-'));
+  mkdirSync(join(dir, 'bin/infra'), { recursive: true });
+  copyFileSync(MODULE, join(dir, 'bin/infra/config.mjs'));
+  if (fileText !== undefined) {
+    mkdirSync(join(dir, 'config'));
+    writeFileSync(join(dir, 'config/defaults.json'), fileText);
+  }
+  return { dir, load: () => import(pathToFileURL(join(dir, 'bin/infra/config.mjs')).href) };
+};
+
+test('cfg: numeric key, positive integer env wins, junk falls back to the file default', () => {
+  assert.equal(cfg('timeouts.git_ms', { BANK_GIT_TIMEOUT_MS: '7' }), 7);
+  for (const v of ['', 'abc', '0', '-3', '-2', '2.5', 'x']) {
+    assert.equal(cfg('timeouts.git_ms', { BANK_GIT_TIMEOUT_MS: v }), 2000, `env ${JSON.stringify(v)}`);
+  }
+  assert.equal(cfg('timeouts.git_ms', {}), 2000);
+});
+
+test('cfg: string key, non-empty env wins, empty falls back', () => {
+  assert.equal(cfg('paths.ollama_host', { OLLAMA_HOST: 'http://h:1' }), 'http://h:1');
+  assert.equal(cfg('paths.ollama_host', { OLLAMA_HOST: '' }), 'http://127.0.0.1:11434');
+  assert.equal(cfg('paths.ollama_host', {}), 'http://127.0.0.1:11434');
+  assert.equal(cfg('paths.trash_dir', {}), '');
+});
+
+test('cfg: env defaults to process.env and is read on every call', () => {
+  const prior = process.env.BANK_GIT_TIMEOUT_MS;
+  try {
+    process.env.BANK_GIT_TIMEOUT_MS = '1500';
+    assert.equal(cfg('timeouts.git_ms'), 1500);
+    process.env.BANK_GIT_TIMEOUT_MS = '1600';
+    assert.equal(cfg('timeouts.git_ms'), 1600);
+    delete process.env.BANK_GIT_TIMEOUT_MS;
+    assert.equal(cfg('timeouts.git_ms'), 2000);
+  } finally {
+    if (prior === undefined) delete process.env.BANK_GIT_TIMEOUT_MS;
+    else process.env.BANK_GIT_TIMEOUT_MS = prior;
+  }
+});
+
+test('cfgDefault: file value, env ignored', () => {
+  const prior = process.env.BANK_GIT_TIMEOUT_MS;
+  try {
+    process.env.BANK_GIT_TIMEOUT_MS = '1500';
+    assert.equal(cfgDefault('timeouts.git_ms'), 2000);
+  } finally {
+    if (prior === undefined) delete process.env.BANK_GIT_TIMEOUT_MS;
+    else process.env.BANK_GIT_TIMEOUT_MS = prior;
+  }
+});
+
+test('cfg: unknown key throws one line naming the key', () => {
+  for (const k of ['nope.x', 'timeouts', 'timeouts.constructor', '__proto__.x']) {
+    assert.throws(() => cfg(k), (e) => e.message === `bank: config: unknown key ${k}`);
+  }
+  assert.throws(() => cfgDefault('nope.x'), (e) => e.message === 'bank: config: unknown key nope.x');
+});
+
+test('DAY_MS: 864e5', () => {
+  assert.equal(DAY_MS, 864e5);
+});
+
+test('config.mjs: file parsed once per process, at the first call', async () => {
+  const { dir, load } = copyTree(readFileSync(FILE, 'utf8'));
+  const m = await load();
+  assert.equal(m.cfg('timeouts.git_ms', {}), 2000);
+  const changed = read();
+  changed.timeouts.git_ms.default = 9;
+  writeFileSync(join(dir, 'config/defaults.json'), JSON.stringify(changed));
+  assert.equal(m.cfg('timeouts.git_ms', {}), 2000);
+});
+
+test('config.mjs: missing or unparsable file throws one line naming the file, only at the call', async () => {
+  for (const text of [undefined, '{not json']) {
+    const m = await copyTree(text).load();
+    assert.throws(
+      () => m.cfg('timeouts.git_ms'),
+      (e) => /^bank: config\/defaults\.json missing or unparsable: [^\n]+$/.test(e.message),
+    );
+  }
+});
+
+test('config.mjs: imports node builtins only', () => {
+  const src = readFileSync(MODULE, 'utf8');
+  const specs = [...src.matchAll(/from\s+'([^']+)'/g), ...src.matchAll(/import\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(specs.length > 0, 'no import found: regex guard');
+  for (const s of specs) assert.ok(s.startsWith('node:'), `non-builtin import ${s}`);
 });
