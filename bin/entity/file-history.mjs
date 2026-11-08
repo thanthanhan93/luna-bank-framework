@@ -1,7 +1,8 @@
 // File-history entity: path normalisation, stub scan, why resolution and ranking for `bank recent --file`.
 // Used by: bin/feature/recent.mjs
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname, basename } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { mds, load2, clip } from '../infra/fs.mjs';
 import { isStub, stubFiles, stubBranch, stubBacklog, stubFirstUser } from './stub.mjs';
@@ -21,12 +22,33 @@ export function repoRel(p, root, home = homedir()) {
   return m ? (m[1] || '.') : s;
 }
 
-// Stubs of `proj` whose `files modified:` or `files read:` hold `rel` (repo-relative to `root`). Entry: { f, text, sid, openMs, branch, kind, nFiles }; order undefined.
+// Symlink-resolved form of `p`: realpath of its longest existing ancestor plus the missing tail (a removed worktree stays a path). `~/` is left to repoRel.
+function realish(p) {
+  if (!p.startsWith('/')) return p;
+  let d = p, tail = '';
+  while (d !== '/') {
+    try { return join(realpathSync(d), tail); } catch { tail = tail ? join(basename(d), tail) : basename(d); d = dirname(d); }
+  }
+  return p;
+}
+
+// repoRel against several spellings of the root (as git reports it, symlink-resolved) and of the path (as given, symlink-resolved); the first that strips a root prefix wins, else repoRel(p, roots[0]).
+export function repoRelAny(p, roots, home = homedir()) {
+  if (!p) return p;
+  const rs = [...new Set([].concat(roots).flatMap(r => [r, realish(r)]))];
+  const first = repoRel(p, rs[0], home);
+  if (!first.startsWith('/')) return first;
+  const r = realish(p.startsWith('~/') ? home.replace(/\/+$/, '') + p.slice(1) : p);
+  for (const c of [p, r]) for (const root of rs) { const x = repoRel(c, root, home); if (!x.startsWith('/')) return x; }
+  return first;
+}
+
+// Stubs of `proj` whose `files modified:` or `files read:` hold `rel` (repo-relative to `root`, a string or an array of spellings). Entry: { f, text, sid, openMs, branch, kind, nFiles }; order undefined.
 export function fileSessions(proj, rel, root) {
   const dir = join(BANK, 'work', proj, 'log');
   return mds(dir).filter(isStub).flatMap(f => {
     const text = load2(join(dir, f)), { modified, read, omitted } = stubFiles(text);
-    const mod = modified.map(m => repoRel(m.path, root)), rd = read.map(p => repoRel(p, root));
+    const mod = modified.map(m => repoRelAny(m.path, root)), rd = read.map(p => repoRelAny(p, root));
     const isMod = mod.includes(rel);
     if (!isMod && !rd.includes(rel)) return [];
     return [{ f, text, sid: sessionOf(text), openMs: startedMs(text) || closedMs(text) || logOpenMs(f), branch: stubBranch(text), kind: isMod ? 'modified' : 'read', nFiles: new Set([...mod, ...rd]).size + omitted }];

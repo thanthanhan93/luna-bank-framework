@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cap } from '../infra/fs.mjs';
 import { project, repoRoot } from '../infra/git.mjs';
-import { repoRel, fileLines } from '../entity/file-history.mjs';
+import { repoRelAny, fileLines } from '../entity/file-history.mjs';
 import { recentLines } from '../entity/log-list.mjs';
 export function recent(days) {
   const { lines } = recentLines(days);
@@ -12,7 +12,7 @@ export function recent(days) {
 
 // `bank recent --file <path>`: sessions of the current project that modified or read the path (lines: bin/entity/file-history.mjs `fileLines()`).
 export function recentFile(path) {
-  const root = repoRoot(process.cwd()), proj = project(process.cwd()), rel = repoRel(path, root);
+  const root = repoRoot(process.cwd()), proj = project(process.cwd()), rel = repoRelAny(path, root);
   const lines = fileLines(proj, rel, root);
   console.log(cap([`recent --file ${rel} (${proj}; best first: modified, narrow sessions; local times):`, ...(lines.length ? lines : ['no sessions touched this file'])].join('\n')));
 }
