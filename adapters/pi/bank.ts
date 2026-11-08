@@ -144,9 +144,9 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
-    detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited
+    if (!child) detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited; main session only
     detached(['backlog', 'sync', '--bg'], {}); // move landed backlog items for the cwd project; never awaited
-    detached(['curate-bg', '--quiet'], {}); // background curate once the gate opens (bank refuses cheaply otherwise); child inherits env; never awaited
+    if (!child) detached(['curate-bg', '--quiet'], {}); // background curate once the gate opens (bank refuses cheaply otherwise); never awaited; main session only
   });
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {

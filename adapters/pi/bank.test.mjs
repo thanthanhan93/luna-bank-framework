@@ -828,3 +828,19 @@ test('session_start spawns curate-bg --quiet after backlog sync --bg; the handle
     for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });
+
+test('pstack child session_start spawns backlog sync --bg only: no log-sweep, no curate-bg', { skip: !canTs }, async () => {
+  const log = join(tmp(), 'node.log'), h = await setup(undefined, undefined, undefined, CHILD_ARGV);
+  const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
+  process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
+  try {
+    const ret = h.events.session_start(EV.session_start, h.ctx('child1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(await ghSeen(log, /backlog sync --bg/), 'backlog sync --bg was spawned');
+    await new Promise(f => setTimeout(f, 300)); // the other spawns, if any, start in the same tick: give them time to land
+    const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
+    assert.deepEqual(argv, ['backlog sync --bg']);
+  } finally {
+    for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
