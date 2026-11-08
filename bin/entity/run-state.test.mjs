@@ -105,14 +105,14 @@ test('noticeRun: a ready run 40 days old is still returned', () => {
   assert.equal(noticeRun(c, 'p', now).run, 'r1');
 });
 
-test('noticeRun: reviewed, running, legacy, other project, manual and old failed runs give null', () => {
+test('noticeRun: reviewed, running, legacy, other project failed, manual failed and old failed runs give null', () => {
   const now = Date.now();
   const only = (id, o) => { const c = tmp(); mkrun(c, id, o); return noticeRun(c, 'p', now); };
   assert.equal(only('r1', { status: { state: 'ready', at: now }, committed: true }), null);
   assert.equal(only('r1', { status: { state: 'running', at: now } }), null);
   assert.equal(only('r1', {}), null);
-  assert.equal(only('r1', { project: 'q', status: { state: 'ready', at: now } }), null);
-  assert.equal(only('r1', { status: { state: 'ready', manual: true, at: now } }), null);
+  assert.equal(only('r1', { project: 'q', status: { state: 'failed', step: 'x', at: now } }), null);
+  assert.equal(only('r1', { status: { state: 'failed', step: 'x', manual: true, at: now } }), null);
   assert.equal(only('r1', { status: { state: 'failed', step: 'write', at: now - 8 * H } }), null);
   assert.equal(noticeRun(join(tmp(), 'missing'), 'p', now), null);
 });
@@ -144,6 +144,30 @@ test('noticeRun: failed window boundary is FAILED_COOLDOWN_MS, strictly younger'
   c = tmp();
   mkrun(c, 'r', { status: { state: 'failed', step: 'write', at: now - FAILED_COOLDOWN_MS + 1 } });
   assert.equal(noticeRun(c, 'p', now).run, 'r');
+});
+
+test('noticeRun: a ready run of another project or a manual run is returned when the project has none', () => {
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r1', { project: 'gone', status: { state: 'ready', at: now - 40 * D } });
+  let n = noticeRun(c, 'b', now);
+  assert.equal(n.run, 'r1');
+  assert.equal(n.status.project, 'gone');
+  c = tmp();
+  mkrun(c, 'r1', { project: 'a', status: { state: 'ready', manual: true, at: now } });
+  assert.equal(noticeRun(c, 'b', now).run, 'r1');
+  assert.equal(noticeRun(c, 'a', now).run, 'r1');
+  c = tmp();
+  mkrun(c, 'r1', { project: 'a', status: { state: 'ready', at: now }, committed: true });
+  mkrun(c, 'r2', { project: 'a', status: { state: 'failed', step: 'x', at: now } });
+  assert.equal(noticeRun(c, 'b', now), null);
+});
+
+test('noticeRun: the own project notice wins over a newer ready run elsewhere', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { project: 'b', status: { state: 'ready', at: now } });
+  mkrun(c, 'r2', { project: 'a', status: { state: 'ready', at: now } });
+  assert.equal(noticeRun(c, 'b', now).run, 'r1');
 });
 
 test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay', () => {

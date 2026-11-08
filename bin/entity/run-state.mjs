@@ -44,14 +44,22 @@ export function openRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
-// Newest non-manual run (by dir name) of the project, shown only when ready or failed within FAILED_COOLDOWN_MS; a newer reviewed or running run hides older ones (null). The returned status carries the effective state (a stale running run reads as failed).
+// Notice run for the project: its newest non-manual run (by dir name), shown only when ready or failed within FAILED_COOLDOWN_MS; a newer reviewed or running run hides older ones. A ready run of any project (manual included) blocks the gate, so when the project has no notice of its own, the newest ready run anywhere shows. The returned status carries the effective state (a stale running run reads as failed) and its project.
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
-  for (const run of readdirSync(cacheDir).sort().reverse()) {
+  const runs = readdirSync(cacheDir).sort().reverse();
+  let own = null;
+  for (const run of runs) {
     const dir = join(cacheDir, run), s = readStatus(dir);
     if (!s || s.manual || s.project !== project) continue;
     const state = runState(dir, now);
-    return state === STATES.ready || (state === STATES.failed && within(s.at, FAILED_COOLDOWN_MS, now)) ? { run, status: { ...s, state } } : null;
+    if (state === STATES.ready || (state === STATES.failed && within(s.at, FAILED_COOLDOWN_MS, now))) own = { run, status: { ...s, state } };
+    break;
+  }
+  if (own) return own;
+  for (const run of runs) {
+    const dir = join(cacheDir, run);
+    if (runState(dir, now) === STATES.ready) return { run, status: { ...readStatus(dir), state: STATES.ready } };
   }
   return null;
 }

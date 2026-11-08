@@ -68,7 +68,7 @@ const age = ms => ms < HOUR_MS ? `${Math.floor(ms / MIN_MS)}m` : ms < DAY_MS ? `
 export function curateNoticeLine(proj, now = Date.now()) {
   try {
     const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
-    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)}) - run /curate review`;
+    if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)}) - run /curate review${n.status.project === proj ? '' : ` (project ${n.status.project})`}`;
     if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)`;
     const s = readJson(join(dir, BG_SKIP_FILE));
     return s.project === proj && now - s.at < SKIP_NOTICE_MS ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)` : '';
