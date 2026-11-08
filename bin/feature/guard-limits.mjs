@@ -2,9 +2,9 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cfg } from '../infra/config.mjs';
 
-const posInt = (name, dflt) => { const n = Number(process.env[name]); return Number.isInteger(n) && n > 0 ? n : dflt; };
-export const DISPATCH_TIMEOUT_MS = () => posInt('BANK_GUARD_DISPATCH_TIMEOUT_MS', 4000);
+export const DISPATCH_TIMEOUT_MS = () => cfg('timeouts.guard_dispatch_ms');
 
 const safe = v => String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
