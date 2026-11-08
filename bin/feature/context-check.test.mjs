@@ -8,21 +8,21 @@ import { SCRIPT, tmp, mkrepo } from '../testkit.mjs';
 // Same sanitize rule as context-check.mjs (session id -> marker name).
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
-test('context-check: warns at 150k on main thread only, Stop only in a hook loop once, never fails', () => {
+test('context-check: warns at 185k on main thread only, Stop only in a hook loop once, never fails', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = (tok, side = false) => JSON.stringify({ type: 'assistant', isSidechain: side, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
   const cg = input => spawnSync('node', [SCRIPT, 'context-check'], { input, encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
-  assert.match(JSON.parse(guard([a(40000), a(160000)])).hookSpecificOutput.additionalContext, /Context 160k tokens/);
-  assert.equal(guard([a(160000), a(40000)]), '');
-  assert.equal(guard([a(40000), a(160000, true), '{bad']), '', 'sidechain and junk ignored');
-  assert.equal(guard([a(160000)], { hook_event_name: 'Stop' }), '', 'Stop outside a hook loop would force a continue');
+  assert.match(JSON.parse(guard([a(40000), a(190000)])).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+  assert.equal(guard([a(190000), a(40000)]), '');
+  assert.equal(guard([a(40000), a(190000, true), '{bad']), '', 'sidechain and junk ignored');
+  assert.equal(guard([a(190000)], { hook_event_name: 'Stop' }), '', 'Stop outside a hook loop would force a continue');
   const sid = `loop${process.pid}`;
-  assert.equal(JSON.parse(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid })).hookSpecificOutput.hookEventName, 'Stop');
-  assert.equal(guard([a(160000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
+  assert.equal(JSON.parse(guard([a(190000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid })).hookSpecificOutput.hookEventName, 'Stop');
+  assert.equal(guard([a(190000)], { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid }), '', 'Stop warns once per session');
   rmSync(markerOf(sid));
-  assert.match(guard([a(160000), a(0)]), /160k/, 'zero-usage synthetic message skipped');
-  assert.match(JSON.parse(cg(JSON.stringify({ tokens: 160000 })).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
+  assert.match(guard([a(190000), a(0)]), /190k/, 'zero-usage synthetic message skipped');
+  assert.match(JSON.parse(cg(JSON.stringify({ tokens: 190000 })).stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
   assert.equal(cg(JSON.stringify({ tokens: 1000 })).stdout, '');
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
@@ -33,18 +33,18 @@ test('context-check: stops at compact boundary, PreCompact resets Stop-loop mark
   const cb = postTokens => JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens } });
   const cg = input => spawnSync('node', [SCRIPT, 'context-check'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
   const guard = (lines, h = {}) => { writeFileSync(f, lines.join('\n') + '\n'); const r = cg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: f, session_id: `s${Math.random()}`.replace('.', ''), ...h })); assert.equal(r.status, 0); return r.stdout; };
-  assert.equal(guard([a(160000), cb(10000)]), '');
-  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/);
+  assert.equal(guard([a(190000), cb(10000)]), '');
+  assert.match(JSON.parse(guard([a(190000), cb(10000), a(186000)])).hookSpecificOutput.additionalContext, /Context 186k tokens/);
   const sid = `loop-compact-${process.pid}`, mark = markerOf(sid);
   rmSync(mark, { force: true });
   const stopH = { hook_event_name: 'Stop', stop_hook_active: true, session_id: sid };
-  assert.match(JSON.parse(guard([a(160000)], stopH)).hookSpecificOutput.additionalContext, /Context 160k tokens/);
-  assert.equal(guard([a(160000)], stopH), '', 'second Stop is silent');
+  assert.match(JSON.parse(guard([a(190000)], stopH)).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+  assert.equal(guard([a(190000)], stopH), '', 'second Stop is silent');
   const pc = cg({ hook_event_name: 'PreCompact', session_id: sid });
   assert.equal(pc.status, 0);
   assert.match(pc.stdout, /^Leave out of the summary any context size or token count .*\/handoff or \/clear/, 'PreCompact stdout tells the summary to drop the stale warning');
   assert.ok(!pc.stdout.startsWith('{'), 'plain text, not a hook JSON envelope');
-  assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /Context 155k tokens/);
+  assert.match(JSON.parse(guard([a(190000), cb(10000), a(186000)], stopH)).hookSpecificOutput.additionalContext, /Context 186k tokens/);
   rmSync(mark, { force: true });
   assert.equal(existsSync(mark), false, 'cleanup hits the sanitized marker path');
 });
@@ -57,11 +57,11 @@ test('context-check: assistant usage older than the last PreCompact is stale, a 
   const stamp = join(tmpdir(), `bank-ctx-compact-${sid}`);
   rmSync(stamp, { force: true });
   try {
-    const old = at(160000, Date.now() - 60000);
-    assert.match(guard([old]), /Context 160k tokens/, 'no compact seen: warns');
+    const old = at(190000, Date.now() - 60000);
+    assert.match(guard([old]), /Context 190k tokens/, 'no compact seen: warns');
     cg({ hook_event_name: 'PreCompact', session_id: sid });
     assert.equal(guard([old]), '', 'prompt during or just after compact, boundary not yet written');
-    assert.match(JSON.parse(guard([old, at(155000, Date.now() + 60000)])).hookSpecificOutput.additionalContext, /Context 155k tokens/, 'a post-compact message counts again');
+    assert.match(JSON.parse(guard([old, at(186000, Date.now() + 60000)])).hookSpecificOutput.additionalContext, /Context 186k tokens/, 'a post-compact message counts again');
   } finally { rmSync(stamp, { force: true }); }
 });
 
@@ -109,13 +109,13 @@ test('context-check: turn counter only on UserPromptSubmit; token warn path unch
     for (let i = 0; i < 12; i++) cg({ hook_event_name: 'Stop', stop_hook_active: true, session_id: sid, tokens: 1000 });
     cg({ hook_event_name: 'PreCompact', session_id: sid });
     assert.equal(existsSync(tf), false, 'Stop/PreCompact never create the turn counter');
-    assert.match(JSON.parse(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 160000 }).stdout).hookSpecificOutput.additionalContext, /Context 160k tokens/);
+    assert.match(JSON.parse(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 190000 }).stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
   } finally { rmSync(tf, { force: true }); }
 });
 
-test('context-check: turn 10 nudge plus 150k token warning print one JSON envelope with both texts', () => {
+test('context-check: turn 10 nudge plus 185k token warning print one JSON envelope with both texts', () => {
   const bank = tmp(), repo = mkrepo('both-proj'), f = join(tmp(), 't.jsonl');
-  writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 159990, cache_creation_input_tokens: 0 } } }) + '\n');
+  writeFileSync(f, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
   const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   const sid = `both${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
@@ -125,16 +125,16 @@ test('context-check: turn 10 nudge plus 150k token warning print one JSON envelo
     assert.equal(r.status, 0);
     const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
     assert.match(ctx, /10 user turns this session, no bank log written yet/);
-    assert.match(ctx, /Context 160k tokens/);
+    assert.match(ctx, /Context 190k tokens/);
   } finally { rmSync(tf, { force: true }); }
 });
 
 test('context-check: opencode tokens message carries the context-check: prefix, pi and Claude messages carry none', () => {
-  const cc = h => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ session_id: `pfx${process.pid}`, tokens: 160000, ...h }), encoding: 'utf8' });
+  const cc = h => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ session_id: `pfx${process.pid}`, tokens: 190000, ...h }), encoding: 'utf8' });
   const ctx = r => JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-  assert.match(ctx(cc({ hook_event_name: 'opencode' })), /^context-check: Context 160k tokens\. Write bank log/);
-  assert.match(ctx(cc({ hook_event_name: 'pi' })), /^Context 160k tokens\./);
-  assert.match(ctx(cc({ hook_event_name: 'UserPromptSubmit' })), /^Context 160k tokens\./);
+  assert.match(ctx(cc({ hook_event_name: 'opencode' })), /^context-check: Context 190k tokens\. Write bank log/);
+  assert.match(ctx(cc({ hook_event_name: 'pi' })), /^Context 190k tokens\./);
+  assert.match(ctx(cc({ hook_event_name: 'UserPromptSubmit' })), /^Context 190k tokens\./);
 });
 
 test('context-check: empty, malformed and non-object stdin print nothing and exit 0', () => {
