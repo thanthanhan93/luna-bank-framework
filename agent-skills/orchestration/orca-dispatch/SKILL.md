@@ -10,8 +10,8 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 - When the user says to use subagents for this run, skip this skill.
 
 ## Before launch
-- Pick the model by the `pick-model` skill's band for the call and pass its 9router group as `--model 9router/<group>`.
-  - When the agent's screen shows `No active credentials` for that group, close it and launch again on the next stronger group (`pick-model`'s 9router order), and name the failed group to the user in the final report.
+- Pick the model and effort by the `pick-model` skill: the call's task row, then the opencode column of the current mode; pass the ref, with its effort suffix, as `--model <ref>`.
+  - When the agent's screen shows `No active credentials` for that model, close it and launch again on the next stronger model (`pick-model`'s group order, personal mode), and name the failed model to the user in the final report.
 - Sequential task, plan, proposal: use the item worktree.
 - Parallel task: use `git worktree add` under `.worktrees/` from the item branch's HEAD, and pass it to the launch as `path:<worktree>`.
   ```
