@@ -1836,7 +1836,7 @@ function checkCard(c) {
 function contextCard(x, onChange) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
   badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
-  head.append(el('div', 'Session context', 'dash-card-label'), badges);
+  head.append(el('div', 'Session context (main session; subagents: bank context --subagent)', 'dash-card-label'), badges);
   card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
   let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
   for (const n of x.switchable) {
