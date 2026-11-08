@@ -8,7 +8,7 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, extractSignals, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { isStub,STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
 import { claimedItem } from '../entity/backlog.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
