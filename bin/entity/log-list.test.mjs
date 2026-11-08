@@ -71,9 +71,9 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
 });
 
 // BANK is pinned at import: count in a child process with MEMORY_BANK set.
-const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogCount } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogCount(${JSON.stringify(proj)}))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
-test('settledLogCount: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {
+test('settledLogDates length: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {
   const bank = tmp(), put = mkput(2 * 3600), body = (x = '') => `---\nsession: s\n${x}---\nDone:\nx\n`;
   for (let i = 1; i <= 5; i++) put(bank, `work/p/log/2026-01-0${i}-1000-l${i}.md`, body());
   put(bank, 'work/p/log/2026-01-06-1000-fresh.md', body(), 600);

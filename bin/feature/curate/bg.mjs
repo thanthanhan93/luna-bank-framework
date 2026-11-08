@@ -84,7 +84,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   // The detached child runs with BANK_BG=1; it runs the driver only when it proves it owns the lock (token from the gating parent).
   if (o['bg-run'] === true) {
     const project = o.project;
-    if (!project) return 0;
+    if (!project) { console.error('bg-run: no --project'); return 1; }
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
     const run = driver || (await import('./driver.mjs')).runDriver;
     return await run({ project, mode: 'bg', cacheDir });

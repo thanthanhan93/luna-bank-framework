@@ -31,12 +31,12 @@ export const blame = errs => {
 };
 
 const readdirSafe = d => { try { return readdirSync(d); } catch { return []; } };
-// Newest ready run of the project: {run, dir} or null.
+// Newest ready run of the project (any project when omitted): {run, dir} or null.
 export function takeReady(cacheDir, project) {
   if (!existsSync(cacheDir)) return null;
   for (const run of readdirSafe(cacheDir).sort().reverse()) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (s?.project === project && runState(dir) === STATES.ready) return { run, dir };
+    if ((!project || s?.project === project) && runState(dir) === STATES.ready) return { run, dir };
   }
   return null;
 }

@@ -49,14 +49,39 @@ test('drive: ready run exists -> line, exit 0, no spawn', async () => {
   assert.equal(sp.calls.length, 0);
 });
 
-test('drive: no ready run of the project falls back to the newest ready run of another; the project\'s own wins', async () => {
+test('drive: cwd project (no flag) falls back to the newest ready run of another; its own wins', async () => {
+  const { project: cwdP } = await import('../../infra/git.mjs'), me = cwdP();
+  assert.ok(me);
   reset(); mkRun('20260101-000000-other', 'other', 'ready'); mkRun('20260102-000000-x', 'x', 'ready');
-  let sp = fakeSpawn();
-  let r = await capture(() => drive({ project: 'demo' }, opts(sp)));
+  const sp = fakeSpawn();
+  let r = await capture(() => drive({}, opts(sp)));
   assert.deepEqual([r.code, r.out, sp.calls.length], [0, ['run 20260102-000000-x ready'], 0]);
-  mkRun('20260101-000001-demo', 'demo', 'ready');
-  r = await capture(() => drive({ project: 'demo' }, opts(sp)));
-  assert.deepEqual(r.out, ['run 20260101-000001-demo ready']);
+  mkRun('20260101-000001-own', me, 'ready');
+  r = await capture(() => drive({}, opts(sp)));
+  assert.deepEqual(r.out, ['run 20260101-000001-own ready']);
+});
+
+test('drive: explicit --project never takes another project\'s ready run', async () => {
+  reset(); mkRun('20260101-000000-zz', 'zz', 'ready');
+  const sp = fakeSpawn({ exit: 0 });
+  const r = await capture(() => drive({ project: 'other' }, opts(sp)));
+  assert.ok(!r.out.some(l => /ready/.test(l)));
+  assert.equal(sp.calls.length, 1);
+});
+
+test('drive: no flag, non-git cwd: newest ready run of any project; none -> exit 2', async () => {
+  const { project: cwdP } = await import('../../infra/git.mjs');
+  const cwd = process.cwd(), d = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'nogit-'));
+  process.chdir(d);
+  try {
+    assert.equal(cwdP(), '');
+    reset(); mkRun('20260101-000000-zz', 'zz', 'ready');
+    let r = await capture(() => drive({}, opts(fakeSpawn())));
+    assert.deepEqual([r.code, r.out], [0, ['run 20260101-000000-zz ready']]);
+    reset();
+    r = await capture(() => drive({}, opts(fakeSpawn())));
+    assert.equal(r.code, 2);
+  } finally { process.chdir(cwd); }
 });
 
 test('drive: running run -> line, exit 0, no spawn', async () => {

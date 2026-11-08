@@ -76,7 +76,7 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: prints nothing.
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: only the global curate notice line.
 export function worksOutput(proj) {
   const parts = []; let list = '';
   if (proj) {
@@ -99,8 +99,8 @@ export function worksOutput(proj) {
     }
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
-    parts.push(curateNoticeLine(proj));
   }
+  parts.push(curateNoticeLine(proj));
   if (list) parts.push(list);
   const b = parts.filter(Boolean).join('\n\n');
   return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';

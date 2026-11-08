@@ -46,7 +46,6 @@ export function settledLogDates(proj, now = Date.now()) {
     return !!S && !S.fresh;
   }).map(logDate).sort();
 }
-export const settledLogCount = (proj, now) => settledLogDates(proj, now).length;
 
 const DAY = 864e5, INTENT_CLIP = 100;
 // Per project, the logs and stubs in the last `days` days (window: close time of a closed log or stub, else its file mtime), newest open time first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).

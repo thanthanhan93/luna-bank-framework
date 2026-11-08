@@ -223,6 +223,8 @@ test('takeReady: newest ready run of the project', () => {
   mk('20260101-000000-a', 'ready', 'a'); mk('20260102-000000-a', 'ready', 'a'); mk('20260103-000000-a', 'failed', 'a'); mk('20260104-000000-b', 'ready', 'b');
   assert.equal(takeReady(dir, 'a').run, '20260102-000000-a');
   assert.equal(takeReady(dir, 'c'), null);
+  assert.equal(takeReady(dir, undefined).run, '20260104-000000-b'); // any project when omitted
+  assert.equal(takeReady(tmp()), null);
 });
 
 test('blame: draft error lines go to the drafter, everything else to the writer, none or mixed to both', () => {

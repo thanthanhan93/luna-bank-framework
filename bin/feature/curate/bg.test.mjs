@@ -182,3 +182,10 @@ test('no --project with the real gate picks the project with the oldest settled 
   assert.equal(await curateBg(['--bg', '--quiet'], { gateImpl: okGate(), spawnImpl: sp }), 0);
   assert.equal(sp.calls[0].argv.at(-1), 'demo');
 });
+
+test('--bg-run without --project prints bg-run: no --project and exits 1', async () => {
+  const e = console.error, out = [];
+  console.error = (...a) => out.push(a.join(' '));
+  try { assert.equal(await curateBg(['--bg-run'], { driver: async () => 0 }), 1); } finally { console.error = e; }
+  assert.deepEqual(out, ['bg-run: no --project']);
+});

@@ -51,14 +51,15 @@ async function waitFor(found, st, capMs, pollMs) {
 
 export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = envMs('BANK_CURATE_START_MS', 30000), pollMs = envMs('BANK_CURATE_POLL_MS', 5000) } = {}) {
   const all = o.all === true;
-  const project = typeof o.project === 'string' ? o.project : cwdProject();
-  if (!all && !project) { console.error('bank: curate drive: need --project <p>, --all or a git repo'); return 2; }
+  const explicit = typeof o.project === 'string';
+  const project = explicit ? o.project : cwdProject();
   const skip = typeof o['skip-session'] === 'string' ? ['--skip-session', o['skip-session']] : [];
   const open = openRuns(cacheDir);
   const mine = r => all || r.project === project;
   if (!all) {
-    const ready = takeReady(cacheDir, project) || open.filter(r => r.state === STATES.ready).sort((a, b) => b.run.localeCompare(a.run))[0]; // a ready run of another project is taken too: one global ready run blocks the gate
+    const ready = (project && takeReady(cacheDir, project)) || (explicit ? null : takeReady(cacheDir)); // no --project: a ready run of any project is taken too (one global ready run blocks the gate); explicit --project: only its own
     if (ready) { console.log(`run ${ready.run} ready`); return 0; }
+    if (!project) { console.error('bank: curate drive: need --project <p>, --all or a git repo'); return 2; }
     const running = open.find(r => mine(r) && r.state === STATES.running);
     if (running) { console.log(`run ${running.run} running`); return 0; }
   }

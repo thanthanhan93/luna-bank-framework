@@ -848,6 +848,14 @@ test('works notice: a ready run of another project or a manual run shows with it
   const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
   assert.match(g.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review$/m);
 });
+test('works notice: non-git cwd shows the global ready notice with its project; no run shows nothing', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  const r = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  const e = run(curateFx().bank, tmp(), 'context', 'works');
+  assert.equal(e.status, 0); assert.equal(e.stdout, '');
+});
 test('works notice: skip older than 24 h shows nothing', () => {
   const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
   assert.doesNotMatch(f.works(), /bg curate/);

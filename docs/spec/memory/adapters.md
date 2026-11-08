@@ -34,7 +34,7 @@ Ready wins over failed wins over skipped.
 - `curate run <id> ready (<age>) - run /curate review`
 - `bg curate failed: <step> (<age> ago)`
 - `bg curate skipped: <reason> (<age> ago)`: only when no ready run exists and `bg-skip.json` is younger than 24 h.
-- Every line shows in every session, whatever project the run or skip belongs to; a line of another project ends with ` (project <p>)`. `/curate review` takes the ready run from any session.
+- Every line shows in every session (a non-git cwd too: only the global tiers apply), whatever project the run or skip belongs to; a line of another project ends with ` (project <p>)`. `/curate review` takes the ready run from any session.
 
 ## Claude Code
 
