@@ -90,7 +90,8 @@ export function prep(ctx) {
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
     if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
     const started = Date.now(), run = newRunId(BANK, stamp, p);
-    const rdir = runDir(BANK, run), texts = keep.map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : ''));
+    const rdir = runDir(BANK, run);
+    let texts = keep.map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : ''));
     // pack greedily in time order: a new batch starts when the next unit would pass the budget or the unit cap; an oversize unit is alone
     const batches = [];
     let size = 0;
@@ -99,6 +100,15 @@ export function prep(ctx) {
       if (!last || size + t.length > budget || (batch && last.length >= batch)) { batches.push([i]); size = t.length; }
       else { last.push(i); size += t.length; }
     });
+    // --one-batch: a background run takes only the oldest units that fit one batch; the rest stay out of `files`, so they stay uncurated
+    let left = 0;
+    if (o['one-batch'] && batches.length) {
+      const n = batches[0].length;
+      left = keep.length - n;
+      keep.splice(n);
+      texts = texts.slice(0, n);
+      batches.splice(1);
+    }
     mkdirSync(rdir, { recursive: true });
     const files = Object.fromEntries(
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
@@ -108,7 +118,10 @@ export function prep(ctx) {
     if (staged) writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
     batches.forEach((idx, k) => writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), idx.map(i => texts[i]).join('\n')));
     if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));
-    else console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
+    else {
+      console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
+      if (left > 0) console.log(`left for a later run: ${left} units`);
+    }
   }
   return 0;
 }

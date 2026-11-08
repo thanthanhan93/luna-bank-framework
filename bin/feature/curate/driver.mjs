@@ -14,7 +14,7 @@ import { runRole, batchTranscripts } from './runner.mjs';
 import { reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
 
-export const BG_LATEST = 30, BG_BATCH = 3, BG_PARALLEL = 4; // units per run, units per extractor, extractors at once
+export const BG_PARALLEL = 4; // extractors at once
 export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms'); // one bank.mjs CLI step
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
@@ -56,7 +56,7 @@ const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop
 
 // Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, fail, step}. A step returns null on success, else the exit code from S.fail.
 function prepStep(S) {
-  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--batch', String(BG_BATCH), '--latest', String(BG_LATEST),
+  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
   const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
   if (!j) {

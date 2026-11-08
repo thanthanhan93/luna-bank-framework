@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
-import { runDriver, blame, takeReady, BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
+import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock } from '../../infra/lock.mjs';
 import { RUN_STALE_MS } from '../../entity/run-state.mjs';
@@ -60,6 +60,14 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(s.costUsd, 0.03);
   assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'verify']);
   assert.ok(w.lockGone());
+});
+
+test('driver: the prep call takes one batch (--one-batch), never --batch or --latest', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  const prep = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'prep').a;
+  assert.ok(prep.includes('--one-batch'));
+  assert.ok(!prep.includes('--batch') && !prep.includes('--latest'));
 });
 
 test('driver: nothing to curate exits 0, no run, lock released, no role spawned', async () => {
@@ -240,11 +248,11 @@ test('driver: no model literal or claude literal outside ROLES; no index.mjs imp
   assert.ok(!/index\.mjs/.test(code));
 });
 
-test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, wave math)', () => {
-  const t = r => ROLES[r].timeoutMs, waves = Math.ceil(BG_LATEST / BG_BATCH / BG_PARALLEL);
+test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
+  const t = r => ROLES[r].timeoutMs, waves = 1; // a background run has one batch: one extractor wave
   const worst = t('extractor') * waves * 2 + Math.max(t('writer'), t('drafter')) * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
-  assert.deepEqual([BG_LATEST, BG_BATCH, BG_PARALLEL], [30, 3, 4]);
+  assert.equal(BG_PARALLEL, 4);
 });
 
 test('takeReady: newest ready run of the project', () => {
