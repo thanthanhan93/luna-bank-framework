@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE } from '../testkit.mjs';
 import * as ctx from './context.mjs';
+import { today } from '../infra/time.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
@@ -90,7 +91,7 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/p1/backlog/mine.claim', `${br}\n`);
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today();
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x'); put(bank, `work/p1/log/${day}-0900-recent.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
@@ -127,7 +128,7 @@ test('works: nudge counts non-noise stubs only', () => {
 });
 
 test('works: non-git cwd prints nothing, exit 0', () => {
-  const bank = tmp(), day = new Date().toISOString().slice(0, 10);
+  const bank = tmp(), day = today();
   put(bank, 'work/wp/backlog/item.md', '# ITEM\n');
   put(bank, 'work/wp/log/2026-03-02-a.md', 'x'); put(bank, 'work/wp/log/2026-02-01-b.md', 'x'); put(bank, `work/wp/log/${day}-0900-recent.md`, 'x');
   const r = run(bank, tmp(), 'context', 'works');
