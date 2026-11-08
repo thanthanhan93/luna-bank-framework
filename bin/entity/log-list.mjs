@@ -35,6 +35,19 @@ export function logState(fullPath, f, p, now = Date.now()) {
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < LOG_FRESH, liveTr };
 }
 
+export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
+// Uncurated non-stub logs of a project whose logState is readable and not fresh: the count the curate gate checks against CURATE_AT.
+export function settledLogCount(proj, now = Date.now()) {
+  const dir = join(BANK, 'work', proj, 'log');
+  return mds(dir).filter(f => {
+    if (isStub(f)) return false;
+    const t = load2(join(dir, f));
+    if (isCuratedText(t)) return false;
+    const S = logState(join(dir, f), f, parse(t), now);
+    return !!S && !S.fresh;
+  }).length;
+}
+
 const DAY = 864e5, INTENT_CLIP = 100;
 // Per project, the logs and stubs in the last `days` days (window: close time of a closed log or stub, else its file mtime), newest open time first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).
 export function recentData(days) {
