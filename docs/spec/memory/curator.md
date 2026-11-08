@@ -24,7 +24,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 - Review: `/curate` (skill) shows the ready run and the user approves in one review; `apply` promotes staged notes and drops units whose target changed since staging, and logs gone stale (`bin/feature/curate/stale.mjs`).
 - No ready-run expiry: a ready run waits for review however long; the 30-day prune (`PRUNE_AFTER_MS`) applies to reviewed and failed runs only.
   A running run with no update for 2 h (`RUN_STALE_MS`) reads as failed.
-- Manual runs use `curate drive` and `curate status <run> [--wait]` (`bin/feature/curate/drive.mjs`): `drive` starts the driver in the foreground mode and returns at once, the skill polls `status`.
+- Manual runs use `curate drive` and `curate status <run> [--wait] [--why]` (`bin/feature/curate/drive.mjs`): `drive` starts the driver in the foreground mode and returns at once, the skill polls `status`.
 - One run and one `curate:` commit per curated project's logs; `/curate all` loops projects, one commit each.
   The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.

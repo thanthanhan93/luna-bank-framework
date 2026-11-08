@@ -8,7 +8,7 @@ import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
-import { runStamp } from '../../entity/run.mjs';
+import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { reportPath } from './reports.mjs';
@@ -169,7 +169,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
   const logLine = obj => { // one roles.jsonl line; a log failure never fails the run
-    try { appendFileSync(join(S.runDir, 'roles.jsonl'), JSON.stringify(obj) + '\n'); } catch {}
+    try { appendFileSync(rolesLogFile(S.runDir), JSON.stringify(obj) + '\n'); } catch {}
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,

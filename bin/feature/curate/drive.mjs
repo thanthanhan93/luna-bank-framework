@@ -1,6 +1,6 @@
 // `bank curate drive|status|--drive-run`: start the driver detached and poll its run state, so one Bash call never passes the 600000 ms cap. Cold module: loaded lazily from index.mjs.
 import { spawn } from 'node:child_process';
-import { openSync, closeSync, mkdirSync } from 'node:fs';
+import { openSync, closeSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { project as cwdProject } from '../../infra/git.mjs';
@@ -8,6 +8,7 @@ import { dirs } from '../../infra/fs.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
+import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, readStatus, runState } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
@@ -116,11 +117,33 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
   return code;
 }
 
+// `status --why`: one line per role call and per failed verify from roles.jsonl, then the raw role stdout paths; a bad line is skipped.
+function printWhy(dir) {
+  let lines = [];
+  try { lines = readFileSync(rolesLogFile(dir), 'utf8').split('\n').filter(Boolean); } catch {}
+  if (!lines.length) console.log('roles.jsonl: none');
+  for (const raw of lines) {
+    let l;
+    try { l = JSON.parse(raw); } catch { continue; }
+    if (l.kind === 'verify') {
+      console.log(`verify#${l.attempt} failed`);
+      for (const e of l.errors || []) console.log(`  ${e}`);
+      continue;
+    }
+    const cost = typeof l.costUsd === 'number' ? ` $${l.costUsd.toFixed(2)}` : '';
+    const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
+    console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
+  }
+  let files = [];
+  try { files = readdirSync(dir).filter(f => /^role-.*\.json$/.test(f)).sort(); } catch {}
+  for (const f of files) console.log(`stdout ${join(dir, f)}`);
+}
+
 // exit 0 ready (or reviewed), 1 failed, 2 running, 3 unknown run. --wait polls and returns after STATUS_WAIT_MAX_MS at most.
-export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = STATUS_WAIT_MAX_MS } = {}) {
+export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = STATUS_WAIT_MAX_MS } = {}) {
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
-    console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait]`);
+    console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait] [--why]`);
     return EXIT_UNKNOWN_RUN;
   }
   const end = Date.now() + maxMs;
@@ -134,6 +157,7 @@ export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = c
     const s = readStatus(dir);
     console.log(`step ${s.step ?? 'unknown'}`);
     console.log(`error ${s.error ?? 'unknown'}`);
+    if (why) printWhy(dir);
     return 1;
   }
   return state === STATES.running ? 2 : 0;
