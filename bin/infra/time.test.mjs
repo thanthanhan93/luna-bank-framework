@@ -15,3 +15,10 @@ test('ageText: minutes, hours with zero-padded minutes, days', async () => {
   assert.equal(ageText(3 * 1440 * 6e4), '3d');
   assert.equal(ageText(-1), '0m');
 });
+
+test('day and clock: local MM-DD and zero-padded HH:MM', async () => {
+  const { day, clock } = await import('./time.mjs');
+  const d = new Date(2026, 0, 5, 7, 3);
+  assert.equal(day(d), '01-05');
+  assert.equal(clock(d), '07:03');
+});
