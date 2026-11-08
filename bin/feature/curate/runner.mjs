@@ -76,7 +76,9 @@ export function parseResult(stdout) {
   if (typeof e.total_cost_usd === 'number') res.costUsd = e.total_cost_usd;
   if (e.is_error === true || (typeof e.subtype === 'string' && e.subtype.startsWith('error'))) {
     res.ok = false;
-    res.error = String(e.subtype || 'is_error');
+    // a subtype like 'success' next to is_error:true says nothing; the real reason is the result text
+    const text = typeof e.result === 'string' ? e.result.trim() : '';
+    res.error = typeof e.subtype === 'string' && e.subtype.startsWith('error') ? e.subtype : `is_error${text ? `: ${text.slice(0, 200)}` : ''}`;
   }
   return res;
 }

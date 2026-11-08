@@ -91,6 +91,20 @@ test('parseResult: result entry, errors, garbage', () => {
   }
 });
 
+test('parseResult: is_error with a non-error subtype reports the result text, not the subtype', () => {
+  const r = parseResult(JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]));
+  assert.equal(r.ok, false); assert.match(r.error, /API Error 404 model not found/); assert.notEqual(r.error, 'success');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true }])).error, 'is_error');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, result: '  ' }])).error, 'is_error');
+  assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, result: 'x'.repeat(500) }])).error.length, 'is_error: '.length + 200);
+});
+
+test('runRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
+  const r = await runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
+  assert.equal(r.ok, false); assert.match(r.error, /API Error 404/);
+});
+
 test('runRole: success, nonzero exit, timeout', async () => {
   const base = { role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const ok = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
