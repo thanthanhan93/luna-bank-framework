@@ -577,14 +577,14 @@ test('checkLayerArrays: layer-name arrays on synthetic input', () => {
   assert.deepEqual(run("const L = ['rules/global'];\n"), []);
 });
 
-// Rule 6: no numeric timeout literal outside the env getters (CODING_STANDARDS.md: an environment assumption is a named constant overridable by env).
-// Line-based: a non-comment line with `timeout...: N` or `timeout... = N` is a violation unless it calls envMs( or reads process.env.
-const checkTimeoutLiterals = files => { // Map<path, text> -> 'file:line: timeout literal - use envMs' per violating line
+// Rule 6: no numeric timeout literal outside cfg() / process.env (CODING_STANDARDS.md: an environment assumption is a key in config/defaults.json, read through cfg).
+// Line-based: a non-comment line with `timeout...: N` or `timeout... = N` is a violation unless it calls cfg( or reads process.env.
+const checkTimeoutLiterals = files => { // Map<path, text> -> 'file:line: timeout literal - use cfg (bin/infra/config.mjs)' per violating line
   const bad = [];
   for (const [f, text] of files)
     for (const [i, line] of text.split('\n').entries()) {
       if (/^\s*\/\//.test(line)) continue;
-      if (/\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) && !/envMs\(|process\.env/.test(line)) bad.push(`${f}:${i + 1}: timeout literal - use envMs`);
+      if (/\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) && !/cfg\(|process\.env/.test(line)) bad.push(`${f}:${i + 1}: timeout literal - use cfg (bin/infra/config.mjs)`);
     }
   return bad;
 };
@@ -601,17 +601,17 @@ test('structure[timeouts]: the rule fails by default (FAIL_MODE)', () => {
 test('checkTimeoutLiterals: timeout literals on synthetic input', () => {
   const run = text => checkTimeoutLiterals(new Map([['bin/x.mjs', text]]));
   // (a) object property literal: exact file:line
-  assert.deepEqual(run('const a = 1;\nconst o = { timeout: 5000 };\n'), ['bin/x.mjs:2: timeout literal - use envMs']);
-  // (b) envMs getter and process.env fallback are not flagged
-  assert.deepEqual(run("const o = { timeout: envMs('X', 5000) };\nconst p = { timeout: Number(process.env.X) || 5000 };\n"), []);
+  assert.deepEqual(run('const a = 1;\nconst o = { timeout: 5000 };\n'), ['bin/x.mjs:2: timeout literal - use cfg (bin/infra/config.mjs)']);
+  // (b) cfg( call and process.env fallback are not flagged
+  assert.deepEqual(run("const o = { timeout: cfg('timeouts.git_ms') };\nconst p = { timeout: Number(process.env.X) || 5000 };\n"), []);
   // (c) SQL PRAGMA, a sleep argument and a comment line are not flagged
   assert.deepEqual(run("db.exec('PRAGMA busy_timeout=5000');\nawait new Promise(r => setTimeout(r, 50));\n// timeout: 5000\n"), []);
   // (d) default parameter
-  assert.deepEqual(run('function f(timeout = 2000) {}\n'), ['bin/x.mjs:1: timeout literal - use envMs']);
+  assert.deepEqual(run('function f(timeout = 2000) {}\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
   // (e) SCREAMING constant
-  assert.deepEqual(run('const TIMEOUT_MS = 5000;\n'), ['bin/x.mjs:1: timeout literal - use envMs']);
+  assert.deepEqual(run('const TIMEOUT_MS = 5000;\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
   // (f) camelCase variable
-  assert.deepEqual(run('let timeoutMs = 60000;\n'), ['bin/x.mjs:1: timeout literal - use envMs']);
+  assert.deepEqual(run('let timeoutMs = 60000;\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
 });
 
 // Rule 5: process boundary (CODING_STANDARDS.md): adapters and hooks spawn bin/bank.mjs as a CLI, they never import bin/.
