@@ -7,7 +7,7 @@ import { project as cwdProject } from '../../infra/git.mjs';
 import { envMs } from '../../infra/env.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
-import { curateDir } from '../../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogCount } from '../../entity/log-list.mjs';
 import { STATES, openRuns, recentFailure, pruneRuns } from '../../entity/run-state.mjs';
 
@@ -80,7 +80,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   }
   if (isBg()) return 0;
   const gateFn = gateImpl || gate;
-  const skipFile = join(cacheDir, 'bg-skip.json');
+  const skipFile = join(cacheDir, BG_SKIP_FILE);
   const g = await gateFn({ project, cacheDir });
   if (!g.ok) {
     if (GATE_SKIP_NOTICE.includes(g.reason)) { try { writeJson(skipFile, { project, reason: g.reason, at: Date.now() }); } catch {} }
