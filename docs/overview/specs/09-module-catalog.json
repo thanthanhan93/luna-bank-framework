@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "122209f16c56ba5e9e336bbf74076e119023c9d9"
+      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
     },
     "legend": {
       "entries": {
@@ -345,7 +345,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +421,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +440,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [

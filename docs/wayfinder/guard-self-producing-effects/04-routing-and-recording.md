@@ -24,3 +24,7 @@ Claude Code first: "gác opencode/pi lại tới khi làm xong claude trước. 
 - `script` cell and stderr channel on opencode and pi.
 - Not probed: pi pre-compact block.
 - Tool-call cap on opencode: adapter adds `agent_id`, `agent_type` for child sessions.
+
+## Resolution (closed 2026-11-08)
+
+Superseded: a guard only changes agent behaviour, so running a command is not a guard effect (see map Decisions so far). The engine rework went through `docs/proposals/2026-11-06-guard-engine-v2.md` (backlog `feat-guard-engine-v2`).
