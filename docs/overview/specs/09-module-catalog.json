@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4642531cffaa124452147c5e11efc268bfd804d1"
+      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "17 command descriptors",
+      "label": "18 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -340,12 +340,31 @@
       ]
     },
     {
+      "id": "bin_feature_migrate_work_layer_mjs",
+      "type": "backend",
+      "label": "migrate-work-layer.mjs",
+      "sublabel": "Work-layer migration (slice 6):…",
+      "pos": [
+        40,
+        304
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/migrate-work-layer.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_recent_mjs",
       "type": "backend",
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +478,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -1350,6 +1369,7 @@
         "bin_feature_log_close_mjs",
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
+        "bin_feature_migrate_work_layer_mjs",
         "bin_feature_recent_mjs",
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
