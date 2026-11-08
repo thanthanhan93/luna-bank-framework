@@ -29,6 +29,7 @@ export const doneChecker = proj => {
     return names.some(n => re.test(n));
   };
 };
+const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/; // done/<id>-<YYYY-MM-DD>.md: the one owner of the pattern doneItems and doneParents read
 // Closed items: one per done/<id>-<YYYY-MM-DD>.md (other names skipped). branch = tail of the LAST `Done:` line (`Done: <evidence>, branch <b>`), '' without one; openTodos = `- [ ]` texts.
 // days: keep entries whose date (local midnight) is within `days` days of now; Infinity keeps all. Missing dir = [].
 export const doneItems = (proj, days = 2, now = Date.now()) => {
@@ -36,13 +37,25 @@ export const doneItems = (proj, days = 2, now = Date.now()) => {
   if (!existsSync(d)) return [];
   const out = [];
   for (const f of readdirSync(d)) {
-    const m = f.match(/^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/);
+    const m = f.match(DONE_NAME);
     if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * 864e5) continue;
     const lines = (load2(join(d, f)) || '').split(/\r?\n/);
     const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
     out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(/, branch (\S+)\s*$/)?.[1] || '', openTodos: lines.map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(x => x[1]) });
   }
   return out;
+};
+// Ids of open parents named by a `Parent:` line whose every child is done (children: open item bodies = open, done/ files = done; an id with an open file counts as open even with a done copy). Sorted by id.
+export const doneParents = proj => {
+  const open = items(proj, { states: false }), openIds = new Set(open.map(x => x.id)), d = join(bdir(proj), 'done');
+  const blocked = new Set(open.map(x => x.parent).filter(Boolean)), listed = new Set();
+  for (const f of existsSync(d) ? readdirSync(d) : []) {
+    const m = f.match(DONE_NAME);
+    if (!m || openIds.has(m[1])) continue;
+    const par = parentOf({ body: load2(join(d, f)) || '' });
+    if (par) listed.add(par);
+  }
+  return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
 // todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {

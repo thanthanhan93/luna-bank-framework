@@ -9,7 +9,7 @@ import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
-import { claimKey, bdir, items, doneItems, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
+import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs, recentLine } from '../entity/log-list.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
@@ -34,11 +34,19 @@ export function rulesOutput(proj, global = false) {
   return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
 }
 
-// Cleanup lines: idle links whose item line the cap cut, then worktrees of this repo without an item or of a done item. Main worktree and the current branch's never listed.
+// Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within 2 days. Main worktree and the current branch's never listed.
 function cleanupLines(proj, all, cut, me) {
   const out = cut.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
   const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
-  if (!wts) return out;
+  if (wts) worktreeLines(proj, all, wts, me, out);
+  for (const id of doneParents(proj)) out.push(`${id}: all children done`);
+  for (const d of doneItems(proj, 2)) {
+    for (const t of d.openTodos.slice(0, 5)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
+    if (d.openTodos.length > 5) out.push(`…${d.openTodos.length - 5} more in done/${d.id}-${d.date}.md`);
+  }
+  return out;
+}
+function worktreeLines(proj, all, wts, me, out) {
   const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
   for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
   for (const w of wts) {
@@ -46,7 +54,6 @@ function cleanupLines(proj, all, cut, me) {
     if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
     else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
   }
-  return out;
 }
 
 // Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, recent line. Falsy proj: the recent line only.

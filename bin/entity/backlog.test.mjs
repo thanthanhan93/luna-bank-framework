@@ -228,3 +228,44 @@ test('doneItems: skips non-matching names, dashed ids, CRLF, Done line without b
     { id: 'nobr', date: '2026-11-05', branch: '', openTodos: [] },
   ]);
 });
+
+const parentsIn = (bank, proj = 'p') => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneParents } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneParents(${JSON.stringify(proj)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('doneParents: parent open, every child done, listed; one open child blocks', () => {
+  const bank = tmp(), put = mkput(0);
+  put(bank, 'work/p/backlog/P.md'.replace('P', 'par'), '# P\n');
+  put(bank, 'work/p/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\nDone: x\n');
+  put(bank, 'work/p/backlog/done/c2-2026-11-06.md', '# c2\nParent: par\nDone: y\n');
+  assert.deepEqual(parentsIn(bank), ['par']);
+  put(bank, 'work/p/backlog/c3.md', '# c3\nParent: par\nTodo:\n- [ ] a\n');
+  assert.deepEqual(parentsIn(bank), []);
+});
+
+test('doneParents: a done parent, a parent without a file, and a missing done dir are not listed; sorted by id', () => {
+  const bank = tmp(), put = mkput(0);
+  assert.deepEqual(parentsIn(bank), []); // no backlog dir at all
+  put(bank, 'work/p/backlog/zed.md', '# z\n');
+  assert.deepEqual(parentsIn(bank), []); // open parent, no children, no done dir
+  put(bank, 'work/p/backlog/done/a-2026-11-05.md', '# a\nParent: gone\n'); // no file for parent
+  put(bank, 'work/p/backlog/done/b-2026-11-05.md', '# b\nParent: fin\n');
+  put(bank, 'work/p/backlog/done/fin-2026-11-06.md', '# fin\n'); // parent itself done
+  put(bank, 'work/p/backlog/done/z1-2026-11-05.md', '# z1\nParent: zed\n');
+  put(bank, 'work/p/backlog/mid.md', '# m\n');
+  put(bank, 'work/p/backlog/done/m1-2026-11-05.md', '# m1\nParent: mid\n');
+  assert.deepEqual(parentsIn(bank), ['mid', 'zed']);
+});
+
+test('doneParents: child in an open file and a done copy counts as open; CRLF and trailing spaces resolve; bad done names skipped', () => {
+  const bank = tmp(), put = mkput(0);
+  put(bank, 'work/p/backlog/par.md', '# P\n');
+  put(bank, 'work/p/backlog/k.md', '# k\nParent: par\nTodo:\n- [ ] a\n');
+  put(bank, 'work/p/backlog/done/k-2026-11-05.md', '# k\nParent: par\nDone: x\n');
+  assert.deepEqual(parentsIn(bank), []);
+  const b2 = tmp();
+  put(b2, 'work/p/backlog/par.md', '# P\n');
+  put(b2, 'work/p/backlog/done/c1-2026-11-05.md', '# c1\r\nParent: par\r\nDone: x\r\n');
+  put(b2, 'work/p/backlog/done/c2-2026-11-05.md', '# c2\nParent: par   \nDone: x\n');
+  put(b2, 'work/p/backlog/done/c3-notadate.md', '# c3\nParent: other\n');
+  put(b2, 'work/p/backlog/other.md', '# o\n');
+  assert.deepEqual(parentsIn(b2), ['par']);
+});

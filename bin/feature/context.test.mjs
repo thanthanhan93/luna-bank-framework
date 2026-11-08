@@ -722,3 +722,50 @@ test('works: unreadable backlog dir prints backlog: unavailable', { skip: proces
   chmodSync(d, 0o000);
   try { assert.match(worksIn(bank, repo).stdout, /backlog: unavailable/); } finally { chmodSync(d, 0o755); }
 });
+
+const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('works: "<id>: all children done" and open Todo lines of items done within 2 days; older done items stay silent; no gh call', () => {
+  const bank = tmp(), repo = mkrepo('ru', 'main'), gh = fakeGhLog(), today = dayName(0), old = dayName(5);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/ru/backlog/P.md'.replace('P', 'par'), '# P\n');
+  put(bank, 'work/ru/backlog/open-par.md', '# Q\n');
+  put(bank, 'work/ru/backlog/open-kid.md', '# kid\nParent: open-par\nTodo:\n- [ ] x\n');
+  put(bank, 'work/ru/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\nDone: x\n');
+  put(bank, 'work/ru/backlog/done/c2-2026-11-06.md', '# c2\nParent: par\nDone: y\n');
+  put(bank, 'work/ru/backlog/done/c9-2026-11-06.md', '# c9\nParent: open-par\nDone: y\n');
+  put(bank, `work/ru/backlog/done/x-${today}.md`, '# x\nDone: PR 1 merged\nTodo:\n- [ ] merge step\n');
+  put(bank, `work/ru/backlog/done/y-${old}.md`, '# y\nDone: PR 2 merged\nTodo:\n- [ ] old step\n');
+  const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(w, /^Cleanup \(commands in the protocol\):$/m);
+  assert.match(w, /^par: all children done$/m);
+  assert.doesNotMatch(w, /^open-par: all children done$/m); // one open child
+  assert.match(w, new RegExp(`^done x \\(${today}\\) has open Todo: merge step$`, 'm'));
+  assert.doesNotMatch(w, /old step/);
+  assert.equal(existsSync(gh.log), false);
+});
+
+test('works: open Todo lines of a done item: at most 5, then a count line; each Todo clipped at 100', () => {
+  const bank = tmp(), repo = mkrepo('rv', 'main'), today = dayName(0);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  const todos = Array.from({ length: 8 }, (_, n) => `- [ ] t${n} ${'z'.repeat(150)}`).join('\n');
+  put(bank, `work/rv/backlog/done/big-${today}.md`, `# big\nDone: x\nTodo:\n${todos}\n`);
+  const w = worksIn(bank, repo).stdout, lines = w.split('\n').filter(l => l.startsWith('done big'));
+  assert.equal(lines.length, 5);
+  assert.match(lines[0], /has open Todo: t0 z+/);
+  assert.ok(lines[0].split('open Todo: ')[1].length <= 100, lines[0]);
+  assert.match(w, new RegExp(`^…3 more in done/big-${today}\\.md$`, 'm'));
+});
+
+test('works: new cleanup lines share the block cap and overflow line', () => {
+  const bank = tmp(), repo = mkrepo('rw', 'main'), today = dayName(0);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/rw/backlog/par.md', '# P\n');
+  put(bank, 'work/rw/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\n');
+  put(bank, `work/rw/backlog/done/x-${today}.md`, '# x\nDone: z\nTodo:\n- [ ] one\n');
+  for (let n = 0; n < 30; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
+  const w = worksIn(bank, repo).stdout;
+  const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
+  assert.equal(block.length, 31); assert.equal(block.at(-1), '…2 more cleanup lines'); // 30 worktrees + 2 new lines = 32, 30 shown
+});
