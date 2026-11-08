@@ -3,7 +3,7 @@
 // Skip everything when this Node cannot strip types (extension file is .ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
@@ -485,16 +485,18 @@ test('guard failure modes all let the call through', { skip: !canTs }, async () 
 test('guard dispatcher timeout: a hanging bank lets the call through', { skip: !canTs }, async () => {
   const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
-    process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+    process.env.BANK_ADAPTER_TIMEOUT_MS = '500';
     const root = tmp();
-    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+    copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config', 'defaults.json'));
     writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
-    writeFileSync(join(root, 'bin', 'bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    writeFileSync(join(root, 'bin', 'bank.mjs'), `import { readFileSync, writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(join(root, 'spawned'))}, '1'); readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n`);
     const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
     const events = {};
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
     assert.equal(await events.tool_call(bashCall('ls'), ctx), undefined);
+    assert.equal(existsSync(join(root, 'spawned')), true);
   } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
 });
 
@@ -691,11 +693,12 @@ test('session_compact still only writes the stub', { skip: !canTs }, async () =>
 test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, async () => {
   const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
-    process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+    process.env.BANK_ADAPTER_TIMEOUT_MS = '500';
     const root = tmp();
-    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+    copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config', 'defaults.json'));
     writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
-    writeFileSync(join(root, 'bin', 'bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    writeFileSync(join(root, 'bin', 'bank.mjs'), `import { readFileSync, writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(join(root, 'spawned'))}, '1'); readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n`);
     const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
     const events = {};
     register({ on: (e, f) => { events[e] = f; } });
@@ -704,6 +707,7 @@ test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, a
     assert.equal(await events.input(inputEv('hi'), ctx), undefined);
     assert.equal(await events.tool_result(resultEv(), ctx), undefined);
     assert.equal(await events.session_before_compact({ reason: 'threshold' }, ctx), undefined);
+    assert.equal(existsSync(join(root, 'spawned')), true);
   } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
 });
 
@@ -755,5 +759,79 @@ test('session_start spawns backlog sync --bg for the cwd project; the handler re
   } finally {
     process.chdir(saved.cwd);
     for (const k of ['PATH', 'GH_LOG', 'GH_GATE', 'GH_DONE']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
+test('config: broken or missing defaults.json spawns nothing and logs one error', { skip: !canTs }, async () => {
+  for (const mode of ['missing', 'malformed']) {
+    const root = tmp();
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
+    writeFileSync(join(root, 'bin', 'bank.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(join(root, 'spawned'))}, '1');\n`);
+    if (mode === 'malformed') {
+      mkdirSync(join(root, 'config'), { recursive: true });
+      writeFileSync(join(root, 'config', 'defaults.json'), '{');
+    }
+    const errs = [];
+    const origError = console.error;
+    console.error = (...a) => errs.push(a.join(' '));
+    try {
+      const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
+      const events = {};
+      register({ on: (e, f) => { events[e] = f; } });
+      const ctx = { sessionManager: { getSessionId: () => 's-cfg', getSessionFile: () => join(root, 's.jsonl') }, getContextUsage: () => ({ tokens: 999999 }) };
+      assert.deepEqual(await events.before_agent_start({ ...EV.before_agent_start, systemPrompt: 'BASE' }, ctx), { systemPrompt: 'BASE' });
+      events.session_start(EV.session_start, ctx);
+      await events.agent_settled(EV.agent_settled, ctx);
+      assert.equal(await events.tool_call(bashCall('ls'), ctx), undefined);
+      await new Promise(r => setTimeout(r, 100));
+      assert.equal(existsSync(join(root, 'spawned')), false, `${mode}: marker file must not be created`);
+      const cfgErrs = errs.filter(x => x.startsWith('bank: config:'));
+      assert.equal(cfgErrs.length, 1, `${mode}: expected 1 config error, got ${JSON.stringify(errs)}`);
+    } finally {
+      console.error = origError;
+    }
+  }
+});
+
+test('config: BANK_CTX_WARN_TOKENS gates agent_settled at the overridden threshold', { skip: !canTs }, async () => {
+  const prev = process.env.BANK_CTX_WARN_TOKENS;
+  try {
+    process.env.BANK_CTX_WARN_TOKENS = '1000';
+    const guardCalls = [];
+    let h = await setup(null, guardBankImpl(guardCalls), { tokens: 5000 });
+    await h.events.agent_settled(EV.agent_settled, h.ctx('s-warn-override'));
+    assert.equal(guardCalls.length, 1);
+
+    delete process.env.BANK_CTX_WARN_TOKENS;
+    const unsetCalls = [];
+    h = await setup(null, guardBankImpl(unsetCalls), { tokens: 5000 });
+    await h.events.agent_settled(EV.agent_settled, h.ctx('s-warn-unset'));
+    assert.equal(unsetCalls.length, 0);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CTX_WARN_TOKENS; else process.env.BANK_CTX_WARN_TOKENS = prev;
+  }
+});
+
+test('config: adapter timeout comes from config/defaults.json', { skip: !canTs }, async () => {
+  const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  try {
+    delete process.env.BANK_ADAPTER_TIMEOUT_MS;
+    const root = tmp();
+    mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+    writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
+    const defaults = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
+    defaults.timeouts.adapter_ms.default = 200;
+    writeFileSync(join(root, 'config', 'defaults.json'), JSON.stringify(defaults));
+    writeFileSync(join(root, 'bin', 'bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
+    const events = {};
+    register({ on: (e, f) => { events[e] = f; } });
+    const ctx = { sessionManager: { getSessionId: () => 's-cfg-timeout' } };
+    const t0 = Date.now();
+    assert.equal(await events.tool_call(bashCall('ls'), ctx), undefined);
+    assert.ok(Date.now() - t0 < 1000, 'should timeout in <1s using config default 200ms');
+  } finally {
+    if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved;
   }
 });
