@@ -1,6 +1,5 @@
 ---
 label: wayfinder:map
-status: open
 ---
 # Map: Syzon standards, round 2
 
@@ -12,6 +11,7 @@ Nothing is edited on this map: agent files, skills, rules and CLAUDE.md change o
 
 ## Notes
 
+- Item: discuss-syzon-standards-round-2
 - Source: `syzon-system/extracted/` in the main checkout (gitignored, not in this worktree); read it by absolute path `/Users/than.an/workspace/luna-bank-framework/syzon-system/extracted/`.
 - Success is measured in this order: correctness of the outcome (a wrong fix shipped, a finding inflated or dropped, a file lost), then tokens, then the user's attention.
 - Evidence bar: adopt only on a measurement on our system, or a Syzon measurement whose conditions carry over (same model family, same task class).
@@ -20,7 +20,7 @@ Nothing is edited on this map: agent files, skills, rules and CLAUDE.md change o
 - Change by replacing or removing lines; a new line is allowed only when the same file loses or merges another.
 - Round 1 decisions stand (`docs/proposals/2026-11-05-subagent-management.md`); reopen one only on a contradiction.
 - Skills to consult: `grilling`, `domain-modeling`; `editing-agent-files` and `writing-for-agents` before drafting any prompt edit.
-- Tracker: local markdown, this folder; one file per ticket; `blocked-by`, `assignee` and `priority` in frontmatter.
+- Tracker: local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter.
 
 ## Decisions so far
 

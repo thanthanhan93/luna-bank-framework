@@ -1,7 +1,6 @@
 # Spike: chạy một stage cơ học của curate như agent Orca nền
 
 Label: `wayfinder:task` (AFK)
-Claimed: `orca-dispatch-map-1106` 2026-11-06
 
 ## Question
 

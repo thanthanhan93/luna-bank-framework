@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 1
-assignee:
 blocked-by: []
 ---
 # Critics only on ask versus required review

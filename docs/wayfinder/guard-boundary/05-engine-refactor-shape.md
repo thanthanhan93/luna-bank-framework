@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 5
-assignee: than.an
 blocked-by: [02-guard-boundary, 03-effect-properties]
 ---
 # Engine refactor shape

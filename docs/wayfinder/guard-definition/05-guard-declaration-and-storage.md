@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 3
-assignee:
 blocked-by: [01-guard-conditions]
 ---
 # Guard declaration and storage

@@ -1,8 +1,6 @@
 ---
 label: wayfinder:research
-assignee: thanthanhan93
 priority: 2
-status: closed
 ---
 ## Question
 
