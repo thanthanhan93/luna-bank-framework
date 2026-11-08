@@ -1283,7 +1283,12 @@ table.fm tr:last-child td {
 .bar > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-muted); }
 .bar-row .num { text-align: right; font-family: var(--font-mono); color: var(--text-muted); }
 .bar-row .num b { color: var(--danger); font-weight: 600; }
-.hshared { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); margin-top: 6px; }
+.always { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.always-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+.always-head .kv-val { color: var(--text); }
+.kv { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; }
+.kv-key { color: var(--text-faint); }
+.kv-val { font-family: var(--font-mono); color: var(--text-muted); }
 .health details { margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .health summary { cursor: pointer; font-size: 12px; font-weight: 550; color: var(--primary); }
 .hmsg { font-size: 12px; font-family: var(--font-mono); background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 8px; overflow-wrap: anywhere; }
@@ -1857,7 +1862,13 @@ function checkCard(c) {
     num.append(` / ${fmt(CTX_LIMIT)}`);
     row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
   }
-  card.append(bars, el('div', `always loaded, no switch: global rules ${fmt(c.shared.globalRules)} \u00b7 global skills ${fmt(c.shared.globalSkills)} \u00b7 glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
+  const sh = c.shared, al = el('div', null, 'always'), alHead = el('div', null, 'always-head');
+  alHead.append(el('span', 'Always loaded, no switch'), el('span', fmt(sh.globalRules + sh.globalSkills + sh.glossary + sh.protocol), 'kv-val'));
+  al.append(alHead);
+  for (const [k, v] of [['global rules', sh.globalRules], ['global skills', sh.globalSkills], ['glossary', sh.glossary], ['protocol', sh.protocol]]) {
+    const kv = el('div', null, 'kv'); kv.append(el('span', k, 'kv-key'), el('span', fmt(v), 'kv-val')); al.append(kv);
+  }
+  card.append(bars, al);
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
   if (msgs.length) {
     const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);

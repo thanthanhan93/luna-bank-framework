@@ -353,6 +353,14 @@ test('serve.html: subagent switch label is current', () => {
   assert.match(html, /group=subagent/);
 });
 
+test('serve.html: always-loaded sizes render as a key-value block with a total', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /hshared/);
+  assert.match(html, /'Always loaded, no switch'/);
+  for (const k of ['global rules', 'global skills', 'glossary', 'protocol']) assert.ok(html.includes("['" + k + "', sh."), k);
+  assert.match(html, /\.kv \{ display: flex; justify-content: space-between/);
+});
+
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');
