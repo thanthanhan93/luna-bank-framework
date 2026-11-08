@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, chmodSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inRoot } from './roots.mjs';
@@ -84,4 +84,22 @@ test('mdsDeep: unreadable subdir throws by default, is skipped with soft', { ski
     assert.throws(() => mdsDeep(r), { code: 'EACCES' });
     assert.deepEqual(mdsDeep(r, { soft: true }), ['ok.md']);
   } finally { chmodSync(join(r, 'locked'), 0o755); }
+});
+
+test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
+  const src = new URL('./roots.mjs', import.meta.url).pathname;
+  const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.BANK))`;
+  const bankOf = (home, mb) => {
+    const env = { ...process.env, HOME: home };
+    delete env.MEMORY_BANK;
+    if (mb) env.MEMORY_BANK = mb;
+    return spawnSync('node', ['-e', code], { env, encoding: 'utf8' }).stdout;
+  };
+  const linked = tmp(), target = tmp();
+  mkdirSync(join(linked, '.config', 'luna-bank'), { recursive: true });
+  symlinkSync(target, join(linked, '.config', 'luna-bank', 'bank'));
+  assert.equal(bankOf(linked, '/x/mb'), '/x/mb');
+  assert.equal(bankOf(linked), realpathSync(target));
+  const empty = tmp();
+  assert.equal(bankOf(empty), join(realpathSync(empty), 'bank'));
 });
