@@ -182,10 +182,10 @@ const guardBankImpl = (guardCalls, reply = GUARD_MSG) => async (args, opts) => {
 
 test('tokens at or above the guard threshold surface a warning in the next system prompt', { skip: !canTs }, async () => {
   const guardCalls = [];
-  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 190000 });
   await h.run('s-guard'); // first run injects bank context
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-guard'));
-  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', tokens: 160000 }]);
+  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', tokens: 190000 }]);
   const res = await h.run('s-guard'); // next before_agent_start rides the warning on the prompt
   assert.ok(res.systemPrompt.includes(GUARD_MSG));
 });
@@ -201,7 +201,7 @@ test('below threshold or a second settled event adds nothing', { skip: !canTs },
   assert.ok(low.systemPrompt.includes('# Memory bank protocol') && !low.systemPrompt.includes(GUARD_MSG));
   // two settled events in a row call context-check once
   const twice = [];
-  h = await setup(null, guardBankImpl(twice), { tokens: 160000 });
+  h = await setup(null, guardBankImpl(twice), { tokens: 190000 });
   await h.run('s-twice');
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
@@ -210,7 +210,7 @@ test('below threshold or a second settled event adds nothing', { skip: !canTs },
 
 test('warning repeats in the prompt until compaction clears it', { skip: !canTs }, async t => {
   const guardCalls = [];
-  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 190000 });
   if (!h.events.session_before_compact) return t.skip('pending Task 6 compaction handlers');
   await h.run('s-compact');
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-compact'));
@@ -288,7 +288,7 @@ test('shutdown without a session file (ephemeral) spawns no log-stub', { skip: !
 test("compaction leaves a 'pi compaction' stub and clears the guard warning", { skip: !canTs }, async () => {
   const guardCalls = [];
   const env = stubEnv();
-  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 160000 });
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 190000 });
   await withCwd(env.repo, async () => {
     await h.run('s-compaction'); // first run injects bank context
     await h.events.agent_settled(EV.agent_settled, h.ctx('s-compaction'));
@@ -367,7 +367,7 @@ test('recorded events: the real session lifecycle runs through the adapter', { s
   assert.deepEqual((await h.events.resources_discover(EV.resources_discover, ctx)).skillPaths.length >= 1, true);
   const res = await h.events.before_agent_start({ ...rec.event, systemPrompt: 'BASE' }, ctx);
   assert.ok(res.systemPrompt.startsWith('BASE\n\n') && res.systemPrompt.includes('# Memory bank protocol'));
-  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens < 150000
+  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens < 185000
   assert.equal(guardCalls.length, 0);
 });
 
@@ -648,7 +648,7 @@ test('no agent_before_settle handler: turn end has no guard moment, agent_settle
 test('session_before_compact: block returns cancel, still writes the pi compaction stub and clears the context warning', { skip: !canTs }, async () => {
   const env = stubEnv(), calls = [];
   const impl = async (args, opts) => args[0] === 'guard' ? guardImpl('topblock', calls)(args, opts) : guardBankImpl([])(args, opts);
-  const h = await setup(null, impl, { tokens: 160000 });
+  const h = await setup(null, impl, { tokens: 190000 });
   has(h, 'session_before_compact');
   await withCwd(env.repo, async () => {
     await h.run('s-compact-blk');

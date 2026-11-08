@@ -239,7 +239,7 @@ test('child session: end events and compaction leave no stub', async () => {
   assert.equal((await p.stubs(0)).length, 0);
 });
 
-test('context-check: checked at turn end from the last step tokens; >= 150k warns in later context calls, cleared by compaction', async () => {
+test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', async () => {
   const p = await stubEnv();
   // below threshold: nothing
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
@@ -247,7 +247,7 @@ test('context-check: checked at turn end from the last step tokens; >= 150k warn
   await new Promise(f => setTimeout(f, 200));
   assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
   // at or above threshold: next context call contains context-check
-  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 100000, cache: { read: 60000 } } }));
+  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 120000, cache: { read: 70000 } } }));
   assert.doesNotMatch(await p.system('ses_main1'), /context-check/); // not per step
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
@@ -293,7 +293,7 @@ test('recorded events: the real stream and the recorded session.get reply run th
 
 test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', async () => {
   const p = await stubEnv(), end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
-  assert.ok(step.data.tokens.input < 150000); // the recorded step is a small turn
+  assert.ok(step.data.tokens.input < 185000); // the recorded step is a small turn
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
