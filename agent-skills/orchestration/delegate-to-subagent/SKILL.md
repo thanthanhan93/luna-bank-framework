@@ -10,6 +10,7 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 ## Brief
 
 - State the user's goal in their words, the question or task, and the files to read; the agent file owns its report format: never restate it.
+- List the rulings already settled, each with its date or source, or write `none`: the agent judges and proposes inside them and raises one only as a contradiction it can cite.
 - When briefing `Explore` or `general-purpose` for findings, ask for every claim with its `file:line` or `cmd→result`, tagged `observed` or `inferred`, and figures only from a command it ran.
 - Ask for the whole report as the final message; a doc file only when the user asked for one, and you write it from the checked report.
 - Give the agent a time box in the brief: stalled requests hang for hours.
