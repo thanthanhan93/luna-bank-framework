@@ -15,7 +15,7 @@ An approved proposal `docs/proposals/2026-11-06-guard-self-producing-effects.md`
 
 ## Notes
 
-- Backlog item: `feat-extract-graph-on-worktree-create` (branch `feat-extract-graph-worktree-1106`); this map lives on that branch.
+- Item: feat-guard-engine-v2
 - Terms (user 2026-11-06): **guard declaration** = `GUARD.md`, `check.mjs`, `fixtures/`, what an author writes; **guard engine** = dispatcher, effect modules, lint, `PATHS`, what runs guards. **Self-producing effect**: an effect whose outcome is produced by running a command rather than by delivering a message; a fire is a success even when no message channel exists.
 - Evidence: PR 271 (`tool-call-cap-guard-1105`), PR 272 (`pull-main-bank-guard-1105`: "path-less `fix`, result `ran`, fix stdout as a message, opencode after-tool route"); current owners: `bin/entity/guard-effects.mjs` (`PATHS`, `DISABLED_EFFECTS`), proposal `docs/proposals/2026-11-06-guard-boundary-and-effect-model.md` Section 5.
 - Prior maps: `docs/wayfinder/guard-definition/`, `docs/wayfinder/guard-boundary/` (both closed).
