@@ -22,7 +22,7 @@ function rowOf(g, recs) {
   };
 }
 
-const rowsOf = (guards, recs) => [...guards].sort((a, b) => cmp(a.scope, b.scope) || cmp(a.id, b.id)).map(g => rowOf(g, recs));
+export const rowsOf = (guards, recs) => [...guards].sort((a, b) => cmp(a.scope, b.scope) || cmp(a.id, b.id)).map(g => rowOf(g, recs));
 
 export function listLines(guards, recs) {
   const table = [HEADER, ...rowsOf(guards, recs).map(r => [

@@ -12,7 +12,9 @@ import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlo
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
-import { SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { readGuards } from '../entity/guard.mjs';
+import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
@@ -77,7 +79,8 @@ function state() {
     for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && f.state !== 'done') Object.assign(f, { state: x.state, reason: x.reason, flags: x.flags, pr: x.pr }); }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
-  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
+  const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
+  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, ahead: a === '' ? null : +a };
 }
 
 // rel → real file at BANK/<kind>/…/*.md; symlinks refused (realpath must equal the joined path).
@@ -97,7 +100,8 @@ async function checkView() {
 async function contextState() {
   const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);
   const chars = { rules: z.rules, works: z.works, index: z.index, skills: z.skills };
-  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), chars, shared, scope };
+  const subagent = { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)), chars: { rules: chars.rules, skills: chars.skills } }; // the subagent group loads the same rules and skills text
+  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent, chars, shared, scope };
 }
 
 function restore(id, p) {
@@ -120,7 +124,11 @@ const server = createServer(async (req, res) => {
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
-      case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
+      case 'GET /api/state': {
+        let curate = ''; // notice failure must not break the state
+        try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { /* keep '' */ }
+        return send(200, JSON.stringify({ ...state(), curate }), 'application/json');
+      }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/search': {
@@ -136,10 +144,17 @@ const server = createServer(async (req, res) => {
       case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
-        const n = q('name');
-        if (!SWITCHABLE.includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
-        setOff(BANK, [n], q('set') === 'off');
+        const n = q('name'), group = q('group') ?? 'main';
+        if (!['main', 'subagent'].includes(group) || !(group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE).includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
+        setOff(BANK, [n], q('set') === 'off', group);
         return send(200, JSON.stringify(await contextState()), 'application/json');
+      }
+      case 'GET /api/guards': {
+        const { rowsOf } = await import('./guard-list.mjs'), guards = readGuards(BANK);
+        let recs = []; // unreadable signals leave zero counts, not a 500
+        try { recs = readSignals(BANK); } catch {}
+        const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
+        return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/commit': {
