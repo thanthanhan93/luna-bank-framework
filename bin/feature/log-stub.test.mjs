@@ -447,6 +447,53 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
 });
 
+// Bash `git add <paths>` counts as a modified file (implementer subagents edit through Bash, never Edit/Write).
+function filesModifiedFor(records) { // records: [{ sub?, cwd?, command?, name?, input? }] -> lines under `files modified:`
+  const bank = tmp(), repo = mkrepo('pga'), dir = join(bank, 'work/pga/log'), d = tmp(), stem = 'abcdef12-3456-4444-8888-999999999999', tr = join(d, `${stem}.jsonl`);
+  const ts = n => `2026-01-01T00:00:0${n}Z`, main = [], sub = [];
+  main.push(JSON.stringify({ type: 'user', timestamp: ts(0), message: { content: [{ type: 'text', text: 'do it' }] } }));
+  records.forEach((r, i) => (r.sub ? sub : main).push(JSON.stringify({ type: 'assistant', timestamp: ts(1), ...(r.cwd ? { cwd: r.cwd } : {}), message: { content: [{ type: 'tool_use', id: `t${i}`, name: r.name ?? 'Bash', input: r.input ?? { command: r.command } }] } })));
+  writeFileSync(tr, main.join('\n') + '\n');
+  if (sub.length) put(d, `${stem}/subagents/agent-aaaa11112222.jsonl`, [JSON.stringify({ type: 'user', timestamp: ts(0), message: { content: [{ type: 'text', text: 'sub task' }] } }), ...sub].join('\n') + '\n');
+  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const s = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), m = s.match(/files modified:\n((?:- .*\n)*)/);
+  assert.doesNotMatch(s, /git add|git commit/, 'command text is never stored');
+  return m ? m[1].trim().split('\n') : [];
+}
+
+test('log-stub: git add in a subagent Bash call lists the path under its cd target as (sub)', () => {
+  assert.deepEqual(filesModifiedFor([{ sub: true, command: 'cd /wt && git add bin/x.mjs && git commit -m m' }]), ['- /wt/bin/x.mjs (sub)']);
+});
+
+test('log-stub: main-session git add resolves against the record cwd and carries t and L', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add src/a.ts src/b.ts' }]), ['- /r/src/a.ts t1 L2', '- /r/src/b.ts t1 L2']);
+});
+
+test('log-stub: unresolvable git add forms record nothing', () => {
+  for (const c of ['git add -A', 'git add .', 'git add -u', 'git add -p', 'git add --all', 'git add -fA', 'git commit -am x'])
+    assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: c }]), [], c);
+});
+
+test('log-stub: git add flags, -- separator, quoted paths, -C, absolute paths', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -f ignored.txt' }]), ['- /r/ignored.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add -- -odd.txt b.txt' }]), ['- /r/-odd.txt t1 L2', '- /r/b.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: `git add "my dir/a b.txt" 'c d.txt'` }]), ['- /r/my dir/a b.txt t1 L2', '- /r/c d.txt t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git -C /other add x.mjs' }]), ['- /other/x.mjs t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add /abs/p.mjs' }]), ['- /abs/p.mjs t1 L2']);
+});
+
+test('log-stub: git add in a chain takes only its own arguments; a missing file is still recorded', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'echo hi; git add a.ts | cat && ls b.ts; git status 2>&1' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add a.ts 2>&1 && git commit -m x' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', command: 'git add /nonexistent/zz/none.ts' }]), ['- /nonexistent/zz/none.ts t1 L2']);
+});
+
+test('log-stub: a path both Edited and git-added is one line; Edit entry wins', () => {
+  assert.deepEqual(filesModifiedFor([{ cwd: '/r', name: 'Edit', input: { file_path: '/r/a.ts' } }, { cwd: '/r', command: 'git add a.ts' }]), ['- /r/a.ts t1 L2']);
+  assert.deepEqual(filesModifiedFor([{ sub: true, name: 'Edit', input: { file_path: '/r/a.ts' } }, { sub: true, command: 'cd /r && git add a.ts' }]), ['- /r/a.ts (sub)']);
+});
+
 // backlog: line - the item claimed by the session branch (the .claim file holds the branch name)
 test('log-stub: backlog line from the item the session branch claims, title and Intent, one line', () => {
   const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');

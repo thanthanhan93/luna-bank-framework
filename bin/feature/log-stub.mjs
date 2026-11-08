@@ -53,6 +53,47 @@ function resolveDir(cwd) {
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
 
+// Paths a Bash command stages with `git add`: [absolute path] (a relative one stays relative when no base is known). Pure string work, no fs. Tracks `cd X` and `git -C X`
+// across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) resolve to nothing for that segment.
+function gitAddPaths(command, cwd) {
+  const segs = [[]]; let tok = null, q = '';
+  const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
+  for (let k = 0; k < command.length; k++) {
+    const ch = command[k];
+    if (q) { if (ch === q) q = ''; else if (ch === '\\' && q === '"' && k + 1 < command.length) tok += command[++k]; else tok += ch; }
+    else if (ch === '"' || ch === "'") { q = ch; tok ??= ''; }
+    else if (ch === '\\' && k + 1 < command.length) tok = (tok ?? '') + command[++k];
+    else if (/[;&|\n]/.test(ch)) { end(); segs.push([]); }
+    else if (/\s/.test(ch)) end();
+    else tok = (tok ?? '') + ch;
+  }
+  end();
+  const at = (base, p) => p.startsWith('/') ? p : base && base.startsWith('/') ? resolve(base, p) : base ? join(base, p) : p;
+  const out = []; let base = cwd || '';
+  for (const t of segs) {
+    if (t[0] === 'cd' && t[1] && !t[1].startsWith('-')) { base = at(base, t[1]); continue; }
+    if (t[0] !== 'git') continue;
+    let i = 1, gb = base;
+    for (; i < t.length && t[i] !== 'add'; i++) {
+      if (t[i] === '-C' && t[i + 1]) gb = at(gb, t[++i]);
+      else if (t[i] === '-c' || t[i] === '--git-dir' || t[i] === '--work-tree') i++;
+      else if (!t[i].startsWith('-')) { i = t.length; break; } // another subcommand
+    }
+    if (t[i] !== 'add') continue;
+    const paths = []; let bail = false, dd = false;
+    for (const a of t.slice(i + 1)) {
+      if (/^\d*[<>]/.test(a)) break; // redirection: the rest is not an argument
+      if (!dd && a === '--') dd = true;
+      else if (!dd && a.startsWith('--')) { if (/^--(all|update|patch|interactive|edit)$/.test(a)) bail = true; }
+      else if (!dd && /^-[a-zA-Z]+$/.test(a)) { if (/[Auipe]/.test(a)) bail = true; }
+      else if (a === '.') bail = true;
+      else paths.push(a);
+    }
+    if (!bail) out.push(...paths.map(p => at(gb, p)));
+  }
+  return out;
+}
+
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(read, proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
@@ -107,6 +148,7 @@ function scanSession(read, proj, dir) {
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
           inputs.push(i.command);
+          for (const p of gitAddPaths(i.command, o.cwd)) modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: turns, L: o._l, sub: false });
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
