@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, utimesSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -68,4 +68,34 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
   const mod = fileURLToPath(new URL('./log-list.mjs', import.meta.url));
   const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).stubs, 2);
+});
+
+// BANK is pinned at import: count in a child process with MEMORY_BANK set.
+const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('settledLogDates length: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {
+  const bank = tmp(), put = mkput(2 * 3600), body = (x = '') => `---\nsession: s\n${x}---\nDone:\nx\n`;
+  for (let i = 1; i <= 5; i++) put(bank, `work/p/log/2026-01-0${i}-1000-l${i}.md`, body());
+  put(bank, 'work/p/log/2026-01-06-1000-fresh.md', body(), 600);
+  put(bank, `work/p/log/${stubName(new Date(), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
+  put(bank, 'work/p/log/2026-01-07-1000-done.md', body('curated: run1\n'));
+  assert.equal(settledIn(bank, 'p'), 5);
+  assert.equal(settledIn(bank, 'none'), 0);
+});
+
+const datesIn = (bank, proj) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(JSON.stringify(settledLogDates(${JSON.stringify(proj)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
+
+test('settledLogDates: dates of settled uncurated logs, oldest first; none for a stub-only project or a project without log/', () => {
+  const bank = tmp(), put = mkput(2 * 3600), body = (x = '') => `---\nsession: s\n${x}---\nDone:\nx\n`;
+  put(bank, 'work/p/log/2026-03-05-1000-c.md', body());
+  put(bank, 'work/p/log/2026-02-01-1000-a.md', body());
+  put(bank, 'work/p/log/2026-02-09-1000-b.md', body());
+  put(bank, 'work/p/log/2026-01-01-1000-old-curated.md', body('curated: r1\n'));
+  put(bank, 'work/p/log/2026-01-02-1000-fresh.md', body(), 600);
+  put(bank, `work/p/log/${stubName(new Date(2026, 0, 3), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
+  put(bank, `work/stubby/log/${stubName(new Date(2026, 0, 3), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
+  mkdirSync(join(bank, 'work/nolog'), { recursive: true });
+  assert.deepEqual(datesIn(bank, 'p'), ['2026-02-01', '2026-02-09', '2026-03-05']);
+  assert.deepEqual(datesIn(bank, 'stubby'), []);
+  assert.deepEqual(datesIn(bank, 'nolog'), []);
 });

@@ -6,7 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { isStub } from '../entity/stub.mjs';
-const CTX_WARN = 150000, CTX_TAIL = 1 << 20;
+const CTX_WARN = 185000, CTX_TAIL = 1 << 20;
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 // Warn at CTX_WARN tokens; on Stop, only warn inside /goal loop.
 // Every 10 user turns: if the bank has no work log newer than the counter's birth (session start), nudge.

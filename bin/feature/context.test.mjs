@@ -865,3 +865,74 @@ test('context subagent: all parts off prints nothing; missing --cli prints usage
   const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode\|pi>/);
   const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
 });
+
+// Curate notice in `context works`: seam = CLI `context works` on a fixture bank (status.json / bg-skip.json under .cache/curate).
+const DAY = 864e5;
+const curateFx = (proj = 'cn') => {
+  const bank = tmp(), repo = mkrepo(proj), cache = join(bank, '.cache/curate');
+  const status = (run, s) => put(bank, `.cache/curate/${run}/status.json`, JSON.stringify({ project: proj, ...s }));
+  const skip = (s, at = Date.now()) => put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: proj, at, ...s }));
+  const works = () => { const r = run(bank, repo, 'context', 'works'); assert.equal(r.status, 0); return r.stdout; };
+  return { bank, cache, status, skip, works };
+};
+const AGO3D = () => Date.now() - 3 * DAY - 36e5;
+
+test('works notice: ready run shows id and age in days', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
+  assert.match(f.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review/);
+});
+test('works notice: failed run shows step and age', () => {
+  const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
+  assert.match(f.works(), /bg curate failed: extract \(2h ago\)/);
+});
+test('works notice: skip record shows reason and age', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(f.works(), /bg curate skipped: no-key \(40m ago\)/);
+});
+test('works notice: ready plus skip shows only ready', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() }); f.skip({ reason: 'no-key' });
+  const o = f.works(); assert.match(o, /ready \(3d\)/); assert.doesNotMatch(o, /skipped/);
+});
+test('works notice: corrupt status.json shows nothing, exit 0', () => {
+  const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
+  assert.doesNotMatch(f.works(), /curate run|bg curate/);
+});
+test('works notice: another project\'s failed run or skip shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now() - 6e4, project: 'zz' });
+  assert.match(f.works(), /bg curate failed: x \(1m ago\) \(project zz\)/);
+  const g = curateFx(); g.skip({ reason: 'no-key', project: 'zz' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(g.works(), /bg curate skipped: no-key \(40m ago\) \(project zz\)/);
+  const h = curateFx(); h.skip({ reason: 'no-key', project: null }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(h.works(), /bg curate skipped: no-key \(40m ago\)$/m);
+});
+test('works notice: a ready run of another project or a manual run shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  assert.match(f.works(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
+  assert.match(g.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review$/m);
+});
+test('works notice: non-git cwd shows the global ready notice with its project; no run shows nothing', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  const r = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  const e = run(curateFx().bank, tmp(), 'context', 'works');
+  assert.equal(e.status, 0); assert.equal(e.stdout, '');
+});
+test('works notice: 2 ready runs show one count line with the projects; 3 add the paused clause; 1 stays the single line', () => {
+  const f = curateFx('cn'); f.status('20261105-100000-aa', { state: 'ready', at: AGO3D(), project: 'my-a' });
+  assert.match(f.works(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review \(project my-a\)/);
+  f.status('20261106-100000-bb', { state: 'ready', at: AGO3D(), project: 'b' });
+  const two = f.works();
+  assert.match(two, /^2 curate runs ready \(projects my-a, b\) - run \/curate review$/m);
+  assert.doesNotMatch(two, /paused/);
+  f.status('20261107-100000-cc', { state: 'ready', at: AGO3D(), project: 'cn' });
+  assert.match(f.works(), /^3 curate runs ready \(projects my-a, b, cn\) - run \/curate review - background curate paused$/m);
+  const g = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(g.status, 0);
+  assert.match(g.stdout, /^3 curate runs ready \(projects my-a, b, cn\)/m);
+});
+test('works notice: skip older than 24 h shows nothing', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
+  assert.doesNotMatch(f.works(), /bg curate/);
+});
