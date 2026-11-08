@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "18 command descriptors",
+      "label": "17 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -336,25 +336,6 @@
       "sources": [
         {
           "path": "bin/feature/log-sweep.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_migrate_work_layer_mjs",
-      "type": "backend",
-      "label": "migrate-work-layer.mjs",
-      "sublabel": "Work-layer migration (slice 6):…",
-      "pos": [
-        40,
-        304
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/migrate-work-layer.mjs"
         }
       ]
     },
@@ -1369,7 +1350,6 @@
         "bin_feature_log_close_mjs",
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
-        "bin_feature_migrate_work_layer_mjs",
         "bin_feature_recent_mjs",
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
