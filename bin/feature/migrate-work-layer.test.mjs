@@ -167,7 +167,7 @@ const claim = (b, proj, id, text, iso, withItem = true) => {
   put(b, `work/${proj}/backlog/${id}.claim`, text);
   if (iso) { const t = new Date(iso); utimesSync(join(b, `work/${proj}/backlog/${id}.claim`), t, t); }
 };
-const realLines = (out, common) => lines(out, 'link-backfill').map(l => l.replace(/checkout (\S+),/, (m, c) => `checkout ${realOrSelf(c)},`)).map(l => l.replaceAll(common, '<common>'));
+const realLines = (out, common) => lines(out, 'link-backfill').map(l => l.replace(/checkout (\S+),/, (_, c) => `checkout ${realOrSelf(c)},`)).map(l => l.replaceAll(common, '<common>'));
 
 test('link-backfill: resolves from git worktree list, lists the rest', () => {
   const { repos, common } = reposWith('px', 'feat-s');
