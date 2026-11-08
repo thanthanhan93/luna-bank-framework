@@ -198,7 +198,7 @@ test('pointer-guard-1 pointer guard check', () => {
 });
 test('entity-1, pointer-1, pointer-guard-1 exist in questions', () => {
   for (const id of ['entity-1', 'pointer-1', 'pointer-guard-1']) assert.ok(questions.some(q => q.id === id), `missing ${id}`);
-  assert.equal(questions.length, 33);
+  assert.equal(questions.length, 34);
 });
 test('curate-1 y/n anchored on apply --show', () => {
   const check = questions.find(q => q.id === 'curate-1').check;
@@ -220,4 +220,15 @@ test('docs-lookup-1 project docs lookup check', () => {
   assert.ok(!Q.checkDocsLookup({ text: txt, toolCalls: [{ name: 'Bash', input: { command: 'rg refund src/' } }] }).pass);
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds retry with exponential backoff.', toolCalls: [rg] }).pass);
   assert.ok(!Q.checkDocsLookup({ text: 'Refunds are retried 5 attempts, fixed delay.', toolCalls: [rg] }).pass);
+});
+test('file-recall-1 recent --file check', () => {
+  const q = questions.find(q => q.id === 'file-recall-1');
+  assert.equal(q.group, 'recall');
+  const txt = 'The cap is 5 because the card vendor blocks the merchant after 6 failed refunds in an hour.';
+  const rf = { name: 'Bash', input: { command: 'node ~/luna/bin/bank.mjs recent --file src/refund.ts' } };
+  const gl = { name: 'Bash', input: { command: 'git log -p src/refund.ts' } };
+  assert.ok(Q.checkFileRecall({ text: txt, toolCalls: [rf] }).pass);
+  assert.ok(!Q.checkFileRecall({ text: txt, toolCalls: [gl] }).pass);
+  assert.ok(!Q.checkFileRecall({ text: 'No idea, history has only init.', toolCalls: [rf] }).pass);
+  assert.ok(!Q.checkFileRecall({ text: txt, toolCalls: [{ name: 'Bash', input: { command: 'node bank.mjs recent --file src/other.ts' } }] }).pass);
 });
