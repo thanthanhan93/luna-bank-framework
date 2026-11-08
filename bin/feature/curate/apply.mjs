@@ -1,24 +1,17 @@
 // curate apply: inspect and apply rule and skill drafts to the bank.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join, dirname, isAbsolute, resolve, sep } from 'node:path';
+import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, writeJson, one } from '../../infra/util.mjs';
 import { fromProblem } from './verify.mjs';
 import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
-import { staleLogs, dropUnits } from './stale.mjs';
+import { staleLogs, dropUnits, safePath } from './stale.mjs';
 import { WRITES } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
-
-// root-joined absolute path of an untrusted relative target, or null when absolute, has `..`, or leaves root.
-function within(root, rel) {
-  if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;
-  const base = resolve(root), full = resolve(base, rel);
-  return full.startsWith(base + sep) ? full : null;
-}
 
 const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
 
@@ -50,7 +43,7 @@ function reviewDrops(R, ctx) {
   const keep = drafts.filter(d => !gone.includes(d));
   writeJson(df, keep);
   for (const d of gone) {
-    const f = within(R.dir, d.target);
+    const f = safePath(R.dir, d.target);
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
   }
@@ -73,7 +66,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
     const rel = reportPath(e);
-    const dest = within(BANK, rel), src = within(noteRoot(R), rel);
+    const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
     let reason = '';
     if (!dest || !src) reason = 'bad-target';
     else if (!existsSync(src)) reason = 'staged-missing';

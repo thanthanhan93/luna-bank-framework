@@ -24,7 +24,7 @@ export function staleLogs(R) {
 const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
 
 // root-joined absolute path of an untrusted relative target, or null when absolute, has `..`, or leaves root.
-function safePath(root, rel) {
+export function safePath(root, rel) {
   if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;
   const base = resolve(root), full = resolve(base, rel);
   return full.startsWith(base + sep) ? full : null;
