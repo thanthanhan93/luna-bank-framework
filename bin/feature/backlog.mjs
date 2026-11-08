@@ -25,7 +25,13 @@ export function backlogCmd(proj, [verb, ...args]) {
   if (verb === 'list') {
     const all = items(proj);
     all.sort(byTaken);
-    for (const x of all) console.log(itemLine(x));
+    const openIds = new Set(all.map(x => x.id));
+    for (const x of all) {
+      console.log(itemLine(x));
+      if (x.parent) console.log(`    parent: ${x.parent} (${openIds.has(x.parent) ? 'open' : 'closed'})`);
+      const why = x.blocked && x.todos[0].match(/\(blocked:\s*([^)]*)\)/)?.[1].trim();
+      if (why) console.log(`    blocked by: ${why}`);
+    }
     return 0;
   }
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }

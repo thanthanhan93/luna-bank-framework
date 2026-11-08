@@ -316,6 +316,19 @@ test('backlog list: long title clipped, status tags whole; missing title says wh
   }
 });
 
+test('backlog list: parent and blocked reason print under the item', () => {
+  const bank = tmp(), repo = mkrepo('bl12');
+  put(bank, 'work/bl12/backlog/par.md', '# Par\n');
+  put(bank, 'work/bl12/backlog/kid.md', '# Kid\nIntent: x\nParent: par\nTodo:\n- [ ] wait (blocked: user picks)\n');
+  put(bank, 'work/bl12/backlog/orphan.md', '# Orphan\nIntent: x\nParent: gone\nTodo:\n- [ ] a\n');
+  const out = run(bank, repo, 'backlog', 'list').stdout.split('\n');
+  const at = id => out.findIndex(l => l.startsWith(`- ${id}`));
+  assert.equal(out[at('kid') + 1], '    parent: par (open)');
+  assert.equal(out[at('kid') + 2], '    blocked by: user picks');
+  assert.equal(out[at('orphan') + 1], '    parent: gone (closed)');
+  assert.ok(!out[at('par') + 1].startsWith('    '), 'no sub-line without parent or blocked');
+});
+
 test('backlog: legacy prio line ignored by list and sort (taken first, then id)', () => {
   const bank = tmp(), repo = mkrepo('bl10');
   put(bank, 'work/bl10/backlog/zeta.md', '---\nprio: 1\n---\n# Zeta\n');
