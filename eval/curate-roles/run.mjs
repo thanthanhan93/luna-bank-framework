@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Curate writer pilot runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
 // Isolation: every call gets MEMORY_BANK=<fresh case bank under /tmp/curate-roles>, an empty CLAUDE_CONFIG_DIR (no hooks, skills, settings),
-// cwd = that bank; Write/Edit are scoped to /tmp/curate-roles. The real bank is never passed to a call.
+// cwd = that bank; Write/Edit are scoped to /tmp/curate-roles (covers the case's stage dir). The real bank is never passed to a call.
+// Env goes through runnerEnv (9router, BANK_BG=1) like the driver; models default to the distinct ROLES models.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync, realpathSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { ROLES, runnerEnv } from '../../bin/feature/curate/runner.mjs';
 import { PROJECT, CASES, mkCaseBank, snapshot, check } from './cases.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
@@ -50,7 +52,7 @@ const reader = (key, fileKey, name) => ctx => { try { return { [key]: JSON.parse
 // One config per case agent kind: system-prompt file, task prompt lines, output reader (-> keys of the run object that check() reads).
 export const AGENTS = {
   writer: { file: 'curate-writer.md', read: reader('report', 'report', 'report'),
-    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n` },
+    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n${ctx.stage ? `stage=${ctx.stage}\n` : ''}` },
   extractor: { file: 'curate-extractor.md', read: reader('extract', 'extractOut', 'extractor'),
     prompt: ctx => `bank=${ctx.bank}\nrepo=${ctx.repo}\nproject=${PROJECT}\nout=${ctx.extractOut}\nunits=${ctx.units}\n` },
   drafter: { file: 'curate-drafter.md', read: reader('drafts', 'draftsOut', 'drafter'),
@@ -78,12 +80,25 @@ function summarize(recs, models, cases) {
   return L.join('\n');
 }
 
+export const DEFAULT_MODELS = [...new Set(Object.values(ROLES).map(r => r.model))].sort();
+
+export function parseArgs(argv) {
+  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  return { models: flag('models', DEFAULT_MODELS.join(',')).split(','), repeat: +flag('repeat', 2), jobs: +flag('jobs', 4), cap: +flag('cap', 15), dry: argv.includes('--dry'),
+    only: flag('only', '') ? flag('only').split(',') : null, agentsDir: flag('agents-dir', join(REPO, 'agent-skills/user-invoked/curate/agents')) };
+}
+
+// Child env of one call: the driver's 9router env (runnerEnv) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
+export function callEnv(env, cfg, bank) {
+  return Object.fromEntries(Object.entries({ ...runnerEnv(env), CLAUDE_CONFIG_DIR: cfg, MEMORY_BANK: bank }).filter(([, v]) => v !== undefined));
+}
+
+export const toolScope = root => ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(jq:*)', 'Bash(grep:*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${root}/**)`, `Edit(/${root}/**)`];
+
 async function main() {
-  const argv = process.argv.slice(2), flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
-  const models = flag('models', 'haiku,sonnet').split(','), repeat = +flag('repeat', 2), jobs = +flag('jobs', 4), cap = +flag('cap', 15), dry = argv.includes('--dry');
-  const only = flag('only', '') ? flag('only').split(',') : null, agentsDir = flag('agents-dir', join(REPO, 'agent-skills/user-invoked/curate/agents'));
+  const argv = process.argv.slice(2), { models, repeat, jobs, cap, dry, only, agentsDir } = parseArgs(argv);
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));
-  if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models haiku,sonnet] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
+  if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models ${DEFAULT_MODELS}] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
   const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
   for (const k of used) {
     files[k] = join(agentsDir, AGENTS[k].file);
@@ -109,7 +124,7 @@ async function main() {
   const dir = join(ROOT, 'runs', stamp()); mkdirSync(join(dir, 'raw'), { recursive: true }); mkdirSync(join(dir, 'banks'), { recursive: true });
   const sysFile = {};
   for (const k of used) { sysFile[k] = join(dir, `${k}.system.md`); writeFileSync(sysFile[k], readFileSync(files[k], 'utf8').replace(/^---[\s\S]*?\n---\n/, '')); }
-  const TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(jq:*)', 'Bash(grep:*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${ROOT}/**)`, `Edit(/${ROOT}/**)`];
+  const TOOLS = toolScope(ROOT);
   const recs = []; let spent = 0, capped = false;
   console.log(`run dir ${dir}: ${calls.length} calls, ${jobs} jobs, cap $${cap}`);
 
@@ -120,7 +135,7 @@ async function main() {
     const before = snapshot(ctx.bank);
     const ag = AGENTS[c.agent], prompt = ag.prompt(ctx);
     const args = ['-p', '--model', model, '--system-prompt-file', sysFile[c.agent], '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
-    const r = await exec(args, prompt, { cwd: ctx.bank, env: { ...process.env, CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: ctx.bank }, timeout: 10 * 60000 });
+    const r = await exec(args, prompt, { cwd: ctx.bank, env: callEnv(process.env, CFG, ctx.bank), timeout: 10 * 60000 });
     writeFileSync(join(dir, 'raw', `${tag}.jsonl`), r.out + (r.er ? `\n# stderr\n${r.er}\n` : ''));
     const s = parseStream(r.out), after = snapshot(ctx.bank);
     const problems = check(c, ctx, before, after, { ...ag.read(ctx), toolCalls: s.toolCalls, reply: s.reply });

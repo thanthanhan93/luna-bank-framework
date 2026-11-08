@@ -5,6 +5,8 @@ import { join } from 'node:path';
 export const cacheRoot = bank => join(bank, '.cache');
 export const dbPath = bank => join(cacheRoot(bank), 'bank.db');
 export const curateDir = bank => join(cacheRoot(bank), 'curate');
+export const BG_LOG_FILE = 'bg.log'; // in curateDir: the bg driver child's stderr
+export const BG_SKIP_FILE = 'bg-skip.json'; // in curateDir: {project, reason, at}; written by curate/bg.mjs, read by context works
 
 // mkdir the cache and self-ignore it ('*\n'). mkdir errors always throw.
 // Default: write the .gitignore only when missing; its errors throw (curate prep).

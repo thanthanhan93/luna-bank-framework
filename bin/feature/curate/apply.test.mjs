@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, put, flow, rep, g } from '../../testkit.mjs';
+import { runT, put, flow, rep, g, commitC } from '../../testkit.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { today } from '../../infra/time.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
@@ -695,4 +695,176 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
     assert.ok(!existsSync(join(b, t)), args.join(' '));
     assert.ok(!existsSync(join(d, 'apply.json')), args.join(' '));
   }
+});
+
+// Task 11: staged runs. Fixture: bank repo with committed knowledge/demo/old.md, staged new demo/fresh (src A), updated demo/old (src B).
+function stagedNotes() {
+  const f = flow(bb => {
+    put(bb, 'knowledge/demo/old.md', 'old\n');
+    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old note');
+  });
+  const { d, A, B } = f;
+  const uf = join(d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...readJson(uf), staged: true }));
+  wStaged(d, 'stage/knowledge/demo/fresh.md', 'staged fresh\n');
+  wStaged(d, 'stage/knowledge/demo/old.md', 'staged old edit\n');
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
+    { target: 'demo/fresh', status: 'new', summary: 'sf', claims: [`${A}:2:1`] },
+    { target: 'demo/old', status: 'updated', summary: 'so', claims: [`${B}:2:1`] },
+  ]));
+  return f;
+}
+const applyJson = d => readJson(join(d, 'apply.json'));
+const yes0 = (b, id, ...a) => runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', ...a);
+
+test('apply --yes: staged run promotes new and updated notes into the bank', () => {
+  const { b, id, d } = stagedNotes();
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(b, 'knowledge/demo/fresh.md'), 'utf8'), 'staged fresh\n');
+  assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'staged old edit\n');
+  const aj = applyJson(d);
+  assert.deepEqual(aj.applied, [
+    { target: 'demo/fresh', kind: 'note', status: 'new' },
+    { target: 'demo/old', kind: 'note', status: 'updated' },
+  ]);
+  assert.ok(!('refused' in aj));
+});
+
+test('apply --yes: staged new note refused when the bank file exists, its unit is dropped', () => {
+  const { b, id, d, A } = stagedNotes();
+  put(b, 'knowledge/demo/fresh.md', 'bank text\n');
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(b, 'knowledge/demo/fresh.md'), 'utf8'), 'bank text\n');
+  assert.match(r.stdout, /refused demo\/fresh: exists; units re-staged by a later run/);
+  const aj = applyJson(d);
+  assert.deepEqual(aj.refused, [{ target: 'demo/fresh', reason: 'exists' }]);
+  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+  assert.deepEqual(readJson(join(d, 'writer', 'manifest.json')).map(e => e.target), ['demo/old']);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/fresh.md')));
+  assert.ok(!readJson(join(d, 'units.json')).units.some(u => u.log === A));
+});
+
+test('apply --yes: staged updated note refused when the bank copy changed since startCommit', () => {
+  const { b, id, d } = stagedNotes();
+  writeFileSync(join(b, 'knowledge/demo/old.md'), 'newer\n');
+  g(b, 'add', 'knowledge/demo/old.md'); g(b, 'commit', '-q', '-m', 'newer old');
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'newer\n');
+  assert.deepEqual(applyJson(d).refused, [{ target: 'demo/old', reason: 'target-changed' }]);
+});
+
+test('apply --yes: staged note already in the bank byte for byte (rerun after partial promotion) is applied, not refused', () => {
+  const { b, id, d } = stagedNotes();
+  put(b, 'knowledge/demo/fresh.md', 'staged fresh\n');
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /refused/);
+  assert.ok(!('refused' in applyJson(d)));
+  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/fresh', 'demo/old']);
+});
+
+test('apply --yes: staged manifest target escaping the bank is refused, nothing written outside', () => {
+  const { b, id, d } = stagedNotes();
+  const mf = join(d, 'writer', 'manifest.json');
+  const esc = '../../esc-promote11';
+  rmSync(join(b, '..', 'esc-promote11.md'), { force: true });
+  writeFileSync(mf, JSON.stringify([...readJson(mf), { target: esc, status: 'new', summary: 'x', claims: [] }]));
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, '..', 'esc-promote11.md')), 'wrote outside the bank');
+  assert.deepEqual(applyJson(d).refused, [{ target: esc, reason: 'bad-target' }]);
+});
+
+test('apply --veto-notes: staged new note veto exits 0, removes the staged file, bank knowledge/ untouched', () => {
+  const { b, id, d } = stagedNotes();
+  const r = yes0(b, id, '--veto-notes', 'demo/fresh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/fresh.md')));
+  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
+  const aj = applyJson(d);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
+  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+});
+
+test('apply --veto-notes: staged updated note veto leaves the bank note byte-identical, bank not restored', () => {
+  const { b, id, d } = stagedNotes();
+  writeFileSync(join(b, 'knowledge/demo/old.md'), 'dirty uncommitted\n'); // a restore from startCommit would revert this
+  const r = yes0(b, id, '--veto-notes', 'demo/old,demo/fresh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'dirty uncommitted\n');
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/old.md')));
+  assert.deepEqual(applyJson(d).vetoed, [{ target: 'demo/old', status: 'updated' }, { target: 'demo/fresh', status: 'new' }]);
+});
+
+test('apply --yes: staged noise-only run (no drafts.json) promotes and writes apply.json, commit succeeds', () => {
+  const { b, id, d } = stagedNotes();
+  rmSync(join(d, 'drafts.json'), { force: true });
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(applyJson(d).applied.map(e => e.target), ['demo/fresh', 'demo/old']);
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.doesNotMatch(c.stderr, /missing apply\.json/);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+});
+
+test('apply --yes: log edited after prep is dropped with its unit and note, commit does not stamp it curated', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  appendFileSync(join(b, 'work/p/log', A), '- edited after prep\n');
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`^dropped ${A.replace(/\./g, '\\.')}: log-changed$`, 'm'));
+  assert.ok(!readJson(join(d, 'units.json')).units.some(u => u.log === A));
+  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')), 'note sourced by the stale log must not promote');
+  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/old']);
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /^curated:/m);
+  assert.match(readFileSync(join(b, 'work/p/log', B), 'utf8'), /^curated:/m);
+});
+
+test('apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  const t1 = 'rules/p/changed.md', t2 = 'rules/p/fine.md';
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1', claims: [`${A}:4:1`] },
+    { target: t2, summary: 's2', quote: 'q2', claims: [`${B}:4:1`] },
+  ]);
+  wStaged(d, t1, 'draft 1\n');
+  wStaged(d, t2, 'draft 2\n');
+  put(b, t1, 'appeared after start\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^dropped rules\/p\/changed\.md: target-changed$/m);
+  assert.match(r.stdout, /^1\. NEW rules\/p\/fine\.md$/m);
+  assert.doesNotMatch(r.stdout, /\d\. (NEW|EDIT) rules\/p\/changed\.md/);
+  assert.ok(!readJson(join(d, 'drafts.json')).some(x => x.target === t1));
+  assert.ok(!existsSync(join(d, t1)));
+});
+
+test('apply --yes: staged draft target escaping rules/ and skills/ is refused', () => {
+  const { b, id, d } = stagedNotes();
+  wDrafts(d, [{ target: 'knowledge/p/x.md', summary: 's', quote: 'q' }]);
+  wStaged(d, 'knowledge/p/x.md', 'x\n');
+  const r = yes0(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /outside rules\/ or skills\//);
+  assert.ok(!existsSync(join(b, 'knowledge/p/x.md')));
+});
+
+test('apply --yes: a ready run 40 days old still applies (no expiry)', () => {
+  const { b, id, d } = stagedNotes();
+  const old = new Date(Date.now() - 40 * 86400e3);
+  for (const f of ['units.json', 'writer/manifest.json']) utimesSync(join(d, f), old, old);
+  const uf = join(d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...readJson(uf), started: old.toISOString() }));
+  utimesSync(d, old, old);
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(b, 'knowledge/demo/fresh.md')));
 });

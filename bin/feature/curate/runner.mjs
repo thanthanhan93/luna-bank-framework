@@ -1,0 +1,111 @@
+// Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools. Feature module; imports infra only.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from '../../infra/roots.mjs';
+import { bgEnv, readJson } from '../../infra/util.mjs';
+import { unitsFile } from '../../entity/run.mjs';
+import { stubTranscript } from '../../entity/stub.mjs';
+import { envMs } from '../../infra/env.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
+import { parse } from '../../infra/frontmatter.mjs';
+
+// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it). Caps are tuned later from `costUsd` in status.json.
+export const ROLES = {
+  extractor: { agent: 'curate-extractor', model: 'haiku', budgetUsd: 0.5, timeoutMs: envMs('BANK_CURATE_EXTRACTOR_TIMEOUT_MS', 300000) },
+  writer: { agent: 'curate-writer', model: 'sonnet', budgetUsd: 1.0, timeoutMs: envMs('BANK_CURATE_WRITER_TIMEOUT_MS', 600000) },
+  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 1.0, timeoutMs: envMs('BANK_CURATE_DRAFTER_TIMEOUT_MS', 600000) },
+};
+
+const AGENT_DIR = join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents');
+const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
+
+// `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
+export const BARE_NOTE = 'Runner note: this run has no Write tool. To write a file, call Edit with old_string "" and the full content as new_string. Edit is allowed only under the run directory.';
+
+// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed; Edit is never disallowed (it replaces Write). `file` overrides the agent file (test seam).
+export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md`)) {
+  const r = ROLES[role];
+  const { fm, body } = parse(readFileSync(file, 'utf8'));
+  const def = { description: fm?.description ?? '', prompt: `${body.trim()}\n\n${BARE_NOTE}`, model: r.model };
+  if (fm?.tools) def.tools = list(fm.tools);
+  def.disallowedTools = [...new Set([...list(fm?.disallowedTools).filter(t => t !== 'Edit'), 'Bash'])];
+  return JSON.stringify({ [r.agent]: def });
+}
+
+// `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
+const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
+
+// Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. Unreadable stubs and non-file values (`?`, `opencode ...`) give none.
+export function batchTranscripts({ runDir, bank, project, k }) {
+  const out = [];
+  try {
+    const R = readJson(unitsFile(runDir));
+    for (const u of R.units.slice((k - 1) * R.batch, k * R.batch)) {
+      if (!u.stub) continue;
+      const f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8')).path;
+      if (f.startsWith('/')) out.push(f);
+    }
+  } catch {}
+  return out;
+}
+
+// `reads`: extra files the role may Read besides the bank (extractor transcripts). Prompt must stay argv[1] and `--bare` argv[2].
+export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
+  const r = ROLES[role];
+  return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
+    '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
+    '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
+    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir)];
+}
+
+// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
+export function runnerEnv(env = process.env) {
+  const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
+  return { ...rest, ...(env.NINEROUTER_URL && { ANTHROPIC_BASE_URL: env.NINEROUTER_URL }), ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }) };
+}
+
+// stdout of `--output-format json` is an array of events; the entry with type 'result' carries the outcome.
+export function parseResult(stdout) {
+  let j;
+  try { j = JSON.parse(stdout); } catch { return { ok: false, error: 'no result entry' }; }
+  const e = Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null); // this claude version prints one object, the plan expects an array: take both
+  if (!e) return { ok: false, error: 'no result entry' };
+  const res = { ok: true };
+  if (typeof e.total_cost_usd === 'number') res.costUsd = e.total_cost_usd;
+  if (e.is_error === true || (typeof e.subtype === 'string' && e.subtype.startsWith('error'))) {
+    res.ok = false;
+    res.error = String(e.subtype || 'is_error');
+  }
+  return res;
+}
+
+const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
+
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, spawnImpl = spawn }) {
+  return new Promise(resolve => {
+    let out = '', err = '', timedOut = false, done = false, timer;
+    const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    let c;
+    try {
+      // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
+      c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt, reads }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} }
+    }, timeoutMs);
+    c.stdout.on('data', d => { out += d; });
+    c.stderr.on('data', d => { err = tail(err + d); });
+    c.on('error', e => fin({ ok: false, code: null, error: e.message }));
+    c.on('close', code => {
+      if (timedOut) return fin({ ok: false, code, error: 'timeout' });
+      const res = { ok: code === 0, code };
+      if (code !== 0) res.error = tail(err.trim()) || `exit ${code}`;
+      const p = parseResult(out);
+      if (p.costUsd !== undefined) res.costUsd = p.costUsd;
+      if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
+      fin(res);
+    });
+  });
+}

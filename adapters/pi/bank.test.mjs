@@ -757,3 +757,27 @@ test('session_start spawns backlog sync --bg for the cwd project; the handler re
     for (const k of ['PATH', 'GH_LOG', 'GH_GATE', 'GH_DONE']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });
+
+// Fake `node` first on PATH: appends its argv to $NODE_LOG and exits, so the test sees exactly which bank.mjs commands session_start spawns.
+const fakeNodeBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'node'), ['#!/bin/sh', 'echo "$@" >> "$NODE_LOG"', ''].join('\n'));
+  chmodSync(join(bin, 'node'), 0o755);
+  return bin;
+};
+
+test('session_start spawns curate-bg --quiet after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
+  const log = join(tmp(), 'node.log'), h = await setup();
+  const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
+  process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
+  try {
+    const ret = h.events.session_start(EV.session_start, h.ctx('curate1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(await ghSeen(log, /^(.*\n){3}/), 'all three bg commands were spawned');
+    const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
+    assert.deepEqual(argv.sort(), ['backlog sync --bg', 'curate-bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
+  } finally {
+    for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});

@@ -45,7 +45,7 @@ async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -71,6 +71,15 @@ async function setup(ctx) {
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
+      // Per session start: detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
+      if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID)) {
+        bgStarted.add(e.sessionID);
+        try {
+          const c = spawn('node', [SCRIPT, 'curate-bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
+          c.on('error', err => console.error('bank: curate:', err.message));
+          c.unref();
+        } catch (err) { console.error('bank: curate:', err.message); }
+      }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
       const [glossary, protocol, rules, works, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'works'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
       t = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');

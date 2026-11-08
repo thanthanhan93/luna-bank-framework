@@ -1,0 +1,245 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../../testkit.mjs';
+import { runDriver, blame, takeReady, BG_LATEST, BG_BATCH, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
+import { ROLES } from './runner.mjs';
+import { takeLock } from '../../infra/lock.mjs';
+import { RUN_STALE_MS } from '../../entity/run-state.mjs';
+
+// Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
+const world = (cfg = {}) => {
+  const cacheDir = join(tmp(), 'curate');
+  mkdirSync(cacheDir, { recursive: true });
+  takeLock(cacheDir); // as the gate leaves it (bg mode)
+  const cli = [], roles = [], counts = {};
+  const runDir = join(cacheDir, '20260101-000000-demo');
+  const out = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr });
+  const spawnImpl = (node, [bankJs, ...a]) => {
+    cli.push({ bankJs, a });
+    if (a[0] === 'context') return cfg.ctx === 'fail' ? out('', 1, 'boom ctx') : out(`CTX-${a[2]}\n`);
+    const sub = a[1];
+    counts[sub] = (counts[sub] || 0) + 1;
+    if (cfg[`${sub}Code`] !== undefined && counts[sub] <= (cfg[`${sub}Times`] ?? 99)) return out(cfg[`${sub}Out`] ?? '', cfg[`${sub}Code`], cfg[`${sub}Err`] ?? '');
+    if (sub === 'prep') {
+      if (cfg.nothing) return out('demo: nothing to curate\n');
+      mkdirSync(runDir, { recursive: true });
+      writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: 3, units: [] }));
+      writeFileSync(join(runDir, 'status.json'), JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
+      return out(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: cfg.units ?? 1, batches: cfg.batches ?? 1 }) + '\n');
+    }
+    return out('');
+  };
+  const runRoleImpl = async ({ role, prompt, runDir: rd }) => {
+    roles.push({ role, prompt });
+    const n = roles.filter(r => r.role === role).length;
+    if (cfg.role?.(role, n) ) return cfg.role(role, n);
+    if (role === 'writer') {
+      mkdirSync(join(rd, 'writer'), { recursive: true });
+      const man = cfg.manifest ?? [{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }];
+      writeFileSync(join(rd, 'writer', 'manifest.json'), JSON.stringify(man));
+      if (!cfg.noStaged) { mkdirSync(join(rd, 'stage/knowledge/demo'), { recursive: true }); writeFileSync(join(rd, 'stage/knowledge/demo/n1.md'), 'x'); }
+    }
+    if (role === 'drafter') writeFileSync(join(rd, 'drafts.json'), JSON.stringify(cfg.drafts ?? []));
+    return { ok: true, costUsd: cfg.noCost ? undefined : 0.01 };
+  };
+  const run = (extra = {}) => runDriver({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, runRoleImpl, ...extra });
+  const status = () => existsSync(join(runDir, 'status.json')) ? JSON.parse(readFileSync(join(runDir, 'status.json'), 'utf8')) : null;
+  return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
+};
+const subs = w => w.cli.filter(c => c.a[0] === 'curate').map(c => c.a[1]);
+
+test('driver: full pipeline reaches ready with counts and roleCosts, lock released', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  const s = w.status();
+  assert.equal(s.state, 'ready');
+  assert.deepEqual(s.counts, { drafts: 0, updates: 0, newNotes: 1 });
+  assert.deepEqual(s.roleCosts, { extractor: 0.01, writer: 0.01, drafter: 0.01 });
+  assert.equal(s.costUsd, 0.03);
+  assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'verify']);
+  assert.ok(w.lockGone());
+});
+
+test('driver: nothing to curate exits 0, no run, lock released, no role spawned', async () => {
+  const w = world({ nothing: true });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status(), null);
+  assert.deepEqual(w.roles, []);
+  assert.ok(w.lockGone());
+});
+
+test('driver: a step CLI exiting non-zero fails with the step and the stderr tail', async () => {
+  const w = world({ grepCode: 1, grepErr: 'grep exploded' });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.equal(s.state, 'failed');
+  assert.equal(s.step, 'grep');
+  assert.match(s.error, /grep exploded/);
+  assert.ok(w.lockGone());
+});
+
+test('driver: prep failure writes a prepfail run dir with failed status step prep', async () => {
+  const w = world({ prepCode: 1, prepErr: 'prep exploded' });
+  assert.equal(await w.run(), 1);
+  const dir = readdirSync(w.cacheDir).find(x => x.endsWith('-demo-prepfail'));
+  const s = JSON.parse(readFileSync(join(w.cacheDir, dir, 'status.json'), 'utf8'));
+  assert.deepEqual([s.state, s.step], ['failed', 'prep']);
+  assert.match(s.error, /prep exploded/);
+});
+
+test('driver: runRole timeout fails the step with error timeout', async () => {
+  const w = world({ role: (role) => role === 'extractor' ? { ok: false, code: null, error: 'timeout' } : null });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step], ['failed', 'extract']);
+  assert.equal(s.error, 'timeout');
+  assert.ok(w.lockGone());
+});
+
+test('driver: missing costUsd counts as 0, never NaN', async () => {
+  const w = world({ noCost: true });
+  assert.equal(await w.run(), 0);
+  const s = w.status();
+  assert.equal(s.costUsd, 0);
+  assert.deepEqual(s.roleCosts, { extractor: 0, writer: 0, drafter: 0 });
+});
+
+test('driver: validate failure retries the failed extractor batch once with its error lines', async () => {
+  const w = world({ validateCode: 1, validateTimes: 1, validateOut: 'batch-1: bad json\nfailed: 1\n' });
+  assert.equal(await w.run(), 0);
+  const ex = w.roles.filter(r => r.role === 'extractor');
+  assert.equal(ex.length, 2);
+  assert.ok(!/^batch-1:/m.test(ex[0].prompt));
+  assert.match(ex[1].prompt, /^batch-1: bad json$/m);
+  assert.equal(w.status().costUsd, 0.04);
+});
+
+test('driver: validate failing twice ends failed at validate', async () => {
+  const w = world({ validateCode: 1, validateOut: 'batch-1: bad\nfailed: 1\n' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'validate');
+  assert.equal(w.roles.filter(r => r.role === 'extractor').length, 2);
+});
+
+test('driver: extractor failure gives failed step extract', async () => {
+  const w = world({ role: role => role === 'extractor' ? { ok: false, error: 'exit 1' } : null });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'extract');
+});
+
+test('driver: verify blame respawns only the blamed role', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
+  assert.match(w.roles.filter(r => r.role === 'writer')[1].prompt, /false receipt: new n1/);
+});
+
+test('driver: verify failing twice ends failed at verify', async () => {
+  const w = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'verify');
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+  assert.ok(w.lockGone());
+});
+
+test('driver: manifest entry without staged file fails at verify', async () => {
+  const w = world({ noStaged: true });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step], ['failed', 'verify']);
+  assert.match(s.error, /stage\/knowledge\/demo\/n1\.md/);
+});
+
+test('driver: draft staged file missing from drafts.json fails at verify', async () => {
+  const w = world({ drafts: [{ target: 'rules/demo/r.md', quote: 'q' }] });
+  assert.equal(await w.run(), 1);
+  assert.match(w.status().error, /rules\/demo\/r\.md/);
+});
+
+test('driver: writer prompt carries stage=<runDir>/stage and every prompt the stub context output', async () => {
+  const w = world();
+  await w.run();
+  const wr = w.roles.find(r => r.role === 'writer');
+  assert.ok(wr.prompt.split('\n').includes(`stage=${w.runDir}/stage`));
+  assert.ok(wr.prompt.split('\n').includes(`out=${w.runDir}/writer/manifest.json`));
+  for (const r of w.roles) assert.match(r.prompt, new RegExp(`^CTX-${r.role}$`, 'm'));
+  assert.match(w.roles.find(r => r.role === 'drafter').prompt, /^decisions_skill=/m);
+});
+
+test('driver: failing context agent fails the step before any role call', async () => {
+  const w = world({ ctx: 'fail' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'extract');
+  assert.deepEqual(w.roles, []);
+});
+
+test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches prep', async () => {
+  const fg = world();
+  fg.cli.length = 0;
+  rmLock(fg);
+  assert.equal(await fg.run({ mode: 'fg', skipSession: 'abcdef12' }), 0);
+  const prep = fg.cli.find(c => c.a[1] === 'prep').a;
+  assert.ok(prep.includes('--manual') && prep.includes('--stage') && prep.includes('--json'));
+  assert.equal(prep[prep.indexOf('--skip-session') + 1], 'abcdef12');
+  assert.equal(fg.status().manual, true);
+  assert.ok(fg.lockGone());
+  const bg = world();
+  await bg.run();
+  const p2 = bg.cli.find(c => c.a[1] === 'prep').a;
+  assert.ok(!p2.includes('--manual') && !p2.includes('--skip-session'));
+});
+const rmLock = w => { takeLockRelease(w.cacheDir); };
+import { releaseLock } from '../../infra/lock.mjs';
+const takeLockRelease = releaseLock;
+
+test('driver: fg mode with a held lock returns 1 and keeps the lock', async () => {
+  const w = world(); // lock held
+  assert.equal(await w.run({ mode: 'fg' }), 1);
+  assert.deepEqual(w.cli, []);
+  assert.ok(!w.lockGone());
+});
+
+test('driver: no model literal or claude literal outside ROLES; no index.mjs import', () => {
+  const src = readFileSync(new URL('./driver.mjs', import.meta.url), 'utf8');
+  const code = src.split('\n').filter(l => !l.trimStart().startsWith('//')).join('\n');
+  for (const r of Object.values(ROLES)) assert.ok(!code.includes(r.model), r.model);
+  assert.ok(!/claude/i.test(code));
+  assert.ok(!/index\.mjs/.test(code));
+});
+
+test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, wave math)', () => {
+  const t = r => ROLES[r].timeoutMs, waves = Math.ceil(BG_LATEST / BG_BATCH / BG_PARALLEL);
+  const worst = t('extractor') * waves * 2 + Math.max(t('writer'), t('drafter')) * 2 + 8 * CLI_TIMEOUT_MS;
+  assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
+  assert.deepEqual([BG_LATEST, BG_BATCH, BG_PARALLEL], [30, 3, 4]);
+});
+
+test('takeReady: newest ready run of the project', () => {
+  const dir = tmp();
+  const mk = (run, state, project) => { mkdirSync(join(dir, run)); writeFileSync(join(dir, run, 'status.json'), JSON.stringify({ state, project, at: Date.now() })); };
+  mk('20260101-000000-a', 'ready', 'a'); mk('20260102-000000-a', 'ready', 'a'); mk('20260103-000000-a', 'failed', 'a'); mk('20260104-000000-b', 'ready', 'b');
+  assert.equal(takeReady(dir, 'a').run, '20260102-000000-a');
+  assert.equal(takeReady(dir, 'c'), null);
+  assert.equal(takeReady(dir, undefined).run, '20260104-000000-b'); // any project when omitted
+  assert.equal(takeReady(tmp()), null);
+});
+
+test('blame: draft error lines go to the drafter, everything else to the writer, none or mixed to both', () => {
+  assert.deepEqual(blame([]), { writer: true, drafter: true });
+  assert.deepEqual(blame(['false receipt: new note-one but knowledge/demo/note-one.md not written during run']), { writer: true, drafter: false });
+  assert.deepEqual(blame(['draft rules/p/r.md: quote missing', 'duplicate draft target rules/p/r.md', 'claim a:1:1 not in claims-lesson.json', 'drafts.json missing']), { writer: false, drafter: true });
+  assert.deepEqual(blame(["claim id 'a:1:1' missing from writer manifest", 'draft rules/p/r.md: staged file missing']), { writer: true, drafter: true });
+});
+
+test('driver: role prompts and runDir carry realpaths when the bank is reached through a symlink', async () => {
+  const w = world();
+  const link = join(tmp(), 'link');
+  symlinkSync(join(w.cacheDir, '..'), link);
+  assert.equal(await w.run({ bank: link }), 0);
+  const real = realpathSync(link);
+  assert.ok(w.roles.length > 0);
+  for (const r of w.roles) assert.ok(r.prompt.includes(`bank=${real}`) && !r.prompt.includes(`bank=${link}`), r.prompt.slice(0, 120));
+});
