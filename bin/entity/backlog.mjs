@@ -116,10 +116,14 @@ export function items(proj, { states = true } = {}) {
     return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, pr: ce?.pr ?? null, cachedAt: ce?.at || '' };
   });
 }
-export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)
+const STATE_ORDER = ['in review', 'in worktree', 'idle'];
+const stateRank = x => { const i = STATE_ORDER.indexOf(x.state); return i < 0 ? STATE_ORDER.length : i; }; // unknown or missing state sorts as open
+export const byTaken = (x, y) => stateRank(x) - stateRank(y) || x.id.localeCompare(y.id); // in review, in worktree, idle, open, then id
 export const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
-  const tags = (x.owner ? `  [taken: ${clip(x.owner, 40)}]` : '') + (x.blocked ? ' [blocked]' : '') + (x.parked ? ` [parked: when ${clip(x.trigger, 40)}]` : '');
+  const state = x.state && x.state !== 'open' ? `[${x.state}${x.reason ? `: ${x.reason}` : ''}]` : '';
+  const tokens = [x.kind ? `[${x.kind}]` : '', state, ...(x.flags || []).map(f => `[${f}]`), x.owner ? clip(x.owner, 40) : '', typeof x.pr === 'number' ? `PR ${x.pr}` : ''].filter(Boolean);
+  const tags = tokens.map(t => ` ${t}`).join('');
   const head = `- ${x.id}`;
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
 };

@@ -31,17 +31,29 @@ test('backlogOf: project and done flag from a bank-relative path', () => {
   assert.equal(backlogOf('work/p/log/a.md'), null);
 });
 
-test('byTaken: taken first, then id order', () => {
-  const xs = [{ id: 'b', owner: '' }, { id: 'z', owner: 'br' }, { id: 'a', owner: '' }, { id: 'c', owner: 'br' }];
-  assert.deepEqual(xs.sort(byTaken).map(x => x.id), ['c', 'z', 'a', 'b']);
-});
-
-test('itemLine: title only when it differs from the id; tags in fixed order', () => {
-  const base = { id: 'do-x', title: 'Do X', owner: '', blocked: false, parked: false, trigger: '' };
+test('itemLine: seam layout; kind, state, flags, branch and PR tokens', () => {
+  const base = { id: 'do-x', title: 'do x', kind: '', state: 'open', reason: '', flags: [], owner: '', pr: null };
   assert.equal(itemLine(base), '- do-x');
   assert.equal(itemLine({ ...base, title: 'Do it differently' }), '- do-x: Do it differently');
-  assert.equal(itemLine({ ...base, owner: 'feat-a', blocked: true }), '- do-x  [taken: feat-a] [blocked]');
-  assert.equal(itemLine({ ...base, parked: true, trigger: 'ready' }), '- do-x [parked: when ready]');
+  assert.equal(itemLine({ ...base, title: 'Do it', kind: 'fix' }), '- do-x: Do it [fix]');
+  assert.equal(itemLine({ ...base, title: 'Export audit log events', id: 'export-audit', state: 'idle', reason: 'checkout missing', owner: 'feat-foreign' }),
+    '- export-audit: Export audit log events [idle: checkout missing] feat-foreign');
+  assert.equal(itemLine({ ...base, state: 'in review', owner: 'feat-a', pr: 7, flags: ['blocked', 'gh as of 3h00'] }), '- do-x [in review] [blocked] [gh as of 3h00] feat-a PR 7');
+});
+test('itemLine: very long title keeps the whole line near 110 chars', () => {
+  const x = { id: 'do-x', title: 'long title '.repeat(30), kind: 'fix', state: 'in review', reason: '', flags: ['blocked'], owner: 'feat-a', pr: 7 };
+  const l = itemLine(x);
+  assert.ok(l.length <= 112, `${l.length}: ${l}`);
+  assert.ok(l.endsWith('[fix] [in review] [blocked] feat-a PR 7'), l);
+});
+test('itemLine: a bare item without state, flags or kind prints no undefined', () => {
+  assert.equal(itemLine({ id: 'do-x', title: 'Do it', owner: 'feat-a' }), '- do-x: Do it feat-a');
+  assert.doesNotMatch(itemLine({ id: 'do-x', title: 'do x', owner: '' }), /undefined/);
+});
+test('byTaken: in review, in worktree, idle, open, then id', () => {
+  const xs = [['a', 'open'], ['b', 'idle'], ['c', 'in worktree'], ['d', 'in review'], ['e', 'in review']].map(([id, state]) => ({ id, state }));
+  assert.deepEqual(xs.sort(byTaken).map(x => x.id), ['d', 'e', 'c', 'b', 'a']);
+  assert.deepEqual([{ id: 'b' }, { id: 'a', state: 'weird' }, { id: 'c', state: 'idle' }].sort(byTaken).map(x => x.id), ['c', 'a', 'b']);
 });
 
 test('items: parses title, todos, owner, blocked, parked, trigger; skips README, dirs and claims-only', () => {

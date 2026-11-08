@@ -204,11 +204,11 @@ test('backlog claim: link file has branch, checkout and linked lines; a one-line
   assert.equal(l1, 'feat-lk');
   assert.equal(l2, `checkout: ${realpathSync(join(repo, '.git'))}`);
   assert.match(l3, /^linked: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
-  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /the-item.*\[taken: feat-lk\]/);
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /the-item.*\[in worktree: [^\]]+\] feat-lk/);
   assert.match(run(bank, wt, 'backlog', 'claim', 'the-item', '--project', 'lk1').stdout, /claimed the-item by feat-lk/);
   put(bank, 'work/lk1/backlog/old-item.md', '# Old\nIntent: x done\nTodo:\n');
   put(bank, 'work/lk1/backlog/old-item.claim', 'feat-old\n'); // written by the old code
-  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /old-item.*\[taken: feat-old\]/);
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /old-item.*\[idle: checkout missing\] feat-old/);
   assert.match(run(bank, wt, 'backlog', 'claim', 'old-item', '--project', 'lk1').stdout, /old-item taken by feat-old/);
 });
 
@@ -270,7 +270,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
 
   const ctx = run(bank, repo, 'context', 'works').stdout;
   assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\nTodo:\n- \[ \] do step 1/);
-  assert.match(ctx, /\[taken: feat\/other\]/);
+  assert.match(ctx, /\[idle: checkout missing\] feat\/other/);
   assert.match(ctx, /\[blocked\]/);
   assert.match(ctx, /\[parked: when CI is green\]/);
 
@@ -308,7 +308,7 @@ test('backlog list: long title clipped, status tags whole; missing title says wh
   put(bank, 'work/bl9/backlog/pk.md', `# ${'park title '.repeat(20)}\n\nTodo:\n- [ ] x when the trigger fires soon\n`);
   const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
   assert.ok(out.every(l => l.length <= 110), out.join('\n'));
-  assert.ok(out.some(l => l.endsWith('[taken: some-branch-name] [blocked]')), out.join('\n'));
+  assert.ok(out.some(l => l.endsWith('[idle: checkout missing] [blocked] some-branch-name')), out.join('\n'));
   assert.ok(out.some(l => l.endsWith('[parked: when the trigger fires soon]')), out.join('\n'));
   for (const a of [['add'], ['add', '--weird']]) {
     const r = run(bank, repo, 'backlog', ...a);
@@ -323,7 +323,7 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
   put(bank, 'work/bl10/backlog/mid.md', '---\nprio: 1\n---\n# Mid\n');
   put(bank, 'work/bl10/backlog/mid.claim', 'feat/x\n');
   const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
-  assert.deepEqual(out, ['- mid  [taken: feat/x]', '- alpha', '- zeta']);
+  assert.deepEqual(out, ['- mid [idle: checkout missing] feat/x', '- alpha', '- zeta']);
 });
 
 test('backlog add: frontmatter has no prio line', () => {
