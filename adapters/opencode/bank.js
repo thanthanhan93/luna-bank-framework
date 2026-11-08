@@ -73,8 +73,9 @@ async function setup(ctx) {
       } catch (err) { console.error('bank: backlog sync:', err.message); }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
       const names = worker ? ['rules'] : ['glossary', 'protocol', 'rules', 'works', 'index', 'skills'];
-      const parts = await Promise.all([...names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))), ...(worker ? [] : [bank(cwd, undefined, 'skills-sync')])]);
-      parts.length = names.length; // drop the skills-sync output
+      const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
+      const parts = await Promise.all(names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+      await sync;
       t = parts.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
