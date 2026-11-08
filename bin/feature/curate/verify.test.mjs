@@ -78,6 +78,19 @@ test('verify: summary >80 chars fails in manifest or note frontmatter', () => {
   assert.match(r.stdout, /note frontmatter summary exceeds 80 chars/);
 });
 
+test('verify: skip entry summary >80 chars fails and the error names the length', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
+    { target: 'p/note-one', status: 'skip', reason: 'thin', summary: 'a'.repeat(84), claims: fids }
+  ]));
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /summary exceeds 80 chars \(84\)/);
+});
+
 test('verify: note source under work/ (a log path) is rejected as not re-checkable', () => {
   const { b, id, d } = flow();
   mkdirSync(join(d, 'writer'), { recursive: true });
