@@ -363,8 +363,9 @@ if (a[0] === 'guard') {
 // Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
 async function stubPlugin() {
   const root = t();
-  mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+  mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
+  copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config/defaults.json'));
   writeFileSync(join(root, 'bin/bank.mjs'), STUB);
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
   const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
@@ -474,10 +475,11 @@ test('guard failure modes all let the call through', async () => {
 
 test('guard dispatcher timeout: a hanging bank lets the call through', async () => {
   const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
-  process.env.BANK_ADAPTER_TIMEOUT_MS = '200';
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '500';
   try {
     await withMode('hang', async p => {
       await exec(p, 'shell', { command: 'rm x' });
+      assert.equal(p.calls().length, 1);
       assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
     });
   } finally { if (prev === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = prev; }
@@ -688,9 +690,72 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
     await failing('ses_fail1'); await failing('ses_fail1');
     const ok = await open(async () => ({ location: { directory: repoX } }));
     await ok('ses_ok1'); // sentinel, spawned after the failing calls: once its gh line is logged, an earlier wrong spawn would be logged too
-    assert.ok(await ghSeen(log, PR_LIST), 'sentinel spawn reached gh');
+    assert.ok( await ghSeen(log, PR_LIST), 'sentinel spawn reached gh');
     assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 1, 'failing lookup must not spawn');
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('config: broken or missing defaults.json spawns nothing and logs one error', async () => {
+  for (const mode of ['missing', 'malformed']) {
+    const root = t();
+    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
+    const marker = join(root, 'spawned.log');
+    writeFileSync(join(root, 'bin/bank.mjs'), `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + '\\n');\n`);
+    if (mode === 'malformed') {
+      mkdirSync(join(root, 'config'), { recursive: true });
+      writeFileSync(join(root, 'config/defaults.json'), '{');
+    }
+    const errs = [];
+    const origError = console.error;
+    console.error = (...a) => errs.push(a.join(' '));
+    try {
+      const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
+      const hooks = {}, tools = {}, perms = {}, q = []; let wake;
+      const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
+      await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+      assert.equal(typeof hooks.context, 'function', `${mode}: context hook must be registered`);
+      assert.equal(typeof hooks.prompt, 'function', `${mode}: prompt hook must be registered`);
+      assert.equal(typeof hooks.compaction, 'function', `${mode}: compaction hook must be registered`);
+      assert.equal(typeof tools['execute.before'], 'function', `${mode}: execute.before hook must be registered`);
+      const ctxEv = { sessionID: REC_SID, system: [] };
+      await hooks.context(ctxEv);
+      assert.deepEqual(ctxEv.system, []);
+      await hooks.prompt({ sessionID: REC_SID, messageID: 'm1', prompt: { text: 'hello' }, metadata: {}, delivery: 'immediate' });
+      await tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'ls' } });
+      await hooks.compaction({ sessionID: REC_SID });
+      q.push(ev('session.step.ended', REC_SID, { tokens: { input: 999999 } }), ev('session.execution.succeeded', REC_SID));
+      wake?.();
+      await new Promise(r => setTimeout(r, 150));
+      assert.equal(existsSync(marker), false, `${mode}: marker log must not exist`);
+      const cfgErrs = errs.filter(x => x.startsWith('bank: config:'));
+      assert.equal(cfgErrs.length, 1, `${mode}: expected 1 config error, got ${JSON.stringify(errs)}`);
+    } finally {
+      console.error = origError;
+    }
+  }
+});
+
+test('config: adapter timeout comes from config/defaults.json', async () => {
+  const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  try {
+    delete process.env.BANK_ADAPTER_TIMEOUT_MS;
+    const root = t();
+    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+    copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
+    const defaults = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
+    defaults.timeouts.adapter_ms.default = 200;
+    writeFileSync(join(root, 'config/defaults.json'), JSON.stringify(defaults));
+    writeFileSync(join(root, 'bin/bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
+    const tools = {};
+    await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
+    const t0 = Date.now();
+    await tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'ls' } });
+    assert.ok(Date.now() - t0 < 1000, 'should timeout in <1s using config default 200ms');
+  } finally {
+    if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved;
   }
 });

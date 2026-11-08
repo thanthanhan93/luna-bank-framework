@@ -2,16 +2,29 @@
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
 import { spawn, execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+const CONFIG_PATH = fileURLToPath(new URL('../../config/defaults.json', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+let cachedMs;
+const adapterMs = () => {
+  if (cachedMs !== undefined) return cachedMs;
+  try {
+    const ms = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))?.timeouts?.adapter_ms?.default;
+    if (typeof ms !== 'number') throw new Error('missing adapter_ms');
+    return (cachedMs = ms);
+  } catch (e) {
+    console.error('bank: config:', e instanceof Error ? e.message : e);
+    return (cachedMs = null);
+  }
+};
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 // `context rules` prints bank/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
 const NO_BANK_PREFIX = 'bank: no bank at ';
-const bank = (cwd, input, ...a) => new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 5000 }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+const bank = (cwd, input, ...a) => { const ms = adapterMs(); if (ms === null) return Promise.resolve(''); return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || ms }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); }); };
 
 // BANK_DUMP_EVENTS=<dir>: write every hook input, stream event and session.get reply this adapter sees to <dir>/<n>-<kind>.json,
 // so adapters/opencode/bank.test.mjs can replay recorded events instead of hand-built payloads. Off when unset; a write error never reaches opencode.
@@ -37,7 +50,7 @@ const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.resul
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
   // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are not swept: its source has no list().)
-  try {
+  if (adapterMs() !== null) try {
     const c = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
     c.on('error', e => console.error('bank: log-sweep:', e.message));
     c.unref();
@@ -66,7 +79,7 @@ async function setup(ctx) {
     if (t === undefined) {
       const cwd = await dir(e.sessionID);
       // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
-      if (cwd && sessions.has(e.sessionID)) try {
+      if (cwd && sessions.has(e.sessionID) && adapterMs() !== null) try {
         const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();
@@ -156,6 +169,7 @@ async function setup(ctx) {
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   const stub = async (sid, ev) => {
+    if (adapterMs() === null) return;
     try {
       const s = await session(sid);
       if (s.child) return;
