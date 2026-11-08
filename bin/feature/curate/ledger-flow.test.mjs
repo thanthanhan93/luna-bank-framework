@@ -1,4 +1,4 @@
-// End-to-end curate ledger flow, CLI only: migration, declines, skips, merge (RF4),
+// End-to-end curate ledger flow, CLI only: declines, skips, merge (RF4),
 // bounded slices (RF3), and bank check over the final bank.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,13 +14,9 @@ const SKIP_TARGET = 'rules/global/no-evidence-skip.md';
 const DECLINE_TARGET = 'rules/p/decline-me.md';
 const NOTE_TARGET = 'p/note-one';
 
-test('curate ledger flow: skips and declines persist across runs, slices stay bounded, legacy file migrates', () => {
+test('curate ledger flow: skips and declines persist across runs, slices stay bounded', () => {
   const T = today();
-  const legacy = JSON.stringify({ target: 'rules/p/old.md', kind: 'new', summary: 'old sum', reason: 'old reason', src: 'work/p/log/2026-01-01-0100-a.md', run: '20260101-000000-p', date: T }) + '\n';
-  const { b, id, d, A, B, C } = flow(bb => {
-    put(bb, 'rules/declined.jsonl', legacy);
-    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'legacy declined'); // tracked, so its deletion is recordable
-  });
+  const { b, id, d, A, B, C } = flow();
 
   // writer skip + one drafter skip + one non-skip draft (staged file, so apply is needed);
   // verify needs a claim per draft: add a second lesson candidate and revalidate
@@ -40,29 +36,25 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   ]);
   wStaged(d, DECLINE_TARGET, 'rule body\n');
 
-  // inputs migrates the legacy file into the ledger and slices it
+  // inputs slices the ledger
   const rIn = runT(b, 'curate', 'inputs', '--run', id);
   assert.equal(rIn.status, 0, rIn.stdout + rIn.stderr);
-  assert.ok(!existsSync(join(b, 'rules/declined.jsonl')), 'legacy file migrated away');
   const ledgerFile = join(b, 'curate', 'decisions.jsonl');
-  assert.ok(existsSync(ledgerFile), 'ledger written');
-  assert.match(readFileSync(join(d, 'decisions-rule.txt'), 'utf8'), /declined-new rules\/p\/old\.md/);
 
-  // decline the non-skip draft, verify, commit: ledger holds migrated decline + decline + 2 skips
+  // decline the non-skip draft, verify, commit: ledger holds decline + 2 skips
   const rAp = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'user declined' }));
   assert.equal(rAp.status, 0, rAp.stdout + rAp.stderr);
   assert.equal(verify(b, id).status, 0);
   assert.equal(commitC(b, id).status, 0);
   assert.ok(inHead(b).includes('curate/decisions.jsonl'), 'commit carries the ledger');
-  assert.ok(inHead(b).includes('rules/declined.jsonl'), 'commit carries the legacy deletion');
   const rows = () => readFileSync(ledgerFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   let rs = rows();
-  assert.equal(rs.length, 4);
-  assert.deepEqual(rs.map(r => r.target), ['rules/p/old.md', DECLINE_TARGET, SKIP_TARGET, `knowledge/${NOTE_TARGET}.md`]);
-  assert.deepEqual(rs.map(r => r.run), ['20260101-000000-p', id, id, id]);
+  assert.equal(rs.length, 3);
+  assert.deepEqual(rs.map(r => r.target), [DECLINE_TARGET, SKIP_TARGET, `knowledge/${NOTE_TARGET}.md`]);
+  assert.deepEqual(rs.map(r => r.run), [id, id, id]);
   for (const r of rs) assert.deepEqual(validateDecision(r), [], JSON.stringify(r));
 
-  // second run on the same bank: fresh log, same skip + decline -> merge keeps 4 lines (RF4)
+  // second run on the same bank: fresh log, same skip + decline -> merge keeps 3 lines (RF4)
   put(b, 'work/p/log/2026-01-02-0100-e.md', LOG('sess-e5'));
   const r2 = runT(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
@@ -74,7 +66,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id2).status, 0);
   const facts = JSON.parse(readFileSync(join(d2, 'claims-fact.json'), 'utf8'));
-  writeFileSync(join(d2, 'dedup-fact.json'), JSON.stringify([{ target: NOTE_TARGET, claims: facts.map(x => x.id) }]));
   rep(d2, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const lessons2 = Object.fromEntries(JSON.parse(readFileSync(join(d2, 'claims-lesson.json'), 'utf8')).map(x => [x.line, x.id]));
   wDrafts(d2, [
@@ -88,11 +79,11 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(verify(b, id2).status, 0);
   assert.equal(commitC(b, id2).status, 0);
   rs = rows();
-  assert.equal(rs.length, 4, 'merge keeps one line per root cause');
-  assert.deepEqual(rs.map(r => r.run), ['20260101-000000-p', id2, id2, id2], 'repeated decisions carry the new run id');
+  assert.equal(rs.length, 3, 'merge keeps one line per root cause');
+  assert.deepEqual(rs.map(r => r.run), [id2, id2, id2], 'repeated decisions carry the new run id');
 
   // 3000 extra old-and-new note lines: slices stay bounded (RF3)
-  const old = rs[3], extra = [];
+  const extra = [];
   for (let i = 0; i < 3000; i++) {
     extra.push(JSON.stringify({ layer: 'note', target: `knowledge/p/n${i}.md`, kind: 'skip', skip: 'thin', summary: `s${i}`, reason: 'thin note', claims: [], src: 'work/p/log/x.md', run: '20260101-000000-p', date: i % 2 ? '2026-01-01' : T }));
   }

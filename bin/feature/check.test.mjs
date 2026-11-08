@@ -392,14 +392,6 @@ test('check: secret in the ledger is flagged', () => {
   assert.doesNotMatch(r.stdout, /AKIAABCDEFGHIJKLMNOP/);
 });
 
-test('check: legacy rules/declined.jsonl warns', () => {
-  const bank = tmp();
-  put(bank, 'knowledge/p/a.md', note('ok'));
-  put(bank, 'rules/declined.jsonl', ledLine() + '\n');
-  const r = run(bank, tmp(), 'check');
-  assert.match(r.stdout, /warn: rules\/declined\.jsonl: legacy ledger; run bank curate inputs to migrate to curate\/decisions\.jsonl/);
-});
-
 test('check reports a skill missing source', () => {
   const bank = tmp();
   put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');

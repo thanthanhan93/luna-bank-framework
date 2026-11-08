@@ -461,23 +461,6 @@ test('apply --yes: declined rows carry the user reason only, decline_hint ignore
   });
 });
 
-test('apply --yes: legacy rules/declined.jsonl is migrated when a decline is recorded', () => {
-  const { b, id, d, A } = flow();
-  put(b, 'rules/declined.jsonl', JSON.stringify({ target: 'rules/p/legacy.md', kind: 'new', summary: 'legacy s', reason: 'legacy reason', src: A, run: '20260101-000000-p', date: '2026-01-01' }) + '\n');
-  wDrafts(d, [{ target: 'rules/p/new-dec.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }]);
-  wStaged(d, 'rules/p/new-dec.md', 'c\n');
-
-  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '0', '--decline-reasons', JSON.stringify({ 1: 'user declined' }));
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')), 'legacy file migrated away');
-  const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows.map(x => x.target).sort(), ['rules/p/legacy.md', 'rules/p/new-dec.md']);
-  assert.ok(rows.every(x => x.layer === 'rule'));
-  const legacy = rows.find(x => x.target === 'rules/p/legacy.md');
-  assert.equal(legacy.reason, 'legacy reason');
-});
-
 test('apply --yes: declined draft with no reason exits 1, nothing appended', () => {
   const { b, id, d } = flow();
   const t = 'rules/p/no-reason.md';

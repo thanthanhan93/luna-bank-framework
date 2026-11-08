@@ -24,7 +24,7 @@ import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
-import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
+import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
 const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
 
@@ -181,7 +181,6 @@ export function checkData() {
     for (const { line, problem } of parseLedgerLines(raw)) if (problem) bad.push(`${LEDGER_REL}:${line}: ${problem}`);
     raw.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
-  if (existsSync(join(BANK, OLD_DECLINED_REL))) warn.push(`warn: ${OLD_DECLINED_REL}: legacy ledger; run bank curate inputs to migrate to ${LEDGER_REL}`);
   const pr = protocolOutput(), gl = glossaryOutput(); // scope-independent: checked once; CC hooks run `glossary` and `protocol`, opencode prints both too
   shared.glossary = gl.length; shared.protocol = pr.length;
   const bound = (label, o) => {

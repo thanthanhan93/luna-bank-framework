@@ -99,17 +99,6 @@ export const rep = (d, name, o = {}) => {
   const mf = join(d, 'writer', 'manifest.json');
   let claims = o.claims;
   if (!claims) {
-    const fDedup = join(d, 'dedup-fact.json');
-    if (existsSync(fDedup)) {
-      try {
-        const groups = JSON.parse(readFileSync(fDedup, 'utf8'));
-        const target = o.target || 'p/note-one';
-        const g = groups.find(x => x.target === target);
-        if (g && Array.isArray(g.claims)) claims = g.claims;
-      } catch {}
-    }
-  }
-  if (!claims) {
     const fIn = join(d, 'claims-fact-grepped.json');
     const fFact = join(d, 'claims-fact.json');
     const fDedupIn = join(d, 'dedup-in-fact.json');
@@ -133,11 +122,7 @@ export const rep = (d, name, o = {}) => {
     entries.push(record);
   }
   writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
-  // Back-compat write legacy writer/<name>.json in case any test expects it
-  writeFileSync(join(d, 'writer', `${name}.json`), JSON.stringify([entry]));
 };
-// dedup-fact.json: groups [{target, claims}]
-export const dedupFact = (d, groups) => writeFileSync(join(d, 'dedup-fact.json'), JSON.stringify(groups));
 
 export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state)
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
@@ -146,7 +131,6 @@ export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { keep: false })], [C]: [c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  dedupFact(d, [{ target: 'p/note-one', claims: JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id) }]); // every fact id under p/note-one
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
   if (lessons.length) {
     writeFileSync(join(d, 'drafts.json'), JSON.stringify([

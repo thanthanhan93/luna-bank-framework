@@ -42,7 +42,8 @@ test('context-check: stops at compact boundary, PreCompact resets Stop-loop mark
   assert.equal(guard([a(160000)], stopH), '', 'second Stop is silent');
   const pc = cg({ hook_event_name: 'PreCompact', session_id: sid });
   assert.equal(pc.status, 0);
-  assert.equal(pc.stdout, '');
+  assert.match(pc.stdout, /^Leave out of the summary any context size or token count .*\/handoff or \/clear/, 'PreCompact stdout tells the summary to drop the stale warning');
+  assert.ok(!pc.stdout.startsWith('{'), 'plain text, not a hook JSON envelope');
   assert.match(JSON.parse(guard([a(160000), cb(10000), a(155000)], stopH)).hookSpecificOutput.additionalContext, /Context 155k tokens/);
   rmSync(mark, { force: true });
   assert.equal(existsSync(mark), false, 'cleanup hits the sanitized marker path');
