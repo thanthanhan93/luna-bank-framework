@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
+      "revision": "b818fd2c06b6d0c2e2db32aeb06b91f4444d8e25"
     },
     "legend": {
       "entries": {
@@ -345,7 +345,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        40,
         304
       ],
       "size": [
@@ -364,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        266,
         304
       ],
       "size": [
@@ -383,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        492,
         304
       ],
       "size": [
@@ -402,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
+        718,
         304
       ],
       "size": [
@@ -421,8 +421,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
-        354
+        944,
+        304
       ],
       "size": [
         214,
@@ -440,7 +440,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        40,
         354
       ],
       "size": [
@@ -459,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        266,
         354
       ],
       "size": [
@@ -1195,12 +1195,31 @@
       ]
     },
     {
+      "id": "bin_infra_lock_mjs",
+      "type": "security",
+      "label": "lock.mjs",
+      "sublabel": "Global background-curate lock: one…",
+      "pos": [
+        492,
+        940
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/lock.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_roots_mjs",
       "type": "security",
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1219,8 +1238,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1238,7 +1257,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1257,7 +1276,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         990
       ],
       "size": [
@@ -1435,6 +1454,7 @@
         "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
+        "bin_infra_lock_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
         "bin_infra_time_mjs",
