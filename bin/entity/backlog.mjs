@@ -15,6 +15,7 @@ export const claimKey = () => branch() || null; // null on detached HEAD / no gi
 export const bdir = proj => join(BANK, 'work', proj, 'backlog');
 export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
 export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
+export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`); // the one owner of the done file name; doneChecker is its reader
 export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`; // bank-relative, '/' separators
 export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
