@@ -11,6 +11,7 @@ When `orchestrate` names a subagent call for a moment below, launch an Orca agen
 
 ## Before launch
 - Pick the model by the `pick-model` skill's band for the call and pass its 9router group as `--model 9router/<group>`.
+  - When the agent's screen shows `No active credentials` for that group, close it and launch again on the next stronger group (`pick-model`'s 9router order), and name the failed group to the user in the final report.
 - Sequential task, plan, proposal: use the item worktree.
 - Parallel task: use `git worktree add` under `.worktrees/` from the item branch's HEAD, and pass it to the launch as `path:<worktree>`.
   ```
