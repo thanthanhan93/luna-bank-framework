@@ -1,12 +1,12 @@
 // Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { git, branch } from '../infra/git.mjs';
+import { branch } from '../infra/git.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 
 
-export const claimKey = () => branch() || `dir:${git('rev-parse', '--show-toplevel') || process.cwd()}`; // detached HEAD / no git: repo top or cwd
+export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
 
 // Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
 // ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
@@ -31,15 +31,29 @@ export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
-// id of the open item whose claim content equals owner, else '' (leftover claim without an open item = unclaimed)
+// Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only; a legacy one-line link still resolves.
+export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
+// Done line (seam `Done line`, evidence form): `Done: <evidence>[, branch <branch>]`, no trailing newline; sync writes `Done: PR <n> merged <date>, branch <branch>`.
+export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
+export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
+// id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
   const d = bdir(proj);
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const f = ents.find(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
-    && readFileSync(join(d, f), 'utf8').trim() === owner);
+    && ownerOf(proj, f.slice(0, -6)) === owner);
   return f ? f.slice(0, -6) : '';
 };
 const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
+// Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` line; null without it.
+export const parentOf = item => {
+  for (const l of (item.body || '').split(/\r?\n/)) {
+    if (/^Todo:/.test(l)) return null;
+    const m = l.match(/^Parent:[ \t]*(\S+)/);
+    if (m) return m[1];
+  }
+  return null;
+};
 // { id, title, intent } of the open item claimed by branch b, else null. No item for a missing branch: '', '?' and 'HEAD' are placeholders, not branch names.
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;
@@ -65,8 +79,8 @@ export const backlogOf = rel => {
 };
 export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
-export const ID_TYPES = ['fix', 'feat', 'discuss', 'spec', 'chore'];
-export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = <type>-<title slug> with type in ID_TYPES; the one owner of the id format
+export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of the kind list; an item's kind lives in frontmatter only
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug (no kind prefix; older ids keep theirs); the one owner of the id format
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
 export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
 export function items(proj) {
@@ -78,12 +92,12 @@ export function items(proj) {
     const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
     const todos = (p?.body || '').split('\n').map(l => l.match(/^\s*-\s*\[ \]\s*(.*)$/)).filter(Boolean).map(m => m[1]);
-    const cfile = claimPath(proj, id);
-    const owner = fs.includes(`${id}.claim`) ? (load2(cfile).trim() || '?') : '';
+    const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const blocked = todos.length > 0 && todos[0].includes('(blocked:');
     const parked = todos.length > 0 && todos.every(t => / when /.test(t));
     const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
-    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(p?.body || ''), body: p?.body || '' };
+    const body = p?.body || '';
+    return { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body };
   });
 }
 export const byTaken = (x, y) => (x.owner ? 0 : 1) - (y.owner ? 0 : 1) || x.id.localeCompare(y.id); // taken first, then id (ADR 0034; prio dropped 2026-10-25)

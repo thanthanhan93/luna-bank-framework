@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkput } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -61,9 +61,29 @@ test('items: parses title, todos, owner, blocked, parked, trigger; skips README,
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', blocked: false, parked: false, trigger: '', intent: '' },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', blocked: true, parked: false, trigger: '', intent: '' },
-    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', blocked: false, parked: true, trigger: 'ready', intent: '' },
-    { id: 'd', title: 'd', todos: [], owner: '?', blocked: false, parked: false, trigger: '', intent: '' },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', blocked: false, parked: false, trigger: '', intent: '', parent: null },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', blocked: true, parked: false, trigger: '', intent: '', parent: null },
+    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', blocked: false, parked: true, trigger: 'ready', intent: '', parent: null },
+    { id: 'd', title: 'd', todos: [], owner: '?', blocked: false, parked: false, trigger: '', intent: '', parent: null },
   ]);
+});
+
+test('parentOf: reads the Parent: header line, null without it', () => {
+  assert.equal(parentOf({ body: '# T\nIntent: x\nParent: big-item\nTodo:\n' }), 'big-item');
+  assert.equal(parentOf({ body: '# T\nIntent: x\nTodo:\n- [ ] Parent: not-a-header\n' }), null);
+  assert.equal(parentOf({ body: '# T\nSlice: old\n' }), null);
+});
+
+test('parentOf: trailing spaces, CRLF, empty body and a valueless Parent: line', () => {
+  assert.equal(parentOf({ body: '# T\nParent: big-item   \nTodo:\n' }), 'big-item');
+  assert.equal(parentOf({ body: '# T\r\nParent: big-item\r\nTodo:\r\n' }), 'big-item');
+  assert.equal(parentOf({ body: '' }), null);
+  assert.equal(parentOf({ body: '# T\nParent:\nTodo:\n' }), null);
+  assert.equal(parentOf({ body: '# T\nParent:   \nTodo:\n' }), null);
+});
+
+test('doneLine: evidence, plus the branch when given', () => {
+  assert.equal(doneLine('docs/x.md'), 'Done: docs/x.md');
+  assert.equal(doneLine('docs/x.md', ''), 'Done: docs/x.md');
+  assert.equal(doneLine('docs/x.md', 'feat-de'), 'Done: docs/x.md, branch feat-de');
 });
