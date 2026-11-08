@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { branch, worktrees } from '../infra/git.mjs';
-import { readSyncCache } from './cache.mjs';
+import { readSyncCache, syncKey } from './cache.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { ageText } from '../infra/time.mjs';
 
@@ -111,10 +111,10 @@ export function items(proj, { states = true } = {}) {
     const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
     const item = { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body, kind, checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
-    const ce = cache[`${proj}/${id}`];
+    const ce = cache[syncKey(proj, id)];
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
     const st = itemState(item, link, ce, link?.checkout ? wts.get(link.checkout) : null);
-    return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, pr: ce?.pr ?? null, cachedAt: ce?.at || '' };
+    return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, pr: link ? (ce?.pr ?? null) : null, cachedAt: link ? ce?.at || '' : '' };
   });
 }
 const STATE_ORDER = ['in review', 'in worktree', 'idle'];
@@ -133,7 +133,7 @@ export const itemLine = x => {
 export const itemState = (item, link, cacheEntry, worktrees) => {
   const flags = [];
   if (item.blocked) flags.push('blocked');
-  if (item.parked) flags.push(item.trigger ? `parked: when ${item.trigger}` : 'parked');
+  if (item.parked) flags.push(item.trigger ? `parked: when ${clip(item.trigger, 40)}` : 'parked');
   if (cacheEntry?.ghOk === false) { const t = Date.parse(cacheEntry.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
   if (item.done) return { state: 'done', flags };
   if (!link) return { state: 'open', flags };

@@ -67,3 +67,8 @@ test('sync cache: path under .cache, missing or corrupt file reads {}, write is 
   }
   rmSync(bank, { recursive: true });
 });
+
+test('syncKey: "<proj>/<id>"', async () => {
+  const { syncKey } = await import('./cache.mjs');
+  assert.equal(syncKey('p', 'a'), 'p/a');
+});

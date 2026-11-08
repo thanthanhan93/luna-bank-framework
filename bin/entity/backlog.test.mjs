@@ -180,3 +180,23 @@ test('linkOf: null without link; legacy, CRLF, trailing spaces, empty line 1, br
     { branch: 'br', checkout: '', linked: '' },
   ]);
 });
+
+test('itemState: a long parked trigger is clipped to 40 chars', () => {
+  const it = { id: 'a', todos: [], blocked: false, parked: true, trigger: 'x'.repeat(100) };
+  const flags = itemState(it, null, undefined, null).flags;
+  assert.ok(flags[0].length <= 'parked: when '.length + 40, flags[0]);
+  const l = itemLine({ id: 'a', title: 'a', state: 'open', flags, owner: '', pr: null });
+  assert.ok(l.length <= 110, `${l.length}`);
+});
+
+test('items: a released item (no link) shows no PR from a stale cache entry', () => {
+  const bank = tmp(), put = mkput(0);
+  put(bank, 'work/p/backlog/a.md', '# A\nTodo:\n- [ ] x\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({ 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true } }));
+  const href = new URL('./backlog.mjs', import.meta.url).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; const [x] = items('p'); console.log(JSON.stringify({ pr: x.pr, at: x.cachedAt }))`], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim()), { pr: null, at: '' });
+});

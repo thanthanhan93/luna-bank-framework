@@ -16,6 +16,7 @@ export function ensureCache(bank, { swallow = false } = {}) {
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
 
+export const syncKey = (proj, id) => `${proj}/${id}`; // the one owner of the sync cache key
 // Backlog sync cache: `{ "<proj>/<id>": { pr, prState, base, at, ghOk } }`, written by `backlog sync` only.
 export const syncCachePath = bank => join(cacheRoot(bank), 'backlog-sync.json');
 

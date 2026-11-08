@@ -172,3 +172,28 @@ test('moveToDone: ENOENT path (source removed between read and move) counts as a
   assert.equal(existsSync(dest2), false);
   assert.deepEqual(readdirSync(join(d, 'done')), ['a-2026-11-08.md']);
 });
+
+const syncRaw = (s, extra = {}) => spawnSync('node', ['--input-type=module', '-e', `import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))`], { env: envOf(s, extra), encoding: 'utf8' });
+const MERGED = JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]);
+
+test('sync: a failing item is reported on stderr with its id; exit stays 0', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const s = setup();
+  const done = join(bdir(s), 'done');
+  mkdirSync(done);
+  chmodSync(done, 0o555);
+  try {
+    const r = syncRaw(s, { GH_PR: MERGED });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^bank: backlog sync: a: /m);
+    assert.deepEqual(JSON.parse(r.stdout).moved, []);
+  } finally { chmodSync(done, 0o755); }
+});
+
+test('sync: an unwritable cache is reported as "cache:" on stderr while moved lines still print', () => {
+  const s = setup();
+  put(s.bank, '.cache', 'not a dir\n');
+  const r = syncRaw(s, { GH_PR: MERGED });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /^bank: backlog sync: cache: /m);
+  assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
+});

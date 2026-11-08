@@ -1,6 +1,6 @@
 // backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (`sync` is routed in backlogMain) (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, project } from '../infra/git.mjs';
@@ -105,7 +105,7 @@ export function backlogCmd(proj, [verb, ...args]) {
     const ev = flag('--evidence'); // first --evidence wins; a value starting with -- is a flag, not a path
     if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
     const date = today();
-    const dest = donePath(proj, id, date), rel = join('done', `${id}-${date}.md`);
+    const dest = donePath(proj, id, date), rel = relative(d, dest);
     if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });
     renameSync(p(a), dest);

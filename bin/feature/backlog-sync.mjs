@@ -5,7 +5,7 @@ import { BANK } from '../infra/roots.mjs';
 import { today } from '../infra/time.mjs';
 import { prsByHead, defaultBranch } from '../infra/gh.mjs';
 import { items, linkOf, itemPath, claimPath, donePath, doneLine } from '../entity/backlog.mjs';
-import { readSyncCache, writeSyncCache } from '../entity/cache.mjs';
+import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 
 // true after the move; false when dest exists (already done, file untouched) or src is gone (a racing sync moved it). Other errors throw.
 export function moveToDone(src, dest) {
@@ -19,7 +19,7 @@ export function moveToDone(src, dest) {
 export function syncBacklog(proj) {
   const moved = [], lines = [], cache = readSyncCache(BANK), now = new Date().toISOString();
   for (const item of items(proj, { states: false })) {
-    const id = item.id, key = `${proj}/${id}`;
+    const id = item.id, key = syncKey(proj, id);
     try {
       const link = linkOf(proj, id);
       if (!link) { delete cache[key]; continue; }
@@ -37,8 +37,8 @@ export function syncBacklog(proj) {
       if (merged) {
         const date = merged.mergedAt.slice(0, 10);
         if (moveToDone(itemPath(proj, id), donePath(proj, id, today()))) {
-          appendFileSync(donePath(proj, id, today()), `\n${doneLine(`PR ${merged.number} merged ${date}`, link.branch)}\n`);
-          rmSync(claimPath(proj, id), { force: true });
+          try { appendFileSync(donePath(proj, id, today()), `\n${doneLine(`PR ${merged.number} merged ${date}`, link.branch)}\n`); }
+          finally { rmSync(claimPath(proj, id), { force: true }); } // the item is already in done/: drop its link even when the Done line fails
           moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: item.todos.length });
           lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${item.todos.length} open Todo lines left`);
         }
@@ -48,8 +48,8 @@ export function syncBacklog(proj) {
       const last = landing.sort((x, y) => y.number - x.number)[0];
       cache[key] = last ? { pr: last.number, prState: last.state, base: last.baseRefName, at: now, ghOk: true }
         : { pr: null, prState: null, base: res.prs[0]?.baseRefName || '', at: now, ghOk: true };
-    } catch { /* one item failing must not stop the others */ }
+    } catch (e) { console.error(`bank: backlog sync: ${id}: ${e.message}`); } // one item failing must not stop the others
   }
-  try { writeSyncCache(BANK, cache); } catch { /* the cache is rebuildable */ }
+  try { writeSyncCache(BANK, cache); } catch (e) { console.error(`bank: backlog sync: cache: ${e.message}`); } // the cache is rebuildable; the write failure is still reported
   return { moved, lines };
 }
