@@ -49,4 +49,4 @@ Open, live smoke per CLI:
 
 - After-tool inject is skipped on a failed call on opencode and pi (`protocol/guard.md:56`): no reminder right after an error. Known limit.
 - A Stop gate that blocks a turn ending on a question: Claude only, needs a new turn-end cell. Added only if the live smoke still shows the ask pattern.
-- The text edits already made: three lines in bank rules and the context-check message (PR 342) stay.
+- PR 342 (context-check message exception) is superseded by this block: close it after this smoke passes. The three per-rule exception lines in bank rules were reverted 2026-11-08.
