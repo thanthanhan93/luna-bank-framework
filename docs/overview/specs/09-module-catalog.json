@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "75a26ea9ef8df1ba8d30f7b3b112c2ebc9e299fd"
+      "revision": "ff74e5ff8da6c7b03927794bc7cd85181c9dad6f"
     },
     "legend": {
       "entries": {
@@ -625,12 +625,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_runner_mjs",
+      "type": "backend",
+      "label": "runner.mjs",
+      "sublabel": "Curate role runner: spawns claude…",
+      "pos": [
+        718,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/runner.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_schema_mjs",
       "type": "backend",
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        718,
+        944,
         490
       ],
       "size": [
@@ -649,8 +668,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        944,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -668,7 +687,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -706,7 +725,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -1392,6 +1411,7 @@
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",
+        "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
         "bin_feature_curate_target_mjs",
@@ -1429,6 +1449,7 @@
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",
+        "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
         "bin_feature_curate_target_mjs",
