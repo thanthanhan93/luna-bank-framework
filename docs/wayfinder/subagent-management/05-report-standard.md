@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 2
-assignee:
 blocked-by: [01-do-subagents-read-global-claude-md.md, 03-what-the-heavy-briefs-said.md]
 ---
 # Report standard

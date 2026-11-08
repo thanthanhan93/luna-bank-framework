@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: out-of-scope
 priority: 4
-assignee:
 blocked-by: [01]
 ---
 # Critic changes

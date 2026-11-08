@@ -1,8 +1,6 @@
 ---
 label: wayfinder:task
-status: closed
 priority: 5
-assignee:
 blocked-by: []
 ---
 # Reminder experiment

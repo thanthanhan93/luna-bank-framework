@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 7
-assignee: than.an
 blocked-by: []
 ---
 # Passive guard writing

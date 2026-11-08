@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 2
-assignee:
 blocked-by: [02-what-can-bind-a-subagent.md]
 ---
 # Nested spawns

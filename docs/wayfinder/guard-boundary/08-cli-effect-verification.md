@@ -1,8 +1,6 @@
 ---
 label: wayfinder:task
-status: closed
 priority: 3
-assignee: than.an
 blocked-by: []
 ---
 # CLI effect verification
