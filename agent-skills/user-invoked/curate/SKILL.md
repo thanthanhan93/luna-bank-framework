@@ -22,6 +22,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 - **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
 - **Drops at review.** A unit whose target changed since the run started is dropped when `apply` runs: it prints `dropped <target>: target-changed` (or `dropped <x>: log-changed`) and the logs stay uncurated for a later run. Show these lines to the user.
+  At `--yes`, apply also prints `refused <t>: target-changed; units re-staged by a later run` for a note whose target changed: that note stays uncurated for a later run; tell the user.
 - **No expiry.** A ready run waits for review for any length of time.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
 
