@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, g, run, mkrepo, mkEnv, BASE, runEnv } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
 import { itemRel, bdirRel, backlogOf } from '../entity/backlog.mjs';
 
@@ -187,7 +187,7 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   for (const args of [['clean'], ['clean', '--apply']]) {
     const r = run(bank, repo, 'backlog', ...args);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: bank backlog <list\|add\|claim\|done\|release\|rename\|drop>/);
+    assert.match(r.stderr, /usage: bank backlog <list\|add\|claim\|done\|release\|rename\|drop\|sync>/);
     assert.equal(r.stdout, '');
   }
   assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);
@@ -204,11 +204,11 @@ test('backlog claim: link file has branch, checkout and linked lines; a one-line
   assert.equal(l1, 'feat-lk');
   assert.equal(l2, `checkout: ${realpathSync(join(repo, '.git'))}`);
   assert.match(l3, /^linked: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
-  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /the-item.*\[taken: feat-lk\]/);
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /the-item.*\[in worktree: [^\]]+\] feat-lk/);
   assert.match(run(bank, wt, 'backlog', 'claim', 'the-item', '--project', 'lk1').stdout, /claimed the-item by feat-lk/);
   put(bank, 'work/lk1/backlog/old-item.md', '# Old\nIntent: x done\nTodo:\n');
   put(bank, 'work/lk1/backlog/old-item.claim', 'feat-old\n'); // written by the old code
-  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /old-item.*\[taken: feat-old\]/);
+  assert.match(run(bank, wt, 'backlog', 'list', '--project', 'lk1').stdout, /old-item.*\[idle: checkout missing\] feat-old/);
   assert.match(run(bank, wt, 'backlog', 'claim', 'old-item', '--project', 'lk1').stdout, /old-item taken by feat-old/);
 });
 
@@ -270,7 +270,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
 
   const ctx = run(bank, repo, 'context', 'works').stdout;
   assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\nTodo:\n- \[ \] do step 1/);
-  assert.match(ctx, /\[taken: feat\/other\]/);
+  assert.match(ctx, /\[idle: checkout missing\] feat\/other/);
   assert.match(ctx, /\[blocked\]/);
   assert.match(ctx, /\[parked: when CI is green\]/);
 
@@ -308,7 +308,7 @@ test('backlog list: long title clipped, status tags whole; missing title says wh
   put(bank, 'work/bl9/backlog/pk.md', `# ${'park title '.repeat(20)}\n\nTodo:\n- [ ] x when the trigger fires soon\n`);
   const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
   assert.ok(out.every(l => l.length <= 110), out.join('\n'));
-  assert.ok(out.some(l => l.endsWith('[taken: some-branch-name] [blocked]')), out.join('\n'));
+  assert.ok(out.some(l => l.endsWith('[idle: checkout missing] [blocked] some-branch-name')), out.join('\n'));
   assert.ok(out.some(l => l.endsWith('[parked: when the trigger fires soon]')), out.join('\n'));
   for (const a of [['add'], ['add', '--weird']]) {
     const r = run(bank, repo, 'backlog', ...a);
@@ -323,7 +323,7 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
   put(bank, 'work/bl10/backlog/mid.md', '---\nprio: 1\n---\n# Mid\n');
   put(bank, 'work/bl10/backlog/mid.claim', 'feat/x\n');
   const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
-  assert.deepEqual(out, ['- mid  [taken: feat/x]', '- alpha', '- zeta']);
+  assert.deepEqual(out, ['- mid [idle: checkout missing] feat/x', '- alpha', '- zeta']);
 });
 
 test('backlog add: frontmatter has no prio line', () => {
@@ -500,4 +500,52 @@ test('backlog drop and done leave work/<p>/handoff/ untouched', () => {
   const dn = run(bank, wt, 'backlog', 'done', 'b-two', '--project', 'hd1');
   assert.doesNotMatch(dn.stdout, /handoff/);
   for (const f of ['feat-hd.md', 'b.md']) assert.equal(existsSync(join(bank, 'work/hd1/handoff', f)), true, f);
+});
+
+// Fake gh: prints $GH_PR for `pr`, else $GH_REPO; sleeps $GH_SLEEP seconds; exits $GH_RC.
+const fakeGh = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi', 'exit "${GH_RC:-0}"', ''].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  return bin;
+};
+const syncSetup = () => {
+  const bank = tmp(), repo = mkrepo('r', 'main'), home = tmp(), bin = fakeGh();
+  put(bank, 'work/p/backlog/a.md', '# a\n\nTodo:\n');
+  put(bank, 'work/p/backlog/a.claim', `feat-s\ncheckout: ${realpathSync(join(repo, '.git'))}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  const env = extra => mkEnv(home, { MEMORY_BANK: bank, PATH: bin + ':' + BASE, GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }), GH_PR: JSON.stringify([{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-05T10:00:00Z' }]), ...extra });
+  return { bank, home, env };
+};
+
+test('backlog sync: moves a landed item, prints the moved line, exit 0; list then shows no item', () => {
+  const s = syncSetup(), r = runEnv(s.env(), 'backlog', 'sync', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^moved a: PR 7 merged 2026-11-05, 0 open Todo lines left$/m);
+  assert.equal(readdirSync(join(s.bank, 'work/p/backlog/done')).some(f => /^a-.*\.md$/.test(f)), true);
+  assert.equal(runEnv(s.env(), 'backlog', 'list', '--project', 'p').stdout.trim(), '');
+});
+
+test('backlog sync: exit 0 and no output when gh fails; item stays', () => {
+  const s = syncSetup(), r = runEnv(s.env({ GH_RC: '1' }), 'backlog', 'sync', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, '');
+  assert.equal(existsSync(join(s.bank, 'work/p/backlog/a.md')), true);
+});
+
+test('backlog sync --bg returns before a slow gh finishes', () => {
+  const s = syncSetup(), t0 = Date.now(), r = runEnv(s.env({ GH_SLEEP: '3' }), 'backlog', 'sync', '--bg', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+});
+
+test('backlog sync: no resolvable project exits 0 with one stderr line', () => {
+  const s = syncSetup(), r = spawnSync('node', [SCRIPT, 'backlog', 'sync'], { env: s.env(), cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+  assert.match(r.stderr, /backlog sync: no project/);
+});
+
+test('backlog: usage line names sync', () => {
+  const r = run(tmp(), tmp(), 'backlog');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /list\|add\|claim\|done\|release\|rename\|drop\|sync/);
 });

@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 5
-assignee:
 blocked-by: [02]
 ---
 # Fresh-context re-derive

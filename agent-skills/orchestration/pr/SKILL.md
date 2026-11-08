@@ -184,7 +184,7 @@ Items the request asked for but this PR does not deliver stay in the table as "n
 ### Not asked, but done
 
 List every change the request did not ask for, each with why and who decided.
-Required whenever the diff touches ADRs, specs, skills or a proposal's Status that the request did not name.
+Required whenever the diff touches ADRs, specs, skills or a proposal's `Superseded by:` line that the request did not name.
 
 ### Evidence
 

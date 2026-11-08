@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: resolved
 priority: 3
-assignee:
 blocked-by: []
 ---
 # Spawn threshold

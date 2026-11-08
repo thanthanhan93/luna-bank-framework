@@ -1,8 +1,6 @@
 ---
 label: wayfinder:research
-status: resolved
 priority: 1
-assignee:
 blocked-by: []
 ---
 # What the heavy briefs said
@@ -15,3 +13,7 @@ Find each brief as the spawning `Agent` call in the main transcript (`toolUseId`
 Compare with `agents/implementer.md:15,17` and the drafter definition.
 Answer with the quoted lines and a yes or no per agent: did the brief or definition tell it not to re-read, and did it still re-read.
 It decides whether a repeated read is a brief gap or a limit that words cannot hold.
+
+## Resolution (closed 2026-11-05)
+
+Answered in [research](research/03-what-the-heavy-briefs-said.md); the decisions that follow from it are in the map's "Decisions so far" ([map](map.md)).

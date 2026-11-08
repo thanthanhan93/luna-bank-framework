@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note } from '../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE } from '../testkit.mjs';
 import * as ctx from './context.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
 
@@ -650,4 +650,155 @@ test('context off/on/status: switch gates rules, works, index, skills; glossary 
   ctl('on'); assert.match(out('index'), /a note/);
   const bad = ctl('off', 'protocol'); assert.equal(bad.status, 0); assert.match(bad.stderr, /unknown context name protocol/);
   assert.match(out('protocol'), /# Memory bank protocol/);
+});
+
+// works cleanup block: fixtures for Task 9. Repo `rp` on branch feat-me; worktrees are siblings under one tmp dir.
+const wtAdd = (repo, name, ...a) => { const p = join(tmp(), name); g(repo, 'worktree', 'add', '-q', ...a.map(x => x === '@' ? p : x)); return p; };
+const fakeGhLog = () => {
+  const bin = join(tmp(), 'bin'), log = join(tmp(), 'gh.log');
+  mkdirSync(bin); writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho called >> "$GH_LOG"\nexit 1\n'); chmodSync(join(bin, 'gh'), 0o755);
+  return { bin, log };
+};
+const worksIn = (bank, repo, extra = {}) => spawnSync('node', [SCRIPT, 'context', 'works'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, ...extra }), cwd: repo, encoding: 'utf8' });
+const cacheEntry = (pr, prState) => ({ pr, prState, base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true });
+
+test('works: other items show derived state, in review first; idle link and worktree cleanup lines; no gh call', () => {
+  const bank = tmp(), repo = mkrepo('rp', 'main'), cd = realpathSync(join(repo, '.git')), gh = fakeGhLog();
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  const link = (id, br, co = cd) => put(bank, `work/rp/backlog/${id}.claim`, `${br}\ncheckout: ${co}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  put(bank, 'work/rp/backlog/r.md', '# r\n'); link('r', 'feat-r'); wtAdd(repo, 'wt-r', '-b', 'feat-r', '@');
+  put(bank, 'work/rp/backlog/i.md', '# i\n'); put(bank, 'work/rp/backlog/i.claim', 'feat-old\n');
+  put(bank, 'work/rp/backlog/f.md', '# f\n');
+  put(bank, 'work/rp/backlog/l.md', '# l\n'); link('l', 'feat-l'); wtAdd(repo, 'wt-l', '-b', 'feat-l', '@');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({ 'rp/r': cacheEntry(7, 'OPEN') }));
+  const orphan = wtAdd(repo, 'wt-orphan', '-b', 'feat-orphan', '@'), wtDone = wtAdd(repo, 'wt-done', '-b', 'feat-d', '@'), det = wtAdd(repo, 'wt-det', '--detach', '@');
+  put(bank, 'work/rp/backlog/done/d-2026-11-05.md', '# d\nDone: PR 3 merged 2026-11-05, branch feat-d\n');
+  put(bank, 'work/rp/backlog/done/old-2026-10-01.md', '# old\nDone: closed by hand\n'); // legacy: no branch tail
+  put(bank, 'work/rp/backlog/done/l0-2026-11-01.md', '# l0\nDone: PR 1 merged 2026-11-01, branch feat-l\n'); // branch now used by live item l
+  const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
+  assert.equal(r.status, 0, r.stderr);
+  const a = w.indexOf('- r [in review] feat-r PR 7'), b = w.indexOf('- i [idle: checkout missing] feat-old'), c = w.search(/^- f$/m);
+  assert.ok(a >= 0 && a < b && b < c, `order ${[a, b, c]}\n${w}`);
+  assert.match(w, /^- l \[in worktree: [^\]]+\] feat-l$/m);
+  assert.match(w, /^Cleanup \(commands in the protocol\):$/m);
+  assert.doesNotMatch(w, /idle link: i /); // i is in the item list
+  assert.match(w, new RegExp(`^worktree without item: ${orphan} \\(feat-orphan\\)$`, 'm'));
+  assert.match(w, new RegExp(`^worktree of done item: ${wtDone} \\(d\\)$`, 'm'));
+  assert.equal(w.split(wtDone).length, 2, 'matching both rules: listed once');
+  assert.doesNotMatch(w, /without item: [^\n]*wt-done/);
+  assert.doesNotMatch(w, /of done item: [^\n]*(wt-det|wt-l|wt-r)/); // detached never matches; live-linked done branch skipped
+  assert.doesNotMatch(w, /of done item: [^\n]*\((old|l0)\)/);
+  assert.match(w, new RegExp(`^worktree without item: ${det} \\(detached\\)$`, 'm'));
+  assert.doesNotMatch(w, /wt-l|wt-r|feat-me\)/); // linked worktrees and the current branch never listed
+  assert.doesNotMatch(w, new RegExp(`worktree [a-z ]+: ${repo}`)); // main worktree never listed
+  assert.equal(existsSync(gh.log), false);
+});
+
+test('works: idle item cut by the 30-line cap gets an idle link line; cleanup block is capped (own limit) with an overflow line', () => {
+  const bank = tmp(), repo = mkrepo('rq', 'main'), cache = {};
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  for (let n = 0; n < 31; n++) { const id = `a${String(n).padStart(2, '0')}`; put(bank, `work/rq/backlog/${id}.md`, `# ${id}\n`); put(bank, `work/rq/backlog/${id}.claim`, `feat-${id}\n`); cache[`rq/${id}`] = cacheEntry(n + 1, 'OPEN'); }
+  put(bank, 'work/rq/backlog/zz.md', '# zz\n'); put(bank, 'work/rq/backlog/zz.claim', 'feat-zz\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify(cache));
+  let w = worksIn(bank, repo).stdout;
+  assert.doesNotMatch(w, /^- zz /m);
+  assert.match(w, /^idle link: zz \[checkout missing\] feat-zz \(backlog release zz\)$/m);
+  assert.equal(w.split('idle link: zz').length, 2);
+  for (let n = 0; n < 33; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
+  w = worksIn(bank, repo).stdout;
+  const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…24 more cleanup lines'); // 1 idle + 33 worktrees = 34 lines, 10 shown (CLEANUP_MAX)
+});
+
+test('works: no cleanup header without cleanup lines; non-git cwd gives none', () => {
+  const bank = tmp(), repo = mkrepo('rs', 'main');
+  put(bank, 'work/rs/backlog/x.md', '# x\n');
+  assert.doesNotMatch(worksIn(bank, repo).stdout, /Cleanup/);
+});
+
+test('works: unreadable backlog dir prints backlog: unavailable', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('rt', 'main'), d = join(bank, 'work/rt/backlog');
+  put(bank, 'work/rt/backlog/x.md', '# x\n');
+  chmodSync(d, 0o000);
+  try { assert.match(worksIn(bank, repo).stdout, /backlog: unavailable/); } finally { chmodSync(d, 0o755); }
+});
+
+const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('works: "<id>: all children done" and open Todo lines of items done within 2 days; older done items stay silent; no gh call', () => {
+  const bank = tmp(), repo = mkrepo('ru', 'main'), gh = fakeGhLog(), today = dayName(0), old = dayName(5);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/ru/backlog/P.md'.replace('P', 'par'), '# P\n');
+  put(bank, 'work/ru/backlog/open-par.md', '# Q\n');
+  put(bank, 'work/ru/backlog/open-kid.md', '# kid\nParent: open-par\nTodo:\n- [ ] x\n');
+  put(bank, 'work/ru/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\nDone: x\n');
+  put(bank, 'work/ru/backlog/done/c2-2026-11-06.md', '# c2\nParent: par\nDone: y\n');
+  put(bank, 'work/ru/backlog/done/c9-2026-11-06.md', '# c9\nParent: open-par\nDone: y\n');
+  put(bank, `work/ru/backlog/done/x-${today}.md`, '# x\nDone: PR 1 merged\nTodo:\n- [ ] merge step\n');
+  put(bank, `work/ru/backlog/done/y-${old}.md`, '# y\nDone: PR 2 merged\nTodo:\n- [ ] old step\n');
+  const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(w, /^Cleanup \(commands in the protocol\):$/m);
+  assert.match(w, /^par: all children done$/m);
+  assert.doesNotMatch(w, /^open-par: all children done$/m); // one open child
+  assert.match(w, new RegExp(`^done x \\(${today}\\) has open Todo: merge step$`, 'm'));
+  assert.doesNotMatch(w, /old step/);
+  assert.equal(existsSync(gh.log), false);
+});
+
+test('works: open Todo lines of a done item: at most 5, then a count line; each Todo clipped at 100', () => {
+  const bank = tmp(), repo = mkrepo('rv', 'main'), today = dayName(0);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  const todos = Array.from({ length: 8 }, (_, n) => `- [ ] t${n} ${'z'.repeat(150)}`).join('\n');
+  put(bank, `work/rv/backlog/done/big-${today}.md`, `# big\nDone: x\nTodo:\n${todos}\n`);
+  const w = worksIn(bank, repo).stdout, lines = w.split('\n').filter(l => l.startsWith('done big'));
+  assert.equal(lines.length, 5);
+  assert.match(lines[0], /has open Todo: t0 z+/);
+  assert.ok(lines[0].split('open Todo: ')[1].length <= 100, lines[0]);
+  assert.match(w, new RegExp(`^…3 more in done/big-${today}\\.md$`, 'm'));
+});
+
+test('works: new cleanup lines share the block cap and overflow line', () => {
+  const bank = tmp(), repo = mkrepo('rw', 'main'), today = dayName(0);
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/rw/backlog/par.md', '# P\n');
+  put(bank, 'work/rw/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\n');
+  put(bank, `work/rw/backlog/done/x-${today}.md`, '# x\nDone: z\nTodo:\n- [ ] one\n');
+  for (let n = 0; n < 30; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
+  const w = worksIn(bank, repo).stdout;
+  const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…22 more cleanup lines'); // 30 worktrees + 2 new lines = 32, 10 shown (CLEANUP_MAX)
+});
+
+test('works: cleanup block has its own limit of 10 lines', () => {
+  const bank = tmp(), repo = mkrepo('rx', 'main');
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/rx/backlog/x.md', '# x\n');
+  for (let n = 0; n < 12; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
+  const block = worksIn(bank, repo).stdout.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
+  assert.equal(block.length, 11); assert.equal(block.at(-1), '…2 more cleanup lines');
+});
+
+test('works: claimed item prints in full, Notes past line 20 included', () => {
+  const bank = tmp(), repo = mkrepo('ry', 'main');
+  g(repo, 'checkout', '-q', '-b', 'feat-me');
+  put(bank, 'work/ry/backlog/big.md', '# big\n' + Array.from({ length: 30 }, (_, n) => `line ${n}`).join('\n') + '\n## Notes\nNOTE_LATE\n');
+  put(bank, 'work/ry/backlog/big.claim', 'feat-me\n');
+  const w = worksIn(bank, repo).stdout;
+  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md/);
+  assert.match(w, /NOTE_LATE/);
+  assert.doesNotMatch(w, /rest in the file/);
+});
+
+test('works: cleanup failure drops only the cleanup block, backlog list stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('rz', 'main'), d = join(bank, 'work/rz/backlog/done');
+  put(bank, 'work/rz/backlog/x.md', '# x\n');
+  put(bank, 'work/rz/backlog/done/a-2026-11-05.md', '# a\n');
+  chmodSync(d, 0o000);
+  try {
+    const w = worksIn(bank, repo).stdout;
+    assert.match(w, /^- x$/m);
+    assert.doesNotMatch(w, /backlog: unavailable/);
+    assert.doesNotMatch(w, /Cleanup/);
+  } finally { chmodSync(d, 0o755); }
 });

@@ -1,7 +1,6 @@
 # Spike: so sánh context load của subagent và agent Orca
 
 Label: `wayfinder:task` (AFK)
-Claimed: `orca-dispatch-map-1106` 2026-11-06
 
 ## Question
 

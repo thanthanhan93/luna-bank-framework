@@ -1,6 +1,5 @@
 ---
 label: wayfinder:map
-status: closed
 ---
 # Map: guard definition and management
 
@@ -11,6 +10,7 @@ Nothing is built on this map.
 
 ## Notes
 
+- Item: define-guard-hooks-that-enforce-rule-or-skill-instructions
 - Findings so far: `docs/reports/2026-11-01-guard-definition-findings.md`; hook points per CLI: bank `knowledge/global/harness-hook-events.md`.
 - Settled before charting (user 2026-11-01):
   - Definition first, storage and engine after.
@@ -20,7 +20,7 @@ Nothing is built on this map.
   - The glossary defines Guard only; Hook stays the harness term.
   - Hook events are finite across Claude Code, opencode, pi.
 - Skills to consult: `grilling`, `domain-modeling`; `editing-agent-files` before touching `protocol/`; rule `definitions-state-positive-properties`.
-- Tracker: local markdown, this folder; one file per ticket; `blocked-by`, `assignee` and `priority` in frontmatter.
+- Tracker: local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter.
 - Frontier is picked by `priority` (1 = first), not file number.
 
 ## Decisions so far
