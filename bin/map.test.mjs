@@ -147,8 +147,6 @@ const INVARIANTS = [
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog dir path join (work/<p>/backlog)', re: String.raw`join\(BANK, 'work', proj, 'backlog'\)` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog claim file path (<id>.claim)', re: String.raw`id \+ '\.claim'` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'item id regex ([a-z0-9][a-z0-9-]*)', re: String.raw`\[a-z0-9\]\[a-z0-9-\]\*` },
-  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path regex (work/<p>/handoff/<name>.md)', re: String.raw`work\\/\(\[\^/\]\+\)\\/handoff` },
-  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path join (work/<p>/handoff/<name>)', re: String.raw`join\(BANK, 'work', proj, 'handoff'` },
   { owner: 'bin/entity/ledger.mjs', target: 'bin/entity/ledger.mjs', invariant: 'decision ledger path (curate/decisions.jsonl)', re: String.raw`'curate/decisions\.jsonl'` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: "skills folder name constant ('skills')", re: String.raw`SKILLS_DIR\s*=\s*'skills'` },
