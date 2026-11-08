@@ -32,8 +32,9 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
    - `unstable`: the fact is a state snapshot, not durable (knowledge clause 1).
    - `procedure`: the claim is a procedure, which is a skill, not a note (knowledge clause 3).
    - A claim whose topic matches a skip line in `decisions=` is weighed in the judgment: a past `thin` with no new anchor stays a skip; fresh evidence can overturn it. Never auto-skip on a past skip line alone.
-3. Write the kept groups directly into the bank: `new` creates `knowledge/<target>.md`; `updated` edits the existing note in place, only changed lines. Frontmatter and body per the Note format slice: `source` comes from the Fact line's own `(source: …)` (a repo path, commit or user quote), never the log path itself (a log is disposable, not re-checkable); `summary` one line of at most 80 chars; body short, dense, one fact per line.
-4. Write the manifest to `out=` (JSON array, one entry per target group, status `new|updated|skip`, no prose, no code fence), then reply exactly: `wrote <out>`.
+   - Then write every group's keep/skip decision to `out=` (full Step 4 schema, every claim id in exactly one entry) before any note Write.
+3. Write only the `new`/`updated` entries of `out=` into the bank, each target once, never `rm`'d: `new` creates `knowledge/<target>.md`; `updated` edits the existing note in place, only changed lines. Before the Write, check `summary` is at most 80 chars and `source` is not a log path. Frontmatter and body per the Note format slice: `source` comes from the Fact line's own `(source: …)` (a repo path, commit or user quote), never the log path itself (a log is disposable, not re-checkable); `summary` one line of at most 80 chars; body short, dense, one fact per line.
+4. The manifest at `out=` (written in Step 2; JSON array, one entry per target group, status `new|updated|skip`, no prose, no code fence), then reply exactly: `wrote <out>`.
 ```json
 [
   {"target": "<scope>/<slug>", "status": "new", "claims": ["<log>:<line>:<k>"], "summary": "<one line, <=80 chars>"},
@@ -46,5 +47,6 @@ Protocol and glossary slices (`bank context agent writer`: Note format, Knowledg
    Every claim id of `facts=` lands in exactly one entry's `claims`; a group with both kept and rejected claims splits into a `new`/`updated` entry (kept ids) plus a `skip` entry (rejected ids), same target. `ungrepped: true` when any of the entry's claims was `ungrepped` in `facts=`. `skipped_before` (optional, any status): the group's topic matches a skip line in `decisions=` the writer weighed; `date` and `reason` come from that slice line.
 
 ## Limits
+- Evidence comes only from `grep.hits` in `facts=` and the claim's source log line (Step 1). No `gh`, `git` or repo-wide grep probes. A claim needing more evidence is judged `thin`.
 - Write only: the note files of your groups and the `out=` manifest.
 - Never touch other paths, run `curate`, `sync`, `backlog`, or git write.
