@@ -57,7 +57,6 @@ async function setup(ctx) {
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
-  const dir = async sid => (await session(sid)).dir;
   // A child session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither.
   const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}) } : {};
   await ctx.session.hook('context', async e => {
