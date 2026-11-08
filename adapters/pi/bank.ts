@@ -140,12 +140,13 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
   const guards = new Map<string, string>(); // per-session context-check warning; rides the system prompt until compaction clears it
-  const CTX_WARN = 150000; // mirrors CTX_WARN in bin/feature/context-check.mjs (process boundary: no import); the guard owns the message, this only gates the call
+  const CTX_WARN = 185000; // mirrors CTX_WARN in bin/feature/context-check.mjs (process boundary: no import); the guard owns the message, this only gates the call
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
     detached(['log-sweep', '--bg'], {}); // record sessions whose end hook never ran; never awaited
     detached(['backlog', 'sync', '--bg'], {}); // move landed backlog items for the cwd project; never awaited
+    detached(['curate-bg', '--quiet'], {}); // background curate once the gate opens (bank refuses cheaply otherwise); child inherits env; never awaited
   });
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {

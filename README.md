@@ -21,10 +21,10 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills (`skills/global/<name>`) into the harness skills dir; heals moved links | SessionStart hook | `context` hook (output discarded) |
 | backlog & claims | `work/<project>/backlog/<id>.md`, atomic link (`.claim`) per branch; `backlog list\|add\|claim\|release\|drop\|done\|rename\|sync` | yes | yes |
-| `context off\|on\|status` | switch SessionStart output blocks on or off; `bank ui` shows live switches | CLI | CLI |
+| `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only timeline of sessions across projects (uncurated logs, stubs, curate outcomes, git log); `--days N`, default 2 | CLI | CLI |
 | **During session** | | | |
-| `context-check` | warns at 150k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
+| `context-check` | warns at 185k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
@@ -123,7 +123,7 @@ Page: `bin/serve.html`, edit and reload.
 ## 4. Daily use
 
 - Work as usual. Rules, claimed backlog item and the knowledge index load by themselves.
-- Past 150k tokens of context the agent is told to write its log and hand off. Then `/clear`.
+- Past 185k tokens of context the agent is told to write its log and hand off. Then `/clear`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
 ## 5. Notes

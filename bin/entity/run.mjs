@@ -7,7 +7,8 @@ import { readJson, writeJson } from '../infra/util.mjs';
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/; // <yyyymmdd>-<hhmmss>-<project>[-<n>]
 
 export const runDir = (bank, run) => join(curateDir(bank), run);
-export const unitsPath = (bank, run) => join(runDir(bank, run), 'units.json');
+export const unitsFile = dir => join(dir, 'units.json'); // dir-based: callers that hold a run dir, not a bank
+export const unitsPath = (bank, run) => unitsFile(runDir(bank, run));
 export const runExists = (bank, run) => RUN_RE.test(run) && existsSync(unitsPath(bank, run));
 
 // UTC second-resolution stamp: yyyymmdd-hhmmss.
@@ -24,5 +25,5 @@ export function newRunId(bank, stamp, project) {
 export const readUnits = (bank, run) => readJson(unitsPath(bank, run));
 
 // units.json schema; field order is the file's key order.
-export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, files, started, startCommit }) =>
-  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, files, started, startCommit });
+export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, files, started, startCommit, staged }) =>
+  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });

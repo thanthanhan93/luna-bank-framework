@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, utimesSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, utimesSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from '../../testkit.mjs';
+import { readStatus } from '../../entity/run-state.mjs';
 import { extractSignals, stubNoise } from '../../entity/stub.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
@@ -356,4 +357,75 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     '4: - lesson 1\n'
   );
   assert.doesNotMatch(textInline, /Done: x/);
+});
+
+const runsOf = b => existsSync(join(b, '.cache/curate')) ? readdirSync(join(b, '.cache/curate')).filter(x => /^\d{8}-/.test(x)) : [];
+const setStatus = (d, s) => writeFileSync(join(d, 'status.json'), JSON.stringify(s));
+
+test('prep --stage: staged:true last in units.json, status running with project and no manual', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), s = readStatus(d);
+  assert.equal(u.staged, true); assert.equal(Object.keys(u).at(-1), 'staged');
+  assert.equal(s.state, 'running'); assert.equal(s.project, 'p'); assert.ok(!('manual' in s));
+});
+
+test('prep --stage --manual: status carries manual:true', () => {
+  const b = prepBank();
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--stage', '--manual').status, 0);
+  assert.equal(readStatus(runDir(b, 'p')).manual, true);
+});
+
+test('prep without --stage: no staged key, no status.json', () => {
+  const b = prepBank();
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p').status, 0);
+  const d = runDir(b, 'p');
+  assert.ok(!('staged' in JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'))));
+  assert.equal(readStatus(d), null);
+});
+
+test('prep: logs held by a running run are excluded from a second prep', () => {
+  const b = prepBank();
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--stage').status, 0);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /p: nothing to curate/);
+  assert.equal(runsOf(b).length, 1);
+});
+
+test('prep: a ready run holds its logs too; a failed run frees them', () => {
+  const b = prepBank();
+  run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  const d = runDir(b, 'p');
+  setStatus(d, { state: 'ready', project: 'p', at: Date.now() });
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--stage').stdout, /nothing to curate/);
+  assert.equal(runsOf(b).length, 1);
+  setStatus(d, { state: 'failed', project: 'p', step: 'extract', at: Date.now() });
+  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--stage').stdout, /^run \S+ p: 3 units/m);
+  assert.equal(runsOf(b).length, 2);
+});
+
+test('prep --stage: --skip-session still skips', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--skip-session', 'cccc3333');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /skip session cccc3333: 1 files/);
+  assert.match(r.stdout, /2 units/);
+});
+
+test('prep --stage --json: last stdout line is {run, dir, units, batches}', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout.trim().split('\n').at(-1));
+  assert.deepEqual(Object.keys(j), ['run', 'dir', 'units', 'batches']);
+  assert.equal(j.dir, runDir(b, 'p')); assert.equal(j.run, runId(r.stdout.replace(/^\{.*$/m, `run ${j.run} x`)));
+  assert.equal(j.units, 3); assert.equal(j.batches, 1);
+});
+
+test('prep --stage: nothing to curate writes no run and no status', () => {
+  const b = mkbank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /p: nothing to curate/);
+  assert.equal(runsOf(b).length, 0);
 });

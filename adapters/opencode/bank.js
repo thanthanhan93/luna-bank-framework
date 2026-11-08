@@ -1,6 +1,6 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
-// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt.
+// Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + claimed backlog item + backlog list + nudge + INDEX go into the system prompt. A child (worker) session gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,7 +45,7 @@ async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set();
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -57,23 +57,34 @@ async function setup(ctx) {
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
-  const dir = async sid => (await session(sid)).dir;
   // A child session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither.
   const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}) } : {};
   await ctx.session.hook('context', async e => {
     dump('hook.context', { sessionID: e.sessionID });
     let t = sys.get(e.sessionID);
     if (t === undefined) {
-      const cwd = await dir(e.sessionID);
+      const { dir: cwd, child } = await session(e.sessionID), worker = child; // failed lookup: child false, full set, uncached, retried
       // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
       if (cwd && sessions.has(e.sessionID)) try {
         const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
         c.on('error', err => console.error('bank: backlog sync:', err.message));
         c.unref();
       } catch (err) { console.error('bank: backlog sync:', err.message); }
+      // Per session start: detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
+      if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID)) {
+        bgStarted.add(e.sessionID);
+        try {
+          const c = spawn('node', [SCRIPT, 'curate-bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
+          c.on('error', err => console.error('bank: curate:', err.message));
+          c.unref();
+        } catch (err) { console.error('bank: curate:', err.message); }
+      }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
-      const [glossary, protocol, rules, works, index, skills] = await Promise.all([bank(cwd, undefined, 'context', 'glossary'), bank(cwd, undefined, 'context', 'protocol'), bank(cwd, undefined, 'context', 'rules', '--global'), bank(cwd, undefined, 'context', 'works'), bank(cwd, undefined, 'context', 'index'), bank(cwd, undefined, 'context', 'skills'), bank(cwd, undefined, 'skills-sync')]);
-      t = [glossary, protocol, rules, works, index, skills].filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
+      const names = ['glossary', 'protocol', 'rules', 'works', 'index', 'skills'];
+      const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
+      const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+      await sync;
+      t = parts.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });

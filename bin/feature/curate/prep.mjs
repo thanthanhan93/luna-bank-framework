@@ -6,9 +6,10 @@ import { isCuratedText, sessionOf } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
 import { isProjectName } from '../../entity/project.mjs';
-import { ensureCache } from '../../entity/cache.mjs';
+import { ensureCache, curateDir } from '../../entity/cache.mjs';
 import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
+import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
 import { logState } from '../../entity/log-list.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
@@ -41,15 +42,17 @@ export function prep(ctx) {
     return 2;
   }
   ensureCache(BANK);
-  const stamp = runStamp();
+  const stamp = runStamp(), staged = !!o.stage, open = openRuns(curateDir(BANK));
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
+    const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
     const E = mds(dir).map(f => {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
     })
       .filter(e => !isCuratedText(e.text))
+      .filter(e => !held.has(e.f))
       .filter(e => !skip || !(
         e.session.startsWith(skip) ||
         (isStub(e.f) && stubId(e.f) === skip.slice(0, 8))
@@ -101,9 +104,11 @@ export function prep(ctx) {
       [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
     );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-    writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, files, started, startCommit });
+    writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, files, started, startCommit, staged });
+    if (staged) writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
     batches.forEach((idx, k) => writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), idx.map(i => texts[i]).join('\n')));
-    console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
+    if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));
+    else console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
   }
   return 0;
 }

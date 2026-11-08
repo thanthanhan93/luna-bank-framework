@@ -6,8 +6,25 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 
 ## Behaviour
 
-- Manual only: the user runs `/curate`, or runs it at handoff.
+- Trigger: session start in all three CLIs runs `curate-bg --quiet` (Claude Code `SessionStart` hook, pi `session_start`, opencode once per session); the user also runs `/curate` or `bank curate --bg` by hand, or runs it at handoff.
   The curator has no session-end hook: crashes and Ctrl-C skip it and CLIs differ; the SessionEnd hook only runs `log-stub` and `bank sync`.
+- Background start gate (`gate()` in `bin/feature/curate/bg.mjs`, checked in this order, first refusal wins):
+  - `claude` is on PATH.
+  - `NINEROUTER_KEY` and `NINEROUTER_URL` are set.
+  - No run of any project is running and none is ready for review.
+  - A project qualifies: at least `CURATE_AT` (5, `bin/entity/log-list.mjs`) settled uncurated logs (`settledLogDates()`) and no failed run of its own in the last 6 h (`FAILED_COOLDOWN_MS`, `bin/entity/run-state.mjs`). The gate looks across all projects under `work/`, not the session's; the run covers the one whose oldest settled log is oldest (ties by name). An explicit `--project <p>` is the only candidate.
+  - 9router answers a ping at `NINEROUTER_URL`.
+  - One global lock, `.cache/curate/bg.lock` (`bin/infra/lock.mjs`), is free; in-session `/curate` takes the same lock.
+  A running run of any project refuses (`running`); `READY_CAP` (3) ready runs refuse (`unreviewed`, with the count); an explicit `--project` holding a ready run refuses. A ready run otherwise blocks only its own project: the pick skips every project holding a running or ready run.
+  A refusal exits 0 with no run; a refusal the user must see (`no-claude`, `no-key`, `no-router`) is written to `.cache/curate/bg-skip.json` and shown by `context works` (adapters.md#notice-lines).
+- Background run: `curate-bg` spawns a detached `curate-bg --bg-run` child that runs `runChain()` (`bin/feature/curate/bg.mjs`), which calls `runDriver()` (`bin/feature/curate/driver.mjs`) and, after a run ended `ready`, releases and re-takes the lock, gates again and runs the next qualifying project (one run dir per project); the chain stops when nothing qualifies, at the cap, or after any failed run. Each run: prep with `--stage`, then extract, writer and drafter as separate `claude -p --bare` processes on 9router (`ROLES` in `bin/feature/curate/runner.mjs` sets agent, model, budget and timeout per role; the child env sets `BANK_BG=1`, so it never starts another run).
+  The child's stderr goes to `.cache/curate/bg.log`.
+- Staged writes: an unattended run writes only under `.cache/curate/<run>/` (notes under `stage/knowledge/`), progress and outcome in `status.json` (`running`, `ready`, `failed`, `reviewed`).
+  Nothing reaches `knowledge/`, `rules/` or `skills/` before review.
+- Review: `/curate` (skill) shows the ready run and the user approves in one review; `apply` promotes staged notes and drops units whose target changed since staging, and logs gone stale (`bin/feature/curate/stale.mjs`).
+- No ready-run expiry: a ready run waits for review however long; the 30-day prune (`PRUNE_AFTER_MS`) applies to reviewed and failed runs only.
+  A running run with no update for 2 h (`RUN_STALE_MS`) reads as failed.
+- Manual runs use `curate drive` and `curate status <run> [--wait]` (`bin/feature/curate/drive.mjs`): `drive` starts the driver in the foreground mode and returns at once, the skill polls `status`.
 - One run and one `curate:` commit per curated project's logs; `/curate all` loops projects, one commit each.
   The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.
@@ -31,8 +48,8 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 | Role | Input | Decides | Writes |
 |---|---|---|---|
 | Extractor (haiku, one per batch of 3 units, parallel) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`), scope, `keep` | `batch-<k>.json` only |
-| Knowledge writer (haiku, one per run) | `claims-fact-grepped.json`, `index.txt`, `decisions-note.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
-| Drafter (rules and skills) (haiku, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `decisions-rule.txt`, `decisions-skill.txt`; agent `curate-drafter` | grouping across batches, destination (rule, skill, skip), worth, evidence, draft body, skill `description`, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md` and `<run>/skills/<scope>/<name>/SKILL.md`, `drafts.json` |
+| Knowledge writer (sonnet, one per run) | `claims-fact-grepped.json`, `index.txt`, `decisions-note.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
+| Drafter (rules and skills) (sonnet, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `decisions-rule.txt`, `decisions-skill.txt`; agent `curate-drafter` | grouping across batches, destination (rule, skill, skip), worth, evidence, draft body, skill `description`, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md` and `<run>/skills/<scope>/<name>/SKILL.md`, `drafts.json` |
 | Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, format checks, summary (`summary.txt`), commit message body, `curated:` stamps | `rules/` and `skills/` (via `apply`), log and stub frontmatter, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 

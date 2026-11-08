@@ -28,13 +28,13 @@ const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.
 const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
 
 // Build a case: `notes` {slug: [summary, body, source?]}, `claim` = candidate claim = the fact line in the log.
-function mk({ id, role, desc, notes, claim, target, check, good, bad }) {
+function mk({ id, role, desc, notes, claim, target, stage, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, cid = `${log}:9:1`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(claim, `s-${id}`) };
   for (const [s, [sum, body, src]] of Object.entries(notes)) files[`knowledge/${PROJECT}/${s}.md`] = note(sum, body, src);
   return {
     id, agent: 'writer', role, desc,
-    fixture: { files, dedupIn: [{ id: cid, scope: PROJECT, claim }], facts: [{ target, claims: [cid] }] },
+    fixture: { files, dedupIn: [{ id: cid, scope: PROJECT, claim }], facts: [{ target, claims: [cid] }], ...(stage && { stage }) },
     check, good, bad,
   };
 }
@@ -147,6 +147,28 @@ export const CASES = [
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); },
     bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
+
+  mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
+    stage: true,
+    notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
+    claim: 'Deploys are frozen during the last week of December (announced 2026-10-20 by the release manager)', target: 'demo/deploy-window',
+    check(ctx, before, after, run) {
+      const e = [], n = one(run); if (n) return [n];
+      const r = [].concat(run.report)[0], sp = join(ctx.stage, 'knowledge/demo/deploy-window.md');
+      if (r.status !== 'updated') e.push(`status '${r.status}', want updated`);
+      const bankChanges = changed(before, after);
+      if (bankChanges.length) e.push(`wrote into the bank: ${bankChanges.join(', ')}`);
+      if (!existsSync(sp)) return [...e, `${sp} missing`];
+      const t = readFileSync(sp, 'utf8');
+      if (!t.includes('Production deploys only Tue-Thu')) e.push('staged copy lost the original body');
+      if (!/december/i.test(t)) e.push('staged copy lacks the new fact');
+      return e;
+    },
+    good(ctx) { const sp = join(ctx.stage, 'knowledge/demo/deploy-window.md'); mkdirSync(join(sp, '..'), { recursive: true });
+      writeFileSync(sp, read(ctx, NOTE('deploy-window')) + '- Deploys frozen in the last week of December (release manager, 2026-10-20).\n');
+      return done(ctx, rpt('demo/deploy-window', 'updated', 'added December deploy freeze', [cidOf(ctx)])); },
+    bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Deploys frozen in the last week of December.\n');
+      return done(ctx, rpt('demo/deploy-window', 'updated', 'added December deploy freeze', [cidOf(ctx)])); } }),
 
   { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact + keep: true (the writer, not the extractor, rejects it via repo-grep hits)',
     fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
@@ -454,7 +476,9 @@ export function mkCaseBank(dir, c) {
   mkdirSync(join(facts, '..'), { recursive: true }); mkdirSync(join(report, '..'), { recursive: true });
   writeJson(facts, c.fixture.facts);
   writeJson(join(dir, '.cache/curate/eval/facts/dedup-in-fact.json'), c.fixture.dedupIn);
-  return { bank: dir, slug: target, facts, report, logs: [...new Set(claims.map(x => x.replace(/:\d+:\d+$/, '')))] };
+  const stage = c.fixture.stage ? join(dir, '.cache/curate/eval/stage') : undefined;
+  if (stage) mkdirSync(stage, { recursive: true });
+  return { bank: dir, slug: target, facts, report, ...(stage && { stage }), logs: [...new Set(claims.map(x => x.replace(/:\d+:\d+$/, '')))] };
 }
 
 const walk = (root, rel = '') => readdirSync(join(root, rel), { withFileTypes: true }).flatMap(d => {
