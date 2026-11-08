@@ -6,6 +6,7 @@ import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSyn
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { mdsDeep } from '../infra/fs.mjs';
 import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
@@ -19,7 +20,7 @@ import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 // ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
-const TRASH = process.env.BANK_TRASH || join(homedir(), '.cache', 'bank-ui-trash');
+const trashDir = () => cfg('paths.trash_dir') || join(homedir(), '.cache', 'bank-ui-trash');
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
@@ -76,7 +77,7 @@ function state() {
   for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
     for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && f.state !== 'done') Object.assign(f, { state: x.state, reason: x.reason, flags: x.flags, pr: x.pr }); }
   for (const f of files) delete f.t;
-  const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
+  const trash = walk(trashDir()).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
   return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
 }
 
@@ -102,12 +103,12 @@ async function contextState() {
 
 function restore(id, p) {
   if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+\\.md$`).test(p || '') || p.split('/').includes('..')) return [400, 'bad id or path'];
-  const src = join(TRASH, id, p), dst = join(BANK, p);
+  const src = join(trashDir(), id, p), dst = join(BANK, p);
   if (!existsSync(src)) return [404, 'not in trash'];
   if (taken(dst)) return [409, `${p} exists again; delete or rename it first`];
   let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
   move(src, dst);
-  if (!walk(join(TRASH, id)).length) rmSync(join(TRASH, id), { recursive: true, force: true });
+  if (!walk(join(trashDir(), id)).length) rmSync(join(trashDir(), id), { recursive: true, force: true });
   return [204, ''];
 }
 
@@ -131,7 +132,7 @@ const server = createServer(async (req, res) => {
       }
       case 'DELETE /api/file': {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
-        move(f, join(TRASH, String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${TRASH}`); return send(204);
+        move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
       case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');

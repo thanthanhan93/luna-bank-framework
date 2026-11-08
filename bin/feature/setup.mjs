@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
+import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR } from '../entity/layers.mjs';
@@ -94,7 +95,7 @@ if (existsSync(oc)) {
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
 // 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
-const gp = process.env.BANK_GIT_HOOKS_DIR || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
+const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
 if (gp) for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
 // 10 check
 const bad = existsSync(BANK) ? check() : 0;
