@@ -9,7 +9,7 @@ import { envMs } from '../../infra/env.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { logs } from '../../entity/log-list.mjs';
-import { STATES, openRuns, readStatus, runState } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, readStatus, runState } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
 
 export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
@@ -57,7 +57,7 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   const open = openRuns(cacheDir);
   const mine = r => all || r.project === project;
   if (!all) {
-    const ready = (project && takeReady(cacheDir, project)) || (explicit ? null : takeReady(cacheDir)); // no --project: a ready run of any project is taken too (one global ready run blocks the gate); explicit --project: only its own
+    const ready = (project && takeReady(cacheDir, project)) || (explicit ? null : takeReady(cacheDir)); // no --project: a ready run of any project is taken too (review takes any ready run); explicit --project: only its own
     if (ready) { console.log(`run ${ready.run} ready`); return 0; }
     if (!project) { console.error('bank: curate drive: need --project <p>, --all or a git repo'); return 2; }
     const running = open.find(r => mine(r) && r.state === STATES.running);
@@ -137,4 +137,10 @@ export async function status(run, wait, { cacheDir = curateDir(BANK), pollMs = e
     return 1;
   }
   return state === STATES.running ? 2 : 0;
+}
+
+// `curate ready`: one `<run> <project>` line per ready run, oldest first (the review sitting reads it); exit 0 when none.
+export function ready(cacheDir = curateDir(BANK)) {
+  for (const r of readyRuns(cacheDir)) console.log(`${r.run} ${r.project}`);
+  return 0;
 }

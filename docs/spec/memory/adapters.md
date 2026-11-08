@@ -31,7 +31,8 @@ Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symli
 ## Notice lines
 `context works` (`worksOutput()` in `bin/feature/context.mjs`) adds at most one background-curate line, read from files only (no spawn, no network; any error drops it).
 Ready wins over failed wins over skipped.
-- `curate run <id> ready (<age>) - run /curate review`
+- `curate run <id> ready (<age>) - run /curate review`: one ready run.
+- `<N> curate runs ready (projects <a>, <b>) - run /curate review`: 2 or more ready runs; at `READY_CAP` (3) it ends with ` - background curate paused`.
 - `bg curate failed: <step> (<age> ago)`
 - `bg curate skipped: <reason> (<age> ago)`: only when no ready run exists and `bg-skip.json` is younger than 24 h.
 - Every line shows in every session (a non-git cwd too: only the global tiers apply), whatever project the run or skip belongs to; a line of another project ends with ` (project <p>)`. `/curate review` takes the ready run from any session.

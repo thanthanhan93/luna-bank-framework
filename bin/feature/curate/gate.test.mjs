@@ -10,7 +10,7 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
 const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
-const { FAILED_COOLDOWN_MS, RUN_STALE_MS } = await import('../../entity/run-state.mjs');
+const { FAILED_COOLDOWN_MS, RUN_STALE_MS, READY_CAP } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status } = {}) => {
@@ -59,21 +59,23 @@ test('gate: check order claude before key, key before file checks', async () => 
   assert.deepEqual(await run('g3', tmp(), { env: {} }), { ok: false, reason: 'no-key' });
 });
 
-test('gate: running run of another project, any unreviewed ready run (any age); ping not called', async () => {
+test('gate: a running run of another project blocks; the project\'s own ready run (any age) is unreviewed; ping not called', async () => {
   logs('g4', 5);
   const now = Date.now();
-  for (const [o, reason] of [
-    [{ project: 'other', status: { state: 'running', at: now } }, 'running'],
-    [{ project: 'g4', status: { state: 'ready', at: now } }, 'unreviewed'],
-    [{ project: 'other', status: { state: 'ready', at: now } }, 'unreviewed'],
-    [{ project: 'other', status: { state: 'ready', at: now - 8 * D } }, 'unreviewed'],
+  for (const [o, want] of [
+    [{ project: 'other', status: { state: 'running', at: now } }, { ok: false, reason: 'running' }],
+    [{ project: 'g4', status: { state: 'ready', at: now } }, { ok: false, reason: 'unreviewed', ready: 1 }],
+    [{ project: 'g4', status: { state: 'ready', at: now - 8 * D } }, { ok: false, reason: 'unreviewed', ready: 1 }],
   ]) {
     const c = tmp(), ping = spy();
     mkrun(c, 'r', o);
-    assert.deepEqual(await run('g4', c, { now, ping }), { ok: false, reason });
+    assert.deepEqual(await run('g4', c, { now, ping }), want);
     assert.equal(ping.calls.length, 0);
     assert.equal(existsSync(join(c, 'bg.lock')), false);
   }
+  const c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now } });
+  assert.deepEqual(await run('g4', c, { now }), { ok: true, project: 'g4' }, 'a ready run of another project does not block an explicit project');
 });
 
 test('gate: below-threshold does not ping', async () => {
@@ -186,18 +188,42 @@ test('gate (all projects): empty work/, a work dir without log/, a stub-only pro
   assert.deepEqual(await any(tmp()), { ok: false, reason: 'below-threshold' });
 });
 
-test('gate (all projects): a running or ready run of any project blocks before the pick; ping not called', async () => {
+test('gate (all projects): a running run of any project blocks before the pick; ping not called', async () => {
   fresh(); logsOn('a', five('01'));
-  const now = Date.now();
-  for (const [o, reason] of [[{ project: 'other', status: { state: 'running', at: now } }, 'running'], [{ project: 'other', status: { state: 'ready', at: now } }, 'unreviewed']]) {
-    const c = tmp(), ping = spy();
-    mkrun(c, 'r', o);
-    assert.deepEqual(await any(c, { now, ping }), { ok: false, reason });
-    assert.equal(ping.calls.length, 0);
-  }
-  fresh(); // nothing qualifies, a ready run still reports unreviewed first
-  const c = tmp(); mkrun(c, 'r', { project: 'other', status: { state: 'ready', at: now } });
-  assert.equal((await any(c, { now })).reason, 'unreviewed');
+  const now = Date.now(), c = tmp(), ping = spy();
+  mkrun(c, 'r', { project: 'other', status: { state: 'running', at: now } });
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'running' });
+  assert.equal(ping.calls.length, 0);
+});
+
+const readyRun = (c, id, project, now) => mkrun(c, id, { project, status: { state: 'ready', at: now } });
+
+test('gate (all projects): ready runs of A and B, C qualifies -> picks C; a ready run never re-picks its own project', async () => {
+  fresh(); logsOn('a', five('01')); logsOn('b', five('02')); logsOn('c', five('03'));
+  const now = Date.now(), c = tmp();
+  readyRun(c, 'r1', 'a', now); readyRun(c, 'r2', 'b', now);
+  assert.deepEqual(await any(c, { now }), { ok: true, project: 'c' });
+  fresh(); logsOn('a', five('01'));
+  const c2 = tmp(); readyRun(c2, 'r1', 'a', now);
+  assert.deepEqual(await any(c2, { now }), { ok: false, reason: 'below-threshold' });
+});
+
+test('gate (all projects): READY_CAP ready runs -> unreviewed with the count, ping not called; one fewer picks the next', async () => {
+  assert.equal(READY_CAP, 3);
+  fresh(); logsOn('d', five('01'));
+  const now = Date.now(), c = tmp(), ping = spy();
+  ['a', 'b', 'c'].forEach((p, i) => readyRun(c, `r${i}`, p, now));
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 3 });
+  assert.equal(ping.calls.length, 0);
+  assert.equal(existsSync(join(c, 'bg.lock')), false);
+  const c2 = tmp(); ['a', 'b'].forEach((p, i) => readyRun(c2, `r${i}`, p, now));
+  assert.deepEqual(await any(c2, { now }), { ok: true, project: 'd' });
+});
+
+test('gate (all projects): pick skips a project holding a running run, and a hyphenated project name is picked', async () => {
+  fresh(); logsOn('my-proj', five('01'));
+  const now = Date.now(), c = tmp();
+  assert.deepEqual(await any(c, { now }), { ok: true, project: 'my-proj' });
 });
 
 test('gate (all projects): an explicit project is the only candidate, even when another is older', async () => {

@@ -9,7 +9,7 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 delete process.env.BANK_BG;
 for (const p of ['demo', 'other']) for (let i = 0; i < 2; i++) put(bank, `work/${p}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
-const { drive, driveRun, status } = await import('./drive.mjs');
+const { drive, driveRun, status, ready } = await import('./drive.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
 const { takeLock } = await import('../../infra/lock.mjs');
 
@@ -194,4 +194,14 @@ test('status --wait: returns once ready; capped wait of a running run returns 2'
   mkRun('r-slow', 'demo', 'running');
   r = await capture(() => status('r-slow', true, { cacheDir: cache, pollMs: 10, maxMs: 60 }));
   assert.deepEqual([r.code, r.out], [2, ['run r-slow running']]);
+});
+
+test('ready: prints one `<run> <project>` line per ready run, oldest first; exit 0 with none, one, two or a failed run', async () => {
+  reset();
+  assert.deepEqual(await capture(() => ready()), { code: 0, out: [] });
+  mkRun('20261108-100000-b', 'my-b', 'ready');
+  assert.deepEqual(await capture(() => ready()), { code: 0, out: ['20261108-100000-b my-b'] });
+  mkRun('20261107-100000-a', 'a', 'ready');
+  mkRun('20261106-100000-f', 'f', 'failed');
+  assert.deepEqual(await capture(() => ready()), { code: 0, out: ['20261107-100000-a a', '20261108-100000-b my-b'] });
 });

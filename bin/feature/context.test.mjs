@@ -856,6 +856,19 @@ test('works notice: non-git cwd shows the global ready notice with its project; 
   const e = run(curateFx().bank, tmp(), 'context', 'works');
   assert.equal(e.status, 0); assert.equal(e.stdout, '');
 });
+test('works notice: 2 ready runs show one count line with the projects; 3 add the paused clause; 1 stays the single line', () => {
+  const f = curateFx('cn'); f.status('20261105-100000-aa', { state: 'ready', at: AGO3D(), project: 'my-a' });
+  assert.match(f.works(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review \(project my-a\)/);
+  f.status('20261106-100000-bb', { state: 'ready', at: AGO3D(), project: 'b' });
+  const two = f.works();
+  assert.match(two, /^2 curate runs ready \(projects my-a, b\) - run \/curate review$/m);
+  assert.doesNotMatch(two, /paused/);
+  f.status('20261107-100000-cc', { state: 'ready', at: AGO3D(), project: 'cn' });
+  assert.match(f.works(), /^3 curate runs ready \(projects my-a, b, cn\) - run \/curate review - background curate paused$/m);
+  const g = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(g.status, 0);
+  assert.match(g.stdout, /^3 curate runs ready \(projects my-a, b, cn\)/m);
+});
 test('works notice: skip older than 24 h shows nothing', () => {
   const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
   assert.doesNotMatch(f.works(), /bg curate/);

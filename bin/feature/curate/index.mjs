@@ -52,6 +52,7 @@ export async function curateCmd(sub, args) {
   try {
     if (sub === 'prep') return prep(ctx);
     if (sub === 'drive') return await (await import('./drive.mjs')).drive(o); // cold, lazy
+    if (sub === 'ready') return (await import('./drive.mjs')).ready(); // cold, lazy
     if (sub === 'status') return await (await import('./drive.mjs')).status(o._[0], o.wait === true);
     if (sub === '--drive-run') return await (await import('./drive.mjs')).driveRun(o);
     const run = typeof o.run === 'string' ? o.run : '';

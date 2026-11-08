@@ -23,6 +23,7 @@ export const COMMANDS = [
     help: [
       'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--skip-session <id>]',
       'curate validate|verify|grep|inputs|apply|commit --run <id>',
+      'curate ready (ready runs, oldest first: `<run> <project>` per line)',
     ],
     load: () => import('./cmd/curate.mjs'),
   },

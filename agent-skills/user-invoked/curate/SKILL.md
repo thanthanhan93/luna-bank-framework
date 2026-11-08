@@ -34,6 +34,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 2. **Wait**: `bank curate status <id> --wait`, repeated. Each call waits at most 540000 ms, under the Bash tool cap of 600000 ms: set the Bash tool `timeout` to 600000.
    Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; it printed `step <name>` and `error <text>`: report both, stop. Exit 3: unknown run id, report, stop.
    Never poll with a sleep loop or read the run dir.
+   Several ready runs (`bank curate ready` prints `<run> <project>` per ready run, oldest first; nothing when none): review them in one sitting, below, instead of per run.
    `--all`: `drive --all` starts runs one project after another and prints `run <id> <state> <project>` per run. Review each `ready` run in turn (steps 3-4 per run id), waiting with `status <id> --wait` for a `running` one; re-run `drive --all` to list the runs again.
 3. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
@@ -52,3 +53,10 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
+
+## Review several ready runs in one sitting
+Applies when `bank curate ready` lists 2 or more runs.
+1. Run `bank curate apply --run <id> --show` for each listed run, oldest first.
+2. Render one numbered list across all runs (global number -> run id and that run's local `n`), per `references/report-format.md`; ask the user once for all of it.
+3. For each run in order, oldest first, never in parallel: `bank curate apply --run <id> --yes <local numbers> --decline-reasons ... --veto-notes ...`, then `bank curate commit --run <id>`.
+4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit stays for a later run.

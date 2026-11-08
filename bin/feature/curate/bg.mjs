@@ -9,7 +9,7 @@ import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogDates } from '../../entity/log-list.mjs';
-import { STATES, openRuns, recentFailure, pruneRuns } from '../../entity/run-state.mjs';
+import { STATES, READY_CAP, openRuns, readyRuns, recentFailure, pruneRuns } from '../../entity/run-state.mjs';
 
 
 export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router']; // reasons the user must see
@@ -20,11 +20,13 @@ const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(envMs('BANK_ROUTER_PING_MS', 2000)) }); return true; } catch { return false; }
 };
 
-// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Returns {project} or the refusal.
-function pick(project, cacheDir, now) {
+// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). A project holding an open (running or ready) run is skipped. Returns {project} or the refusal.
+function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   let cooling = null, best = null;
+  const held = new Set(open.map(r => r.project));
   for (const p of names) {
+    if (held.has(p)) continue;
     const dates = settledLogDates(p, now);
     if (dates.length < CURATE_AT) continue;
     const failed = recentFailure(cacheDir, p, now);
@@ -35,14 +37,15 @@ function pick(project, cacheDir, now) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running/ready run of any project, project pick, router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, READY_CAP ready runs, project pick (skips projects with an open run), router, lock. An explicit project holding a ready run is refused `unreviewed`. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
-  if (open.some(r => r.state === STATES.ready)) return { ok: false, reason: 'unreviewed' };
-  const picked = pick(project, cacheDir, now);
+  const ready = readyRuns(cacheDir, now);
+  if (ready.length >= READY_CAP || (project && ready.some(r => r.project === project))) return { ok: false, reason: 'unreviewed', ready: ready.length };
+  const picked = pick(project, cacheDir, now, open);
   if (picked.reason) return { ok: false, ...picked };
   let up = false;
   try { up = !!(await ping(env.NINEROUTER_URL)); } catch {}
@@ -52,6 +55,19 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   return { ok: true, project: picked.project };
 }
 
+// The detached child's loop: run the driver for `project`; when it left a new ready run, release the lock, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. Stops when nothing qualifies, the cap is reached, or a run fails or makes no ready run. Returns the last driver exit code.
+export async function runChain({ project, cacheDir, run, gateImpl = gate }) {
+  for (;;) {
+    const before = new Set(readyRuns(cacheDir).map(r => r.run));
+    const code = await run({ project, mode: 'bg', cacheDir });
+    if (code !== 0 || !readyRuns(cacheDir).some(r => !before.has(r.run) && r.project === project)) return code;
+    releaseLock(cacheDir);
+    const g = await gateImpl({ cacheDir });
+    if (!g.ok) return 0;
+    project = g.project;
+  }
+}
+
 const LOCK_ENV = 'BANK_BG_LOCK';
 const TEXT = {
   'no-claude': 'the claude CLI is not on PATH',
@@ -59,7 +75,7 @@ const TEXT = {
   'no-router': 'the 9router does not answer at NINEROUTER_URL',
   'below-threshold': 'too few settled logs to curate',
   running: 'a background run is in progress',
-  unreviewed: 'a run is waiting for review; run /curate',
+  unreviewed: 'runs are waiting for review; run /curate review',
   cooldown: 'a recent run failed; retry later',
   locked: 'another background run holds the lock',
 };
@@ -87,7 +103,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     if (!project) { console.error('bg-run: no --project'); return 1; }
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
     const run = driver || (await import('./driver.mjs')).runDriver;
-    return await run({ project, mode: 'bg', cacheDir });
+    return await runChain({ project, cacheDir, run });
   }
   if (isBg()) return 0;
   const gateFn = gateImpl || gate;
