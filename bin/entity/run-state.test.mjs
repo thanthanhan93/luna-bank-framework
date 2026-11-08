@@ -1,0 +1,163 @@
+// Tests for run state at the public exports of run-state.mjs: status.json, runState, openRuns, recentFailure, noticeRun, pruneRuns.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { tmp } from '../testkit.mjs';
+import { writeJson } from '../infra/util.mjs';
+import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX } from './run-state.mjs';
+
+const H = 36e5, D = 864e5;
+const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
+  const d = join(cache, id);
+  mkdirSync(d, { recursive: true });
+  if (units) writeJson(join(d, 'units.json'), { project, files: { 'a.md': 'h' } });
+  if (status) writeJson(join(d, 'status.json'), { project, ...status });
+  if (committed) writeFileSync(join(d, 'committed.txt'), 'x');
+  return d;
+};
+
+test('constants: states have no expired; windows match the plan', () => {
+  assert.deepEqual(Object.keys(STATES), ['running', 'ready', 'failed', 'reviewed']);
+  assert.equal(RUN_STALE_MS, 2 * H);
+  assert.equal(FAILED_COOLDOWN_MS, 6 * H);
+  assert.equal(PRUNE_AFTER_MS, 30 * D);
+  assert.equal(ERROR_MAX, 300);
+});
+
+test('runState: no status.json is a legacy run (null)', () => {
+  assert.equal(runState(mkrun(tmp(), 'r1')), null);
+});
+
+test('runState: ready, reviewed; a ready run 40 days old is still ready', () => {
+  const c = tmp(), now = Date.now();
+  assert.equal(runState(mkrun(c, 'r1', { status: { state: 'ready', at: now } }), now), 'ready');
+  assert.equal(runState(mkrun(c, 'r2', { status: { state: 'ready', at: now }, committed: true }), now), 'reviewed');
+  assert.equal(runState(mkrun(c, 'r3', { status: { state: 'ready', at: now - 40 * D } }), now), 'ready');
+});
+
+test('runState: running past RUN_STALE_MS is failed; fresh running stays running; failed is failed', () => {
+  const c = tmp(), now = Date.now();
+  assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - 3 * H } }), now), 'failed');
+  assert.equal(runState(mkrun(c, 'r2', { status: { state: 'running', at: now - H } }), now), 'running');
+  assert.equal(runState(mkrun(c, 'r3', { status: { state: 'failed', step: 'extract', at: now } }), now), 'failed');
+});
+
+test('writeStatus / readStatus: round trip adds at; invalid or missing reads null; error is clipped', () => {
+  const d = mkrun(tmp(), 'r1'), before = Date.now();
+  assert.equal(readStatus(d), null);
+  writeStatus(d, { state: 'running', project: 'p', step: 'extract' });
+  const s = readStatus(d);
+  assert.deepEqual({ state: s.state, project: s.project, step: s.step }, { state: 'running', project: 'p', step: 'extract' });
+  assert.ok(s.at >= before && s.at <= Date.now());
+  writeStatus(d, { state: 'failed', error: 'x'.repeat(ERROR_MAX + 50) });
+  assert.equal(readStatus(d).error.length, ERROR_MAX);
+  writeFileSync(join(d, 'status.json'), '{bad');
+  assert.equal(readStatus(d), null);
+});
+
+test('openRuns: only running/ready runs with units.json; a 40-day-old ready run is listed', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'run', { status: { state: 'running', at: now } });
+  mkrun(c, 'rdy', { project: 'q', status: { state: 'ready', at: now } });
+  mkrun(c, 'old-rdy', { status: { state: 'ready', at: now - 40 * D } });
+  mkrun(c, 'bad', { status: { state: 'failed', at: now } });
+  mkrun(c, 'rev', { status: { state: 'ready', at: now }, committed: true });
+  mkrun(c, 'old', { status: { state: 'running', at: now - 3 * H } });
+  mkrun(c, 'leg');
+  mkrun(c, 'nou', { status: { state: 'running', at: now }, units: false });
+  const got = openRuns(c, now).sort((a, b) => a.run.localeCompare(b.run));
+  assert.deepEqual(got.map(r => [r.run, r.project, r.state, r.files]), [['old-rdy', 'p', 'ready', ['a.md']], ['rdy', 'q', 'ready', ['a.md']], ['run', 'p', 'running', ['a.md']]]);
+  assert.equal(got[1].dir, join(c, 'rdy'));
+  assert.equal(got[0].manual, false);
+  assert.deepEqual(openRuns(join(c, 'missing'), now), []);
+});
+
+test('recentFailure: newest failure of the project inside the cooldown; boundary, other project, manual excluded', () => {
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'extract', at: now - H } });
+  assert.deepEqual(recentFailure(c, 'p', now), { step: 'extract', until: now - H + FAILED_COOLDOWN_MS });
+  c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'extract', at: now - FAILED_COOLDOWN_MS } });
+  assert.equal(recentFailure(c, 'p', now), null);
+  c = tmp();
+  mkrun(c, 'r', { project: 'other', status: { state: 'failed', step: 'x', at: now - H } });
+  assert.equal(recentFailure(c, 'p', now), null);
+  c = tmp();
+  mkrun(c, 'r', { status: { state: 'running', manual: true, at: now - 3 * H } });
+  assert.equal(recentFailure(c, 'p', now), null);
+  assert.equal(recentFailure(join(tmp(), 'missing'), 'p', now), null);
+});
+
+test('noticeRun: ready run is returned with its run id and status', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'ready', counts: { drafts: 2, updates: 1, newNotes: 3 }, at: now } });
+  const n = noticeRun(c, 'p', now);
+  assert.equal(n.run, 'r1');
+  assert.equal(n.status.state, 'ready');
+  assert.deepEqual(n.status.counts, { drafts: 2, updates: 1, newNotes: 3 });
+});
+
+test('noticeRun: a ready run 40 days old is still returned', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'ready', at: now - 40 * D } });
+  assert.equal(noticeRun(c, 'p', now).run, 'r1');
+});
+
+test('noticeRun: reviewed, running, legacy, other project, manual and old failed runs give null', () => {
+  const now = Date.now();
+  const only = (id, o) => { const c = tmp(); mkrun(c, id, o); return noticeRun(c, 'p', now); };
+  assert.equal(only('r1', { status: { state: 'ready', at: now }, committed: true }), null);
+  assert.equal(only('r1', { status: { state: 'running', at: now } }), null);
+  assert.equal(only('r1', {}), null);
+  assert.equal(only('r1', { project: 'q', status: { state: 'ready', at: now } }), null);
+  assert.equal(only('r1', { status: { state: 'ready', manual: true, at: now } }), null);
+  assert.equal(only('r1', { status: { state: 'failed', step: 'write', at: now - 8 * H } }), null);
+  assert.equal(noticeRun(join(tmp(), 'missing'), 'p', now), null);
+});
+
+test('noticeRun: recent failed run is returned; the newest of two runs wins', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'ready', at: now } });
+  mkrun(c, 'r2', { status: { state: 'ready', at: now } });
+  assert.equal(noticeRun(c, 'p', now).run, 'r2');
+  mkrun(c, 'r3', { status: { state: 'failed', step: 'write', at: now - 2 * H } });
+  const n = noticeRun(c, 'p', now);
+  assert.equal(n.run, 'r3');
+  assert.equal(n.status.state, 'failed');
+  assert.equal(n.status.step, 'write');
+});
+
+test('noticeRun: a newer reviewed run of the project hides an older failed run', () => {
+  const c = tmp(), now = Date.now();
+  mkrun(c, 'r1', { status: { state: 'failed', step: 'write', at: now - 2 * H } });
+  mkrun(c, 'r2', { status: { state: 'ready', at: now - H }, committed: true });
+  assert.equal(noticeRun(c, 'p', now), null);
+});
+
+test('noticeRun: failed window boundary is FAILED_COOLDOWN_MS, strictly younger', () => {
+  const now = Date.now();
+  let c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'write', at: now - FAILED_COOLDOWN_MS } });
+  assert.equal(noticeRun(c, 'p', now), null);
+  c = tmp();
+  mkrun(c, 'r', { status: { state: 'failed', step: 'write', at: now - FAILED_COOLDOWN_MS + 1 } });
+  assert.equal(noticeRun(c, 'p', now).run, 'r');
+});
+
+test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay', () => {
+  const c = tmp(), now = Date.now(), old = now - PRUNE_AFTER_MS - D;
+  mkrun(c, 'failed-old', { status: { state: 'failed', step: 'x', at: old } });
+  mkrun(c, 'reviewed-old', { status: { state: 'ready', at: old }, committed: true });
+  mkrun(c, 'ready-old', { status: { state: 'ready', at: now - 40 * D } });
+  mkrun(c, 'failed-new', { status: { state: 'failed', step: 'x', at: now - D } });
+  mkrun(c, 'running-new', { status: { state: 'running', at: now - H } });
+  mkrun(c, 'legacy');
+  mkdirSync(join(c, 'bg.lock'));
+  writeFileSync(join(c, 'bg.log'), 'x');
+  pruneRuns(c, now);
+  for (const gone of ['failed-old', 'reviewed-old']) assert.ok(!existsSync(join(c, gone)), gone);
+  for (const kept of ['ready-old', 'failed-new', 'running-new', 'legacy', 'bg.lock', 'bg.log']) assert.ok(existsSync(join(c, kept)), kept);
+  pruneRuns(join(c, 'missing'), now);
+});

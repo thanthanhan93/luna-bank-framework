@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a5eb477e14dff9fd06082f26ce805028fbb1ae4b"
+      "revision": "855b7fc6ba6edf90e63a10f4a95e1ee54f3f836e"
     },
     "legend": {
       "entries": {
@@ -345,7 +345,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        40,
         304
       ],
       "size": [
@@ -364,7 +364,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        266,
         304
       ],
       "size": [
@@ -383,7 +383,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        492,
         304
       ],
       "size": [
@@ -402,7 +402,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
+        718,
         304
       ],
       "size": [
@@ -421,8 +421,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
-        354
+        944,
+        304
       ],
       "size": [
         214,
@@ -440,7 +440,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        40,
         354
       ],
       "size": [
@@ -459,7 +459,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        266,
         354
       ],
       "size": [
@@ -1024,12 +1024,31 @@
       ]
     },
     {
+      "id": "bin_entity_run_state_mjs",
+      "type": "cloud",
+      "label": "run-state.mjs",
+      "sublabel": "owns a curate run's status.json,…",
+      "pos": [
+        266,
+        790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/run-state.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_run_mjs",
       "type": "cloud",
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        266,
+        492,
         790
       ],
       "size": [
@@ -1048,7 +1067,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
+        718,
         790
       ],
       "size": [
@@ -1067,7 +1086,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
+        944,
         790
       ],
       "size": [
@@ -1419,6 +1438,7 @@
         "bin_entity_note_mjs",
         "bin_entity_project_mjs",
         "bin_entity_rule_mjs",
+        "bin_entity_run_state_mjs",
         "bin_entity_run_mjs",
         "bin_entity_skill_mjs",
         "bin_entity_stub_mjs"
