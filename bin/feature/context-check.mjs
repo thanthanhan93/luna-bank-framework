@@ -44,7 +44,7 @@ function collect(h, out) {
     if (t < CTX_WARN) return;
     if (stop) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
-    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
+    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear. In an /auto-mode run keep running instead and name /handoff in the final report.`;
     out.push(msg);
   };
   if (hasTok) return warn(h.tokens);
