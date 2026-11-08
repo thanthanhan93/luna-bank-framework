@@ -21,20 +21,21 @@ const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_ag
 // Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-check); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
-async function setup(execImpl, bankImpl, usage) {
+// argv (optional) overrides process.argv for the pstack child check (`--pstack-depth N`).
+async function setup(execImpl, bankImpl, usage, argv) {
   const { default: register } = await import('./bank.ts');
   const events = {}, calls = [];
   const pi = {
     on: (event, handler) => { events[event] = handler; },
     exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return execImpl ? execImpl(cmd, args, opts) : { stdout: '' }; },
   };
-  register(pi, bankImpl);
+  register(pi, bankImpl, argv);
   const ctx = (sid, file) => ({ sessionManager: { getSessionId: () => sid, getSessionFile: () => file }, getContextUsage: () => usage });
   const run = (sid, systemPrompt = 'BASE') => events.before_agent_start({ ...EV.before_agent_start, systemPrompt }, ctx(sid));
   return { events, calls, ctx, run };
 }
 
-const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:' };
+const CANNED = { glossary: '# Bank glossary', protocol: '# Memory bank protocol', rules: 'GLOBAL RULE', works: 'WORKS', index: '# INDEX:', skills: '# SKILLS:', subagent: 'SUBAGENT CTX' };
 const cannedExec = () => (_cmd, args) => ({ stdout: CANNED[args[2]] ?? '' });
 
 test('default export registers the session handlers', { skip: !canTs }, async () => {
@@ -50,6 +51,32 @@ test('first run appends glossary, protocol, rules, works, index, skills to the s
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
   assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the six sections in order');
   assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'works', 'index', 'skills']);
+});
+
+test('childDepth reads --pstack-depth from argv, 0 when missing or invalid', { skip: !canTs }, async () => {
+  const { childDepth } = await import('./bank.ts');
+  assert.equal(typeof childDepth, 'function');
+  assert.equal(childDepth(['--pstack-depth', '1']), 1);
+  assert.equal(childDepth(['--pstack-depth=2']), 2);
+  assert.equal(childDepth([]), 0);
+  assert.equal(childDepth(['--pstack-depth', 'x']), 0);
+});
+
+// Hand-built child argv, not recorded from a real run: pstack builds it at pstack-claude/plugins/pstack/pi/agents.ts:133-142;
+// live probe 2026-11-08 saw `--pstack-depth 1` in process.argv (CODING_STANDARDS.md:17 review finding).
+const CHILD_ARGV = ['pi', '--mode', 'rpc', '--pstack-depth', '1'];
+
+test('pstack child first run appends only the subagent context', { skip: !canTs }, async () => {
+  const h = await setup(cannedExec(), undefined, undefined, CHILD_ARGV);
+  const res = await h.run('s-child');
+  assert.equal(res.systemPrompt, 'BASE\n\nSUBAGENT CTX');
+  assert.deepEqual(h.calls.map(c => c.args.slice(1)), [['context', 'subagent', '--cli', 'pi']]);
+});
+
+test('pstack child with empty subagent output leaves the prompt unchanged', { skip: !canTs }, async () => {
+  const h = await setup(() => ({ stdout: '' }), undefined, undefined, CHILD_ARGV);
+  const res = await h.run('s-child-empty');
+  assert.equal(res.systemPrompt, 'BASE');
 });
 
 test('second run re-appends the cached context without re-running the commands', { skip: !canTs }, async () => {
@@ -275,6 +302,16 @@ test('shutdown leaves one stub with session id, cwd and transcript path; repeat 
   });
 });
 
+test('pstack child shutdown leaves no stub', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup(null, undefined, undefined, ['--pstack-depth=1']);
+  await withCwd(env.repo, async () => {
+    h.events.session_shutdown(EV.session_shutdown, h.ctx('child-shutdown', env.file));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
+  });
+});
+
 test('shutdown without a session file (ephemeral) spawns no log-stub', { skip: !canTs }, async () => {
   const env = stubEnv();
   const h = await setup();
@@ -298,6 +335,16 @@ test("compaction leaves a 'pi compaction' stub and clears the guard warning", { 
     assert.match(s, /# Log stub \(pi compaction\)/);
     const res = await h.run('s-compaction'); // guard entry cleared: the warning is gone from the prompt
     assert.ok(!res?.systemPrompt?.includes(GUARD_MSG));
+  });
+});
+
+test('pstack child compaction leaves no stub', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup(null, undefined, undefined, ['--pstack-depth=1']);
+  await withCwd(env.repo, async () => {
+    h.events.session_compact({}, h.ctx('child-compact', env.file));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
   });
 });
 
@@ -833,5 +880,45 @@ test('config: adapter timeout comes from config/defaults.json', { skip: !canTs }
     assert.ok(Date.now() - t0 < 1000, 'should timeout in <1s using config default 200ms');
   } finally {
     if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved;
+  }
+});
+
+// Fake `node` first on PATH: appends its argv to $NODE_LOG and exits, so the test sees exactly which bank.mjs commands session_start spawns.
+const fakeNodeBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'node'), ['#!/bin/sh', 'echo "$@" >> "$NODE_LOG"', ''].join('\n'));
+  chmodSync(join(bin, 'node'), 0o755);
+  return bin;
+};
+
+test('session_start spawns curate-bg --quiet after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
+  const log = join(tmp(), 'node.log'), h = await setup();
+  const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
+  process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
+  try {
+    const ret = h.events.session_start(EV.session_start, h.ctx('curate1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(await ghSeen(log, /^(.*\n){3}/), 'all three bg commands were spawned');
+    const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
+    assert.deepEqual(argv.sort(), ['backlog sync --bg', 'curate-bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
+  } finally {
+    for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
+test('pstack child session_start spawns backlog sync --bg only: no log-sweep, no curate-bg', { skip: !canTs }, async () => {
+  const log = join(tmp(), 'node.log'), h = await setup(undefined, undefined, undefined, CHILD_ARGV);
+  const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
+  process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
+  try {
+    const ret = h.events.session_start(EV.session_start, h.ctx('child1234', undefined));
+    assert.equal(ret, undefined);
+    assert.ok(await ghSeen(log, /backlog sync --bg/), 'backlog sync --bg was spawned');
+    await new Promise(f => setTimeout(f, 300)); // the other spawns, if any, start in the same tick: give them time to land
+    const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
+    assert.deepEqual(argv, ['backlog sync --bg']);
+  } finally {
+    for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });

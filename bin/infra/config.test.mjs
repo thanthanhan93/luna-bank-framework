@@ -24,6 +24,14 @@ const KEYS = {
   'timeouts.adapter_ms': ['BANK_ADAPTER_TIMEOUT_MS', 5000],
   'timeouts.sweep_lock_stale_ms': ['BANK_SWEEP_LOCK_STALE_MS', 600000],
   'timeouts.sqlite_busy_ms': ['BANK_SQLITE_BUSY_MS', 5000],
+  'timeouts.curate_start_ms': ['BANK_CURATE_START_MS', 30000],
+  'timeouts.curate_poll_ms': ['BANK_CURATE_POLL_MS', 5000],
+  'timeouts.router_ping_ms': ['BANK_ROUTER_PING_MS', 2000],
+  'timeouts.bg_spawn_ms': ['BANK_BG_SPAWN_MS', 200],
+  'timeouts.curate_extractor_ms': ['BANK_CURATE_EXTRACTOR_TIMEOUT_MS', 300000],
+  'timeouts.curate_writer_ms': ['BANK_CURATE_WRITER_TIMEOUT_MS', 600000],
+  'timeouts.curate_drafter_ms': ['BANK_CURATE_DRAFTER_TIMEOUT_MS', 600000],
+  'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
   'windows.slice_days': ['BANK_SLICE_DAYS', 90],
   'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 2700000],
   'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 3600000],
@@ -39,7 +47,7 @@ const KEYS = {
 };
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
-test('defaults.json: groups in order, exactly the 26 keys, each with its env name and unchanged default', () => {
+test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
   assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'paths']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });

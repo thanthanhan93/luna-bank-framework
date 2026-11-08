@@ -15,7 +15,15 @@
   "guard_check_ms": { "default": 2000, "env": "BANK_GUARD_CHECK_TIMEOUT_MS" },
   "adapter_ms": { "default": 5000, "env": "BANK_ADAPTER_TIMEOUT_MS" },
   "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
-  "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" }
+  "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
+  "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
+  "curate_poll_ms": { "default": 5000, "env": "BANK_CURATE_POLL_MS" },
+  "router_ping_ms": { "default": 2000, "env": "BANK_ROUTER_PING_MS" },
+  "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },
+  "curate_extractor_ms": { "default": 300000, "env": "BANK_CURATE_EXTRACTOR_TIMEOUT_MS" },
+  "curate_writer_ms": { "default": 600000, "env": "BANK_CURATE_WRITER_TIMEOUT_MS" },
+  "curate_drafter_ms": { "default": 600000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
+  "curate_cli_ms": { "default": 300000, "env": "BANK_CURATE_CLI_TIMEOUT_MS" }
  },
  "windows": {
   "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },

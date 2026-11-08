@@ -244,7 +244,7 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.deepEqual(names(ss[1]), ['context rules', 'context works', 'context skills']);
-  assert.deepEqual(names(ss[2]), ['skills-sync', 'log-sweep --bg', 'backlog sync --bg']);
+  assert.deepEqual(names(ss[2]), ['skills-sync', 'log-sweep --bg', 'backlog sync --bg', 'curate-bg --quiet || true']);
 });
 
 // spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.

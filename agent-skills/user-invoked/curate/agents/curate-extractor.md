@@ -40,7 +40,7 @@ No evidence filter: the drafter judges evidence. `Failures:` lines are context a
 Scope per glossary: `<project>`, another project (validate drops it if the project does not exist), or `global`.
 
 ## Procedure
-1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (`sed -n '<n>p' <transcript> | jq .`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.
+1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (Read `offset=<n>`, `limit=1`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.
 2. Every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`) yields one candidate. Split a line that holds several claims.
 3. Assign `label`, `section` and `scope`, and set `keep` per Keep.
 

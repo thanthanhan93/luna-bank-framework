@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, g, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { tmp, mkput, mkbank, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
 const put = mkput(0);
 
@@ -311,6 +311,94 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   } finally { srv.kill(); }
 });
 
+test('serve: /api/check row carries parts and session that move with the switches', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+    const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
+
+    let { c, row } = await rowOf();
+    assert.ok(row.parts);
+    const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.index + r.parts.skills + r.parts.works;
+    assert.equal(row.session, sum(row));
+    const x = await (await fetch(`${base}/api/context`)).json();
+
+    const before = row;
+    await post('name=works&set=off');
+    ({ row } = await rowOf());
+    assert.equal(row.parts.works, 0);
+    assert.equal(row.session, before.session - x.chars.works);
+
+    const mid = row;
+    await post('name=rules&set=off');
+    ({ row } = await rowOf());
+    assert.equal(row.parts.rules, 0);
+    assert.equal(row.total, mid.total - mid.parts.rules);
+    assert.equal(row.session, mid.session - mid.parts.rules);
+  } finally { srv.kill(); }
+});
+
+test('serve: /api/context group=subagent reads and writes context-off-subagent, rejects works', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+    const subFile = join(bank, '.cache/context-off-subagent');
+
+    let x = await (await fetch(`${base}/api/context`)).json();
+    assert.ok(x.subagent);
+    assert.deepEqual(x.subagent.switchable, ['rules', 'skills']);
+    assert.deepEqual(x.subagent.off, []);
+    assert.equal(x.subagent.chars.rules, x.chars.rules);
+    assert.equal(x.subagent.chars.skills, x.chars.skills);
+
+    x = await (await post('name=skills&set=off&group=subagent')).json();
+    assert.deepEqual(x.subagent.off, ['skills']);
+    assert.deepEqual(x.off, []);
+    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+    assert.ok(!existsSync(join(bank, '.cache/context-off'))); // a subagent write leaves the main file alone
+
+    x = await (await post('name=rules&set=off')).json();
+    assert.deepEqual(x.off, ['rules']);
+    assert.deepEqual(x.subagent.off, ['skills']); // a main write leaves the subagent file alone
+
+    assert.equal((await post('name=works&set=off&group=subagent')).status, 400);
+    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+    assert.equal((await post('name=skills&set=on&group=nope')).status, 400);
+
+    const cli = spawnSync('node', [BANK_CLI, 'context', 'status'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+    assert.match(cli.stdout, /subagent off: skills; on: rules/); // the CLI reads what the UI wrote
+  } finally { srv.kill(); }
+});
+
+test('serve.html: subagent switch label is current', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /subagents: bank context --subagent/);
+  assert.match(html, /group=subagent/);
+});
+
+test('serve.html: cards share one 8-part model', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const labels = ['protocol', 'glossary', 'global rules', 'global skills', 'rules', 'index', 'skills', 'works'];
+  const parts = (html.match(/const PARTS = \[([\s\S]*?)\n\];/) || [])[1];
+  assert.ok(parts, 'PARTS const');
+  for (const l of labels) assert.ok(parts.includes(`'${l}'`), `PARTS has ${l}`);
+  for (const l of labels) assert.match(html, new RegExp(`--part-${l.replace(' ', '-')}:`), `--part-${l}`);
+  assert.doesNotMatch(html, /bar-row/);
+  assert.doesNotMatch(html, /hshared/);
+  for (const t of ['Always loaded (no switch)', 'Switchable (', 'chars next session', 'Limit ']) assert.ok(html.includes(t), t);
+  assert.match(html, /z\.session/);
+  assert.match(html, /z\.total/);
+  assert.doesNotMatch(html, /shared\.glossary\s*\+\s*[^;]*parts/);
+});
+
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');
@@ -344,4 +432,118 @@ test('serve.html: backlog row without kind falls back to the generic chip; kind 
   const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
   assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
   assert.match(html, /\.chip-t-backlog \{/);
+});
+
+test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
+  const bank = tmp();
+  putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
+  putGuard(bank, 'p', 'g-two');
+  const dir = putGuard(bank, 'q', 'g-nofm');
+  writeFileSync(join(dir, 'GUARD.md'), 'no frontmatter\n'); // readGuards gives fm: null
+  await putSignals(bank, 'global', [{ guard: 'g-one', version: 'ffffffff', kind: 'run' }, { guard: 'g-one', version: 'ffffffff', kind: 'fire' }]);
+  const bare = tmp(), lone = tmp(); // no guards/ dir; a guard with no signal files
+  putGuard(lone, 'global', 'solo');
+  const open = async b => {
+    const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: b, BANK_TRASH: join(tmp(), 'trash') } });
+    const [line] = await once(srv.stdout, 'data');
+    return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
+  };
+  const get = async base => { const res = await fetch(base + '/api/guards'); assert.equal(res.status, 200); return res.json(); };
+  const a = await open(bank), b = await open(bare), c = await open(lone);
+  try {
+    const rows = await get(a.base);
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows.map(r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
+    const [one, two, nofm] = rows;
+    assert.equal(one.effect, 'block'); assert.equal(one.runs, 1); assert.equal(one.fires, 1); assert.equal(one.errors, 0);
+    assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
+    assert.equal(two.runs, 0); assert.equal(two.last, '-');
+    assert.deepEqual(nofm.fm, {});
+    assert.deepEqual(one.event, ['before-tool']); assert.deepEqual(nofm.event, []);
+    assert.equal((await fetch(a.base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
+    assert.equal((await fetch(a.base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
+    assert.deepEqual(await get(b.base), []);
+    const [solo] = await get(c.base);
+    assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
+  } finally { a.srv.kill(); b.srv.kill(); c.srv.kill(); }
+});
+
+const serveHtml = () => readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
+
+test('serve.html: Guards is a header button routed by #guards, not a tab and not on the dashboard', () => {
+  const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.match(hdr, /<button[^>]*id=guardsBtn[^>]*>\s*Guards/);
+  assert.doesNotMatch(tabs, /Guards/);
+  assert.doesNotMatch(tabs, /data-val="guards"/);
+  assert.match(html, /guardsBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.hash\s*=\s*'#guards'/);
+  assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
+  assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
+  assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
+  assert.doesNotMatch(html, /health-col|function guardsCard/);
+});
+
+test('serve.html: guardsView groups by moment, tints block red and inject blue, text via el only', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
+  assert.match(html, /\/api\/guards/);
+  assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(html, /MOMENTS\s*=\s*\[\s*'prompt-submit',\s*'before-tool',\s*'after-tool',\s*'pre-compact',\s*'subagent-start'\s*\]/);
+  assert.match(fn, /No guards\./);
+  const css = n => (html.match(new RegExp(`\\.chip-eff-${n}\\s*\\{([^}]*)\\}`)) || [])[1];
+  assert.ok(css('block'), 'block chip rule'); assert.ok(css('inject'), 'inject chip rule'); assert.ok(css('other'), 'fallback chip rule');
+  assert.match(css('block'), /var\(--danger/);
+  assert.notEqual(css('block'), css('inject'));
+  assert.match(html, /\.gbox-block\s*\{[^}]*border-left[^}]*var\(--danger/);
+});
+
+test('serve.html: Guards declaration is closed by default and wraps long lines', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
+  assert.doesNotMatch(fn, /\.open\s*=\s*true|setAttribute\(\s*['"]open/);
+  assert.match(fn, /'Declaration'/);
+  assert.match(html, /\.gdecl\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere[^}]*min-width:\s*0/);
+});
+
+test('serve.html: Subagents is one compact row, switches keep their aria-labels', () => {
+  const html = serveHtml(), fn = fnSrc(html, 'contextCard');
+  assert.doesNotMatch(fn, /subHead|marginTop/);
+  assert.match(fn, /aria-label', group === 'subagent' \? `subagent \$\{n\}`/);
+  assert.match(fn, /group=subagent/);
+  assert.match(fn, /'Subagents'/);
+});
+
+const openSrv = async bank => {
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
+  const [line] = await once(srv.stdout, 'data');
+  return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
+};
+const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return res.json(); };
+
+test('serve: /api/state carries curate notice line', async () => {
+  const bank = tmp(), bare = tmp();
+  put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: 'zz', reason: 'no-key', at: Date.now() }));
+  const a = await openSrv(bank), b = await openSrv(bare);
+  try {
+    assert.match((await stateOf(a.base)).curate, /bg curate skipped: no-key/);
+    assert.equal((await stateOf(b.base)).curate, '');
+  } finally { a.srv.kill(); b.srv.kill(); }
+});
+
+test('serve: /api/state ahead counts unpushed commits, null without upstream', async () => {
+  const lone = mkbank(), bank = mkbank(), remote = tmp();
+  g(remote, 'init', '--bare', '-q');
+  g(bank, 'remote', 'add', 'origin', remote);
+  g(bank, 'push', '-q', '-u', 'origin', 'HEAD');
+  const a = await openSrv(lone), b = await openSrv(bank);
+  try {
+    assert.equal((await stateOf(a.base)).ahead, null);
+    assert.equal((await stateOf(b.base)).ahead, 0);
+    g(bank, 'commit', '-q', '--allow-empty', '-m', 'x');
+    assert.equal((await stateOf(b.base)).ahead, 1);
+  } finally { a.srv.kill(); b.srv.kill(); }
+});
+
+test('serve.html: curate line and ahead badge exist', () => {
+  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  assert.match(html, /id=ahead/);
+  assert.match(html, /S\.curate/);
 });

@@ -204,9 +204,11 @@ export function checkData() {
     const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `works` + `index` + `skills`; opencode and pi run the same with `rules --global`
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
-    const off = offSet(BANK), total = gn + gd + (off.has('rules') ? 0 : pn) + (off.has('index') ? 0 : i.length) + (off.has('skills') ? 0 : k.length); // global rule bodies and global skill descriptions (always loaded, no switch) + project rule bodies, index and skills that `context off` left on; works (own bound), glossary and protocol stay out
+    const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length }; // printed project parts that `context off` left on; the global row has no project rules
+    const total = gn + gd + parts.rules + parts.index + parts.skills; // global rule bodies and global skill descriptions (always loaded, no switch) + printed project rules, index and skills; works (own bound), glossary and protocol stay out
+    const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.index + parts.skills + parts.works; // chars the next session receives
     if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
-    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total });
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total, parts, session });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }

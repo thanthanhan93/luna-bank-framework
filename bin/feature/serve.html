@@ -71,6 +71,15 @@
 
   --overview: #b45309;
   --overview-bg: #fef3c7;
+
+  --part-protocol: #4f46e5;
+  --part-glossary: #0891b2;
+  --part-global-rules: #be123c;
+  --part-global-skills: #b45309;
+  --part-rules: #fb7185;
+  --part-index: #059669;
+  --part-skills: #f59e0b;
+  --part-works: #7c3aed;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -135,6 +144,15 @@
 
     --overview: #fbbf24;
     --overview-bg: #2a210d;
+
+    --part-protocol: #818cf8;
+    --part-glossary: #22d3ee;
+    --part-global-rules: #e11d48;
+    --part-global-skills: #d97706;
+    --part-rules: #fda4af;
+    --part-index: #34d399;
+    --part-skills: #fcd34d;
+    --part-works: #a78bfa;
   }
 }
 
@@ -749,6 +767,13 @@ details > .f {
   background: var(--warn-border);
 }
 
+#ahead {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+  cursor: default;
+}
+
 #dirty::before {
   content: "";
   display: inline-block;
@@ -1265,17 +1290,24 @@ table.fm tr:last-child td {
 .hbadge.bad { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
 .hbadge.warn { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-border); }
 .hnote { font-size: 11px; color: var(--text-faint); }
-.bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; font-size: 12px; }
-.bar-row .bar { grid-column: 1 / -1; grid-row: 2; }
-.bar-row .name { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar { position: relative; height: 8px; background: var(--border-subtle); border-radius: var(--radius-full); }
-.bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-full); background: #059669; }
-.bar > i.over { background: var(--danger); }
-.bar > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-muted); }
-.bar-row .num { text-align: right; font-family: var(--font-mono); color: var(--text-muted); }
-.bar-row .num b { color: var(--danger); font-weight: 600; }
-.hshared { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); margin-top: 6px; }
+.dash-notice { font-size: 12px; color: var(--text-faint); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; margin-right: 6px; }
+.stack { display: flex; height: 10px; margin: 8px 0; border-radius: var(--radius-full); overflow: hidden; background: var(--border-subtle); }
+.stack > i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.leg-item { display: inline-flex; align-items: center; min-width: 0; color: var(--text-muted); }
+.leg-item b { font-family: var(--font-mono); font-weight: 400; margin-left: 6px; color: var(--text); }
+.leg-item.off, .leg-item.off b { color: var(--text-faint); }
+.limit { margin-top: 10px; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.limit strong { font-family: var(--font-mono); color: var(--text); }
+.limit .over { color: var(--danger); font-weight: 600; }
+.ctx-total { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.ctx-total strong { font-family: var(--font-mono); font-size: 16px; color: var(--text); }
+.grp-head { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.grp-head .kv-val { color: var(--text); }
+.kv { display: flex; align-items: center; padding: 3px 0; font-size: 12px; }
+.kv-key { color: var(--text-faint); flex: 1; }
+.kv-val { font-family: var(--font-mono); color: var(--text-muted); }
 .health details { margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .health summary { cursor: pointer; font-size: 12px; font-weight: 550; color: var(--primary); }
 .hmsg { font-size: 12px; font-family: var(--font-mono); background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 8px; overflow-wrap: anywhere; }
@@ -1284,9 +1316,28 @@ table.fm tr:last-child td {
 .sw-name { font-weight: 600; font-family: var(--font-mono); font-size: 13px; }
 .sw-sub { font-size: 11px; color: var(--text-faint); }
 .sw-chars { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
+.sub-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 10px 0 4px; border-top: 1px solid var(--border-subtle); margin-top: 6px; }
+.sub-label { flex: 0 0 100%; }
+.sub-sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.sub-sw .toggle { width: 32px; height: 18px; }
+.sub-sw .toggle::after { top: 3px; left: 3px; width: 12px; height: 12px; }
+.sub-sw .toggle[aria-checked="true"]::after { transform: translateX(14px); }
+.sub-sw.off .sw-name, .sub-sw.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
+.gview { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 24px; min-width: 0; }
+.gview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gview-sec { font-family: var(--font-mono); font-size: 13px; font-weight: 600; margin-top: 10px; }
+.gview-sec span { font-family: var(--font-sans, inherit); font-weight: 400; color: var(--text-muted); }
+.gbox { border: 1px solid var(--border-subtle); border-left: 3px solid var(--text-faint); border-radius: var(--radius-sm); background: var(--card-bg); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gbox-block { border-left-color: var(--danger); }
+.gbox-inject { border-left-color: var(--primary); }
+.chip-eff-block { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); text-transform: uppercase; }
+.chip-eff-inject { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); text-transform: uppercase; }
+.chip-eff-other { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border-subtle); text-transform: uppercase; }
+.gtop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.gnum { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.gbeh { font-size: 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.gdecl { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 6px; }
 .sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
-.sw-row.locked { opacity: .6; }
-.sw-lock { width: 40px; text-align: center; font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
 .toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
 .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
 .toggle[aria-checked="true"] { background: var(--primary); }
@@ -1441,7 +1492,9 @@ table.fm td:first-child {
     <span id=bpath></span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
+    <button id=guardsBtn class="badge" title="Read-only list of guards, grouped by when they fire">Guards</button>
     <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
+    <button id=ahead class="badge" style="display:none;" aria-label="Unpushed commits"></button>
     <span id=cnt class=badge></span>
   </div>
 </header>
@@ -1557,6 +1610,12 @@ async function load() {
       $('warn').style.display = 'none';
     }
   }
+  const aheadBtn = $('ahead');
+  if (S.ahead > 0) {
+    aheadBtn.style.display = 'inline-flex';
+    aheadBtn.textContent = `${S.ahead} unpushed`;
+    aheadBtn.title = `${S.ahead} commit(s) in ${S.bank} not pushed to its upstream`;
+  } else aheadBtn.style.display = 'none';
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   pj.replaceChildren(el('option', '◎ all projects', ''));
@@ -1806,23 +1865,41 @@ const fmt = n => n.toLocaleString('en-US');
 const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
-function checkCard(c) {
+// The 8 parts of what a session receives; both cards read this one list (colours: --part-* in :root).
+// `always` parts read shared[src]; `switch` parts read the row's parts[key].
+const PARTS = [
+  { key: 'protocol', label: 'protocol', group: 'always', src: 'protocol', css: '--part-protocol' },
+  { key: 'glossary', label: 'glossary', group: 'always', src: 'glossary', css: '--part-glossary' },
+  { key: 'globalRules', label: 'global rules', group: 'always', src: 'globalRules', css: '--part-global-rules' },
+  { key: 'globalSkills', label: 'global skills', group: 'always', src: 'globalSkills', css: '--part-global-skills' },
+  { key: 'rules', label: 'rules', group: 'switch', css: '--part-rules' },
+  { key: 'index', label: 'index', group: 'switch', css: '--part-index' },
+  { key: 'skills', label: 'skills', group: 'switch', css: '--part-skills' },
+  { key: 'works', label: 'works', group: 'switch', css: '--part-works' },
+];
+const partChars = (p, sh, z) => p.group === 'always' ? sh[p.src] : z.parts[p.key];
+const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };
+const scopeRow = c => c.sizes.find(r => r.scope === c.scope);
+const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, sh, z), 0);
+
+function checkCard(c, x) {
+  const z = scopeRow(c), sh = c.shared;
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
   badges.append(hbadge(`${c.bad.length} error`, c.bad.length ? 'bad' : ''), hbadge(`${c.warn.length} warn`, c.warn.length ? 'warn' : ''));
   head.append(el('div', 'Bank check', 'dash-card-label'), badges);
-  card.append(head, el('div', `Characters loaded into a session per scope; the tick marks the ${fmt(CTX_LIMIT)} limit.`, 'hnote'));
-  const bars = el('div', null, 'bars');
-  for (const z of c.sizes) {
-    const row = el('div', null, 'bar-row'), bar = el('div', null, 'bar'), fill = el('i'), tick = el('s'), over = z.total > CTX_LIMIT;
-    const max = Math.max(CTX_LIMIT, z.total) * 1.05;
-    fill.style.width = `${Math.min(100, z.total / max * 100)}%`; fill.className = over ? 'over' : ''; tick.style.left = `${CTX_LIMIT / max * 100}%`;
-    bar.append(fill, tick);
-    const num = el('span', null, 'num');
-    if (over) num.append(el('b', fmt(z.total))); else num.append(fmt(z.total));
-    num.append(` / ${fmt(CTX_LIMIT)}`);
-    row.append(el('span', z.scope, 'name'), bar, num); bars.append(row);
+  card.append(head, el('div', `What the next session in ${c.scope} receives: ${fmt(z.session)} chars.`, 'hnote'));
+  const stack = el('div', null, 'stack'), legend = el('div', null, 'legend');
+  for (const p of PARTS) {
+    const n = partChars(p, sh, z), off = p.group === 'switch' && x.off.includes(p.key);
+    if (n > 0) { const seg = el('i'); seg.style.width = `${n / z.session * 100}%`; seg.style.background = `var(${p.css})`; seg.title = `${p.label} ${fmt(n)}`; stack.append(seg); }
+    const item = el('span', null, 'leg-item' + (off ? ' off' : ''));
+    item.append(partDot(p), p.label, el('b', off ? 'off' : fmt(n)));
+    legend.append(item);
   }
-  card.append(bars, el('div', `always loaded, no switch: global rules ${fmt(c.shared.globalRules)} \u00b7 global skills ${fmt(c.shared.globalSkills)} \u00b7 glossary ${fmt(c.shared.glossary)} \u00b7 protocol ${fmt(c.shared.protocol)}`, 'hshared'));
+  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.total;
+  limit.append(`Limit ${fmt(CTX_LIMIT)} counts global rules, global skills, rules, index, skills: `, el('strong', fmt(z.total)), ' ');
+  limit.append(left < 0 ? el('span', `over by ${fmt(-left)}`, 'over') : el('span', `${fmt(left)} left`));
+  card.append(stack, legend, limit);
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];
   if (msgs.length) {
     const det = el('details'), sum = el('summary', `Show ${msgs.length} message${msgs.length === 1 ? '' : 's'}`);
@@ -1833,27 +1910,39 @@ function checkCard(c) {
   return card;
 }
 
-function contextCard(x, onChange) {
+function contextCard(x, onChange, z) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
-  badges.append(hbadge(`${x.off.length} off`, x.off.length ? 'warn' : ''));
+  const offN = x.off.length + x.subagent.off.length, sw = PARTS.filter(p => p.group === 'switch'), al = PARTS.filter(p => p.group === 'always');
+  badges.append(hbadge(x.scope), hbadge(`${offN} off`, offN ? 'warn' : ''));
   head.append(el('div', 'Session context', 'dash-card-label'), badges);
-  card.append(head, el('div', 'What SessionStart prints into a new session. Off blocks print nothing.', 'hnote'));
-  let total = x.shared.glossary + x.shared.protocol + x.shared.globalRules + x.shared.globalSkills, saved = 0;
+  const total = el('div', null, 'ctx-total'); total.append(el('strong', fmt(z.session)), ' chars next session');
+  card.append(head, total);
+  const grp = (title, n) => { const h = el('div', null, 'grp-head'); h.append(el('span', title), el('span', fmt(n), 'kv-val')); card.append(h); };
+  grp('Always loaded (no switch)', sumParts(al, x.shared, z));
+  for (const p of al) { const kv = el('div', null, 'kv'); kv.append(partDot(p), el('span', p.label, 'kv-key'), el('span', fmt(x.shared[p.src]), 'kv-val')); card.append(kv); }
+  grp(`Switchable (${x.scope})`, sumParts(sw, x.shared, z));
+  const toggle = (n, off, group) => { // group picks the file the click writes
+    const t = el('button', null, 'toggle');
+    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
+    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}${group === 'subagent' ? '&group=subagent' : ''}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
+    return t;
+  };
   for (const n of x.switchable) {
-    const off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), t = el('button', null, 'toggle');
-    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', n);
-    t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
-    const info = el('div'); info.append(el('div', n, 'sw-name'), el('div', CTX_SUB[n], 'sw-sub'));
-    row.append(t, info, el('div', fmt(x.chars[n]), 'sw-chars')); card.append(row);
-    if (off) saved += x.chars[n]; else total += x.chars[n];
+    const p = sw.find(q => q.key === n), off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), nm = el('div', null, 'sw-name');
+    nm.append(partDot(p), n);
+    const info = el('div'); info.append(nm, el('div', CTX_SUB[n], 'sw-sub'));
+    row.append(toggle(n, off, 'main'), info, el('div', fmt(off ? x.chars[n] : z.parts[n]), 'sw-chars')); card.append(row);
   }
-  for (const [n, label, sub] of [['globalRules', 'global rules', 'no switch: loaded from ~/.claude/rules/bank'], ['globalSkills', 'global skills', 'no switch: descriptions linked into ~/.claude/skills'], ['glossary', 'glossary', 'no switch'], ['protocol', 'protocol', 'no switch']]) {
-    const row = el('div', null, 'sw-row locked'), info = el('div'); info.append(el('div', label, 'sw-name'), el('div', sub, 'sw-sub'));
-    row.append(el('div', 'always', 'sw-lock'), info, el('div', fmt(x.shared[n]), 'sw-chars')); card.append(row);
+  const subRow = el('div', null, 'sub-row');
+  subRow.append(el('div', 'Subagents', 'sw-name sub-label'));
+  for (const n of x.subagent.switchable) {
+    const off = x.subagent.off.includes(n), s = el('span', null, 'sub-sw' + (off ? ' off' : ''));
+    s.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
+    subRow.append(s);
   }
-  const foot = el('div', null, 'ctx-foot'), l1 = el('div', 'Next session prints ');
-  l1.append(el('strong', fmt(total)), ` chars (${fmt(saved)} saved by switches)`);
-  foot.append(l1, el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'));
+  card.append(subRow, el('div', 'What a subagent gets at start: project rules, then project skills.', 'hnote'));
+  const foot = el('div', null, 'ctx-foot');
+  foot.append(el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
   card.append(foot);
   return card;
 }
@@ -1861,9 +1950,42 @@ function contextCard(x, onChange) {
 // Health row: Check and Context cards; failures to load leave the dashboard without them.
 function healthRow() {
   const row = el('div', null, 'health');
-  const draw = (c, x) => row.replaceChildren(checkCard(c), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx)));
+  const draw = (c, x) => { const z = scopeRow(c); row.replaceChildren(...(z ? [checkCard(c, x), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z)] : [])); };
   Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
   return row;
+}
+
+// Guards view (#guards): read-only list of guards/, one section per moment (CELLS key order, bin/entity/guard.mjs), text via el only.
+const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start'];
+const MOMENT_LABEL = { 'before-tool': 'before a tool call runs', 'after-tool': 'after a tool call finished', 'prompt-submit': 'when the user sends a prompt', 'pre-compact': 'before the context is compacted', 'subagent-start': 'when a subagent starts' };
+function guardsView(rows) {
+  const v = el('div', null, 'gview'), head = el('div', null, 'gview-head'), x = el('button', '\u2715', 'btn');
+  x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
+  head.append(el('h2', 'Guards'), x);
+  const nb = rows.filter(r => r.effect === 'block').length, ni = rows.filter(r => r.effect === 'inject').length;
+  v.append(head, el('div', rows.length ? `${rows.length} guard${rows.length === 1 ? '' : 's'}: ${nb} block, ${ni} inject` : 'No guards.', 'hnote'));
+  if (rows.length) v.append(el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
+  const known = r => (r.event ?? []).some(e => MOMENTS.includes(e));
+  for (const m of [...MOMENTS, null]) {
+    const here = m ? rows.filter(r => (r.event ?? []).includes(m)) : rows.filter(r => !known(r)); // null: guards with no known moment
+    if (!here.length) continue;
+    const sec = el('div', m ?? 'other', 'gview-sec'); sec.append(el('span', `: ${m ? MOMENT_LABEL[m] : 'no known moment declared'}`));
+    v.append(sec);
+    for (const r of here) {
+      const eff = r.effect === 'block' || r.effect === 'inject' ? r.effect : 'other', fm = r.fm ?? {};
+      const box = el('div', null, `gbox gbox-${eff}`), top = el('div', null, 'gtop');
+      top.append(el('strong', r.id), chip(r.effect, `chip-eff-${eff}`));
+      if (r.scope !== 'global') top.append(chip(r.scope, 'chip-t'));
+      top.append(el('span', `runs ${r.runs} \u00b7 fires ${r.fires} \u00b7 errors ${r.errors} \u00b7 last ${r.last}`, 'gnum'));
+      box.append(top, el('div', String(fm.behaviour ?? r.behaviour), 'gbeh'));
+      const lines = Object.entries(fm).filter(([k]) => !['id', 'behaviour', 'effect', 'event'].includes(k)).map(([k, val]) => `${k}: ${Array.isArray(val) ? val.join(', ') : val}`);
+      if (r.body) lines.push('', r.body);
+      const det = el('details');
+      det.append(el('summary', 'Declaration'), el('div', lines.join('\n'), 'gdecl'));
+      box.append(det); v.append(box);
+    }
+  }
+  return v;
 }
 
 function dash() {
@@ -1876,6 +1998,7 @@ function dash() {
   const meta = el('div', S.bank, 'dash-meta');
   hdr.append(title, meta);
   d.append(hdr);
+  if (S.curate) d.append(el('div', S.curate, 'dash-notice'));
 
   // Counts (the dashboard honours the project filter; stubs are not logs)
   const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
@@ -1990,9 +2113,18 @@ function dash() {
 
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
-  if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
+  if (p === 'guards') { cur = null; draw(); openGuards(); }
+  else if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
   else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
 }
+async function openGuards() { // fetched once per open; a stale answer after leaving #guards is dropped
+  $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
+  try {
+    const res = await api('/api/guards'); if (location.hash !== '#guards') return;
+    $('r').replaceChildren(res.ok ? guardsView(await res.json()) : el('div', 'Could not load guards.', 'm empty-msg'));
+  } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
+}
+$('guardsBtn').onclick = () => { location.hash = '#guards'; };
 function home() { if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
 

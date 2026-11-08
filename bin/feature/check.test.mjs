@@ -464,19 +464,57 @@ test('check total skips the project rules switched off, keeps global rules', () 
   put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
   const total = out => +out.match(/context total \(p\): rules \+ index \+ skills (\d+) chars/)[1];
   const on = total(checkIn(bank, repo).stdout);
+  const rulesCol = +checkIn(bank, repo).stdout.match(/^  p +(\d+) /m)[1]; // printed project rules, as the SIZE table shows them
   put(bank, '.cache/context-off', 'rules\n');
   const off = total(checkIn(bank, repo).stdout);
-  assert.equal(on - off, 500); // the project rule bodies only; global rules have no switch
+  assert.equal(on - off, rulesCol); // the project rules' printed length; global rules have no switch
+  assert.ok(on - off > 500); // printed length carries the header line on top of the 500 body chars
 });
 
-test('check total is rule bodies + index + skills only', () => {
+test('check total is printed project rules + index + skills + global rule bodies', () => {
   const bank = tmp();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
   put(bank, 'rules/p/r.md', FM + 'x'.repeat(500));
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
   put(bank, 'work/p/log/2026-01-01-0100-x.md', 'l'.repeat(3000));
   const r = checkIn(bank, mkrepo('p'));
-  assert.match(r.stdout, /^  p +\d+ +\d+ +\d+\/120 +\d+ +1500 \/ 20000 /m);
+  const m = r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000 /m);
+  assert.ok(m);
+  assert.equal(+m[4], 1000 + +m[1] + +m[2] + +m[3]); // global skills are 0 here
+});
+
+// checkData is bound to MEMORY_BANK at import, so it runs in a child process with the bank and repo of the test.
+const checkDataIn = (bank, repo) => {
+  const r = spawnSync('node', ['--input-type=module', '-e', `import(${JSON.stringify(new URL('./check.mjs', import.meta.url).href)}).then(m => console.log(JSON.stringify(m.checkData())))`], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test('checkData: sizes carry parts and session that agree with total, switches zero the parts', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
+  put(bank, 'rules/p/r.md', FM + 'y'.repeat(500));
+  put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
+  for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
+  for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.index + s.parts.skills + s.parts.works;
+  const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
+  assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
+  assert.equal(p.parts.rules + p.parts.index + p.parts.skills + on.shared.globalRules + on.shared.globalSkills, p.total);
+  assert.equal(p.session, sum(on, p));
+  assert.equal(p.parts.rules, p.rules);
+  assert.equal(p.parts.works, p.works);
+  assert.ok(p.parts.rules > 500 && p.parts.works > 0 && p.parts.skills > 0 && p.parts.index > 0);
+  assert.equal(gl.parts.rules, 0);
+  put(bank, '.cache/context-off', 'rules\nworks\n');
+  const off = checkDataIn(bank, repo), q = off.sizes.find(s => s.scope === 'p');
+  assert.equal(q.parts.rules, 0);
+  assert.equal(q.parts.works, 0);
+  assert.equal(p.total - q.total, p.rules);
+  assert.equal(p.session - q.session, p.rules + p.works);
+  assert.equal(q.session, sum(off, q));
+  assert.equal(q.rules, p.rules); // raw lengths ignore the switches
+  assert.equal(q.works, p.works);
 });
 
 test('check total grows by exactly the skills chars when skills exist', () => {

@@ -340,8 +340,9 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n'); // every call, so context calls are visible too
+if (a[0] === 'curate-bg') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
 if (a[0] === 'guard') {
-  appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
   const moment = a[2];
   const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse', 'subagent-start': 'SubagentStart' }[moment];
@@ -361,7 +362,7 @@ if (a[0] === 'guard') {
 `;
 
 // Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
-async function stubPlugin() {
+async function stubPlugin(get) {
   const root = t();
   mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
@@ -370,15 +371,17 @@ async function stubPlugin() {
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
   const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
   const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
-  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
   const emit = e => { q.push(e); wake?.(); };
-  const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, hooks, calls, emit };
+  const allCalls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  const calls = () => allCalls().filter(c => c.a[0] === 'guard'); // existing guard tests count guard spawns only (log-sweep and backlog sync also log)
+  const curates = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  return { tools, perms, hooks, calls, allCalls, curates, emit };
 }
-async function withMode(mode, fn) {
+async function withMode(mode, fn, get) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = mode; process.env.STUB_LOG = join(t(), 'log');
-  try { return await fn(await stubPlugin()); }
+  try { return await fn(await stubPlugin(get)); }
   finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 }
 const exec = (p, tool, input, sid = REC_SID) => p.tools['execute.before']({ tool, sessionID: sid, input });
@@ -596,6 +599,7 @@ test('no guard call for an UNROUTED opencode moment: compaction and turn end spa
 // subagent-start moment: the first `context` hook call of a child session runs the guard; the inject rides only that first request (Claude injects at spawn time, once).
 // Payload hand-built on the recorded hook.context shape ({ sessionID, system }); a child session.get reply (parentID, agent) is not recorded.
 const ctxCall = async (p, sid) => { const e = { sessionID: sid, system: [] }; await p.hooks.context(e); return e.system; };
+const ctxCalls = p => p.allCalls().filter(c => c.a[0] === 'context' || c.a[0] === 'skills-sync').map(c => c.a);
 const subCalls = p => p.calls().filter(c => c.a[2] === 'subagent-start');
 test('subagent-start: a child session first context call pushes the guard message and sends the canonical payload', () => withMode('inject', async p => {
   const sys = await ctxCall(p, 'ses_child_a');
@@ -758,4 +762,87 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
   } finally {
     if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved;
   }
+});
+
+// Context policy: a child session gets rules only; the main session keeps all six parts plus skills-sync (proposal 2026-11-08-subagent-bank-context-policy).
+test('context policy: a child session first context call runs one `context subagent --cli opencode`, no skills-sync', () => withMode('allow', async p => {
+  await ctxCall(p, 'ses_child_a');
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+}));
+test('context policy: the main session runs the six context commands plus skills-sync', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  const got = ctxCalls(p).map(a => a.join(' ')).sort();
+  assert.deepEqual(got, ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync']);
+}));
+
+// Background curate trigger: the context miss branch spawns detached `curate-bg --quiet` once per main session (own Set, like subStarted).
+const ctxOnce = (p, sid) => p.hooks.context({ sessionID: sid, system: [] });
+const curatesAfter = async (p, n) => { for (let i = 0; i < 200 && p.curates().length < n; i++) await new Promise(f => setTimeout(f, 25)); await new Promise(f => setTimeout(f, 150)); return p.curates(); };
+
+test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', () => withMode('allow', async p => {
+  await ctxOnce(p, 'ses_bg1'); await ctxOnce(p, 'ses_bg1');
+  await ctxOnce(p, 'ses_child_bg');
+  await ctxOnce(p, 'ses_bg2');
+  const c = await curatesAfter(p, 2);
+  assert.equal(c.length, 2);
+  assert.deepEqual(c.map(x => x.a), [['curate-bg', '--quiet'], ['curate-bg', '--quiet']]);
+  assert.equal(realpathSync(c[0].cwd), realpathSync(repo));
+}));
+
+test('context hook spawns curate-bg --quiet once when the first session lookup fails and the second succeeds', async () => {
+  let fail = true;
+  await withMode('allow', async p => {
+    await ctxOnce(p, 'ses_bgf'); await ctxOnce(p, 'ses_bgf'); // lookup fails, then not
+    fail = false; await ctxOnce(p, 'ses_bgf'); await ctxOnce(p, 'ses_bgf');
+    await ctxOnce(p, 'ses_bgsentinel');
+    assert.equal((await curatesAfter(p, 2)).length, 2);
+  }, async () => { if (fail) throw new Error('down'); return { location: { directory: repo } }; });
+});
+
+// Orca dispatch marker: a top-level session (recorded session.get, no parentID) in a process with the marker set is a child session. The marker name is owned by bank.js.
+const MAIN_SET = ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync'];
+const recordedGet = async () => ({ ...fx('session.get'), location: { directory: repo } });
+const withMarker = async (value, fn) => {
+  const prev = process.env.BANK_DISPATCH;
+  process.env.BANK_DISPATCH = value;
+  try { return await fn(); } finally { if (prev === undefined) delete process.env.BANK_DISPATCH; else process.env.BANK_DISPATCH = prev; }
+};
+test('marked session: first context call runs one context subagent --cli opencode, no skills-sync', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+}, recordedGet)));
+test('marked session: second context call keeps the subagent set and runs no second subagent-start', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxCall(p, REC_SID);
+  await ctxCall(p, REC_SID);
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+  assert.equal(subCalls(p).length, 1);
+}, recordedGet)));
+test('marked session: execute.before sends agent_id (the sessionID)', () => withMarker('1', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  const c = JSON.parse(p.calls().at(-1).input);
+  assert.equal(c.agent_id, REC_SID);
+}, recordedGet)));
+// stubs(0) returns at once, so absence needs a sentinel: an unmarked session (cached as main before the marker is set) ends after the marked one and must leave its stub.
+test('marked session: turn end leaves no stub', async () => {
+  const p = await stubEnv(), SENTINEL = 'ses_sentinel01';
+  await p.system(SENTINEL);
+  await withMarker('1', async () => {
+    p.emit(ev('session.execution.succeeded', REC_SID));
+    p.emit(ev('session.execution.succeeded', SENTINEL));
+    const got = await p.stubs(1);
+    await new Promise(f => setTimeout(f, 300));
+    const all = await p.stubs(1);
+    assert.ok(got.some(x => x.includes(`session: ${SENTINEL}`)), 'sentinel stub written');
+    assert.equal(all.some(x => x.includes(`session: ${REC_SID}`)), false);
+  });
+});
+test('marked session: no curate-bg', () => withMarker('1', () => withMode('allow', async p => {
+  await ctxOnce(p, REC_SID);
+  assert.deepEqual(await curatesAfter(p, 1), []);
+}, recordedGet)));
+test('BANK_DISPATCH=0 and empty are not marked: the main set runs', async () => {
+  for (const v of ['0', '']) await withMarker(v, () => withMode('allow', async p => {
+    await ctxCall(p, REC_SID);
+    assert.deepEqual(ctxCalls(p).map(a => a.join(' ')).sort(), MAIN_SET, `BANK_DISPATCH=${JSON.stringify(v)}`);
+  }, recordedGet));
 });

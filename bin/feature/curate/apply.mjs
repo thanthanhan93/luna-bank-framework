@@ -1,21 +1,107 @@
 // curate apply: inspect and apply rule and skill drafts to the bank.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, writeJson, one } from '../../infra/util.mjs';
 import { fromProblem } from './verify.mjs';
-import { lessonGroups, groupSrc } from './reports.mjs';
+import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
+import { staleLogs, dropUnits, safePath } from './stale.mjs';
+import { WRITES } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
+const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
+
+// True when bank file `rel` differs from its state at R.startCommit (content, or present vs absent).
+function changedSince(R, ctx, rel) {
+  let before = true;
+  try { ctx.git('cat-file', '-e', `${R.startCommit}:${rel}`); } catch { before = false; }
+  if (before !== existsSync(join(BANK, rel))) return true;
+  if (!before) return false;
+  try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); return false; } catch { return true; }
+}
+
+// Staged runs only: logs edited after prep drop with what they sourced (commit would stamp uncurated
+// content), rule and skill drafts whose bank target changed since startCommit drop and release their units.
+function reviewDrops(R, ctx) {
+  if (!R.staged) return;
+  const stale = staleLogs(R);
+  if (stale.size) {
+    const out = dropUnits(R, stale);
+    for (const l of stale) console.log(`dropped ${l}: log-changed`);
+    for (const t of out.notes) console.log(`dropped ${t}: log-changed`);
+    for (const t of out.drafts) console.log(`dropped ${t}: log-changed`);
+  }
+  const df = join(R.dir, 'drafts.json');
+  if (!existsSync(df)) return;
+  const drafts = readJson(df);
+  const gone = drafts.filter(d => !d.skip && layerOf(d.target, R.project) && changedSince(R, ctx, d.target));
+  if (!gone.length) return;
+  const keep = drafts.filter(d => !gone.includes(d));
+  writeJson(df, keep);
+  for (const d of gone) {
+    const f = safePath(R.dir, d.target);
+    if (f) rmSync(f, { force: true });
+    console.log(`dropped ${d.target}: target-changed`);
+  }
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  const manifest = existsSync(mf) ? readJson(mf) : [];
+  const keepSrc = new Set([
+    ...keep.filter(d => !d.skip).flatMap(reportSrc),
+    ...(Array.isArray(manifest) ? manifest : []).flatMap(e => (e && WRITES.includes(e.status) ? reportSrc(e) : [])),
+  ]);
+  dropUnits(R, new Set(gone.flatMap(reportSrc).filter(f => !keepSrc.has(f))), { cascade: false });
+}
+
+// Staged runs: copy each writer note (new|updated, not vetoed) from the stage dir into the bank.
+// Refuse a note whose bank target exists (new) or moved since R.startCommit (updated): staged copy and
+// manifest entry go, its units drop without cascade so a later run re-stages them.
+// A byte-identical bank file counts as already promoted (rerun after a partial failure).
+function promoteNotes(R, ctx, manifest, vetoTargets) {
+  const promoted = [], refused = [];
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  for (const e of Array.isArray(manifest) ? manifest : []) {
+    if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
+    const rel = reportPath(e);
+    const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
+    let reason = '';
+    if (!dest || !src) reason = 'bad-target';
+    else if (!existsSync(src)) reason = 'staged-missing';
+    else if (existsSync(dest) && readFileSync(dest).equals(readFileSync(src))) {
+      promoted.push(e);
+      continue;
+    } else if (e.status === 'new') {
+      if (existsSync(dest)) reason = 'exists';
+    } else if (changedSince(R, ctx, rel)) reason = 'target-changed';
+    if (reason) {
+      if (src) rmSync(src, { force: true });
+      const rest = readJson(mf).filter(x => x?.target !== e.target);
+      writeJson(mf, rest);
+      // a unit that also sources a note that still promotes stays
+      const keepSrc = new Set(rest.flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
+      dropUnits(R, new Set(reportSrc(e).filter(f => !keepSrc.has(f))), { cascade: false });
+      console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
+      refused.push({ target: e.target, reason });
+      continue;
+    }
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, readFileSync(src));
+    promoted.push(e);
+  }
+  return { promoted, refused };
+}
+
 function showDrafts(R, ctx) {
   const { has } = ctx;
+  reviewDrops(R, ctx);
   const draftsFile = join(R.dir, 'drafts.json');
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  // after reviewDrops: its `dropped` lines come first, the count is final
+  console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -96,9 +182,11 @@ function parseYes(v, max) {
 
 function applyChosen(R, ctx) {
   const { o } = ctx;
+  reviewDrops(R, ctx);
   const draftsFile = join(R.dir, 'drafts.json');
-  if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
+  // a staged run with no drafts.json (noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
     if (!d.target || !layerOf(d.target, R.project)) {
@@ -146,7 +234,7 @@ function applyChosen(R, ctx) {
       found.push(e);
     }
     for (const e of found) {
-      if (e.status !== 'updated') continue;
+      if (R.staged || e.status !== 'updated') continue;
       const rel = join('knowledge', `${e.target}.md`);
       // refuse when the note changed after run start for another reason
       if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
@@ -201,7 +289,9 @@ function applyChosen(R, ctx) {
   const vetoed = [];
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
-    if (e.status === 'new') rmSync(join(BANK, rel));
+    // staged: the bank holds no run output yet, so a veto only discards the staged file
+    if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
+    else if (e.status === 'new') rmSync(join(BANK, rel));
     else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
     vetoed.push({ target: e.target, status: e.status });
   }
@@ -263,11 +353,15 @@ function applyChosen(R, ctx) {
   // are keyed by target and the later decision replaces the earlier one.
   const apFile = join(R.dir, 'apply.json');
   const prev = existsSync(apFile) ? readJson(apFile) : {};
+  const vetoTargets = new Set(vetoed.map(v => v.target));
+  let notes = Array.isArray(manifest) ? manifest : [];
+  let refused = [];
+  if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
   const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
   // vetoed lands in applied so the commit body reports notes from apply.json.
-  for (const e of Array.isArray(manifest) ? manifest : []) {
-    if (!e?.target || (e.status !== 'new' && e.status !== 'updated')) continue;
+  for (const e of notes) {
+    if (!e?.target || !WRITES.includes(e.status)) continue;
     if (vetoAll.has(e.target)) continue;
     applyLog.applied.push({ target: e.target, kind: LAYER.note, status: e.status });
   }
@@ -277,6 +371,7 @@ function applyChosen(R, ctx) {
     applied: [...mergeBy(prev.applied, applyLog.applied)].filter(x => !vetoAll.has(x.target)),
     declined: [...mergeBy(prev.declined, applyLog.declined)],
     vetoed: [...vetoAll.values()],
+    ...(refused.length ? { refused } : {}),
   });
   return 0;
 }

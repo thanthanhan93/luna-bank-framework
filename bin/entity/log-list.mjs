@@ -1,14 +1,13 @@
 // Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
 import { statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { ageText, day, clock } from '../infra/time.mjs';
 import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
-import { isStub, stubNoise } from './stub.mjs';
+import { isStub, stubNoise, stubTranscript } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 
@@ -28,11 +27,24 @@ export function logState(fullPath, f, p, now = Date.now()) {
   const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE); // a closed stub stays closed whatever touched its mtime (git/copy); logs can be edited after close
   let liveTr = false;
   if (isStub(f) && !isClosed) {
-    const tr = p?.raw?.match(/^transcript:[ \t]*(.*)$/m)?.[1]?.trim() || '', x = tr.startsWith('~') ? join(homedir(), tr.slice(1)) : tr;
+    const { value: tr, path: x } = stubTranscript(p?.raw);
     let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
     liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < cfg('windows.transcript_fresh_ms');
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < cfg('windows.log_fresh_ms'), liveTr };
+}
+
+export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
+// Dates (name head, oldest first) of the uncurated non-stub logs of a project whose logState is readable and not fresh, minus the file names in `held` (logs an open run holds, `openRuns()[].files`). The curate gate counts them against CURATE_AT and picks the project whose first date is oldest.
+export function settledLogDates(proj, now = Date.now(), held = new Set()) {
+  const dir = join(BANK, 'work', proj, 'log');
+  return mds(dir).filter(f => {
+    if (isStub(f) || held.has(f)) return false;
+    const t = load2(join(dir, f));
+    if (isCuratedText(t)) return false;
+    const S = logState(join(dir, f), f, parse(t), now);
+    return !!S && !S.fresh;
+  }).map(logDate).sort();
 }
 
 const INTENT_CLIP = 100;

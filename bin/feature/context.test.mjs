@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE } from '../testkit.mjs';
 import * as ctx from './context.mjs';
+import { today } from '../infra/time.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
@@ -91,7 +92,7 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
   put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
   put(bank, 'work/p1/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/p1/backlog/mine.claim', `${br}\n`);
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today();
   put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x'); put(bank, `work/p1/log/${day}-0900-recent.md`, 'x');
   const o = run(bank, repo, 'context', 'rules').stdout;
   assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
@@ -128,7 +129,7 @@ test('works: nudge counts non-noise stubs only', () => {
 });
 
 test('works: non-git cwd prints nothing, exit 0', () => {
-  const bank = tmp(), day = new Date().toISOString().slice(0, 10);
+  const bank = tmp(), day = today();
   put(bank, 'work/wp/backlog/item.md', '# ITEM\n');
   put(bank, 'work/wp/log/2026-03-02-a.md', 'x'); put(bank, 'work/wp/log/2026-02-01-b.md', 'x'); put(bank, `work/wp/log/${day}-0900-recent.md`, 'x');
   const r = run(bank, tmp(), 'context', 'works');
@@ -336,7 +337,7 @@ test('output cap: context works truncated', () => {
 
 test('check: works output over OUT_WARN warns', () => {
   const bank = tmp(), repo = mkrepo('p6'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/p6/backlog/big.md', 'x'.repeat(9500));
+  put(bank, 'work/p6/backlog/big.md', 'x'.repeat(9800));
   put(bank, 'work/p6/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
@@ -802,4 +803,141 @@ test('works: cleanup failure drops only the cleanup block, backlog list stays', 
     assert.doesNotMatch(w, /backlog: unavailable/);
     assert.doesNotMatch(w, /Cleanup/);
   } finally { chmodSync(d, 0o755); }
+});
+
+// subagent group: second state file context-off-subagent; `context subagent --cli claude|opencode|pi` owns the policy
+test('context subagent: own switch, independent of the main switch; works is rejected; status shows both lines', () => {
+  const bank = tmp(), repo = mkrepo('sub1');
+  put(bank, 'rules/sub1/r.md', 'PROJECT RULE\n');
+  const ctl = (...a) => run(bank, repo, 'context', ...a), sub = () => ctl('subagent', '--cli', 'opencode').stdout;
+  assert.match(sub(), /PROJECT RULE/);
+  const st = ctl('status').stdout;
+  assert.match(st, /off: none; on: rules, index, skills, works/); assert.match(st, /subagent off: none; on: rules, skills/);
+  const r = ctl('off', '--subagent', 'rules');
+  assert.match(r.stdout, /subagent off: rules; on: skills; applies at the next subagent start/);
+  assert.equal(sub(), ''); assert.match(ctl('rules').stdout, /PROJECT RULE/);
+  assert.match(ctl('status').stdout, /subagent off: rules; on: skills/);
+  assert.match(ctl('on', 'rules', '--subagent').stdout, /subagent off: none; on: rules, skills/);
+  assert.match(sub(), /PROJECT RULE/);
+  ctl('off', 'rules'); assert.match(sub(), /PROJECT RULE/, 'main off does not hide from subagent'); ctl('on');
+  const w = ctl('off', '--subagent', 'works'); assert.equal(w.status, 0); assert.match(w.stderr, /bank: works never goes to subagents/);
+  const u = ctl('off', '--subagent', 'index'); assert.match(u.stderr, /unknown context name index; use rules \| skills/);
+  assert.match(ctl('off', '--subagent').stdout, /subagent off: rules, skills; on: none/); // no names = all subagent parts
+  assert.equal(sub(), ''); assert.match(ctl('status').stdout, /^main off: none; on: rules, index, skills, works/m);
+  assert.equal(readFileSync(join(bank, '.cache/context-off-subagent'), 'utf8'), 'rules\nskills\n');
+  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), '', 'main file untouched by subagent writes');
+});
+
+test('context subagent --cli claude: JSON, project rules only; opencode: plain text with global rules; JSON round-trips', () => {
+  const bank = tmp(), repo = mkrepo('sub2'), body = 'PROJECT RULE "quotes"\nline two đ\n';
+  put(bank, 'rules/sub2/r.md', body); put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  const c = run(bank, repo, 'context', 'subagent', '--cli', 'claude');
+  assert.equal(c.status, 0);
+  const j = JSON.parse(c.stdout);
+  assert.equal(j.hookSpecificOutput.hookEventName, 'SubagentStart');
+  assert.ok(j.hookSpecificOutput.additionalContext.includes('PROJECT RULE "quotes"\nline two đ'));
+  assert.doesNotMatch(c.stdout, /GLOBAL RULE/);
+  for (const cli of ['opencode', 'pi']) {
+    const o = run(bank, repo, 'context', 'subagent', '--cli', cli).stdout;
+    assert.match(o, /PROJECT RULE/); assert.match(o, /GLOBAL RULE/); assert.doesNotMatch(o, /^\{/);
+  }
+  const np = run(bank, tmp(), 'context', 'subagent', '--cli', 'opencode').stdout; // no project: skills empty, project rule absent, global rule stays
+  assert.match(np, /GLOBAL RULE/); assert.doesNotMatch(np, /PROJECT RULE|# SKILLS:/);
+  const nb = run(join(tmp(), 'nobank'), repo, 'context', 'subagent', '--cli', 'claude');
+  assert.equal(nb.status, 0); assert.equal(nb.stdout, '');
+});
+
+test('context subagent --cli claude: over the cap drops skills first, one stderr warning; skills ride along when it fits', () => {
+  const bank = tmp(), repo = mkrepo('sub3');
+  put(bank, 'skills/sub3/a-skill/SKILL.md', skill('a-skill', 'first one'));
+  put(bank, 'rules/sub3/r.md', 'SHORT RULE\n');
+  const ok = run(bank, repo, 'context', 'subagent', '--cli', 'claude');
+  assert.match(JSON.parse(ok.stdout).hookSpecificOutput.additionalContext, /SHORT RULE[\s\S]*# SKILLS:[\s\S]*a-skill/); assert.equal(ok.stderr, '');
+  put(bank, 'rules/sub3/r.md', 'BIG RULE ' + 'x'.repeat(9800) + '\n');
+  const r = run(bank, repo, 'context', 'subagent', '--cli', 'claude'), t = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.ok(t.length < 10000, String(t.length)); assert.match(t, /BIG RULE/); assert.doesNotMatch(t, /# SKILLS:/);
+  assert.equal(r.stderr.trim().split('\n').length, 1); assert.match(r.stderr, /bank: /);
+});
+
+test('context subagent: all parts off prints nothing; missing --cli prints usage on stderr', () => {
+  const bank = tmp(), repo = mkrepo('sub4');
+  put(bank, 'rules/sub4/r.md', 'PROJECT RULE\n');
+  run(bank, repo, 'context', 'off', '--subagent');
+  for (const cli of ['claude', 'opencode']) assert.equal(run(bank, repo, 'context', 'subagent', '--cli', cli).stdout, '');
+  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode\|pi>/);
+  const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
+});
+
+// Curate notice in `context works`: seam = CLI `context works` on a fixture bank (status.json / bg-skip.json under .cache/curate).
+const DAY = 864e5;
+const curateFx = (proj = 'cn') => {
+  const bank = tmp(), repo = mkrepo(proj), cache = join(bank, '.cache/curate');
+  const status = (run, s) => put(bank, `.cache/curate/${run}/status.json`, JSON.stringify({ project: proj, ...s }));
+  const skip = (s, at = Date.now()) => put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: proj, at, ...s }));
+  const works = () => { const r = run(bank, repo, 'context', 'works'); assert.equal(r.status, 0); return r.stdout; };
+  return { bank, cache, status, skip, works };
+};
+const AGO3D = () => Date.now() - 3 * DAY - 36e5;
+
+test('works notice: ready run shows id and age in days', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
+  assert.match(f.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review/);
+});
+test('works notice: failed run shows step and age', () => {
+  const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
+  assert.match(f.works(), /bg curate failed: extract \(2h ago\)/);
+});
+test('works notice: skip record shows reason and age', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(f.works(), /bg curate skipped: no-key \(40m ago\)/);
+});
+test('works notice: ready plus skip shows only ready', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() }); f.skip({ reason: 'no-key' });
+  const o = f.works(); assert.match(o, /ready \(3d\)/); assert.doesNotMatch(o, /skipped/);
+});
+test('works notice: corrupt status.json shows nothing, exit 0', () => {
+  const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
+  assert.doesNotMatch(f.works(), /curate run|bg curate/);
+});
+test('works notice: another project\'s failed run or skip shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now() - 6e4, project: 'zz' });
+  assert.match(f.works(), /bg curate failed: x \(1m ago\) \(project zz\)/);
+  const g = curateFx(); g.skip({ reason: 'no-key', project: 'zz' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(g.works(), /bg curate skipped: no-key \(40m ago\) \(project zz\)/);
+  const h = curateFx(); h.skip({ reason: 'no-key', project: null }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(h.works(), /bg curate skipped: no-key \(40m ago\)$/m);
+});
+test('works notice: a ready run of another project or a manual run shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  assert.match(f.works(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
+  assert.match(g.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review$/m);
+});
+test('works notice: non-git cwd shows the global ready notice with its project; no run shows nothing', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  const r = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  const e = run(curateFx().bank, tmp(), 'context', 'works');
+  assert.equal(e.status, 0); assert.equal(e.stdout, '');
+});
+test('works notice: 2 ready runs show one count line with the projects; READY_CAP (5) add the paused clause; 1 stays the single line', () => {
+  const f = curateFx('cn'); f.status('20261105-100000-aa', { state: 'ready', at: AGO3D(), project: 'my-a' });
+  assert.match(f.works(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review \(project my-a\)/);
+  f.status('20261106-100000-bb', { state: 'ready', at: AGO3D(), project: 'b' });
+  const two = f.works();
+  assert.match(two, /^2 curate runs ready \(projects my-a, b\) - run \/curate review$/m);
+  assert.doesNotMatch(two, /paused/);
+  f.status('20261107-100000-cc', { state: 'ready', at: AGO3D(), project: 'cn' });
+  f.status('20261107-110000-dd', { state: 'ready', at: AGO3D(), project: 'dn' });
+  assert.doesNotMatch(f.works(), /paused/);
+  f.status('20261107-120000-ee', { state: 'ready', at: AGO3D(), project: 'en' });
+  assert.match(f.works(), /^5 curate runs ready \(projects my-a, b, cn, dn, en\) - run \/curate review - background curate paused$/m);
+  const g = run(f.bank, tmp(), 'context', 'works');
+  assert.equal(g.status, 0);
+  assert.match(g.stdout, /^5 curate runs ready \(projects my-a, b, cn, dn, en\)/m);
+});
+test('works notice: skip older than 24 h shows nothing', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
+  assert.doesNotMatch(f.works(), /bg curate/);
 });
