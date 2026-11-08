@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put } from '../testkit.mjs';
-import { GUARD_FILE, MOMENT_OF, EVENTS, EFFECTS, CLIS, MATCH_KEYS, CHECK_FILE, GUARD_ID_MAX, GUARD_ID_RE, guardsDir, declVersion, readGuards } from './guard.mjs';
+import * as g from './guard.mjs';
+import { GUARD_FILE, CLIS, MATCH_KEYS, CHECK_FILE, GUARD_ID_MAX, GUARD_ID_RE, guardsDir, declVersion, readGuards } from './guard.mjs';
 
 const decl = (extra = '', msg = 'Message.\n') => `---\nid: g-one\nbehaviour: b\nfact: f\nparent: bug\nsource: user order\nevent: before-tool\neffect: block\n${extra}---\n${msg}`;
 const G = 'guards/global/g-one/GUARD.md';
@@ -16,11 +17,15 @@ test('constants: file name, moment map, events and effects', () => {
   assert.equal(GUARD_ID_MAX, 60);
   for (const ok of ['no-force-push', 'a1']) assert.ok(GUARD_ID_RE.test(ok), ok);
   for (const bad of ['A', '-a', 'a-', 'a--b', '1a', 'a_b', '', 'é']) assert.ok(!GUARD_ID_RE.test(bad), bad);
-  assert.deepEqual(MOMENT_OF, { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', Stop: 'turn-end', PreCompact: 'pre-compact' });
-  assert.deepEqual(EVENTS, ['prompt-submit', 'before-tool', 'after-tool', 'turn-end', 'pre-compact']);
-  assert.deepEqual(EFFECTS, ['block', 'ask', 'inject', 'rewrite', 'snapshot', 'fix', 'continue', 'relay', 'replace']);
-  assert.equal(new Set(EVENTS).size, EVENTS.length);
-  assert.equal(new Set(EFFECTS).size, EFFECTS.length);
+});
+
+test('cells: CELLS, UNROUTED, EFFECTS, MOMENT_OF and EVENTS are the six-cell engine', () => {
+  assert.deepEqual(g.CELLS, { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'], 'subagent-start': ['inject'] });
+  assert.deepEqual(g.UNROUTED, [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }]);
+  assert.equal(g.GUARD_BODY_MAX, 2000);
+  assert.deepEqual(g.EFFECTS, ['block', 'inject']);
+  assert.deepEqual(g.MOMENT_OF, { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact', SubagentStart: 'subagent-start' });
+  assert.deepEqual(g.EVENTS, ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start']);
 });
 
 test('guardsDir: <bank>/guards', () => {

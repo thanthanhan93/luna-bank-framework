@@ -10,21 +10,21 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7032112c262102730345d39f58c75125dbea4576"
+      "revision": "416740d2d9715273d3dba20a087e5c4297402bcb"
     }
   },
   "stages": [
     {
-      "label": "Hook (Tự động)"
+      "label": "Hook"
     },
     {
       "label": "CLI (bin/bank.mjs)"
     },
     {
-      "label": "Agent & Skill"
+      "label": "Agent / Skill"
     },
     {
-      "label": "User (Cổng duyệt)"
+      "label": "Cổng duyệt & lọc"
     },
     {
       "label": "Lưu trữ Bank"
@@ -35,33 +35,16 @@
       "id": "hook_end",
       "type": "frontend",
       "label": "Hook SessionEnd",
-      "sublabel": "PreCompact & End",
+      "sublabel": "WRITE · PreCompact & End",
       "stage": 0,
       "row": 0,
-      "tag": "hooks.json:44-71",
+      "tag": "hooks.json:52-85",
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 26,
-          "end_line": 53,
+          "line": 52,
+          "end_line": 85,
           "label": "log-stub hooks"
-        }
-      ]
-    },
-    {
-      "id": "hook_start",
-      "type": "frontend",
-      "label": "Hook SessionStart",
-      "sublabel": "context startup",
-      "stage": 0,
-      "row": 3,
-      "tag": "hooks.json:3-43",
-      "sources": [
-        {
-          "path": "hooks/hooks.json",
-          "line": 3,
-          "end_line": 25,
-          "label": "context hooks"
         }
       ]
     },
@@ -72,13 +55,13 @@
       "sublabel": "trích signal & close",
       "stage": 1,
       "row": 0,
-      "tag": "bin/stub.mjs:29",
+      "tag": "bin/feature/log-stub.mjs:34",
       "sources": [
         {
-          "path": "bin/stub.mjs",
-          "line": 29,
-          "end_line": 168,
-          "label": "log stub & close"
+          "path": "bin/feature/log-stub.mjs",
+          "line": 34,
+          "end_line": 175,
+          "label": "log stub writer"
         }
       ]
     },
@@ -89,30 +72,13 @@
       "sublabel": "lọc fresh & noise",
       "stage": 1,
       "row": 1,
-      "tag": "bin/curate-prep.mjs:10-101",
+      "tag": "curate/prep.mjs",
       "sources": [
         {
-          "path": "bin/curate-prep.mjs",
-          "line": 10,
-          "end_line": 101,
+          "path": "bin/feature/curate/prep.mjs",
+          "line": 16,
+          "end_line": 100,
           "label": "curate prep filter"
-        }
-      ]
-    },
-    {
-      "id": "cli_check_sync",
-      "type": "security",
-      "label": "bank check & sync",
-      "sublabel": "secrets, budget, sync",
-      "stage": 1,
-      "row": 2,
-      "tag": "bin/check.mjs, bin/sync.mjs",
-      "sources": [
-        {
-          "path": "bin/check.mjs",
-          "line": 62,
-          "end_line": 135,
-          "label": "check & sync"
         }
       ]
     },
@@ -120,33 +86,218 @@
       "id": "cli_context",
       "type": "backend",
       "label": "bank context",
-      "sublabel": "rules & INDEX (cap 10k)",
-      "stage": 1,
-      "row": 3,
-      "tag": "bin/context.mjs:28-90",
+      "sublabel": "rules, works, index, skills",
+      "stage": 3,
+      "row": 2,
+      "tag": "context.mjs",
       "sources": [
         {
-          "path": "bin/context.mjs",
-          "line": 28,
-          "end_line": 90,
-          "label": "context rules & index"
+          "path": "bin/feature/context.mjs",
+          "line": 29,
+          "end_line": 95,
+          "label": "context outputs"
         }
       ]
     },
     {
       "id": "cli_search",
       "type": "backend",
-      "label": "bin/search.mjs",
-      "sublabel": "FTS5 + embeddings",
+      "label": "bank search",
+      "sublabel": "FTS5 + ollama, RRF",
       "stage": 1,
       "row": 4,
-      "tag": "search.mjs:206",
+      "tag": "bin/feature/search.mjs:260",
       "sources": [
         {
-          "path": "bin/search.mjs",
-          "line": 206,
-          "end_line": 252,
-          "label": "search engine"
+          "path": "bin/feature/search.mjs",
+          "line": 260,
+          "end_line": 265,
+          "label": "searchFull"
+        }
+      ]
+    },
+    {
+      "id": "curate_roles",
+      "type": "backend",
+      "label": "writer + drafter",
+      "sublabel": "notes | rule/skill draft",
+      "stage": 2,
+      "row": 2,
+      "tag": "agent-skills/curate/agents/",
+      "sources": [
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 34,
+          "end_line": 35,
+          "label": "writer and drafter roles"
+        }
+      ]
+    },
+    {
+      "id": "session_agent",
+      "type": "frontend",
+      "label": "In-session Agent",
+      "sublabel": "search & ghi fact",
+      "stage": 2,
+      "row": 3,
+      "tag": "protocol/protocol.md:20-28",
+      "sources": [
+        {
+          "path": "protocol/protocol.md",
+          "line": 20,
+          "end_line": 28,
+          "label": "session protocol"
+        }
+      ]
+    },
+    {
+      "id": "user_gate",
+      "type": "security",
+      "label": "User Gate (y/n/e)",
+      "sublabel": "duyệt rule & skill draft",
+      "stage": 3,
+      "row": 0,
+      "tag": "curator.md:75-96",
+      "sources": [
+        {
+          "path": "docs/spec/memory/curator.md",
+          "line": 75,
+          "end_line": 96,
+          "label": "curate approval"
+        }
+      ]
+    },
+    {
+      "id": "bank_work",
+      "type": "database",
+      "label": "Tầng work/",
+      "sublabel": "log, stubs, backlog",
+      "stage": 4,
+      "row": 2,
+      "tag": "work/<p>/…",
+      "sources": [
+        {
+          "path": "docs/spec/memory/README.md",
+          "line": 65,
+          "end_line": 77,
+          "label": "layers"
+        }
+      ]
+    },
+    {
+      "id": "bank_rules",
+      "type": "database",
+      "label": "Tầng rules/",
+      "sublabel": "global & <p> (warn >10000)",
+      "stage": 4,
+      "row": 0,
+      "tag": "rules/{global,<p>}",
+      "sources": [
+        {
+          "path": "docs/spec/memory/README.md",
+          "line": 65,
+          "end_line": 77,
+          "label": "rules layer"
+        }
+      ]
+    },
+    {
+      "id": "bank_knowledge",
+      "type": "database",
+      "label": "Tầng knowledge/",
+      "sublabel": "facts bền vững",
+      "stage": 4,
+      "row": 3,
+      "tag": "knowledge/{global,<p>}",
+      "sources": [
+        {
+          "path": "docs/spec/memory/README.md",
+          "line": 65,
+          "end_line": 77,
+          "label": "knowledge layer"
+        }
+      ]
+    },
+    {
+      "id": "bank_skills",
+      "type": "database",
+      "label": "Tầng skills/",
+      "sublabel": "learned skills global & <p>",
+      "stage": 4,
+      "row": 1,
+      "tag": "skills/<scope>/…",
+      "sources": [
+        {
+          "path": "bin/entity/skill.mjs",
+          "line": 1,
+          "end_line": 60,
+          "label": "skill layout"
+        }
+      ]
+    },
+    {
+      "id": "bank_cache",
+      "type": "database",
+      "label": ".cache/bank.db",
+      "sublabel": "SQLite FTS5 + vectors",
+      "stage": 3,
+      "row": 4,
+      "tag": ".cache/bank.db",
+      "sources": [
+        {
+          "path": "docs/map.md",
+          "line": 54,
+          "end_line": 56,
+          "label": "cache sqlite db"
+        }
+      ]
+    },
+    {
+      "id": "bank_ledger",
+      "type": "database",
+      "label": "decisions.jsonl",
+      "sublabel": "ledger decline/skip",
+      "stage": 3,
+      "row": 1,
+      "tag": "bin/entity/ledger.mjs:137",
+      "sources": [
+        {
+          "path": "bin/entity/ledger.mjs",
+          "line": 137,
+          "end_line": 160,
+          "label": "recordDecisions"
+        }
+      ]
+    },
+    {
+      "id": "note_invalid",
+      "type": "security",
+      "label": "Invalidate note",
+      "sublabel": "file còn, khỏi INDEX & search",
+      "stage": 4,
+      "row": 4,
+      "tag": "isInvalid() note.mjs:13",
+      "sources": [
+        {
+          "path": "bin/entity/note.mjs",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "id": "hook_start",
+      "type": "frontend",
+      "label": "Hook SessionStart",
+      "sublabel": "READ · context + log-sweep",
+      "stage": 0,
+      "row": 3,
+      "tag": "hooks.json:3-43",
+      "sources": [
+        {
+          "path": "hooks/hooks.json",
+          "line": 3,
+          "end_line": 25,
+          "label": "context hooks"
         }
       ]
     },
@@ -183,108 +334,6 @@
           "label": "curate skill"
         }
       ]
-    },
-    {
-      "id": "session_agent",
-      "type": "frontend",
-      "label": "In-session Agent",
-      "sublabel": "search & ghi fact",
-      "stage": 2,
-      "row": 3,
-      "tag": "protocol/protocol.md:16-26",
-      "sources": [
-        {
-          "path": "protocol/protocol.md",
-          "line": 16,
-          "end_line": 26,
-          "label": "session protocol"
-        }
-      ]
-    },
-    {
-      "id": "user_gate",
-      "type": "security",
-      "label": "User Gate (y/n/e)",
-      "sublabel": "phê duyệt đổi rules",
-      "stage": 3,
-      "row": 1,
-      "tag": "curator.md:90-96",
-      "sources": [
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 75,
-          "end_line": 96,
-          "label": "curate approval"
-        }
-      ]
-    },
-    {
-      "id": "bank_work",
-      "type": "database",
-      "label": "Tầng work/",
-      "sublabel": "log, stubs, backlog",
-      "stage": 4,
-      "row": 0,
-      "tag": "work/<p>/{log,backlog}",
-      "sources": [
-        {
-          "path": "docs/spec/memory/README.md",
-          "line": 41,
-          "end_line": 45,
-          "label": "work layer"
-        }
-      ]
-    },
-    {
-      "id": "bank_rules",
-      "type": "database",
-      "label": "Tầng rules/",
-      "sublabel": "global & <p> (warn >100L)",
-      "stage": 4,
-      "row": 1,
-      "tag": "rules/{global,<p>}",
-      "sources": [
-        {
-          "path": "docs/spec/memory/README.md",
-          "line": 39,
-          "end_line": 40,
-          "label": "rules layer"
-        }
-      ]
-    },
-    {
-      "id": "bank_knowledge",
-      "type": "database",
-      "label": "Tầng knowledge/",
-      "sublabel": "facts bền vững",
-      "stage": 4,
-      "row": 2,
-      "tag": "knowledge/{global,<p>}",
-      "sources": [
-        {
-          "path": "docs/spec/memory/README.md",
-          "line": 46,
-          "end_line": 48,
-          "label": "knowledge layer"
-        }
-      ]
-    },
-    {
-      "id": "bank_cache",
-      "type": "database",
-      "label": ".cache/bank.db",
-      "sublabel": "INDEX ≤120L & SQLite",
-      "stage": 4,
-      "row": 4,
-      "tag": ".cache/bank.db",
-      "sources": [
-        {
-          "path": "docs/map.md",
-          "line": 42,
-          "end_line": 43,
-          "label": "cache sqlite db"
-        }
-      ]
     }
   ],
   "flows": [
@@ -292,198 +341,201 @@
       "id": "f_hook_stub",
       "from": "hook_end",
       "to": "cli_log_stub",
-      "label": "kích hoạt stub",
-      "classification": "hook trigger",
+      "label": "SessionEnd",
       "variant": "default"
     },
     {
       "id": "f_stub_work",
       "from": "cli_log_stub",
       "to": "bank_work",
-      "label": "ghi pointer stub",
-      "classification": "signals + errors",
+      "label": "stub",
       "variant": "emphasis"
-    },
-    {
-      "id": "f_agent_log",
-      "from": "skill_log",
-      "to": "bank_work",
-      "label": "ghi session log",
-      "classification": "5 đề mục",
-      "variant": "emphasis"
-    },
-    {
-      "id": "f_log_close",
-      "from": "skill_log",
-      "to": "cli_log_stub",
-      "label": "log-close stamp",
-      "classification": "closed: ISO",
-      "variant": "default"
     },
     {
       "id": "f_prep_filter",
       "from": "bank_work",
       "to": "cli_curate_prep",
-      "label": "đọc & lọc fresh",
-      "classification": "bỏ qua fresh <45p",
+      "label": "lọc fresh",
       "variant": "default"
     },
     {
       "id": "f_prep_yield",
       "from": "cli_curate_prep",
       "to": "skill_curate",
-      "label": "trả logs/stubs",
-      "classification": "kept candidate lines",
+      "label": "units",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f_write_know",
+      "from": "curate_roles",
+      "to": "bank_knowledge",
+      "label": "note",
       "variant": "emphasis"
     },
     {
       "id": "f_propose_diff",
-      "from": "skill_curate",
+      "from": "curate_roles",
       "to": "user_gate",
-      "label": "đề xuất đổi rule",
-      "classification": "diff markdown",
+      "label": "draft",
       "variant": "security"
     },
     {
-      "id": "f_user_verdict",
+      "id": "f_verdict_rules",
       "from": "user_gate",
       "to": "bank_rules",
-      "label": "duyệt y/n/e",
-      "classification": "phê duyệt ghi rules",
+      "label": "rule",
+      "variant": "security",
+      "labelDy": -30
+    },
+    {
+      "id": "f_verdict_skills",
+      "from": "user_gate",
+      "to": "bank_skills",
+      "label": "skill",
       "variant": "security"
     },
     {
-      "id": "f_write_know",
-      "from": "skill_curate",
-      "to": "bank_knowledge",
-      "label": "curate-writer ghi notes",
-      "classification": "new | updated | skip",
-      "variant": "emphasis"
-    },
-    {
-      "id": "f_curate_check",
-      "from": "skill_curate",
-      "to": "cli_check_sync",
-      "label": "chạy check/sync",
-      "classification": "budget & secrets",
+      "id": "f_user_ledger",
+      "from": "user_gate",
+      "to": "bank_ledger",
+      "label": "decl",
       "variant": "security"
-    },
-    {
-      "id": "f_clean_logs",
-      "from": "cli_check_sync",
-      "to": "bank_work",
-      "label": "stamp curated: <run-id>",
-      "classification": "không bao giờ xóa log",
-      "variant": "emphasis"
-    },
-    {
-      "id": "f_check_rules",
-      "from": "cli_check_sync",
-      "to": "bank_rules",
-      "label": "warn budget >100 dòng",
-      "classification": "RULES_MAX=100 chỉ warn",
-      "variant": "security"
-    },
-    {
-      "id": "f_hook_start",
-      "from": "hook_start",
-      "to": "cli_context",
-      "label": "kích hoạt hook",
-      "classification": "SessionStart hook",
-      "variant": "default"
     },
     {
       "id": "f_ctx_rules",
       "from": "bank_rules",
       "to": "cli_context",
-      "label": "đọc rules scope",
-      "classification": "global + project",
+      "label": "rules",
       "variant": "default"
     },
     {
-      "id": "f_ctx_index",
+      "id": "f_ctx_know",
       "from": "bank_knowledge",
       "to": "cli_context",
-      "label": "INDEX ≤120L",
-      "classification": "sụp thư mục nếu vượt",
+      "label": "INDEX",
+      "variant": "default"
+    },
+    {
+      "id": "f_ctx_skills",
+      "from": "bank_skills",
+      "to": "cli_context",
+      "label": "skills",
       "variant": "default"
     },
     {
       "id": "f_ctx_inject",
       "from": "cli_context",
       "to": "session_agent",
-      "label": "bơm context (10k)",
-      "classification": "cap OUT_MAX=10000",
+      "label": "inject",
       "variant": "emphasis"
     },
     {
       "id": "f_search_query",
       "from": "session_agent",
       "to": "cli_search",
-      "label": "tra cứu search",
-      "classification": "bank search <terms>",
+      "label": "search",
       "variant": "default"
     },
     {
       "id": "f_search_cache",
       "from": "cli_search",
       "to": "bank_cache",
-      "label": "FTS5 & vector",
-      "classification": "truy vấn SQLite",
+      "label": "FTS+vec",
       "variant": "emphasis"
     },
     {
-      "id": "f_sync_hash",
+      "id": "f_know_cache",
       "from": "bank_knowledge",
-      "to": "cli_search",
-      "label": "đồng bộ sha1",
-      "classification": "bỏ qua invalid_at",
-      "variant": "dashed"
+      "to": "bank_cache",
+      "label": "index",
+      "variant": "default"
     },
     {
       "id": "f_direct_fact",
       "from": "session_agent",
       "to": "bank_knowledge",
-      "label": "ghi fact bền vững",
-      "classification": "bỏ qua /curate",
+      "label": "ghi fact",
       "variant": "default"
+    },
+    {
+      "id": "f_invalid_know",
+      "from": "note_invalid",
+      "to": "bank_knowledge",
+      "label": "invalid_at",
+      "variant": "security"
+    },
+    {
+      "id": "f_agent_log",
+      "from": "skill_log",
+      "to": "bank_work",
+      "label": "ghi log",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f_curate_roles",
+      "from": "skill_curate",
+      "to": "curate_roles",
+      "label": "validate+inputs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f_hook_start",
+      "from": "hook_start",
+      "to": "cli_context",
+      "label": "SessionStart",
+      "variant": "default"
+    },
+    {
+      "id": "f_ctx_work",
+      "from": "bank_work",
+      "to": "cli_context",
+      "label": "works",
+      "variant": "default"
+    },
+    {
+      "id": "f_ledger_slice",
+      "from": "bank_ledger",
+      "to": "curate_roles",
+      "label": "slice",
+      "variant": "dashed"
     }
   ],
   "cards": [
     {
       "dot": "rose",
-      "title": "Tín hiệu Ma sát & Lọc Bỏ Stub Tự động",
+      "title": "Tín hiệu Ma sát, Stub & Sweep",
       "items": [
-        "bin/stub.mjs:24,155-156 & docs/adr/0035: Session không ghi /log để lại pointer stub mang CHỈ text lỗi công cụ (ERROR_AT=1, 160 chars) và assistant final excerpt",
-        "bin/curate-prep.mjs:10-101 & bin/logs.mjs:8-9: curate prep bỏ qua log fresh (LOG_FRESH=45m, TRANSCRIPT_FRESH=1h, CLOSED_TOLERANCE=5s)",
-        "bin/curate-prep.mjs:60,72: prep chỉ gạch noise stub vào danh sách noise để commit stamp; không file nào trong bank bị xóa"
+        "bin/feature/log-stub.mjs:30 & docs/adr/0035: stub ghi signals: chỉ khi có lỗi công cụ (ERROR_AT=1); outage, denial, interrupt, Bash exit 1 không tính",
+        "bin/entity/log-list.mjs:13-15: curate prep bỏ qua log fresh (LOG_FRESH=45m, TRANSCRIPT_FRESH=1h, CLOSED_TOLERANCE=5s)",
+        "bin/feature/log-sweep.mjs:22: log-sweep --bg (SessionStart) viết stub cho session chưa chạy SessionEnd: 7 ngày, tối đa 20 session mỗi lần, nguồn Claude Code và pi; không file nào bị xóa"
       ]
     },
     {
       "dot": "amber",
-      "title": "Giới hạn Ngân sách Cứng & Cơ chế Sụp đổ INDEX",
+      "title": "Giới hạn Ngân sách & Sụp đổ INDEX",
       "items": [
-        "bin/paths.mjs:9 & bin/context.mjs:11-12: OUT_MAX=10000 ký tự là cap cứng mỗi lệnh hook (cap() tại bin/paths.mjs:45); RULES_MAX=100 (bin/check.mjs:14) và INDEX_MAX=120 chỉ là warn",
-        "bin/context.mjs:87: Khi toàn bộ ghi chú vượt 120 dòng, INDEX tự sụp đổ gộp theo thư mục phạm vi (- knowledge/<scope>: N notes (...))",
-        "bin/context.mjs:12,36: Thân task đã claim tại session start bị cắt gọn ở 20 dòng (ITEM_WARN=20) kèm thông báo '… (rest in the file)'"
+        "bin/infra/roots.mjs:7 & bin/infra/fs.mjs:23: OUT_MAX=10000 ký tự là cap mỗi lệnh hook (cap()); context rules --global (opencode, pi) không cap",
+        "bin/feature/context.mjs:16-17: INDEX_MAX=120, SKILLS_MAX=40, RULES_WARN=10000 ký tự, CONTEXT_WARN (rules+index+skills) chỉ là warn; ITEM_WARN=20 cắt thân task đã claim",
+        "bin/feature/context.mjs:79: khi INDEX vượt 120 dòng, gộp theo scope (- knowledge/<scope>: N notes (...))"
       ]
     },
     {
       "dot": "violet",
-      "title": "Cổng Duyệt Tương tác & Phân nhánh Ghi Bền vững",
+      "title": "Curate: Writer/Drafter, Cổng Duyệt & Ledger",
       "items": [
-        "docs/spec/memory/curator.md:90-96: Đổi rules mặc định qua cổng duyệt /curate (y / n / e); user vẫn có thể ra lệnh sửa rules/ trực tiếp trong session (protocol/protocol.md:51)",
-        "protocol/protocol.md:20: Agent trong session có thể ghi fact bền vững trực tiếp vào knowledge/ (bỏ qua curate) khi đủ frontmatter source",
-        "agent-skills/curate/SKILL.md:73-74: Curator stamp curated: <run-id> lên log/stub (không bao giờ xóa), chạy bank check chỉ để cảnh báo, tạo 1 commit rồi bank sync"
+        "docs/spec/memory/curator.md:34-35: curate-writer (1 session/run) ghi notes + manifest; curate-drafter chọn rule, learned skill hoặc skip cho từng nhóm lesson; chạy song song, verify chặn false receipt",
+        "agent-skills/curate/SKILL.md:27-90: user duyệt y/n/e từng draft; apply --yes ghi rules/skills; draft bị n cần lý do user (--decline-reasons) và được ghi vào curate/decisions.jsonl",
+        "bin/entity/ledger.mjs:137: ledger decisions.jsonl (layer rule|note|skill) cắt thành slice cho drafter/writer lần sau; curate commit stamp curated: <run-id> (không xóa log), check chỉ warn, 1 commit rồi bank sync"
       ]
     },
     {
       "dot": "cyan",
-      "title": "Cơ chế Staleness & Chỉ mục Phái sinh Rebuildable",
+      "title": "Invalid, Ghi tay & Chỉ mục Rebuildable",
       "items": [
-        "bin/context.mjs:80 & bin/search.mjs:144: Ghi chú lỗi thời không bao giờ bị xóa; chúng nhận invalid_at và tự động biến mất khỏi INDEX lẫn SQLite search",
-        "protocol/log.md:28 & protocol/protocol.md:55: Dòng CORRECTS knowledge/<p>/<note>.md từ log session ghi nhận sửa đổi cho /curate tổng hợp; không có code path tự động sửa",
-        "bin/check.mjs:146-147: check bỏ qua path linting cho note đã có invalid_at (PR #185); .cache/bank.db hoàn toàn phái sinh, rebuild bất kỳ lúc nào"
+        "bin/entity/note.mjs:13: isInvalid() = có invalid_at; note invalid vẫn nằm trên đĩa nhưng bị bỏ khỏi INDEX và search; chỉ xóa file khi user ra lệnh",
+        "protocol/protocol.md (Knowledge): session agent tự ghi note khi đã kiểm chứng một fact, hoặc ghi rule/skill theo lệnh user, không qua /curate",
+        "bin/feature/search.mjs:260: search hybrid FTS5 BM25 + ollama embeddings qua rrf() (ADR 0036); .cache/bank.db rebuild bất kỳ lúc nào",
+        "bin/feature/skills-sync.mjs:12: SessionStart link skills/global vào skills dir; skills/<project> chỉ liệt kê bằng context skills"
       ]
     }
   ]

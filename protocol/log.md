@@ -17,11 +17,12 @@
 
 ## Failures
 
-- Each cites evidence: cmd+output, file:line, or user quote with date.
+- Each ends `(source: <file:line | commit <sha> | user <date> "<quote>">)`: curate accepts only these as a recorded miss. A command output alone is not one: cite the file:line or commit that fixed it.
 
 ## Lessons
 
 - `- (user <YYYY-MM-DD> "<quote>"|self, <scope>) <lesson>`, scope per the glossary's Scope entry. List every user correction, pushback and interrupt-then-redirect; lessons are candidates for /curate.
+- Write a `self` lesson only when a Failures line of the same log records its miss; a tool or environment fact goes to `Facts:`; omit a lesson a rule or skill already holds.
 
 ## Facts
 
@@ -29,4 +30,4 @@
 
 ## Open
 
-- Work left undone, anything waiting on the user, unresolved critic points; an item already in the backlog is one pointer line `(backlog <id>)`, never restated; decisions and closures belong in `Done:`, not here.
+- Work left undone, anything waiting on the user, unresolved reviewer or thinker points; an item already in the backlog is one pointer line `(backlog <id>)`, never restated; decisions and closures belong in `Done:`, not here.

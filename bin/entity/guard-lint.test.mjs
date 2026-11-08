@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EVENTS, EFFECTS, CLIS } from './guard.mjs';
-import { guardProblems, effectPath } from './guard-lint.mjs';
+import * as lint from './guard-lint.mjs';
+import { guardProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
 const R = 'guards/global/no-force-push';
-const ok = (o = {}) => ({ id: 'no-force-push', behaviour: 'no force push', fact: 'push command', parent: 'bug', source: 'user order', created: today(), event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force', ...o });
+const ok = (o = {}) => ({ id: 'no-force-push', behaviour: 'no force push', fact: 'push command', source: 'user order', created: today(), event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force', ...o });
 const P = (fm, body = 'Do not force push.\n', hasCheck = false) => guardProblems(R, fm, body, hasCheck);
 const noMatch = o => { const fm = ok(o); delete fm['match-command']; return fm; };
 
@@ -18,8 +18,8 @@ test('guardProblems: no frontmatter is one problem and nothing else', () => {
 });
 
 test('guardProblems: each missing field is named in table order', () => {
-  const fields = ['id', 'behaviour', 'fact', 'parent', 'source', 'created', 'event', 'effect'];
-  assert.deepEqual(P({}).bad.slice(0, 8), fields.map(f => `${R}: missing frontmatter field '${f}'`));
+  const fields = ['id', 'behaviour', 'fact', 'source', 'created', 'event', 'effect'];
+  assert.deepEqual(P({}).bad.slice(0, 7), fields.map(f => `${R}: missing frontmatter field '${f}'`));
 });
 
 test('guardProblems: id must equal the folder name, be a slug and fit the length cap', () => {
@@ -36,22 +36,19 @@ test('guardProblems: created must be YYYY-MM-DD', () => {
   }
 });
 
-test('guardProblems: unknown event, effect and cli values are named', () => {
+test('guardProblems: unknown event and effect values are named', () => {
   assert.deepEqual(P(ok({ event: 'startup' })).bad, [`${R}: unknown event 'startup'`]);
   assert.deepEqual(P(ok({ effect: 'explode' })).bad, [`${R}: unknown effect 'explode'`]);
-  assert.deepEqual(P(ok({ cli: 'vim' })).bad, [`${R}: unknown cli 'vim'`]);
 });
 
-test('guardProblems: empty event, effect or cli list is a problem', () => {
+test('guardProblems: empty event or effect list is a problem', () => {
   assert.deepEqual(P(ok({ event: [] })).bad, [`${R}: event list is empty`]);
   assert.deepEqual(P(ok({ effect: [] })).bad, [`${R}: effect list is empty`]);
-  assert.deepEqual(P(ok({ cli: [] })).bad, [`${R}: cli list is empty`]);
 });
 
 test('guardProblems: event and effect lists are accepted', () => {
-  const r = P(ok({ event: ['before-tool', 'after-tool'], effect: ['block'] }), 'x\n', true);
+  const r = P(ok({ event: ['before-tool'], effect: ['block'] }), 'x\n', true);
   assert.deepEqual(r.bad, []);
-  assert.ok(r.warn.includes(`${R}: after-tool block arrives after the action, cannot prevent it (claude)`));
 });
 
 test('guardProblems: neither match nor check.mjs is rejected, either one alone passes', () => {
@@ -71,56 +68,38 @@ test('guardProblems: a key starting match that is not a match key is rejected', 
   assert.deepEqual(P(ok({ 'match-foo': 'x' })).bad, [`${R}: unknown match key 'match-foo'`]);
 });
 
-test('guardProblems: fix without command is rejected', () => {
-  const fix = o => ok({ effect: 'fix', event: 'after-tool', cli: ['claude'], 'match-path': 'src/**', ...o });
-  assert.deepEqual(P(fix()).bad, [`${R}: fix needs a command`]);
-  assert.deepEqual(P(fix({ command: 'npm run fmt' })).bad, []);
-});
-
-test('guardProblems: pair with no path on any targeted CLI is bad', () => {
-  const r = P(ok({ event: 'turn-end', effect: 'continue', cli: ['opencode'] }));
-  assert.deepEqual(r.bad, [`${R}: turn-end continue has no path on any targeted CLI (opencode)`]);
-  assert.deepEqual(r.warn, []);
-});
-
-test('guardProblems: pair that only some targeted CLIs lack is a warn per CLI', () => {
-  const r = P(ok({ event: 'turn-end', effect: 'continue' }));
+test('guardProblems: a leftover cli key is a warning, not an error', () => {
+  const r = P(ok({ cli: 'claude' }));
   assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.warn, [`${R}: turn-end continue has no path on opencode; the guard does not run there`]);
+  assert.deepEqual(r.warn, [`${R}: cli is ignored: one declaration runs on every CLI`]);
 });
 
-test('guardProblems: opencode after-tool replace warns it has no path; opencode before-tool block does not', () => {
-  const r = P(ok({ event: 'after-tool', effect: 'replace' }));
-  assert.deepEqual(r.bad, []);
-  assert.ok(r.warn.includes(`${R}: after-tool replace has no path on opencode; the guard does not run there`), r.warn.join('\n'));
-  assert.deepEqual(P(ok({ cli: ['opencode'] })), { bad: [], warn: [] });
-  assert.deepEqual(P(ok({ event: 'after-tool', effect: 'replace', cli: ['opencode'] })).bad, [`${R}: after-tool replace has no path on any targeted CLI (opencode)`]);
+test('guardProblems: ask, rewrite, snapshot, fix, continue and replace are unknown effects', () => {
+  for (const effect of ['ask', 'rewrite', 'snapshot', 'fix', 'continue', 'replace'])
+    assert.deepEqual(P(ok({ effect })).bad, [`${R}: unknown effect '${effect}'`]);
 });
 
-test('guardProblems: before-tool inject warns it arrives after the action', () => {
-  const r = P(ok({ effect: 'inject' }));
-  assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.warn, [
-    `${R}: before-tool inject arrives after the action, cannot prevent it (claude)`,
-    `${R}: before-tool inject has no path on opencode; the guard does not run there`,
-    `${R}: before-tool inject has no path on pi; the guard does not run there`,
-  ]);
+test('guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject, subagent-start block)', () => {
+  for (const [event, effect] of [['before-tool', 'inject'], ['after-tool', 'block'], ['pre-compact', 'inject'], ['subagent-start', 'block']])
+    assert.deepEqual(P(ok({ event, effect })).bad, [`${R}: ${event} ${effect} is not a routed cell`]);
 });
 
-test('guardProblems: after-tool block warns it arrives after the action', () => {
-  const r = P(ok({ event: 'after-tool', cli: ['claude'] }));
-  assert.deepEqual(r, { bad: [], warn: [`${R}: after-tool block arrives after the action, cannot prevent it (claude)`] });
+test('guardProblems: every routed CELLS pair is accepted with no warn', () => {
+  for (const [event, effect] of [['prompt-submit', 'block'], ['prompt-submit', 'inject'], ['before-tool', 'block'], ['after-tool', 'inject'], ['subagent-start', 'inject']])
+    assert.deepEqual(P(ok({ event, effect })), { bad: [], warn: [] });
 });
 
-test('guardProblems: ask warns that it may not reach a user headless', () => {
-  const r = P(ok({ effect: 'ask' }));
-  assert.deepEqual(r, { bad: [], warn: [`${R}: ask may not reach a user in headless runs or bypass mode`] });
+test('guardProblems: more than one effect is bad even when each pair is a cell', () => {
+  assert.deepEqual(P(ok({ event: 'prompt-submit', effect: ['block', 'inject'] })).bad, [`${R}: more than one effect (block, inject); a guard has exactly one`]);
 });
 
-test('guardProblems: rewrite or fix without match-path warns may overlap, with match-path it does not', () => {
-  const fix = o => ok({ event: 'after-tool', effect: 'fix', command: 'x', cli: ['claude'], ...o });
-  assert.deepEqual(P(fix()), { bad: [], warn: [`${R}: rewrite or fix without match-path may overlap another rewrite or fix on one file`] });
-  assert.deepEqual(P(fix({ 'match-path': 'src/**/*.ts' })), { bad: [], warn: [] });
+test('guardProblems: body over 2000 chars is bad, 2000 passes', () => {
+  assert.deepEqual(P(ok(), 'x'.repeat(2000)).bad, []);
+  assert.deepEqual(P(ok(), 'x'.repeat(2001)).bad, [`${R}: message body is over 2000 characters`]);
+});
+
+test('guardProblems: parent and false-positive are not read', () => {
+  assert.deepEqual(P(ok({ parent: 'bug', 'false-positive': 'rare' })), { bad: [], warn: [] });
 });
 
 test('guardProblems: empty or blank message is a problem', () => {
@@ -134,75 +113,53 @@ test('guardProblems: message with quotes, newlines and unicode is accepted', () 
 });
 
 test('guardProblems: problem order is stable', () => {
-  const r = P(noMatch({ created: 'x', cli: 'vim' }), '');
+  const r = P(noMatch({ created: 'x' }), '');
   assert.deepEqual(r.bad, [
     `${R}: created 'x' must be YYYY-MM-DD`,
-    `${R}: unknown cli 'vim'`,
     `${R}: neither a match key nor check.mjs`,
     `${R}: message body is empty`,
   ]);
 });
 
-// Independent copy of guards.md Moment by effect: 'effect' is ok, 'effect:late' arrives after the action.
-const TABLE = {
-  claude: {
-    'prompt-submit': 'block inject',
-    'before-tool': 'block ask snapshot relay inject:late',
-    'after-tool': 'inject replace fix relay block:late',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-  // adapters/opencode/bank.js routes only before-tool: block (throw) and ask; no relay channel.
-  opencode: {
-    'prompt-submit': '',
-    'before-tool': 'block ask',
-    'after-tool': '',
-    'turn-end': '',
-    'pre-compact': '',
-  },
-  pi: {
-    'prompt-submit': 'block',
-    'before-tool': 'block ask relay',
-    'after-tool': 'relay',
-    'turn-end': 'continue relay',
-    'pre-compact': 'block',
-  },
-};
 
-test('effectPath: every cell of the table', () => {
-  for (const [cli, moments] of Object.entries(TABLE)) {
-    for (const [event, cell] of Object.entries(moments)) {
-      const want = Object.fromEntries(cell.split(' ').map(e => e.split(':')).map(([n, late]) => [n, late ? 'late' : 'ok']));
-      for (const effect of EFFECTS) {
-        assert.equal(effectPath(event, effect, cli), want[effect] ?? 'none', `${cli} ${event} ${effect}`);
-      }
-    }
-  }
+test('witnessProblem is owned by guard-lint', () => {
+  assert.equal(typeof lint.witnessProblem, 'function');
 });
 
-test('effectPath: claude rewrite is none on every moment', () => {
-  for (const event of EVENTS) assert.equal(effectPath(event, 'rewrite', 'claude'), 'none');
+test('witnessProblem: list witness refuses if any line is CORRECTS', () => {
+  const badList = ['user order: x', 'Lessons: CORRECTS y'];
+  assert.equal(lint.witnessProblem(badList), 'a CORRECTS line is not a witness');
 });
 
-test('effectPath: unknown event, effect or cli is none', () => {
-  const odd = ['x', '', undefined, '__proto__', 'constructor', 'toString'];
-  assert.equal(effectPath('x', 'block', 'claude'), 'none');
-  assert.equal(effectPath('before-tool', 'x', 'claude'), 'none');
-  assert.equal(effectPath('before-tool', 'block', 'vim'), 'none');
-  for (const v of odd) {
-    assert.equal(effectPath(v, 'block', 'claude'), 'none', `event ${v}`);
-    assert.equal(effectPath('before-tool', v, 'claude'), 'none', `effect ${v}`);
-    assert.equal(effectPath('before-tool', 'block', v), 'none', `cli ${v}`);
-  }
+test('witnessProblem: list witness accepts if at least one valid witness and no CORRECTS', () => {
+  const goodList = ['user order: x', 'Lessons: some context note without quote'];
+  assert.equal(lint.witnessProblem(goodList), '');
+  const goodLessons = ['Lessons: "user quote here"', 'context line'];
+  assert.equal(lint.witnessProblem(goodLessons), '');
 });
 
-test('effectPath: every event, effect and cli name returns a known value', () => {
-  const seen = { cli: new Set(), event: new Set() };
-  for (const event of EVENTS) for (const effect of EFFECTS) for (const cli of CLIS) {
-    const v = effectPath(event, effect, cli);
-    assert.ok(['ok', 'late', 'none'].includes(v), `${cli} ${event} ${effect}: ${v}`);
-    if (v === 'ok') { seen.cli.add(cli); seen.event.add(event); }
-  }
-  assert.deepEqual([...seen.cli].sort(), [...CLIS].sort());
-  assert.deepEqual([...seen.event].sort(), [...EVENTS].sort());
+test('witnessProblem: orders and quoted lessons are witnesses, the rest are not', () => {
+  for (const s of ['', 'n/a', 'CORRECTS: "x"', 'Lessons: no quote here', 'Failures: CORRECTS "x"', undefined]) assert.notEqual(lint.witnessProblem(s), '', String(s));
+  for (const s of ['user order', 'User order: "x"', 'Lessons: user said "run tests first"', 'Failures: user: “curly quote”', ['Lessons:', '"q"']]) assert.equal(lint.witnessProblem(s), '', String(s));
+});
+
+test('guard-lint no longer forwards effectPath', () => {
+  assert.equal(lint.effectPath, undefined);
+});
+
+test('guardProblems: a source that is not a witness is bad, a user order passes', () => {
+  assert.deepEqual(P(ok({ source: 'n/a' })).bad, [`${R}: source is not a witness (source must be a user order or a Lessons:/Failures: line with a user quote)`]);
+  assert.deepEqual(P(ok({ source: 'user order' })).bad, []);
+  assert.deepEqual(P(ok({ source: ['CORRECTS: "x"'] })).bad, [`${R}: source is not a witness (a CORRECTS line is not a witness)`]);
+});
+test('guardProblems: a missing source is the field error only, no witness line', () => {
+  const fm = ok(); delete fm.source;
+  assert.deepEqual(P(fm).bad, [`${R}: missing frontmatter field 'source'`]);
+});
+test('guardProblems: pre-compact block warns as unrouted on opencode, exit-safe (no bad)', () => {
+  assert.deepEqual(P(ok({ event: 'pre-compact', effect: 'block' })), { bad: [], warn: [`${R}: pre-compact block is not routed on opencode`] });
+});
+test('guardProblems: a guard on a routed cell has no warn; event list with pre-compact warns once', () => {
+  assert.deepEqual(P(ok({ event: 'prompt-submit', effect: 'block' })).warn, []);
+  assert.deepEqual(P(ok({ event: ['prompt-submit', 'pre-compact'], effect: 'block' })).warn, [`${R}: pre-compact block is not routed on opencode`]);
 });

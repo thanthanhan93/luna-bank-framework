@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7032112c262102730345d39f58c75125dbea4576"
+      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
     }
   },
   "participants": [
@@ -19,12 +19,12 @@
       "id": "harness",
       "type": "backend",
       "label": "CLI Harness",
-      "sublabel": "Claude Code CLI",
+      "sublabel": "Claude Code CLI (hooks.json)",
       "sources": [
         {
           "path": "hooks/hooks.json",
           "line": 1,
-          "end_line": 74,
+          "end_line": 158,
           "label": "hooks config"
         }
       ]
@@ -33,25 +33,25 @@
       "id": "bank_cli",
       "type": "backend",
       "label": "bank CLI",
-      "sublabel": "bin/ modules",
+      "sublabel": "bin/ cmd → feature → entity",
       "sources": [
         {
-          "path": "bin/context.mjs",
-          "line": 18,
-          "end_line": 72,
+          "path": "bin/feature/context.mjs",
+          "line": 118,
+          "end_line": 151,
           "label": "context outputs"
         },
         {
-          "path": "bin/stub.mjs",
-          "line": 29,
-          "end_line": 168,
+          "path": "bin/feature/log-stub.mjs",
+          "line": 34,
+          "end_line": 188,
           "label": "log stub"
         },
         {
-          "path": "bin/guards.mjs",
-          "line": 27,
-          "end_line": 113,
-          "label": "guards"
+          "path": "bin/feature/guard-dispatch.mjs",
+          "line": 106,
+          "end_line": 111,
+          "label": "guard dispatcher"
         }
       ]
     },
@@ -63,7 +63,7 @@
       "sources": [
         {
           "path": "agent-skills/log/SKILL.md",
-          "line": 8,
+          "line": 1,
           "end_line": 19,
           "label": "/log skill"
         }
@@ -84,7 +84,7 @@
         {
           "path": "protocol/protocol.md",
           "line": 1,
-          "end_line": 16,
+          "end_line": 75,
           "label": "protocol"
         }
       ]
@@ -93,17 +93,17 @@
   "segments": [
     {
       "from": 150,
-      "to": 350,
+      "to": 390,
       "label": "Giai đoạn 1: Bắt đầu Session & Chèn Context"
     },
     {
-      "from": 360,
-      "to": 650,
-      "label": "Giai đoạn 2: Thực thi Session, Kiểm soát Guard & Ghi Log"
+      "from": 400,
+      "to": 760,
+      "label": "Giai đoạn 2: Thực thi, Guard & Ghi Log"
     },
     {
-      "from": 660,
-      "to": 790,
+      "from": 770,
+      "to": 900,
       "label": "Giai đoạn 3: Rút gọn Ngữ cảnh & Đóng Session"
     }
   ],
@@ -113,7 +113,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart hook: glossary, protocol, rules, index",
+      "label": "SessionStart: context glossary, protocol, rules, works, index",
       "variant": "emphasis"
     },
     {
@@ -121,14 +121,14 @@
       "from": "bank_cli",
       "to": "bank_fs",
       "y": 210,
-      "label": "Đọc glossary, protocol, rules, INDEX, backlog claim từ Bank",
+      "label": "Đọc glossary, protocol, rules, backlog claim, INDEX, skill project",
       "variant": "default"
     },
     {
       "id": "m4",
       "from": "bank_cli",
       "to": "harness",
-      "y": 290,
+      "y": 250,
       "label": "Trả stdout context (mỗi lệnh cap 10.000 chars)",
       "variant": "return"
     },
@@ -136,23 +136,39 @@
       "id": "m5",
       "from": "harness",
       "to": "agent",
-      "y": 330,
+      "y": 290,
       "label": "Inject stdout context vào system prompt",
       "variant": "return"
+    },
+    {
+      "id": "m5b",
+      "from": "harness",
+      "to": "bank_cli",
+      "y": 340,
+      "label": "SessionStart: skills-sync + log-sweep --bg (detached)",
+      "variant": "default"
+    },
+    {
+      "id": "m5c",
+      "from": "bank_cli",
+      "to": "bank_fs",
+      "y": 380,
+      "label": "Link skills/global; ghi stub cho phiên idle không có SessionEnd",
+      "variant": "default"
     },
     {
       "id": "m6",
       "from": "harness",
       "to": "bank_cli",
-      "y": 380,
-      "label": "UserPromptSubmit hook: context-guard + turn nudge",
+      "y": 430,
+      "label": "UserPromptSubmit: context-check, nudge, guard prompt-submit",
       "variant": "security"
     },
     {
       "id": "m7",
       "from": "agent",
       "to": "harness",
-      "y": 420,
+      "y": 470,
       "label": "Tool call: Bash('git checkout / commit / push')",
       "variant": "default"
     },
@@ -160,15 +176,15 @@
       "id": "m8",
       "from": "harness",
       "to": "bank_cli",
-      "y": 460,
-      "label": "PreToolUse(Bash) hook: git-guard bẫy lệnh git",
+      "y": 510,
+      "label": "PreToolUse(Bash): git-guard, rồi guard run before-tool",
       "variant": "security"
     },
     {
       "id": "m9",
       "from": "bank_cli",
       "to": "worktree",
-      "y": 500,
+      "y": 550,
       "label": "Kiểm tra branch, PR state (gh pr view) & git-dir",
       "variant": "default"
     },
@@ -176,15 +192,31 @@
       "id": "m10",
       "from": "bank_cli",
       "to": "harness",
-      "y": 540,
+      "y": 590,
       "label": "Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)",
+      "variant": "security"
+    },
+    {
+      "id": "m10b",
+      "from": "harness",
+      "to": "bank_cli",
+      "y": 630,
+      "label": "PostToolUse: guard after-tool (vd pull-main)",
+      "variant": "security"
+    },
+    {
+      "id": "m10c",
+      "from": "harness",
+      "to": "bank_cli",
+      "y": 670,
+      "label": "SubagentStart: guard subagent-start",
       "variant": "security"
     },
     {
       "id": "m11",
       "from": "agent",
       "to": "bank_fs",
-      "y": 590,
+      "y": 715,
       "label": "Ghi log 5 heading (Done, Failures, Lessons, Facts, Open)",
       "variant": "emphasis"
     },
@@ -192,32 +224,32 @@
       "id": "m12",
       "from": "harness",
       "to": "bank_cli",
-      "y": 630,
-      "label": "Stop hook: cảnh báo token >= 150k (1 lần/session)",
+      "y": 745,
+      "label": "Stop hook: context-check cảnh báo token >= 150k (1 lần/session)",
       "variant": "security"
     },
     {
       "id": "m13",
       "from": "harness",
       "to": "bank_cli",
-      "y": 680,
-      "label": "PreCompact hook: log-stub + xoá marker guard",
+      "y": 790,
+      "label": "PreCompact: log-stub, context-check, guard pre-compact",
       "variant": "default"
     },
     {
       "id": "m14",
       "from": "harness",
       "to": "bank_cli",
-      "y": 720,
-      "label": "SessionEnd hook: log-stub kết thúc phiên rồi sync --bg",
+      "y": 840,
+      "label": "SessionEnd: log-stub rồi sync --bg (timeout 10s)",
       "variant": "default"
     },
     {
       "id": "m15",
       "from": "bank_cli",
       "to": "bank_fs",
-      "y": 760,
-      "label": "Đóng log (closed:); ghi stub nếu có signals hoặc thiếu log",
+      "y": 880,
+      "label": "Ghi lại stub + closed:, signals nếu có lỗi tool; sync --bg đẩy bank",
       "variant": "return"
     }
   ],
@@ -225,13 +257,13 @@
     {
       "participant": "harness",
       "from": 165,
-      "to": 335,
+      "to": 295,
       "type": "backend"
     },
     {
       "participant": "bank_cli",
       "from": 170,
-      "to": 295,
+      "to": 255,
       "type": "backend"
     },
     {
@@ -241,52 +273,58 @@
       "type": "database"
     },
     {
-      "participant": "worktree",
-      "from": 250,
-      "to": 255,
-      "type": "cloud"
-    },
-    {
       "participant": "agent",
-      "from": 330,
-      "to": 595,
+      "from": 290,
+      "to": 720,
       "type": "frontend"
     },
     {
       "participant": "harness",
-      "from": 375,
-      "to": 545,
+      "from": 335,
+      "to": 345,
       "type": "backend"
     },
     {
       "participant": "bank_cli",
-      "from": 380,
+      "from": 340,
       "to": 385,
       "type": "backend"
     },
     {
-      "participant": "bank_cli",
-      "from": 460,
-      "to": 545,
-      "type": "backend"
-    },
-    {
-      "participant": "worktree",
-      "from": 500,
-      "to": 505,
-      "type": "cloud"
-    },
-    {
       "participant": "bank_fs",
-      "from": 590,
-      "to": 595,
+      "from": 380,
+      "to": 385,
       "type": "database"
     },
     {
       "participant": "harness",
-      "from": 625,
-      "to": 635,
+      "from": 425,
+      "to": 435,
       "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 430,
+      "to": 435,
+      "type": "backend"
+    },
+    {
+      "participant": "harness",
+      "from": 465,
+      "to": 675,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 510,
+      "to": 595,
+      "type": "backend"
+    },
+    {
+      "participant": "worktree",
+      "from": 550,
+      "to": 555,
+      "type": "cloud"
     },
     {
       "participant": "bank_cli",
@@ -295,27 +333,57 @@
       "type": "backend"
     },
     {
-      "participant": "harness",
-      "from": 675,
-      "to": 725,
-      "type": "backend"
-    },
-    {
       "participant": "bank_cli",
-      "from": 680,
-      "to": 685,
-      "type": "backend"
-    },
-    {
-      "participant": "bank_cli",
-      "from": 720,
-      "to": 765,
+      "from": 670,
+      "to": 675,
       "type": "backend"
     },
     {
       "participant": "bank_fs",
-      "from": 760,
-      "to": 765,
+      "from": 715,
+      "to": 720,
+      "type": "database"
+    },
+    {
+      "participant": "harness",
+      "from": 740,
+      "to": 750,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 745,
+      "to": 750,
+      "type": "backend"
+    },
+    {
+      "participant": "harness",
+      "from": 785,
+      "to": 795,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 790,
+      "to": 795,
+      "type": "backend"
+    },
+    {
+      "participant": "harness",
+      "from": 835,
+      "to": 845,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 840,
+      "to": 885,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_fs",
+      "from": 880,
+      "to": 885,
       "type": "database"
     }
   ],
@@ -324,29 +392,32 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
       "items": [
-        "protocol/log.md:10 & agent-skills/log/SKILL.md:8-21: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file",
-        "bin/stub.mjs:29,155-156 & docs/adr/0035-session-error-signals.md: Nếu agent quên /log, stub tự động lưu signals cơ học (chỉ tool error text, ERROR_AT=1, 160 chars) & assistant final excerpt",
-        "bin/stub.mjs:9-22: Seam nguồn session — stub-claude, stub-opencode, stub-pi cung cấp records chuẩn hoá; stubRun chọn source đầu tiên khớp applies()",
-        "Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; thông tin ngữ cảnh đầy đủ phụ thuộc hoàn toàn vào ý thức của agent"
+        "protocol/log.md & agent-skills/log/SKILL.md: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file",
+        "bin/feature/log-stub.mjs:30 & docs/adr/0035-session-error-signals.md: stub luôn được ghi lại ở SessionEnd; signals cơ học chỉ gồm tool error text (ERROR_AT = 1, 160 chars), không có assistant text",
+        "bin/feature/log-sweep.mjs: phiên bị kill (không có SessionEnd) được log-sweep --bg bù ở SessionStart tiếp theo: idle >= 60 phút, 7 ngày gần nhất, tối đa 20 phiên/lần; opencode chưa được sweep",
+        "bin/feature/log-stub.mjs:26: Seam nguồn session SOURCES (pi, claude, opencode) cung cấp records chuẩn hoá; source đầu tiên khớp applies() được chọn",
+        "Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; thông tin ngữ cảnh đầy đủ phụ thuộc vào ý thức của agent"
       ]
     },
     {
       "dot": "amber",
-      "title": "Điểm căng thẳng: Thiếu Đồng bộ Guard giữa các Adapter",
+      "title": "Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter",
       "items": [
-        "hooks/hooks.json:92-102: git-guard gắn hook PreToolUse cho Bash; opencode chặn bash qua tool.execute.before (deny thành throw)",
-        "adapters/pi/bank.ts:131-142: pi chặn bash qua sự kiện tool_call — deny của git-guard thành block",
-        "bin/guards.mjs:55-113: Regex bẫy git checkout/switch/push/worktree add; chặn checkout nhánh khác ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext",
-        "Hạn chế: Regex có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ"
+        "hooks/hooks.json: PreToolUse chạy git-guard (matcher Bash) rồi guard run before-tool; opencode chặn qua tool.execute.before (deny thành throw); pi qua tool_call (deny thành block)",
+        "bin/feature/git-guard.mjs: chặn git checkout/switch ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext",
+        "Guard engine (docs/spec/memory/guards.md): 5 moment prompt-submit, before-tool, after-tool, pre-compact, subagent-start; bảng CELLS chỉ cho cặp (moment, effect) hợp lệ; fail open, ghi signal",
+        "Giới hạn đã ghi: opencode không route pre-compact block; pi không route subagent-start; subagent-start trên opencode chạy ở lần context đầu của child session",
+        "Hạn chế: Regex git-guard có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 150k",
       "items": [
-        "bin/guards.mjs:9: CTX_WARN = 150000; context-guard chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear; pi mirror ngưỡng tại adapters/pi/bank.ts:62",
-        "bin/guards.mjs:43-52: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens; dòng JSON đầu bị cắt giữa chừng được bỏ qua (skip parse)",
-        "Hành vi: Agent nhận được thông báo nhắc nhở ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM"
+        "bin/feature/context-check.mjs:9: CTX_WARN = 150000; context-check chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear; pi đọc token từ ctx.getContextUsage() tại agent_settled",
+        "bin/feature/context-check.mjs:9,49: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens",
+        "turnNudge (context-check.mjs:12): mỗi 10 lượt user, nếu chưa có log mới, nhắc ghi log; chỉ chạy trên Claude Code (khoảng trống adapter đã ghi)",
+        "Hành vi: Agent nhận nhắc ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM"
       ]
     }
   ]

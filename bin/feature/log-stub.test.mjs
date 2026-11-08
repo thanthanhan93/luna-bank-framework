@@ -250,7 +250,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.doesNotMatch(read(), /signals:/); rmSync(join(dir, ls()[0]));
 
   // (b) repeated commands, 3 interrupts, 180s wait, outages, denials, zero tool errors -> no signals, stub removed; denied: and post-interrupt user: stay
-  const outageMsg = 'tier-3 is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
+  const outageMsg = 'role-fast is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait a moment and then try this action again.';
   const denyMsg = 'Permission for this action was denied by the Claude Code auto mode classifier.';
   const userT = (text, sec) => JSON.stringify({ type: 'user', timestamp: `2026-01-01T00:00:${String(sec).padStart(2, '0')}Z`, message: { content: [{ type: 'text', text }] } });
   const noisy = [
@@ -447,41 +447,32 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
 });
 
-// backlog: line - the item claimed by the session branch (the .claim file holds the branch name)
-test('log-stub: backlog line from the item the session branch claims, title and Intent, one line', () => {
+// item: line - the item claimed by the session branch (the .claim file holds the branch name)
+test('log-stub: item line is `item: <id>` of the item the session branch claims', () => {
   const bank = tmp(), repo = mkrepo('pbl', 'feat-claimed'), dir = join(bank, 'work/pbl/log');
-  put(bank, 'work/pbl/backlog/feat-x.md', '---\ncreated: 2026-11-01\n---\n# Make X work\nIntent: X works end to end\nTodo:\n- [ ] a\n');
-  put(bank, 'work/pbl/backlog/feat-x.claim', 'feat-claimed\n');
+  put(bank, 'work/pbl/backlog/make-x.md', '---\ncreated: 2026-11-01\n---\n# Make X work\nIntent: X works end to end\nTodo:\n- [ ] a\n');
+  put(bank, 'work/pbl/backlog/make-x.claim', 'feat-claimed\n');
   deadRun(bank, tmp(), { cwd: repo }, turn());
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /^branch: feat-claimed\nbacklog: Make X work - X works end to end\n/m);
-  assert.equal(t.match(/^backlog:/gm).length, 1);
+  assert.match(t, /^branch: feat-claimed\nitem: make-x\n/m);
+  assert.doesNotMatch(t, /^backlog:/m);
 });
 
-test('log-stub: no backlog line when the branch holds no claim', () => {
+test('log-stub: no item line when the branch holds no claim', () => {
   const bank = tmp(), repo = mkrepo('pbl2', 'feat-other'), dir = join(bank, 'work/pbl2/log');
   put(bank, 'work/pbl2/backlog/feat-x.md', '# Make X work\nIntent: X works\n');
   put(bank, 'work/pbl2/backlog/feat-x.claim', 'feat-claimed\n');
   deadRun(bank, tmp(), { cwd: repo }, turn());
-  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^backlog:/m);
+  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^item:/m);
 });
 
-test('log-stub: backlog intent over 300 chars is cut with an ellipsis, still one line', () => {
-  const bank = tmp(), repo = mkrepo('pbl3', 'feat-long'), dir = join(bank, 'work/pbl3/log');
-  put(bank, 'work/pbl3/backlog/feat-long.md', `# Long one\nIntent: ${'word '.repeat(100)}\nTodo:\n`);
-  put(bank, 'work/pbl3/backlog/feat-long.claim', 'feat-long\n');
-  deadRun(bank, tmp(), { cwd: repo }, turn());
-  const l = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8').match(/^backlog: Long one - (.*)$/m)[1];
-  assert.equal(l.length, 300); assert.ok(l.endsWith('…'));
-});
-
-test('log-stub: a session with no known branch (dead cwd, HEAD) gets no backlog line', () => {
+test('log-stub: a session with no known branch (dead cwd, HEAD) gets no item line', () => {
   const bank = tmp(), repo = mkrepo('pbl4'), dir = join(bank, 'work/pbl4/log');
   put(bank, 'work/pbl4/backlog/feat-q.md', '# Q\nIntent: q\n');
   put(bank, 'work/pbl4/backlog/feat-q.claim', '?\n'); // a '?' claim must not match the '?' branch placeholder
   deadRun(bank, tmp(), { cwd: join(repo, '.worktrees/gone') }, turn({ gitBranch: 'HEAD' }));
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^backlog:/m);
+  assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^item:/m);
 });
 
 test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does not', () => {

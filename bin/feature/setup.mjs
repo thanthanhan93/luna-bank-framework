@@ -1,18 +1,25 @@
-// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
+// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bank.mjs (hook startup cost).
-import { existsSync, mkdirSync, lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
-import { dirs } from '../infra/fs.mjs';
+import { underDir } from '../infra/fs.mjs';
+import { git } from '../infra/git.mjs';
 import { rulesDir } from '../entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, skillsHome } from '../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 import { LAYERS, WORK_DIR } from '../entity/layers.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
 const say = (st, p, t = '') => console.log(`${st} ${p}${t ? ' -> ' + t : ''}`);
+
+// Dangling symlink whose target lies under the framework skills dir: a link of an older layout, safe to replace.
+function staleFrameworkLink(path, st) {
+  if (!st.isSymbolicLink() || existsSync(path)) return false;
+  try { return underDir(resolve(dirname(path), readlinkSync(path)), FRAMEWORK_SKILLS_DIR); } catch { return false; }
+}
 
 function link(path, target, isDir = false) {
   let st = null;
@@ -21,6 +28,12 @@ function link(path, target, isDir = false) {
     let same = false;
     try { same = st.isSymbolicLink() && realpathSync(path) === realpathSync(target); } catch {}
     if (same) return say('ok', path, target);
+    if (staleFrameworkLink(path, st)) {
+      if (DRY) return say('would relink', path, target);
+      unlinkSync(path);
+      symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
+      return say('relinked', path, target);
+    }
     conflicts++; return say('conflict', path, target);
   }
   if (DRY) return say('would create', path, target);
@@ -45,11 +58,15 @@ link(join(HOME, '.local', 'bin', 'bank'), join(ROOT, 'bin', 'bank.mjs'));
 const lb = join(HOME, '.local', 'bin');
 if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 // 4 skills, curate agents; 5 rules
-for (const s of dirs(FRAMEWORK_SKILLS_DIR)) link(join(skillsHome(), s), join(FRAMEWORK_SKILLS_DIR, s), true);
-const agentDirs = ['curate'].map(d => join(FRAMEWORK_SKILLS_DIR, d, 'agents')).filter(d => existsSync(d));
+const skills = new Map();
+for (const [n, d] of frameworkSkills()) {
+  if (skills.has(n)) { conflicts++; say('conflict', n, `${skills.get(n)} and ${d}: two framework skills share a name`); } else skills.set(n, d);
+}
+if (conflicts) process.exit(1);
+for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
+const agentDirs = [skills.get('curate')].filter(Boolean).map(d => join(d, 'agents')).filter(d => existsSync(d));
 const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
 for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
-link(join(HOME, '.claude', 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
 link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
 // 6 plugin
 const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
@@ -68,15 +85,17 @@ else runClaude(cmds);
 const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  link(join(oc, 'agents', 'critic.md'), join(ROOT, 'agents', 'critic.md'));
-  link(join(oc, 'agents', 'implementer.md'), join(ROOT, 'agents', 'implementer.md'));
+  for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
-  link(join(oc, 'commands', 'handoff.md'), join(FRAMEWORK_SKILLS_DIR, 'handoff', 'SKILL.md'));
-  link(join(oc, 'commands', 'log.md'), join(FRAMEWORK_SKILLS_DIR, 'log', 'SKILL.md'));
-  link(join(oc, 'commands', 'overview.md'), join(FRAMEWORK_SKILLS_DIR, 'overview', 'SKILL.md'));
+  link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
+  link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
+  link(join(oc, 'commands', 'overview.md'), join(skills.get('overview'), 'SKILL.md'));
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
-// 9 check
+// 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
+const gp = process.env.BANK_GIT_HOOKS_DIR || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
+if (gp) for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+// 10 check
 const bad = existsSync(BANK) ? check() : 0;
 process.exit(conflicts || bad ? 1 : 0);

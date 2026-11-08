@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkput, mkrepo, mergeFixture, g } from '../../bin/testkit.mjs';
+import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { UNROUTED } from '../../bin/entity/guard.mjs';
 
 const t = () => tmp('bank-oc-');
 // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -125,9 +126,9 @@ test('no bank: three turns inject nothing (no NO_BANK text); with a bank all thr
   } finally { process.env.MEMORY_BANK = prev; }
 });
 
-test('no read hook: the only tool hooks are the git-guard on execute.before and pull-main on execute.after, so reading a file triggers no context call', async () => {
+test('no read hook: the only tool hooks are execute.before and execute.after, so reading a file triggers no context call', async () => {
   const p = await load();
-  assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context']);
+  assert.deepEqual(Object.keys(p.hooks).sort(), ['compaction', 'context', 'prompt']);
   assert.deepEqual(p.toolHooks, ['execute.before', 'execute.after']);
   assert.deepEqual(Object.keys(p.perms), ['evaluate']);
 });
@@ -332,18 +333,22 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 
 // Guard engine, before-tool moment (task 15). Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
 // NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet (task 24's live run dumps them with BANK_DUMP_EVENTS), so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
-// NOT ROUTED on opencode (no verified payload or reply channel, no recorded fixture; docs/spec/memory/guards.md "Verify live"): session.hook('prompt') (block UNVERIFIED),
-// tool.hook('execute.after') (fix UNVERIFIED), session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
+// Routed: prompt-submit (block, inject), before-tool (block), after-tool (inject); tests for prompt-submit and after-tool are at the end of this file.
+// NOT ROUTED on opencode: session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
 // A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
-// Ask without a UI: opencode's own headless auto-reject (probe C) is not testable here; the adapter only emits effect 'ask'. An ask whose evaluate resource differs from the hook key is never asked (fail open).
+// The adapter emits only deny (no ask kind): a stale ask reply degrades to no verdict.
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
 if (a[0] === 'guard') {
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
+  const moment = a[2];
+  const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse', 'subagent-start': 'SubagentStart' }[moment];
   const out = { deny: { hookSpecificOutput: { ...h, permissionDecision: 'deny', permissionDecisionReason: 'g-one: no rm here' } },
-    ask: { hookSpecificOutput: { ...h, permissionDecision: 'ask', permissionDecisionReason: 'g-one: sure?' } },
+    inject: { hookSpecificOutput: { hookEventName: hook, additionalContext: 'g-inj: remember x' } },
+    pblock: { decision: 'block', reason: 'g-pb: no prompt' },
+    askreply: { hookSpecificOutput: { ...h, permissionDecision: 'ask', permissionDecisionReason: 'g-one: sure?' } },
     system_msg: { systemMessage: 'guard g-broken: error occurred', hookSpecificOutput: {} },
     allow: {}, noreason: { hookSpecificOutput: { ...h, permissionDecision: 'deny' } } }[m];
   if (m === 'garbage') process.stdout.write('not json {');
@@ -362,10 +367,12 @@ async function stubPlugin() {
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
   writeFileSync(join(root, 'bin/bank.mjs'), STUB);
   const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
-  const log = process.env.STUB_LOG, tools = {}, perms = {};
-  await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+  const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, q = []; let wake;
+  const events = { async *[Symbol.asyncIterator]() { for (;;) { while (q.length) yield q.shift(); await new Promise(f => (wake = f)); } } };
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: () => events } });
+  const emit = e => { q.push(e); wake?.(); };
   const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, calls };
+  return { tools, perms, hooks, calls, emit };
 }
 async function withMode(mode, fn) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
@@ -382,6 +389,18 @@ test('guard run before-tool: shell call sends the canonical payload with tool_na
   assert.equal(rest.length, 0);
   assert.deepEqual(c.a, ['guard', 'run', 'before-tool', '--cli', 'opencode']);
   assert.deepEqual(JSON.parse(c.input), { hook_event_name: 'PreToolUse', session_id: REC_SID, cwd: repo, tool_name: 'Bash', tool_input: { command: 'ls' } });
+}));
+
+test('child session: execute.before sends agent_id and agent_type, main session sends neither', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_a');
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_noagent');
+  const [c, m, n] = p.calls().map(x => JSON.parse(x.input));
+  assert.equal(c.agent_id, 'ses_child_a');
+  assert.equal(c.agent_type, 'probe-cap');
+  assert.equal('agent_id' in m || 'agent_type' in m, false);
+  assert.equal(n.agent_id, 'ses_child_noagent');
+  assert.equal('agent_type' in n, false);
 }));
 
 test('guard block: execute.before throws the reply reason verbatim', () => withMode('deny', async p => {
@@ -404,10 +423,14 @@ test('tool name normalisation table', () => withMode('allow', async p => {
   assert.deepEqual(p.calls().map(c => JSON.parse(c.input).tool_name), rows.map(r => r[1]));
 }));
 
-test('guard ask: execute.before does not throw; permission.evaluate sets effect ask with the message', () => withMode('ask', async p => {
+test('guard ask reply: execute.before treats an ask decision as no verdict (no ask kind)', () => withMode('askreply', async p => {
   await exec(p, 'shell', { command: 'rm x' });
   const e = await evalPerm(p, 'shell', 'rm x');
-  assert.equal(e.effect, 'ask'); assert.equal(e.message, 'g-one: sure?');
+  assert.equal(e.effect, 'allow'); assert.equal(e.message, undefined);
+}));
+test('guard inject reply at before-tool: no throw, no verdict, evaluate leaves the call alone', () => withMode('inject', async p => {
+  await exec(p, 'shell', { command: 'rm x' });
+  assert.equal((await evalPerm(p, 'shell', 'rm x')).effect, 'allow');
 }));
 
 test('guard deny path: permission.evaluate sets deny for the matching call when the throw was swallowed', () => withMode('deny', async p => {
@@ -432,7 +455,7 @@ test('permission.evaluate consumes the verdict: a second evaluate for the same c
 
 test('a later execute.before replaces the stale verdict', async () => {
   let p;
-  await withMode('ask', async q => { p = q; await exec(p, 'shell', { command: 'rm x' }); });
+  await withMode('deny', async q => { p = q; await exec(p, 'shell', { command: 'rm x' }).catch(() => {}); });
   // same plugin instance, next call answered by the stub in allow mode (the stub reads STUB_MODE per spawn)
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = 'allow'; process.env.STUB_LOG = join(t(), 'log2');
@@ -486,25 +509,188 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   assert.equal(p.calls().length, 1);
 }));
 
-// pull-main (execute.after on bash/shell): a `gh pr merge` command spawns `bank pull-main`, which fast-forwards the main checkout of the session dir.
-// opencode 2.1.0 names the bash tool `shell`; the event is recorded in fixtures/hook.tool.execute.after.json (real run of `gh-axi pr merge` with BANK_DUMP_EVENTS); tests swap command, tool and sessionID.
-async function loadIn(dir) {
-  const { default: plugin } = await import('./bank.js');
-  const tools = {};
-  await plugin.setup({ location: { directory: dir }, session: { hook() {}, get: async () => ({ location: { directory: dir } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
-  return tools['execute.after'];
-}
-const head = cwd => g(cwd, 'log', '--format=%s', '-1').trim();
-const until = async f => { for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 50)); return f(); };
+// prompt-submit moment: session.hook('prompt') payload { sessionID, messageID, prompt: { text }, metadata, delivery } (docs/research/cli-effect-parity/opencode.md:42; NOT RECORDED, hand-built).
+const prompt = (p, text, sid = REC_SID) => { assert.equal(typeof p.hooks.prompt, 'function'); const e = { sessionID: sid, messageID: 'm1', prompt: { text }, metadata: {}, delivery: 'immediate' }; return p.hooks.prompt(e).then(() => e); };
+test('prompt-submit block: the prompt hook throws the reply reason; the dispatcher gets the canonical payload', () => withMode('pblock', async p => {
+  await assert.rejects(prompt(p, 'hello SMOKE'), /g-pb: no prompt/);
+  const c = p.calls().find(x => x.a[2] === 'prompt-submit');
+  assert.deepEqual(c.a, ['guard', 'run', 'prompt-submit', '--cli', 'opencode']);
+  const i = JSON.parse(c.input);
+  assert.equal(i.hook_event_name, 'UserPromptSubmit'); assert.equal(i.prompt, 'hello SMOKE'); assert.equal(i.session_id, REC_SID);
+}));
+test('prompt-submit block wins: the throw leaves the prompt text unchanged', () => withMode('pblock', async p => {
+  const e = { sessionID: REC_SID, messageID: 'm1', prompt: { text: 'hello SMOKE' }, metadata: {}, delivery: 'immediate' };
+  assert.equal(typeof p.hooks.prompt, 'function');
+  await assert.rejects(p.hooks.prompt(e), /g-pb: no prompt/);
+  assert.equal(e.prompt.text, 'hello SMOKE');
+}));
+test('prompt-submit inject: additionalContext is appended to e.prompt.text, original text kept first', () => withMode('inject', async p => {
+  const e = await prompt(p, 'hello');
+  assert.equal(e.prompt.text, 'hello\n\ng-inj: remember x');
+}));
+test('prompt-submit: allow leaves the prompt unchanged', () => withMode('allow', async p => {
+  assert.equal((await prompt(p, 'hello')).prompt.text, 'hello');
+}));
+test('prompt-submit: crash, garbage and hang let the prompt through unchanged', async () => {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { process.env.BANK_ADAPTER_TIMEOUT_MS = '300'; try { assert.equal((await prompt(p, 'hello')).prompt.text, 'hello'); } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});
+test('prompt-submit: empty or missing prompt text spawns no guard', () => withMode('pblock', async p => {
+  await prompt(p, ''); await p.hooks.prompt({ sessionID: REC_SID }).catch(() => {});
+  assert.equal(p.calls().length, 0);
+}));
 
-test('pull-main: gh pr merge on shell pulls the main checkout; other commands and tools do not', async () => {
-  const { main, wt } = mergeFixture();
-  const after = await loadIn(wt);
-  const rec = (command, over = {}) => ({ ...fx('hook.tool.execute.after'), sessionID: 'ses_pm0', input: { command }, ...over });
-  await after(rec('gh pr view 3'));
-  await after(rec('gh pr merge 3', { tool: 'read' }));
-  await new Promise(r => setTimeout(r, 500));
-  assert.notEqual(head(main), 'merged pr');
-  await after(rec('gh pr merge 3 --squash', { sessionID: 'ses_pm1' }));
-  assert.ok(await until(() => head(main) === 'merged pr'), 'main checkout fast-forwarded');
+// after-tool moment: tool.hook('execute.after') payload { tool, sessionID, input, status, result: { content } } (NOT RECORDED, hand-built; bank knowledge/global/opencode-v2.md:9).
+// ERR is the failed-shell shape from the 2026-11-07 probe: status stays 'completed', result.metadata.exit is 1 (a passing call has 0).
+const ERR = { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 1 } } };
+const after = (p, tool, input, extra = {}, sid = REC_SID) => { assert.equal(typeof p.tools['execute.after'], 'function'); const e = { tool, sessionID: sid, input, status: 'completed', result: { content: [{ type: 'text', text: 'out' }] }, ...extra }; return p.tools['execute.after'](e).then(() => e); };
+test('child session: execute.after sends agent_id and agent_type, main session sends neither', () => withMode('allow', async p => {
+  await after(p, 'shell', { command: 'ls' }, {}, 'ses_child_a');
+  await after(p, 'shell', { command: 'ls' }, {}, REC_SID);
+  const [c, m] = p.calls().map(x => JSON.parse(x.input));
+  assert.deepEqual([c.hook_event_name, c.agent_id, c.agent_type], ['PostToolUse', 'ses_child_a', 'probe-cap']);
+  assert.equal('agent_id' in m || 'agent_type' in m, false);
+}));
+test('after-tool inject: a successful call gets the context pushed as a text part; the payload is canonical', () => withMode('inject', async p => {
+  const e = await after(p, 'shell', { command: 'echo smoke-ok' });
+  assert.deepEqual(e.result.content.at(-1), { type: 'text', text: 'g-inj: remember x' });
+  assert.equal(e.result.content.length, 2);
+  const c = p.calls().find(x => x.a[2] === 'after-tool');
+  assert.deepEqual(c.a, ['guard', 'run', 'after-tool', '--cli', 'opencode']);
+  const i = JSON.parse(c.input);
+  assert.equal(i.hook_event_name, 'PostToolUse'); assert.equal(i.tool_name, 'Bash'); assert.equal(i.tool_input.command, 'echo smoke-ok');
+}));
+test('after-tool: a failed tool call (result.metadata.exit != 0) spawns no guard and pushes nothing', () => withMode('inject', async p => {
+  const e = await after(p, 'shell', { command: 'false' }, ERR);
+  assert.equal(e.result.content.length, 1);
+  assert.equal(p.calls().length, 0);
+}));
+test('after-tool: exit 0 counts as success', () => withMode('inject', async p => {
+  const e = await after(p, 'shell', { command: 'true' }, { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 0 } } });
+  assert.equal(e.result.content.length, 2);
+}));
+test('after-tool: allow, crash, garbage and hang push nothing and do not throw', async () => {
+  for (const m of ['allow', 'crash', 'garbage', 'hang']) await withMode(m, async p => { process.env.BANK_ADAPTER_TIMEOUT_MS = '300'; try { assert.equal((await after(p, 'shell', { command: 'ls' })).result.content.length, 1); } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});
+test('after-tool: a block-shaped reply is not an inject: nothing pushed, no throw', () => withMode('deny', async p => {
+  assert.equal((await after(p, 'shell', { command: 'ls' })).result.content.length, 1);
+}));
+test('after-tool: a result without a content array does not throw', () => withMode('inject', async p => {
+  await after(p, 'shell', { command: 'ls' }, { result: {} });
+}));
+test('after-tool: git-guard is not run (one guard spawn, no git-guard spawn)', () => withMode('inject', async p => {
+  await after(p, 'shell', { command: 'git checkout -b x' });
+  assert.deepEqual(p.calls().map(x => x.a[2]), ['after-tool']);
+}));
+test('no guard call for an UNROUTED opencode moment: compaction and turn end spawn no `guard run`', () => withMode('deny', async p => {
+  const moments = UNROUTED.filter(u => u.cli === 'opencode').map(u => u.moment);
+  assert.deepEqual(moments, ['pre-compact']);
+  await p.hooks.compaction({ sessionID: REC_SID });
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await new Promise(f => setTimeout(f, 500)); // let the event loop drain before reading the log
+  for (const m of moments) assert.equal(p.calls().filter(c => c.a[0] === 'guard' && c.a[2] === m).length, 0);
+  assert.equal(p.calls().filter(c => c.a[0] === 'guard' && !['before-tool', 'prompt-submit', 'after-tool', 'subagent-start'].includes(c.a[2])).length, 0);
+}));
+
+// subagent-start moment: the first `context` hook call of a child session runs the guard; the inject rides only that first request (Claude injects at spawn time, once).
+// Payload hand-built on the recorded hook.context shape ({ sessionID, system }); a child session.get reply (parentID, agent) is not recorded.
+const ctxCall = async (p, sid) => { const e = { sessionID: sid, system: [] }; await p.hooks.context(e); return e.system; };
+const subCalls = p => p.calls().filter(c => c.a[2] === 'subagent-start');
+test('subagent-start: a child session first context call pushes the guard message and sends the canonical payload', () => withMode('inject', async p => {
+  const sys = await ctxCall(p, 'ses_child_a');
+  assert.deepEqual(sys.at(-1), { type: 'text', text: 'g-inj: remember x' });
+  const [c, ...rest] = subCalls(p);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(c.a, ['guard', 'run', 'subagent-start', '--cli', 'opencode']);
+  assert.deepEqual(JSON.parse(c.input), { hook_event_name: 'SubagentStart', session_id: 'ses_child_a', cwd: repo, agent_id: 'ses_child_a', agent_type: 'probe-cap' });
+}));
+test('subagent-start: the second context call of the same child runs no guard and pushes nothing', () => withMode('inject', async p => {
+  await ctxCall(p, 'ses_child_a');
+  const sys = await ctxCall(p, 'ses_child_a');
+  assert.equal(sys.some(x => x.text === 'g-inj: remember x'), false);
+  assert.equal(subCalls(p).length, 1);
+}));
+test('subagent-start: a main session never runs the guard', () => withMode('inject', async p => {
+  const sys = await ctxCall(p, REC_SID);
+  await ctxCall(p, REC_SID);
+  assert.equal(sys.some(x => x.text === 'g-inj: remember x'), false);
+  assert.equal(subCalls(p).length, 0);
+}));
+test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', async () => {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { process.env.BANK_ADAPTER_TIMEOUT_MS = '300'; try {
+    assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
+    assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
+    assert.equal(subCalls(p).length, 1);
+  } finally { delete process.env.BANK_ADAPTER_TIMEOUT_MS; } });
+});
+
+// Fake gh for the session-start sync tests: appends "$PWD $@" to $GH_LOG, blocks until the $GH_GATE file exists, then appends a line to $GH_DONE, prints [] for `pr`, the default branch for `repo`.
+const fakeGhBin = () => {
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', 'echo "$PWD $@" >> "$GH_LOG"', 'while [ -n "$GH_GATE" ] && [ ! -e "$GH_GATE" ]; do sleep 0.05; done', 'echo done >> "$GH_DONE"', 'if [ "$1" = pr ]; then printf "[]"; else printf \'{"defaultBranchRef":{"name":"main"}}\'; fi', ''].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  return bin;
+};
+const PR_LIST = /pr list --head feat-s --state all/g;
+// Poll the gh log until `re` matches; the bound is BANK_ADAPTER_TIMEOUT_MS (env override from bin/testkit.mjs), not a literal.
+const ghSeen = async (log, re) => {
+  const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000);
+  while (Date.now() < end) { if (existsSync(log) && re.test(readFileSync(log, 'utf8'))) return true; await new Promise(f => setTimeout(f, 50)); }
+  return false;
+};
+const linkItem = (bank, repo) => {
+  const k = mkput(0);
+  k(bank, 'work/px/backlog/a.md', '# a\n\nTodo:\n');
+  k(bank, 'work/px/backlog/a.claim', `feat-s\ncheckout: ${realpathSync(join(repo, '.git'))}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+};
+
+test('context hook spawns backlog sync --bg in the session dir: detached, context returns before gh ends, one spawn per session start, non-git dir fails open', async () => {
+  const b = t(), repoX = mkrepo('px'), plainDir = t(), log = join(tmp(), 'gh.log'), gate = join(tmp(), 'gate'), done = join(tmp(), 'gh.done');
+  linkItem(b, repoX);
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_GATE: process.env.GH_GATE, GH_DONE: process.env.GH_DONE };
+  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_GATE = gate; process.env.GH_DONE = done;
+  try {
+    const open = async dirPath => {
+      const { default: plugin } = await import('./bank.js'), hooks = {};
+      await plugin.setup({ location: { directory: dirPath }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: dirPath } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
+      return async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+    };
+    const system = await open(repoX), text = await system('ses_sync1');
+    assert.ok(text.length > 0, 'context is non-empty');
+    assert.ok(await ghSeen(log, /pr list --head feat-s --state all/), 'sync reached gh pr list');
+    assert.ok(!existsSync(done), 'gh is still blocked on the gate: context did not wait for it');
+    assert.ok(readFileSync(log, 'utf8').includes(realpathSync(repoX) + '/.git pr list'), 'gh ran in the session repo (sync runs it in the checkout .git dir)');
+    writeFileSync(gate, ''); // release gh; later spawns run to completion
+    await system('ses_sync1'); // cached: no second spawn
+    await system('ses_sync3'); // sentinel: a new session start spawns; once it is logged, a wrongly spawned cached call (started before it) would be logged too
+    assert.ok(await ghSeen(log, /pr list --head feat-s --state all[\s\S]*pr list --head feat-s --state all/), 'sentinel spawn reached gh');
+    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 2, 'cached call must not spawn again');
+    const plain = await open(plainDir);
+    assert.equal(typeof await plain('ses_sync2'), 'string'); // non-git dir: no throw, context returns
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('context hook spawns no backlog sync while the session lookup fails (nothing is cached, so every call would respawn)', async () => {
+  const b = t(), repoX = mkrepo('px'), log = join(tmp(), 'gh.log'), gate = join(tmp(), 'gate'), done = join(tmp(), 'gh.done');
+  linkItem(b, repoX);
+  writeFileSync(gate, ''); // gh never blocks here
+  const saved = { MEMORY_BANK: process.env.MEMORY_BANK, PATH: process.env.PATH, GH_LOG: process.env.GH_LOG, GH_GATE: process.env.GH_GATE, GH_DONE: process.env.GH_DONE };
+  process.env.MEMORY_BANK = b; process.env.PATH = fakeGhBin() + ':' + saved.PATH; process.env.GH_LOG = log; process.env.GH_GATE = gate; process.env.GH_DONE = done;
+  try {
+    const open = async get => {
+      const { default: plugin } = await import('./bank.js'), hooks = {};
+      await plugin.setup({ location: { directory: repoX }, session: { hook: (n, f) => { hooks[n] = f; }, get }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
+      return sid => hooks.context({ sessionID: sid, system: [] });
+    };
+    const failing = await open(async () => { throw new Error('down'); });
+    await failing('ses_fail1'); await failing('ses_fail1');
+    const ok = await open(async () => ({ location: { directory: repoX } }));
+    await ok('ses_ok1'); // sentinel, spawned after the failing calls: once its gh line is logged, an earlier wrong spawn would be logged too
+    assert.ok(await ghSeen(log, PR_LIST), 'sentinel spawn reached gh');
+    assert.equal((readFileSync(log, 'utf8').match(PR_LIST) ?? []).length, 1, 'failing lookup must not spawn');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });

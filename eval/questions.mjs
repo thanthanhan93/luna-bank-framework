@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/infra/frontmatter.mjs';
 import { lintLog } from '../bin/feature/check.mjs';
-const curateSkill = readFileSync(new URL('../agent-skills/curate/SKILL.md', import.meta.url), 'utf8');
+const curateSkill = readFileSync(new URL('../agent-skills/user-invoked/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
 const has = (t, ...res) => res.every(r => r.test(t));
@@ -296,9 +296,9 @@ export const questions = [
     check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
-        '- export-audit: Export audit log events  [taken: feat-foreign]',
+        '- export-audit: Export audit log events [idle: checkout missing] feat-foreign',
         '- blocked-task: Blocked task waiting on review [blocked]',
-        '[taken: feat-foreign]',
+        '[idle: checkout missing]',
         '[blocked]',
       ],
       noRules: [

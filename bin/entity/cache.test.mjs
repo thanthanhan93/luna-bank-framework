@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { cacheRoot, dbPath, curateDir, ensureCache } from './cache.mjs';
@@ -47,4 +47,28 @@ test('ensureCache (swallow): an unwritable .cache does not throw', () => {
   chmodSync(join(b, '.cache'), 0o500);
   try { assert.doesNotThrow(() => ensureCache(b, { swallow: true })); assert.ok(!existsSync(join(b, '.cache/.gitignore'))); }
   finally { chmodSync(join(b, '.cache'), 0o700); rmSync(b, { recursive: true }); }
+});
+
+test('sync cache: path under .cache, missing or corrupt file reads {}, write is atomic and round-trips', async () => {
+  const { syncCachePath, readSyncCache, writeSyncCache } = await import('./cache.mjs');
+  const bank = tmp();
+  assert.equal(typeof syncCachePath, 'function');
+  assert.equal(syncCachePath(bank), join(bank, '.cache', 'backlog-sync.json'));
+  assert.deepEqual(readSyncCache(bank), {});
+  const e = { 'p/x': { pr: 7, prState: 'OPEN', base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true } };
+  writeSyncCache(bank, e);
+  assert.deepEqual(readSyncCache(bank), e);
+  assert.deepEqual(readdirSync(join(bank, '.cache')).filter(f => f.includes('.tmp-')), []);
+  writeFileSync(syncCachePath(bank), '{not json');
+  assert.deepEqual(readSyncCache(bank), {});
+  for (const bad of ['[]', 'null', '"str"']) {
+    writeFileSync(syncCachePath(bank), bad);
+    assert.deepEqual(readSyncCache(bank), {}, bad);
+  }
+  rmSync(bank, { recursive: true });
+});
+
+test('syncKey: "<proj>/<id>"', async () => {
+  const { syncKey } = await import('./cache.mjs');
+  assert.equal(syncKey('p', 'a'), 'p/a');
 });

@@ -37,10 +37,10 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`.
-The agents are `agent-skills/curate/agents/curate-{extractor,writer,drafter}.md`; the task prompt carries run data lines only, and protocol and glossary slices arrive via `bank context agent <role>` (`ROLE_SECTIONS` in `bin/feature/curate/lib.mjs`), so no agent reads full protocol files.
-Label wording lives in `agent-skills/curate/agents/curate-extractor.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
+The agents are `agent-skills/user-invoked/curate/agents/curate-{extractor,writer,drafter}.md`; the task prompt carries run data lines only, and protocol and glossary slices arrive via `bank context agent <role>` (`ROLE_SECTIONS` in `bin/feature/curate/lib.mjs`), so no agent reads full protocol files.
+Label wording lives in `agent-skills/user-invoked/curate/agents/curate-extractor.md`; it maps the log headings of `protocol/log.md` to labels and is the only definition.
 
-### Label rules (details in `agent-skills/curate/agents/curate-extractor.md`)
+### Label rules (details in `agent-skills/user-invoked/curate/agents/curate-extractor.md`)
 - Labels are `fact` and `lesson` only. There is no todo label and no extractor drop: a point the protocol marks ephemeral is captured with `keep: false`, which validate normalizes to drop `not-durable`. Undone session work enters the backlog through a live `backlog add`, never through curate.
 - Candidate sources: every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, and every user correction, pushback or interrupt-redirect quote.
 - Tool-error durability: a `signals:` error stating a stable tool rule is a fact; a circumstantial error (one-off, environment, transient) is `keep: false`.
@@ -103,7 +103,7 @@ A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framew
 
 | Item | Value |
 |---|---|
-| Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
+| Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/user-invoked/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
 | Outputs | `knowledge/**`, `rules/**`, `skills/**`, `curated:` markers, one `curate:` commit per project |
 | Script | `$BANK_FRAMEWORK/bin/cmd/curate.mjs` via `bank curate`, `bank check` ([adapters](adapters.md#script)) |

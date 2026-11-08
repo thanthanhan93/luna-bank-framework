@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmp } from '../testkit.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
 
@@ -62,9 +62,11 @@ test('decide: check.mjs returning true, false, and {fire, detail}', async () => 
   ]) assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('ls'), T), want, body);
 });
 
-test('decide: check.mjs result with rewrite is forwarded', async () => {
-  const g = mk({}, "export default () => ({fire: true, rewrite: {command: 'ls'}});");
-  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, rewrite: { command: 'ls' } });
+test('decide: effect and rewrite in a check result are dropped, not an error', async () => {
+  const g = mk({}, 'export default () => ({ fire: true, detail: "d", effect: "inject", rewrite: { command: "ls" } });');
+  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, detail: 'd' });
+  const h = mk({}, 'export default () => ({ fire: true, effect: 123, rewrite: "x" });');
+  assert.deepEqual(await decide(h, BASH('x'), T), { fire: true });
 });
 
 test('decide: async check and sync check behave the same', async () => {
@@ -107,7 +109,7 @@ test('decide: no default export -> error no-export', async () => {
 });
 
 test('decide: bad return shapes -> error bad-return', async () => {
-  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})', "({fire: true, rewrite: 'x'})"]) {
+  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})']) {
     assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('x'), T), { fire: false, error: 'bad-return' }, body);
   }
 });
@@ -170,10 +172,34 @@ test('decide: unreadable check path (guard.dir does not exist) -> error', async 
 });
 
 test('decide: never rejects', async () => {
-  await assert.doesNotReject(decide(null, {}));
-  const r = await decide(null, {});
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { await assert.doesNotReject(decide(null, {})); r = await decide(null, {}); } finally { console.error = le; }
   assert.equal(r.fire, false);
   assert.equal(typeof r.error, 'string');
+  assert.equal(err.length, 2);
+  for (const line of err) assert.match(line, /^bank guard: /);
+});
+
+test('decide: spawn error logs one stderr diagnostic line', async () => {
+  const g = mk({}, 'export default () => true;');
+  g.dir = join(g.dir, 'missing');
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { r = await decide(g, BASH('x'), T); } finally { console.error = le; }
+  assert.deepEqual(r, { fire: false, error: 'spawn' });
+  assert.equal(err.length, 1);
+  assert.match(err[0], /^bank guard: /);
+});
+
+test('decide: ctx.state.dir comes from BANK_GUARD_STATE_DIR env, empty without it', async () => {
+  const bank = join(tmp(), 'bank');
+  const expected = join(bank, '.cache', 'guard-state', 'global', 'g');
+  mkdirSync(expected, { recursive: true });
+  const g = mk({}, `import { existsSync } from 'node:fs';
+export default (event, ctx) => ({ fire: !!ctx?.state?.dir && ctx.state.dir === ${JSON.stringify(expected)} && existsSync(ctx.state.dir) });`);
+  assert.deepEqual(await decide(g, BASH('x'), { ...T, env: { BANK_GUARD_STATE_DIR: expected } }), { fire: true });
+  assert.deepEqual(await decide(g, BASH('x'), T), { fire: false });
 });
 
 const FIRE = { expect: 'fire', event: BASH('git push') };
@@ -190,6 +216,12 @@ test('runFixtures: wrong outcome lists the fixture name', async () => {
     'ok.json': { ...OK, expect: 'fire' },
   });
   assert.deepEqual(await runFixtures(g), { pass: false, failed: ['fire', 'ok'] });
+});
+
+test('runFixtures: a check naming an effect does not fail the fixture, the effect is not read', async () => {
+  const fixtures = { 'fire.json': FIRE, 'ok.json': OK };
+  const g = mk({ effect: 'block' }, 'export default e => ({ fire: e.tool_input.command.startsWith("git push"), effect: "inject" });', fixtures);
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
 });
 
 test('runFixtures: zero fixtures -> no-fixtures; only fire -> missing-pass; only pass -> missing-fire', async () => {
@@ -229,4 +261,24 @@ test('runFixtures: a check.mjs guard with a count rule', async () => {
     'ok.json': { expect: 'pass', event: { n: 1 } },
   });
   assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+});
+
+test('runFixtures: passes fixture env to child process', async () => {
+  const check = 'export default () => ({ fire: process.env.TEST_FX_FIRE === "1" });';
+  const g = mk({}, check, {
+    'test-fire.json': { expect: 'fire', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '1' } },
+    'test-pass.json': { expect: 'pass', event: { tool_name: 'Bash' }, env: { TEST_FX_FIRE: '0' } },
+  });
+  const res = await runFixtures(g);
+  assert.equal(res.pass, true, res.failed?.join(', '));
+});
+
+test('runFixtures: stages an ephemeral state dir for the check and removes it after the run', async () => {
+  // The check records the stage path it was given (cwd is the guard dir); parallel test processes share tmpdir, so assert on the exact dir, not a global scan.
+  const g = mk({}, `import { existsSync, writeFileSync } from 'node:fs';
+export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? ''); return { fire: event.tool_input.command.startsWith('git push') && !!ctx?.state?.dir && existsSync(ctx.state.dir) }; };`, { 'fire.json': FIRE, 'ok.json': OK });
+  assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });
+  const stage = readFileSync(join(g.dir, 'stage.txt'), 'utf8');
+  assert.ok(stage.includes('bank-guard-fixture-'), stage);
+  assert.ok(!existsSync(stage), stage);
 });

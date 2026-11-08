@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { mdsDeep } from '../infra/fs.mjs';
-import { items, backlogOf, itemRel } from '../entity/backlog.mjs';
+import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText } from '../entity/log.mjs';
 import { KINDS } from '../entity/layers.mjs';
@@ -26,28 +26,55 @@ const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; //
 const walk = d => mdsDeep(d, { soft: true }); // unreadable dir -> [] for that subtree
 const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
 
+// body cache keyed by mtimeMs+size: warm /api/state calls skip re-reading every file (1450+ files made each load take seconds).
+// refs depend on all bodies, so they recompute only when some body changed: any cache miss or pruned path bumps `version`.
+const bodyCache = new Map(); // path -> { k: '<mtimeMs>:<size>', t }
+let version = 0;
+const refsCache = { v: -1, refs: new Map() }; // path -> refs array
+function bodyOf(p, st) {
+  const k = `${st.mtimeMs}:${st.size}`, hit = bodyCache.get(p);
+  if (hit && hit.k === k) return hit.t;
+  let t; try { t = readFileSync(join(BANK, p), 'utf8'); } catch { return null; } // file vanished between walk and read
+  version++; // any changed body: refs recompute
+  bodyCache.set(p, { k, t });
+  return t;
+}
+// referenced-by per path, recomputed only when some body changed (refsCache.v tracks the last version seen)
+function computeRefs() {
+  if (refsCache.v === version) return refsCache.refs;
+  const ents = [...bodyCache.entries()].map(([p, { t }]) => ({ p, t })), refs = new Map();
+  for (const f of ents) {
+    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
+    refs.set(f.p, ents.filter(o => o.p !== f.p && pats.some(x => o.t.includes(x))).map(o => o.p));
+  }
+  refsCache.v = version; refsCache.refs = refs;
+  return refs;
+}
+
 function state() {
-  const tracked = new Set(git('ls-files').split('\n')), files = [];
+  const tracked = new Set(git('ls-files').split('\n')), files = [], seen = new Set();
   for (const k of KINDS) for (const f of walk(join(BANK, k))) {
-    const p = join(k, f); let t, st;
-    try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; t = readFileSync(join(BANK, p), 'utf8'); } catch { continue; }
+    const p = join(k, f); let st;
+    try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; } catch { continue; }
+    seen.add(p);
+    const t = bodyOf(p, st);
+    if (t == null) continue;
     const { fm, body } = parse(t), str = v => [].concat(v ?? '').join(' ');
     const skill = k === SKILLS_DIR; // skills/<scope>/<name>/SKILL.md: group by scope like rules and knowledge, summary is the description
     /** @type {Record<string, any>} */
     const entry = { p, dir: skill ? p.split('/').slice(0, 2).join('/') : dirname(p), t, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = isCuratedText(t);
     if (fm && 'invalid_at' in fm) entry.dead = true;
+    if (backlogOf(p) && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
     if (backlogOf(p)?.done) entry.state = 'done';
     files.push(entry);
   }
-  // ponytail: refs = files containing "<scope>/<slug>" or a hyphenated slug; O(n²) substring scan, short generic slugs miss/false-hit. Upgrade: link index at ~1k notes.
-  for (const f of files) {
-    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
-    f.refs = files.filter(o => o !== f && pats.some(x => o.t.includes(x))).map(o => o.p);
-  }
+  for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
+  // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
+  // items(p) derives state/reason/flags/pr per item (one `git worktree list` per distinct checkout)
   for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
-    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && (x.owner || x.blocked || x.parked)) f.state = x.owner ? 'taken' : x.blocked ? 'blocked' : 'parked'; }
+    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && f.state !== 'done') Object.assign(f, { state: x.state, reason: x.reason, flags: x.flags, pr: x.pr }); }
   for (const f of files) delete f.t;
   const trash = walk(TRASH).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]));
   return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
@@ -94,6 +121,7 @@ const server = createServer(async (req, res) => {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': return send(200, JSON.stringify(state()), 'application/json');
+      case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/search': {
         const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');

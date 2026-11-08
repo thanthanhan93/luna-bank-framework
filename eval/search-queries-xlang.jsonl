@@ -8,7 +8,6 @@
 {"q":"đăng nhập công cụ dòng lệnh quản lý công việc trên máy cá nhân","expected":["knowledge/global/jet-acli-auth.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"cài gói riêng từ kho nội bộ bị từ chối quyền do ký tự thừa","expected":["knowledge/global/jet-artifactory-uv-auth.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"tên nhánh ở máy chủ mã nguồn công ty phải chứa gì mới đẩy được","expected":["knowledge/global/jet-github-branch-ticket.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
-{"q":"công cụ quyết định chạy một lượt suy luận, giá và giới hạn thế nào","expected":["knowledge/global/jev-decision-engine.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"xóa liên kết mềm hỏng bằng lệnh tìm kiếm trên máy của Apple","expected":["knowledge/global/macos-find-no-xtype.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"kiểm thử tranh chấp cần thêm người nhận việc đến muộn","expected":["knowledge/global/race-test-late-claimant.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"tắt khả năng để mô hình tự gọi một kỹ năng theo mô tả","expected":["knowledge/global/skills-disable-model-invocation.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
@@ -17,9 +16,8 @@
 {"q":"đối chiếu hai bản cấu hình sinh bởi kịch bản có giống hệt nhau không","expected":["knowledge/data-platform-pipelines/ab-verification-harness-compose-orchestrator-config.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"máy chạy tự quản nhãn nào, nhóm bị hạn chế cần chia sẻ thế nào","expected":["knowledge/global/jet-github-runners.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"khai báo đích ghi dữ liệu lên kho đối tượng đám mây theo lịch","expected":["knowledge/batch-egress-jobs/batch-egress-config.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
-{"q":"bộ nhớ của đồng nghiệp ảo kết hợp tìm theo ngữ nghĩa với từ khóa thế nào","expected":["knowledge/luna-bank-framework/vc-memory-internals.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
+{"q": "bộ nhớ của đồng nghiệp ảo kết hợp tìm theo ngữ nghĩa với từ khóa thế nào", "expected": ["knowledge/virtualcolleague/vc-memory-internals.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "xlang"}
 {"q":"tạo tham chiếu trùng tên bị từ chối, dùng làm khóa nhận việc được không","expected":["knowledge/luna-bank-framework/backlog-tool-facts.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
-{"q":"xác minh đường dẫn trước khi ghi vì liên kết treo","expected":["knowledge/luna-bank-framework/bank-ui-facts.md"],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"cấu hình bộ cân bằng tải cho cụm máy chủ","expected":[],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"gia hạn chứng chỉ bảo mật cho tên miền","expected":[],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}
 {"q":"quy trình thanh toán hóa đơn cho khách hàng","expected":[],"lang":"vi","kind":"cross-lang","origin":"derived","src":"xlang"}

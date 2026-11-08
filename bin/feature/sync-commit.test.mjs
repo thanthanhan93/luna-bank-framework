@@ -244,7 +244,7 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.deepEqual(names(ss[1]), ['context rules', 'context works', 'context skills']);
-  assert.deepEqual(names(ss[2]), ['skills-sync', 'log-sweep --bg']);
+  assert.deepEqual(names(ss[2]), ['skills-sync', 'log-sweep --bg', 'backlog sync --bg']);
 });
 
 // spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.
@@ -259,13 +259,17 @@ test('hooks.json: PreCompact runs log-stub then context-check, then the guard di
   assert.deepEqual(hookNames(groups[1]), [claudeRun('pre-compact')]);
 });
 
-test('hooks.json: UserPromptSubmit and Stop run context-check, then the guard dispatcher', () => {
-  for (const [ev, moment] of [['UserPromptSubmit', 'prompt-submit'], ['Stop', 'turn-end']]) {
-    const groups = hooksOf(ev);
-    assert.equal(groups.length, 2, ev);
-    assert.deepEqual(hookNames(groups[0]), ['context-check'], ev);
-    assert.deepEqual(hookNames(groups[1]), [claudeRun(moment)], ev);
-  }
+test('hooks.json: UserPromptSubmit runs context-check, then the guard dispatcher', () => {
+  const groups = hooksOf('UserPromptSubmit');
+  assert.equal(groups.length, 2);
+  assert.deepEqual(hookNames(groups[0]), ['context-check']);
+  assert.deepEqual(hookNames(groups[1]), [claudeRun('prompt-submit')]);
+});
+
+test('hooks.json: Stop runs context-check only, no guard dispatcher', () => {
+  const groups = hooksOf('Stop');
+  assert.equal(groups.length, 1);
+  assert.deepEqual(hookNames(groups[0]), ['context-check']);
 });
 
 test('hooks.json: PreToolUse runs git-guard on Bash, then the dispatcher on every tool', () => {
@@ -277,13 +281,11 @@ test('hooks.json: PreToolUse runs git-guard on Bash, then the dispatcher on ever
   assert.deepEqual(hookNames(groups[1]), [claudeRun('before-tool')]);
 });
 
-test('hooks.json: PostToolUse runs pull-main on Bash, then the dispatcher on every tool', () => {
+test('hooks.json: PostToolUse runs only the guard dispatcher, on every tool', () => {
   const groups = hooksOf('PostToolUse');
-  assert.equal(groups.length, 2);
-  assert.equal(groups[0].matcher, 'Bash');
-  assert.deepEqual(hookNames(groups[0]), ['pull-main']);
-  assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
-  assert.deepEqual(hookNames(groups[1]), [claudeRun('after-tool')]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[0]), [claudeRun('after-tool')]);
 });
 
 test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {

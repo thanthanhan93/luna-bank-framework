@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
@@ -33,7 +33,7 @@ test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
 
 test('curate agents linked into claude and opencode, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/curate/agents');
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/curate/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
     const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
@@ -41,19 +41,20 @@ test('curate agents linked into claude and opencode, rerun ok', () => {
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*curate-/m);
 });
 
-test('implementer agent linked from shared agents dir into claude and opencode, rerun ok', () => {
+test('shared agents linked into opencode only (claude gets them from the plugin), rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const f of ['implementer.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
-    const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
+  for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) {
+    const p = join(home, '.config/opencode/agents', f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
   }
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*implementer/m);
+  for (const f of ['implementer.md', 'researcher.md']) assert.equal(existsSync(join(home, '.claude/agents', f)), false, f);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
 });
 
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/overview');
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
   assert.ok(existsSync(cs) && lstatSync(cs).isSymbolicLink(), cs); assert.equal(realpathSync(cs), realpathSync(src));
@@ -135,4 +136,76 @@ test('bank resolved via config link; MEMORY_BANK overrides', () => {
   assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real)); // bank path now comes from the protocol command
   const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
   assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
+});
+
+test('git hooks: post-checkout and post-merge linked into the hooks dir, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'hooks/git');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const h of ['post-checkout', 'post-merge']) {
+    const p = join(home, '.git-hooks', h); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, h)));
+  }
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.git-hooks/m);
+});
+
+test('post-checkout hook: extracts synchronously in a new worktree, fail-open without graphify', () => {
+  const root = tmp(), main = join(root, 'main'), wt = join(root, 'wt'), stubs = join(root, 'stubs'), marker = join(root, 'extracted');
+  mkdirSync(stubs, { recursive: true });
+  // slow stub: marker appears only after the extract finishes; `git worktree add` must wait for it
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\nsleep 1\necho "$@" > ${marker}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
+  const g = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  g(root, 'init', '-q', '-b', 'main', main);
+  g(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  const hook = join(dirname(SCRIPT), '..', 'hooks/git/post-checkout');
+  spawnSync('ln', ['-s', hook, join(main, '.git/hooks/post-checkout')]);
+  const r = g(main, 'worktree', 'add', '-q', wt, '-b', 'w'); assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(marker), 'extract finished before worktree add returned');
+  assert.match(readFileSync(marker, 'utf8'), /extract \. --code-only --no-viz/);
+  // fail-open: no graphify on PATH
+  const wt2 = join(root, 'wt2'), p = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'w2'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: cleanPath() } });
+  assert.equal(p.status, 0, p.stderr);
+});
+
+const ROOT_DIR = join(dirname(SCRIPT), '..');
+const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
+const oldLinks = home => {
+  const l = [
+    [join(home, '.claude/skills/orchestrate'), join(ROOT_DIR, 'agent-skills/orchestrate')],
+    [join(home, '.claude/agents/curate-writer.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-writer.md')],
+    [join(home, '.config/opencode/commands/handoff.md'), join(ROOT_DIR, 'agent-skills/handoff/SKILL.md')],
+  ];
+  for (const [p, t] of l) { mkdirSync(dirname(p), { recursive: true }); symlinkSync(t, p); }
+  return l;
+};
+
+test('every leaf skill linked by name, no group folder linked, rerun creates nothing', () => {
+  const { home, env } = setupEnv();
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const n of ['orchestrate', 'curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  for (const g of ['orchestration', 'user-invoked']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
+});
+
+test('stale links of the old flat layout are relinked, exit 0', () => {
+  const { home, env } = setupEnv(), l = oldLinks(home);
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const [p] of l) { assert.match(r.stdout, new RegExp(`^relinked ${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} -> `, 'm')); assert.ok(existsSync(p), p); }
+});
+
+test('dangling link outside agent-skills and live link elsewhere stay conflict, exit 1', () => {
+  const { home, env } = setupEnv(), other = tmp();
+  mkdirSync(join(home, '.claude/skills'), { recursive: true });
+  symlinkSync('/nonexistent/x', join(home, '.claude/skills/orchestrate'));
+  symlinkSync(other, join(home, '.claude/skills/curate'));
+  const r = run(env, 'setup'); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /^conflict .*skills\/orchestrate/m); assert.match(r.stdout, /^conflict .*skills\/curate/m);
+  assert.equal(readlinkSync(join(home, '.claude/skills/orchestrate')), '/nonexistent/x'); assert.equal(readlinkSync(join(home, '.claude/skills/curate')), other);
+});
+
+test('--dry with stale links prints would relink and changes nothing', () => {
+  const { home, env } = setupEnv(), l = oldLinks(home);
+  const r = run(env, 'setup', '--dry');
+  assert.match(r.stdout, /^would relink .*skills\/orchestrate/m);
+  for (const [p, t] of l) assert.equal(readlinkSync(p), t);
 });

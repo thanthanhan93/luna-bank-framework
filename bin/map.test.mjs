@@ -147,8 +147,6 @@ const INVARIANTS = [
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog dir path join (work/<p>/backlog)', re: String.raw`join\(BANK, 'work', proj, 'backlog'\)` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'backlog claim file path (<id>.claim)', re: String.raw`id \+ '\.claim'` },
   { owner: 'bin/entity/backlog.mjs', target: 'bin/entity/backlog.mjs', invariant: 'item id regex ([a-z0-9][a-z0-9-]*)', re: String.raw`\[a-z0-9\]\[a-z0-9-\]\*` },
-  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path regex (work/<p>/handoff/<name>.md)', re: String.raw`work\\/\(\[\^/\]\+\)\\/handoff` },
-  { owner: 'bin/entity/handoff.mjs', target: 'bin/entity/handoff.mjs', invariant: 'handoff doc path join (work/<p>/handoff/<name>)', re: String.raw`join\(BANK, 'work', proj, 'handoff'` },
   { owner: 'bin/entity/ledger.mjs', target: 'bin/entity/ledger.mjs', invariant: 'decision ledger path (curate/decisions.jsonl)', re: String.raw`'curate/decisions\.jsonl'` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skills layer dir path join', re: String.raw`join\((BANK|bank|b|rp\(bank\)), *[^)]*('skills'|SKILLS_DIR)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: "skills folder name constant ('skills')", re: String.raw`SKILLS_DIR\s*=\s*'skills'` },
@@ -210,6 +208,11 @@ test('infra move: paths split into infra/{roots,git,fs}; skill constants live in
   assert.ok(!existsSync(resolve(root, 'bin/paths.mjs')), 'bin/paths.mjs must not exist: infra split into bin/infra/, skill constants in bin/entity/skill.mjs');
   const skill = Object.keys(await import('./entity/skill.mjs'));
   for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
+});
+
+test('guard authoring modules are deleted', () => {
+  const gone = ['bin/feature/guard-add.mjs', 'bin/feature/guard-edit.mjs', 'bin/feature/guard-remove.mjs', 'bin/entity/guard-write.mjs', 'bin/entity/guard-removed.mjs'];
+  for (const f of gone) assert.ok(!existsSync(resolve(root, f)), `${f} must not exist: guards are edited by hand, then bank check`);
 });
 
 test('graphFrom: static, dynamic and external specifiers', () => {
@@ -678,4 +681,9 @@ test('checkTools: bin/ imports outside infra on synthetic input', () => {
   assert.deepEqual(run("import { x } from '../bin/entity/log.mjs';\n"), ['tools/a.mjs:1: imports ../bin/entity/log.mjs - tools/ may import bin/infra only']);
   assert.equal(run("import '../bin/feature/f.mjs';\nawait import('../bin/bank.mjs');\n").length, 2);
   assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
+});
+
+test('guard engine v1 modules are deleted', () => {
+  const gone = ['bin/feature/guard-inject-queue.mjs', 'bin/entity/guard-effects.mjs'];
+  for (const f of gone) assert.ok(!existsSync(resolve(root, f)), `${f} must not exist: CELLS in bin/entity/guard.mjs replaced it`);
 });

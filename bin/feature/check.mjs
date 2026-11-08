@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { mds, mdsDeep, dirs, load2, load, lines, clip } from '../infra/fs.mjs';
+import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
@@ -18,9 +18,10 @@ import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { guardProblems } from '../entity/guard-lint.mjs';
+import { runFixtures } from './guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
-import { redact, SECRETS } from '../infra/secrets.mjs';
+import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL, OLD_DECLINED_REL } from '../entity/ledger.mjs';
@@ -73,12 +74,12 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-// Guards that target every CLI and fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (guards.md:64). CLI and event of a session are unknown, so other guards are not asked about.
+// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (guards.md:48). The session's CLI is unknown, so guards on other events are not asked about.
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
-    if (g.fm?.cli !== undefined || ![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
+    if (![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
@@ -107,69 +108,70 @@ export function hookFiles(claudeHome, root) {
   }
   return files;
 }
-// Commands of the framework's own hooks/hooks.json; an unreadable file gives an empty set (every settings hook is then listed).
-export function ownedHooks() {
-  const owned = new Set();
-  try {
-    for (const entries of Object.values(JSON.parse(readFileSync(join(FRAMEWORK_DIR, 'hooks', 'hooks.json'), 'utf8')).hooks)) for (const e of entries) for (const h of e.hooks) if (typeof h?.command === 'string') owned.add(h.command.trim());
-  } catch {}
-  return owned;
-}
-// Hook registrations in settings files that the framework does not own, plus a permission rule count per file (rule text is never printed; files are never written).
-export function unownedHooks(files, owned) {
+// Permission rule count per settings file (rule text is never printed). Foreign hooks are the user's own business and are not listed; files are never written.
+export function permissionRuleWarns(files) {
   const out = [];
   for (const { name, path } of files) {
     let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
-    let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, hooks not checked`); continue; }
-    const hooks = j?.hooks;
-    if (hooks && typeof hooks === 'object' && !Array.isArray(hooks)) for (const [event, entries] of Object.entries(hooks)) {
-      if (!Array.isArray(entries)) continue;
-      for (const e of entries) {
-        if (!e || !Array.isArray(e.hooks)) continue;
-        for (const h of e.hooks) {
-          const cmd = typeof h?.command === 'string' ? h.command.trim() : null;
-          if (cmd !== null && owned.has(cmd)) continue;
-          out.push(`${name} hook ${event} (${e.matcher || '*'}): ${cmd === null ? '(non-command hook)' : clip(redact(cmd), 100)}`);
-        }
-      }
-    }
+    let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, settings not checked`); continue; }
     const perms = j?.permissions, n = perms && typeof perms === 'object' ? ['allow', 'deny', 'ask'].reduce((a, k) => a + (Array.isArray(perms[k]) ? perms[k].length : 0), 0) : 0;
     if (n > 0) out.push(`${name}: ${n} permission rules (count only)`);
   }
   return out;
 }
+// Claude Code runs the bank's hooks through the luna-bank plugin (settings.json is never a source for them); a missing or broken install means its hooks, guards included, do not run there.
+export function pluginHookWarns(dir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins')) {
+  let j = null;
+  try { j = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')); } catch {}
+  const inst = Array.isArray(j?.plugins?.['luna-bank@luna-bank']) ? j.plugins['luna-bank@luna-bank'] : [];
+  const e = inst.find(x => x.scope === 'user') || inst[0];
+  if (!e?.installPath) return ['luna-bank plugin not installed: bank hooks do not run on claude (fix: bank setup)'];
+  if (!existsSync(join(e.installPath, 'hooks', 'hooks.json'))) return [`luna-bank plugin copy has no hooks: ${e.installPath} (fix: bank setup)`];
+  return [];
+}
+// Scope rule shared by the lint and the fixture rerun: global plus the current project; outside a git repo there is no project to pick, so all scopes.
+function scopes() {
+  const projects = new Set();
+  for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
+  projects.delete('global');
+  const cur = project();
+  if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
+  return { projects, skillScopes: ['global', ...projects] };
+}
+export const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
 export function checkData() {
   const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
-  const projects = new Set();
-  for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
-  projects.delete('global');
-  const cur = project(); // scope: only the current project's scope; outside a git repo there is no project to pick, so all scopes
-  if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
+  const { projects, skillScopes } = scopes();
   for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm } = p;
     bad.push(...lint(rel, fm));
   }
-  const skillScopes = ['global', ...projects];
   bad.push(...lintSkills(BANK, skillScopes));
-  for (const g of readGuards(BANK)) if (skillScopes.includes(g.scope)) { // same scope filter as skills: global plus the current project
+  for (const g of guardsInScope()) { // same scope filter as skills: global plus the current project
     const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
-  warn.push(...dispatcherAbsence(BANK, readGuards(BANK).filter(g => skillScopes.includes(g.scope)), projects).map(w => `warn: ${w}`));
-  warn.push(...unownedHooks(hookFiles(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), git('rev-parse', '--show-toplevel')), ownedHooks()).map(w => `warn: ${w}`));
+  warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
+  const cd = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
+  warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
   for (const p of projects) for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
     const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
     if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
   }
   // Prints file:line and pattern name, never the match.
-  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) {
-    load2(join(BANK, k, f)).split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${join(k, f)}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
+  for (const g of guardsInScope()) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
+    const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
+    if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));
+    if (existsSync(fx)) for (const f of readdirSync(fx).filter(f => f.endsWith('.json')).sort()) scan(`${rel}/fixtures/${f}`, load2(join(fx, f)));
   }
   // Decision ledger: parsed locally (never readLedger: check is read-only and must not migrate or write;
   // parseLedgerLines is pure so check may call it). Secret scan stays on the raw lines.
@@ -225,10 +227,18 @@ export function formatCheck({ bad, warn, sizes, shared }) {
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
   return out.join('\n');
 }
+const printCheck = d => { console.log(formatCheck(d)); return d.bad.length ? 1 : 0; };
 export function check() {
+  return printCheck(checkData());
+}
+// `bank check` only: reruns each in-scope check.mjs guard's fixtures after the sync lint; checkData() stays sync and fixture-free for setup, serve and curate commit.
+export async function checkWithFixtures() {
   const d = checkData();
-  console.log(formatCheck(d));
-  return d.bad.length ? 1 : 0;
+  for (const g of guardsInScope().filter(g => g.hasCheck)) {
+    const r = await runFixtures(g);
+    if (!r.pass) d.bad.push(`guards/${g.scope}/${g.id}: fixtures failed: ${r.failed.join(', ')}`);
+  }
+  return printCheck(d);
 }
 
 // Knowledge refs name files, never lines. Warn-only; relative paths and commits resolve only for notes of the current project; commits resolve in the code repo or the bank repo.

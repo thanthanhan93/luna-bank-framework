@@ -1,8 +1,6 @@
 ---
 label: wayfinder:grilling
-status: closed
 priority: 1
-assignee: user + main session
 blocked-by: []
 ---
 # Guard conditions

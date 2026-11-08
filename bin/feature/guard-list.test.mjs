@@ -22,18 +22,19 @@ async function capture(fn) {
 }
 const cells = line => line.split(/ {2,}/);
 
-test('list: one row per guard with counts, last fire date and coverage', async () => {
+test('list: one row per guard with counts, last fire date and behaviour', async () => {
   const b = mkbank();
-  putGuard(b, 'global', 'alpha', { fm: { behaviour: 'alpha behaviour', parent: 'bug' } });
-  putGuard(b, 'global', 'beta', { fm: { parent: 'user order' } });
+  putGuard(b, 'global', 'alpha', { fm: { behaviour: 'alpha behaviour' } });
+  putGuard(b, 'global', 'beta');
   await putSignals(b, 'global', [sig('alpha', 'run'), sig('alpha', 'run'), sig('alpha', 'fire'), sig('alpha', 'error'), sig('beta', 'run')], { now: NOW });
-  const lines = listLines(readGuards(b), readSignals(b), { bank: b, home: tmp() });
+  const lines = listLines(readGuards(b), readSignals(b));
   assert.equal(lines.length, 3);
   assert.equal(lines[0], lines[0].replace(/ +$/, ''));
-  assert.deepEqual(cells(lines[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'coverage', 'behaviour']);
-  assert.deepEqual(cells(lines[1]), ['alpha', 'global', 'block', '2', '1', '1', DAY, 'nothing left', 'alpha behaviour']);
-  assert.deepEqual(cells(lines[2]), ['beta', 'global', 'block', '1', '0', '0', '-', 'nothing left', 'b of beta']);
-  const at = lines[0].indexOf('coverage');
+  assert.deepEqual(cells(lines[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'behaviour']);
+  assert.deepEqual(cells(lines[1]), ['alpha', 'global', 'block', '2', '1', '1', DAY, 'alpha behaviour']);
+  assert.deepEqual(cells(lines[2]), ['beta', 'global', 'block', '1', '0', '0', '-', 'b of beta']);
+  assert.ok(!lines.join('\n').includes('coverage'));
+  const at = lines[0].indexOf('behaviour');
   for (const l of lines.slice(1)) assert.ok(/^\S/.test(l.slice(at)) && /\s\s$/.test(l.slice(at - 2, at)), l);
 });
 
@@ -42,7 +43,7 @@ test('list: a silent guard shows changed and failed, a block guard does not', as
   putGuard(b, 'global', 'snap', { fm: { effect: 'snapshot' } });
   putGuard(b, 'global', 'blk');
   await putSignals(b, 'global', [sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'failed' }), sig('blk', 'fire')], { now: NOW });
-  const lines = listLines(readGuards(b), readSignals(b), { bank: b, home: tmp() });
+  const lines = listLines(readGuards(b), readSignals(b));
   const row = id => lines.find(l => l.startsWith(id + ' '));
   assert.ok(row('snap').includes('3 (changed=2 failed=1)'), row('snap'));
   assert.ok(!row('blk').includes('changed='), row('blk'));
@@ -50,8 +51,8 @@ test('list: a silent guard shows changed and failed, a block guard does not', as
 
 test('list: empty signals gives zero counts and last dash', () => {
   const b = mkbank();
-  putGuard(b, 'global', 'alpha', { fm: { parent: 'bug' } });
-  const lines = listLines(readGuards(b), [], { bank: b, home: tmp() });
+  putGuard(b, 'global', 'alpha');
+  const lines = listLines(readGuards(b), []);
   assert.deepEqual(cells(lines[1]).slice(3, 7), ['0', '0', '0', '-']);
 });
 
@@ -86,7 +87,7 @@ test('list: behaviour with quotes, a newline and unicode stays on one row, clipp
   assert.ok([...text].length <= 60 && text.endsWith('…'), text);
   const guards = readGuards(b);
   guards[1].fm.behaviour = 'line one\nline two\r\n"q" é';
-  const lines = listLines(guards, [], { bank: b, home: tmp() });
+  const lines = listLines(guards, []);
   assert.equal(lines.length, 3);
   assert.ok(lines.every(l => !/[\r\n]/.test(l)));
   assert.ok(lines[2].endsWith('line one line two "q" é'), lines[2]);
@@ -103,7 +104,7 @@ test('list: --scope filters, --json prints one JSON line, unknown flag exits 2 w
   assert.equal(json.out.split('\n').length, 1);
   const arr = JSON.parse(json.out);
   assert.deepEqual(arr.map(x => x.id), ['g1', 'p1']);
-  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'coverage', 'changed', 'failed', 'behaviour']);
+  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'changed', 'failed', 'behaviour']);
   assert.equal(arr[0].runs, 1);
   assert.equal(arr[0].last, DAY);
   const bad = await capture(() => main(['--nope'], { bank: b }));
@@ -145,6 +146,6 @@ test('list: a signal record of another version is still counted under the id', a
   const [g] = readGuards(b);
   assert.notEqual(g.version, 'ffffffff');
   await putSignals(b, 'global', [sig('alpha', 'run'), { guard: 'alpha', version: g.version, kind: 'run' }, { guard: 'alpha', version: '', kind: 'run' }], { now: NOW });
-  const lines = listLines([g], readSignals(b), { bank: b, home: tmp() });
+  const lines = listLines([g], readSignals(b));
   assert.equal(cells(lines[1])[3], '3');
 });
