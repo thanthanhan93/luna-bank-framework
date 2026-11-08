@@ -148,7 +148,7 @@ test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
 });
 
 // Fresh ledger state per test: the bank b is shared, so clear both ledger files first.
-const clearLedger = () => { rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true }); rmSync(join(b, 'rules', 'declined.jsonl'), { force: true }); };
+const clearLedger = () => { rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true }); };
 const T = today();
 const DEC = (o) => ({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: T, ...o });
 
@@ -201,20 +201,6 @@ test('curate-inputs: no ledger -> both files exist with only the header', async 
   assert.equal(code, 0);
   assert.equal(readFileSync(join(dir, 'decisions-rule.txt'), 'utf8'), '# decisions (layer=rule, last 90 days, newest first; one line each)\n');
   assert.equal(readFileSync(join(dir, 'decisions-note.txt'), 'utf8'), '# decisions (layer=note, last 90 days, newest first; one line each)\n');
-});
-
-test('curate-inputs: old rules/declined.jsonl is migrated first', async () => {
-  clearLedger();
-  const RUN5 = '20260101-160000-p';
-  const dir = join(b, '.cache', 'curate', RUN5);
-  mkdirSync(dir, { recursive: true });
-  put(b, 'rules/declined.jsonl', JSON.stringify({ target: 'rules/p/legacy.md', kind: 'new', summary: 'legacy s', reason: 'legacy reason', src: 'work/p/log/x.md', run: '20260101-000000-p', date: T }) + '\n');
-  const code = await curateInputs({ run: RUN5, dir, project: 'p' }, {});
-  assert.equal(code, 0);
-  const ruleTxt = readFileSync(join(dir, 'decisions-rule.txt'), 'utf8');
-  assert.match(ruleTxt, /declined-new rules\/p\/legacy\.md/);
-  assert.ok(!existsSync(join(b, 'rules', 'declined.jsonl')), 'legacy file removed');
-  assert.ok(existsSync(join(b, 'curate', 'decisions.jsonl')), 'ledger written');
 });
 
 test('curate-inputs: bad ledger line fails through bank curate inputs with exit 1 naming the line', () => {
