@@ -39,15 +39,18 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 3. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
    **Report**: show the user one block, in the user's language, of every bank change of this run, in that ref's Report block layout.
+   The Report block is information: ask no confirmation of knowledge notes; the user vetoes one only by asking (`--veto-notes`).
    Then the draft flow (rules and skills):
-   Run `bank curate apply --run <id> --show` and render per that ref's Rule drafts and Skill drafts sections: the MANIFEST block first (writer note targets with status, claims, summary, reason), then the Skipped block, then drafts in batches of at most 10.
+   Run `bank curate apply --run <id> --show` first and read its `DRAFTS <n>` line.
+   `DRAFTS 0` is the only evidence for "no drafts": never conclude it from `summary.txt` or the run dir.
+   `DRAFTS <n>` with n > 0: render every draft per that ref's Rule drafts and Skill drafts sections (MANIFEST block, Skipped block, then drafts in batches of at most 10) and ask y/n/e before any `apply`.
    A skill draft is reviewed in the same y/n/e batches as rule drafts, with the same `[i/n]` numbering.
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...` or `<run dir>/skills/...`, rerun `--show`, re-render that draft, ask y/n again.
    After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` (keys are the run's local numbers) for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 4. A run where the user approved nothing uses `--yes none`.
-   No drafts (or all drafter-skipped): go straight to `bank curate commit --run <id>` (step 4).
+   `DRAFTS 0`: go straight to `bank curate commit --run <id>` (step 4).
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 4. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
@@ -56,7 +59,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 
 ## Review several ready runs in one sitting
 Applies when `bank curate ready` lists 2 or more runs.
-1. Run `bank curate apply --run <id> --show` for each listed run, oldest first.
-2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; ask the user once for all of it.
+1. Run `bank curate apply --run <id> --show` for each listed run, oldest first; read each run's `DRAFTS <n>` line.
+2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; knowledge is shown, not asked; ask the user once, only for draft answers (`<#> y|n|e`), and only when some run has `DRAFTS` above 0.
 3. For each run in order, oldest first, never in parallel: apply and commit as in step 3 and step 4 above, with that run's local numbers.
 4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.

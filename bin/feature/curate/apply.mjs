@@ -98,8 +98,10 @@ function showDrafts(R, ctx) {
   const { has } = ctx;
   reviewDrops(R, ctx);
   const draftsFile = join(R.dir, 'drafts.json');
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  // after reviewDrops: its `dropped` lines come first, the count is final
+  console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
-  const drafts = readJson(draftsFile);
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
