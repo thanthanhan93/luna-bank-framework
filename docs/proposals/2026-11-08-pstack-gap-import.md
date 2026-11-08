@@ -22,7 +22,7 @@ It gates only items that depend on those figures (cap or re-read changes); none 
 W1 (stall) and W4 (model substitution) are not decided by it.
 
 Rejected:
-- **A, broad port.** pstack has no measured results; `watch-pr` uses Bun plus `commander`, against the no-npm-deps rule (`rules/CODING_STANDARDS.md:5-6`); 13 pstack skills were already installed on 2026-10-16 (`~/.agents/.skill-lock.json`) and appear in no bank log by slash or Skill-call form: `bash /tmp/pstack-uptake/count.sh` (834 logs under `/Users/than.an/bank/work/*/log`, regex `/<skill>` or `Skill(...<skill>`) returned 0 for each of the 13; a looser grep `/(arena|architect|reflect|teach|why|how)\b` over those logs matched 3 files. Transcripts not counted.
+- **A, broad port.** pstack has no measured results; `watch-pr` uses Bun plus `commander`, against the no-npm-deps rule (`rules/CODING_STANDARDS.md:5-6`); the 13 installed pstack skills (`~/.agents/.skill-lock.json`, 2026-10-16) appear in no bank log by slash or Skill-call form (this covers only those 13; none is `poteto-mode`, `swarm`, `interrogate` or `watch-pr`, the parts colleagues praised, so it says nothing about them): `bash /Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-uptake-count.sh` (834 logs under `/Users/than.an/bank/work/*/log`, regex `/<skill>` or `Skill(...<skill>`) returned 0 for each of the 13; a looser grep `/(arena|architect|reflect|teach|why|how)\b` over those logs matched 3 files. Transcripts not counted.
 - **C, philosophy only.** Adds no capability and restates owners that exist.
 - **D, measure first only.** Delays the PR; folded into B as the gate above.
 
@@ -49,10 +49,12 @@ Strength: **witnessed** = recorded Luna miss opened this run; **partial** = rela
 ### Workflow / orchestration
 
 **W1. Stall policy** - status: import now.
-- Changes: `delegate-to-subagent` "While it runs" gains lines: a stalled or looping agent is judged by its file or git side effects; retry at most twice, each by cause (smaller scope, same brief, different model band per `pick-model`), then drop the unit and report it.
+- Trigger: nothing today makes the main agent look during a hang; the Agent tool has no timeout (`subagent-stall-no-timeout.md:6-7`) and the wait ended only by user interrupt. Tools checked this run: the Bash tool description offers `run_in_background` ("re-invokes you when it exits") and a Monitor until-loop; `ScheduleWakeup` and cron tools are not in the tool list and appear only in the `loop` skill description, so they are not relied on.
+- Changes: `delegate-to-subagent` "While it runs" gains lines: after spawning a background agent, start a background `sleep` of `${BANK_AGENT_CHECK_SECS:-600}` seconds (env override per `~/bank/rules/luna-bank-framework/no-fixed-short-timeouts.md`); when it exits, judge the agent by its file or git side effects since the last check; a stalled or looping agent gets at most two retries, each by cause (smaller scope, same brief, different model band per `pick-model`), then the unit is dropped and reported.
+- Blocker: if a live probe shows the background-sleep exit does not wake the main agent while a foreground Agent call is pending, no trigger exists in Claude Code: park the retry-by-cause part with the missing trigger as the blocker.
 - Owner: `agent-skills/orchestration/delegate-to-subagent/SKILL.md` (`orchestrate` cites it, never restates).
 - Witness: `subagent-stall-no-timeout.md:6-7` (six writers waited about 3 hours; only the user interrupt ended it); Luna has a time box only (`delegate-to-subagent/SKILL.md:15`). Not gated by the re-measure.
-- Finish line: the retry rule appears once in `delegate-to-subagent/SKILL.md`; `grep -rn retry agent-skills/orchestration/orchestrate/` is empty now (opened this run), so it stays empty after: the check is red before (no `retry` line in `delegate-to-subagent/SKILL.md`) and green after; a hand probe with a looping agent shows retry at most twice, then drop (UNVERIFIED until run, rung "Session eval" in `rules/DESIGN_STANDARDS.md:40`).
+- Finish line: `grep -c 'BANK_AGENT_CHECK_SECS' agent-skills/orchestration/delegate-to-subagent/SKILL.md` prints 1 (the trigger and retry rule appear once), red before (0) and green after; `grep -rn retry agent-skills/orchestration/orchestrate/` is empty now (opened this run) and only guards regression (`orchestrate` never restates the rule); the red-to-green check is the `delegate-to-subagent` half. Behaviour: a probe with a stub agent that never writes its report (the real API stall cannot be triggered; `eval/` has no stall case) shows a check at the interval, then at most two retries, then drop (UNVERIFIED until run; needs a new case for the "Session eval" rung, `rules/DESIGN_STANDARDS.md:40`).
 
 **W2. Blocking findings must reproduce** - status: reject, covered. `delegate-to-subagent/SKILL.md:27` ("open its cited line or rerun its command; a claim with neither is unverified") and `orchestrate/SKILL.md:52` (a report with no `cmd→result` is unverified) already require it; plan-review triage is `orchestrate/references/planning.md:8,15`. The pilot's false finding (`pilot-skills-layer-eval.md:40-41`) was caught by grep, so it shows a catch, not a miss; no record shows a false `[high]` acted on. Reopen when one is.
 
@@ -77,8 +79,8 @@ Nothing is imported: Luna's framework layer (`rules/`, `protocol/`) already owns
 ### Scripts
 
 **C1. Worktree audit as `bank` subcommand** - status: import now.
-- Changes: new read-only command (working name `bank worktrees`), dependency-free Node under `bin/feature/`, listing each worktree with: commit-ahead count vs `origin/main`, merged state (`merge-base --is-ancestor` both directions per `rules/global/branch-compare-both-directions.md`), uncommitted count (`git status --porcelain`), claim state (`bank backlog` claim file), PR state via `gh` when present. Never deletes.
-- Owner: `bin/feature/` (new file with test), registered in `bin/registry.mjs` and listed in `docs/map.md`.
+- Changes: new read-only command (working name `bank worktrees`), dependency-free Node under `bin/feature/` with a thin wrapper `bin/cmd/worktrees.mjs` (`{needsBank, stdin, run}` descriptor like `bin/cmd/recent.mjs`; cmd calls one feature, `bin/map.test.mjs` structure[cmd-thin] and layer rules), listing each worktree with: commit-ahead count vs `origin/main`, merged state (`merge-base --is-ancestor` both directions per `rules/global/branch-compare-both-directions.md`), uncommitted count (`git status --porcelain`), claim state (`bank backlog` claim file), PR state via `gh` when present. Never deletes.
+- Owner: `bin/feature/` (new file with test), registered in `bin/registry.mjs` (an entry loading `./cmd/worktrees.mjs`, as `recent` does at line 19) and listed in `docs/map.md` (`bin/map.test.mjs:55-56` fails when a registered command or `bin/cmd/` file is missing there).
 - Witness: 15 non-main worktrees on 2026-11-08 (`git worktree list`), 2 merged and removable; extra: `log/2026-10-26-1215-curate-simplify-run.md:30` ("Leftover worktree .worktrees/drafter-frontmatter-1025 awaits user agreement to remove", under `/Users/than.an/bank/work/luna-bank-framework/`).
 - Finish line: a unit test builds a fixture repo in a temp dir (one merged worktree, one ahead, one dirty) and asserts each is reported as merged, ahead, dirty; it passes in `node --test --test-reporter=dot bin/ adapters/ tools/`; `git worktree list` in the fixture is identical before and after. Does not depend on this repo's worktree state.
 - Do not port `watch-pr` (Bun, `commander`; `rules/CODING_STANDARDS.md:5-6`) or `statechart` (needs Java and network).
@@ -119,9 +121,10 @@ Dropping means removing the skill from `~/.agents/skills` by the user; no repo e
 ## Backlog items to create
 
 Follow-ups; none created by this proposal.
-- `chore`: "Stall policy" - Intent: `delegate-to-subagent/SKILL.md` holds the W1 retry rule once; `grep -rn retry agent-skills/orchestration/orchestrate/` stays empty.
+- `chore`: "Stall policy" - Intent: `delegate-to-subagent/SKILL.md` holds the W1 timed check and retry rule once (`grep -c` is 1); `grep -rn retry agent-skills/orchestration/orchestrate/` stays empty (regression guard only); a stub agent that never writes its report is the probe; needs a session eval before merge (`rules/DESIGN_STANDARDS.md:40`; `eval/` has no stall case, add one).
 - `feat`: "bank worktrees audit command" - Intent: C1 finish line true, test green, `docs/map.md` lists it.
-- `chore`: "Measure installed pstack skill usage in transcripts" - Intent: extend `/tmp/pstack-uptake/count.sh` to transcripts; decides keep or drop of the 5 `principle-*` left.
+- `chore`: "Blind eval of poteto-mode routing" - Intent: run the method named in Reversal conditions on 3 or more Luna tasks and record the finish-line pass rate against `orchestrate`.
+- `chore`: "Measure installed pstack skill usage in transcripts" - Intent: extend `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-uptake-count.sh` to transcripts; decides keep or drop of the 5 `principle-*` left.
 - `chore`: "Apply installed-skill keep/drop" - Intent: user-approved drops removed; `~/.claude/skills` has no dangling links.
 
 ## Unverified / open
@@ -134,7 +137,7 @@ Follow-ups; none created by this proposal.
 
 ## Reversal conditions
 
-- A later session sample (sessions after 2026-11-08) shows no stalled subagent request: drop W1's retry rule.
+- A stub-agent probe shows the timed check does not wake the main agent, or the agent ignores the check in 2 of 3 repeats: drop W1's retry rule.
 - A separate measurement finds the cause of the non-requested model serving most requests and a measurable quality loss: reopen W4.
 - A false `[high]` finding is recorded as acted on: reopen W2.
 - A blind eval of `poteto-mode` routing (pstack `eval` playbook method, `playbooks/eval.md:5-23` per report) on 3 or more Luna tasks beats `orchestrate` on finish-line pass rate: reopen the broad port (option A) for the routing layer.
