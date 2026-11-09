@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files (code, skill, spec, doc) with a checkable finish line, or says go on a named backlog item; never for questions, research, comparisons or discussion.
+description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion.
 ---
 # Orchestrate
 
@@ -12,10 +12,11 @@ On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user 
 ## Entry gate (when you started this skill yourself)
 
 Skip when the user typed `/orchestrate`.
-Otherwise pass all three before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
+Otherwise pass all four before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
 1. The prompt orders a change; a described wish is not an order.
 2. The change lands in this project's files and ends in a PR.
 3. A finish line checkable true/false exists: a named backlog item whose kind is not `decision` (kinds: `protocol/backlog.md`), or an Intent you can state from the prompt.
+4. The edits are not yet settled: the conversation has not fixed what to change and where. Settled: edit directly and open the PR yourself, with no backlog item, planner or plan review.
 
 Questions, research, comparisons, check/decide, brainstorm, grill, `decision` items and bank-data edits fail the gate.
 
