@@ -10,6 +10,7 @@ import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
 import { writeJson } from '../../infra/util.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -30,6 +31,11 @@ export function curateInputs(R, ctx, opts = {}) {
     systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
     frameworkDir: opts.frameworkDir ?? FRAMEWORK_SKILLS_DIR,
   }, BANK, R.project);
-  writeFileSync(join(R.dir, 'skills.txt'), skills.map(s => `${s}\n`).join(''));
+  const allowed = skills.filter(s => !s.includes(' | system | ')).map(s => {
+    const parts = s.split(' | ');
+    if (parts[1] === 'framework') parts[2] = realOrSelf(parts[2]);
+    return parts.join(' | ');
+  });
+  writeFileSync(join(R.dir, 'skills.txt'), allowed.map(s => `${s}\n`).join(''));
   return 0;
 }

@@ -76,23 +76,35 @@ async function extractStep(S) {
   S.step('extract');
   const exCtx = S.ctxOf('extractor');
   if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
-  const exPrompt = k => lines({ ...S.common, out: join(S.runDir, `batch-${k}.json`), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
+  const exOut = k => join(S.runDir, `batch-${k}.json`);
+  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
-  const bad1 = firstBad(await pool(batches, BG_PARALLEL, k => S.ask('extractor', exPrompt(k), S.reads(k))));
+  const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
+    let r = await S.ask('extractor', exPrompt(k), S.reads(k), exOut(k));
+    if (!r.ok && r.output) {
+      S.retried.add(`extractor:${k}`);
+      r = await S.ask('extractor', exPrompt(k) + '\n' + r.error, S.reads(k), exOut(k));
+    }
+    return r;
+  }));
   if (bad1) return S.fail('extract', why(bad1));
-  return validateStep(S, exPrompt);
+  return validateStep(S, exPrompt, exOut);
 }
 
 // validate; batches the validator rejects get one extractor retry with the error lines appended
-async function validateStep(S, exPrompt) {
+async function validateStep(S, exPrompt, exOut) {
   S.step('validate');
   const v = S.curate('validate', '--run', S.id);
   if (v.code === 0) return null;
   const bad = (v.stdout.trim().split('\n').pop().match(/^failed: ([\d,]+)$/) || [])[1];
   if (!bad) return S.fail('validate', why(v));
   const ks = bad.split(',').map(Number);
+  if (ks.some(k => S.retried.has(`extractor:${k}`))) return S.fail('validate', why(v));
   const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
-  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => S.ask('extractor', exPrompt(k) + '\n' + errOf(k), S.reads(k))));
+  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => {
+    S.retried.add(`extractor:${k}`);
+    return S.ask('extractor', exPrompt(k) + '\n' + errOf(k), S.reads(k), exOut(k));
+  }));
   if (bad2) return S.fail('extract', why(bad2));
   S.step('validate');
   const v2 = S.curate('validate', '--run', S.id);
@@ -106,9 +118,19 @@ async function writeDraftStep(S) {
   const wCtx = S.ctxOf('writer'), dCtx = S.ctxOf('drafter'), { runDir } = S;
   if (wCtx === null) return S.fail('write', 'context agent writer failed');
   if (dCtx === null) return S.fail('draft', 'context agent drafter failed');
-  S.wPrompt = lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: join(runDir, 'writer', 'manifest.json'), stage: join(runDir, 'stage') }) + '\n' + wCtx;
-  S.dPrompt = lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), decisions_skill: join(runDir, 'decisions-skill.txt'), out: join(runDir, 'drafts.json') }) + '\n' + dCtx;
-  const [w, d] = await Promise.all([S.ask('writer', S.wPrompt), S.ask('drafter', S.dPrompt)]);
+  S.wOut = join(runDir, 'writer', 'manifest.json');
+  S.dOut = join(runDir, 'drafts.json');
+  S.wPrompt = lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: S.wOut, stage: join(runDir, 'stage') }) + '\n' + wCtx;
+  S.dPrompt = lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), decisions_skill: join(runDir, 'decisions-skill.txt'), out: S.dOut }) + '\n' + dCtx;
+  const runOne = async (role, prompt, out) => {
+    let r = await S.ask(role, prompt, undefined, out);
+    if (!r.ok && r.output) {
+      S.retried.add(role);
+      r = await S.ask(role, prompt + '\n' + r.error, undefined, out);
+    }
+    return r;
+  };
+  const [w, d] = await Promise.all([runOne('writer', S.wPrompt, S.wOut), runOne('drafter', S.dPrompt, S.dOut)]);
   if (!w.ok) return S.fail('write', why(w));
   if (!d.ok) return S.fail('draft', why(d));
   return null;
@@ -123,7 +145,12 @@ async function verifyStep(S) {
   const errs = errLines(ver);
   S.logLine({ kind: 'verify', attempt: 1, ok: false, errors: errs.slice(0, 20), at: Date.now() });
   const b = blame(errs), tail = '\n' + errs.join('\n');
-  const [w2, d2] = await Promise.all([b.writer ? S.ask('writer', S.wPrompt + tail) : { ok: true }, b.drafter ? S.ask('drafter', S.dPrompt + tail) : { ok: true }]);
+  const spawnW = b.writer && !S.retried.has('writer');
+  const spawnD = b.drafter && !S.retried.has('drafter');
+  if ((b.writer || b.drafter) && !spawnW && !spawnD) return S.fail('verify', why(ver));
+  if (spawnW) S.retried.add('writer');
+  if (spawnD) S.retried.add('drafter');
+  const [w2, d2] = await Promise.all([spawnW ? S.ask('writer', S.wPrompt + tail, undefined, S.wOut) : { ok: true }, spawnD ? S.ask('drafter', S.dPrompt + tail, undefined, S.dOut) : { ok: true }]);
   if (!w2.ok) return S.fail('write', why(w2));
   if (!d2.ok) return S.fail('draft', why(d2));
   S.step('verify');
@@ -173,17 +200,18 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
+    retried: new Set(),
     fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     reads: k => batchTranscripts({ runDir: S.runDir, bank, project, k }),
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
     // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
-    ask: async (role, prompt, reads) => {
+    ask: async (role, prompt, reads, out) => {
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
+      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, out, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
       const at = Date.now();
       called = true;
       logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call

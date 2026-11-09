@@ -1,11 +1,12 @@
-// Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools. Feature module; imports infra only.
+// Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { stubTranscript } from '../../entity/stub.mjs';
+import { FRAMEWORK_SKILLS_DIR } from '../../entity/skill.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
@@ -56,14 +57,25 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
-    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir),
+    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`),
+    ...(role === 'drafter' ? [scope('Read', FRAMEWORK_SKILLS_DIR)] : []),
+    scope('Edit', runDir), scope('Write', runDir),
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
-// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
+// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), an inherited ANTHROPIC_API_KEY is dropped, and 9router maps role aliases to provider models via config defaults.
 export function runnerEnv(env = process.env) {
   const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
-  return { ...rest, ...(env.NINEROUTER_URL && { ANTHROPIC_BASE_URL: env.NINEROUTER_URL }), ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }) };
+  return {
+    ...rest,
+    ...(env.NINEROUTER_URL && {
+      ANTHROPIC_BASE_URL: env.NINEROUTER_URL,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('paths.router_haiku_model', env),
+      ANTHROPIC_DEFAULT_SONNET_MODEL: cfg('paths.router_sonnet_model', env),
+      ANTHROPIC_DEFAULT_OPUS_MODEL: cfg('paths.router_opus_model', env),
+    }),
+    ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }),
+  };
 }
 
 // stdout of `--output-format json` is an array of events; the entry with type 'result' carries the outcome.
@@ -83,11 +95,19 @@ export function parseResult(stdout) {
   return res;
 }
 
+export function resultText(stdout) {
+  let j;
+  try { j = JSON.parse(stdout); } catch { return ''; }
+  const e = Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null);
+  return typeof e?.result === 'string' ? e.result : '';
+}
+
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
+    const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     let c;
@@ -111,6 +131,24 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
+      if (res.ok && expectedOut) {
+        let reason = 'missing';
+        try {
+          const st = statSync(expectedOut);
+          if (st.mtimeMs < t0) {
+            reason = 'stale';
+            throw new Error();
+          }
+          reason = 'parse error';
+          JSON.parse(readFileSync(expectedOut, 'utf8'));
+        } catch (e) {
+          const why = reason === 'parse error' && e.message ? e.message : reason;
+          const rt = resultText(out).slice(0, 200);
+          res.ok = false;
+          res.output = true;
+          res.error = `output ${expectedOut}: ${why}; result: ${rt}`;
+        }
+      }
       fin(res);
     });
   });

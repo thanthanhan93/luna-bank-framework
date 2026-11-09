@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole, batchTranscripts } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
+import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
 
 const agentFile = a => join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
@@ -62,6 +64,19 @@ test('runnerArgv: writer runs at effort low, other roles carry no --effort, prom
   assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
+test('runnerArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
+  const allowed = role => { const a = runnerArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
+  const fwScope = `Read(//${realOrSelf(FRAMEWORK_SKILLS_DIR)}/**)`;
+  const droppedScopes = [SYSTEM_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
+  assert.ok(allowed('drafter').includes(fwScope));
+  for (const s of droppedScopes) assert.ok(!allowed('drafter').includes(s));
+  for (const r of ['extractor', 'writer']) {
+    assert.ok(!allowed(r).includes(fwScope), r);
+    for (const s of droppedScopes) assert.ok(!allowed(r).includes(s), r);
+  }
+  for (const r of Object.keys(ROLES)) assert.ok(!allowed(r).some(x => /^(Edit|Write)\(/.test(x) && /skills/.test(x)), r);
+});
+
 test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {
   const dir = tmp(), f = join(dir, 'x.md');
   const body = 'Say "hi" and `code`\nline two \\ back\tslash é \u{1F600} 中';
@@ -74,6 +89,22 @@ test('runnerEnv: 9router vars and BANK_BG', () => {
   const e = runnerEnv({ NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k', PATH: 'p' });
   assert.equal(e.ANTHROPIC_BASE_URL, 'http://r'); assert.equal(e.ANTHROPIC_API_KEY, 'k');
   assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
+});
+
+test('runnerEnv: 9router sets the claude-9r model mapping, inherited values win, empty falls back', () => {
+  const e = runnerEnv({ NINEROUTER_URL: 'http://r', PATH: 'p' });
+  assert.equal(e.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'role-fast');
+  assert.equal(e.ANTHROPIC_DEFAULT_SONNET_MODEL, 'role-strong[1m]');
+  assert.equal(e.ANTHROPIC_DEFAULT_OPUS_MODEL, 'role-specialist[1m]');
+  const i = runnerEnv({ NINEROUTER_URL: 'http://r', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'mine', ANTHROPIC_DEFAULT_SONNET_MODEL: '' });
+  assert.equal(i.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'mine');
+  assert.equal(i.ANTHROPIC_DEFAULT_SONNET_MODEL, 'role-strong[1m]');
+});
+
+test('runnerEnv: without 9router the model vars are inherited untouched, never added', () => {
+  assert.ok(!('ANTHROPIC_DEFAULT_HAIKU_MODEL' in runnerEnv({ PATH: 'p' })));
+  assert.equal(runnerEnv({ ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-x' }).ANTHROPIC_DEFAULT_HAIKU_MODEL, 'claude-x');
+  assert.ok(!('ANTHROPIC_DEFAULT_OPUS_MODEL' in runnerEnv({ NINEROUTER_URL: '' })));
 });
 
 test('runnerEnv: unset or empty 9router vars omit the Anthropic keys, drop an inherited key, never yield "undefined"', () => {
@@ -149,6 +180,26 @@ test('runRole: non-zero exit reports the stdout result subtype, not the stderr w
   assert.equal(e.error, 'boom');
   const n = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
   assert.equal(n.error, 'exit 3');
+});
+
+test('resultText: extracts result text from stdout; garbage gives empty string', () => {
+  assert.equal(resultText('garbage'), '');
+  assert.equal(resultText(JSON.stringify([{ type: 'result', result: 'hello world' }])), 'hello world');
+});
+
+test('runRole: out missing, stale or not JSON fails with path, reason and result text; cost kept; valid passes', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
+  const go = (out, write) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const d = tmp(), f = join(d, 'manifest.json');
+  const miss = await go(f);
+  assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
+  assert.match(miss.error, new RegExp(`output ${f}: missing; result: wrote it`));
+  const bad = await go(f, () => writeFileSync(f, '[] junk'));
+  assert.equal(bad.ok, false); assert.match(bad.error, /output .*manifest\.json: .*JSON/);
+  writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
+  const stale = await go(f);
+  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
+  assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
 });
 
 test('batchTranscripts: transcript paths of batch units', () => {
