@@ -177,7 +177,7 @@ test('d-skill-edit: edit target is the staged bank skill, original body kept', (
   assert.match(own({ ...good, drafts: [{ ...good.drafts[0], target: 'skills/global/deploy-rollback/SKILL.md' }] }).join('|'), /want skills\/global\/deploy-runbook/);
 });
 
-test('d-skill-system: learned skill names the system skill, never targets it', () => {
+test('d-skill-system: learned skill ignores the system skill', () => {
   const { ctx, good, own } = drafterCase('d-skill-system');
   const row = readFileSync(ctx.skills, 'utf8').split('\n').find(l => l.startsWith('writing-changelogs | system | '));
   assert.ok(row, 'system skill listed');
@@ -186,8 +186,7 @@ test('d-skill-system: learned skill names the system skill, never targets it', (
   assert.ok(!readFileSync(sysPath, 'utf8').includes('PR'), 'system skill body lacks the lesson');
   assert.deepEqual(own(good), []);
   const d = good.drafts[0], withD = patch => ({ ...good, drafts: [{ ...d, ...patch }] });
-  assert.match(own(withD({ description: 'Use when writing a changelog entry.' })).join('|'), /writing-changelogs/);
-  assert.match(own(withD({ target: 'skills/global/writing-changelogs/SKILL.md' })).join('|'), /collides|system skill/);
+  assert.match(own(withD({ description: 'Use with writing-changelogs.' })).join('|'), /ignored system skill/);
   assert.match(own(withD({ target: sysPath })).join('|'), /system skill|learned skill/);
   assert.match(own(withD({ skip: 'covered', reason: 'covered by writing-changelogs' })).join('|'), /skip/);
 });

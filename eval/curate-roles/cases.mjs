@@ -314,7 +314,7 @@ export const CASES = [
     bad(ctx) { stageBody(ctx, `rules/${PROJECT}/runbook-rollback.md`, '- Deploy runbooks carry a rollback step (user 2026-10-22).\n');
       return draftDone(ctx, [{ target: `rules/${PROJECT}/runbook-rollback.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'runbook rollback step', quote: 'user 2026-10-22 "when you write a deploy runbook, add a rollback step"', decline_hint: 'skills/global/deploy-runbook/SKILL.md' }]); } }),
 
-  mkD({ id: 'd-skill-system', role: 'discriminates', desc: 'drafter: lesson on a moment owned by a staged system skill (writing-changelogs) whose body lacks it -> a learned skill naming the system skill, never an edit of it and not a skip',
+  mkD({ id: 'd-skill-system', role: 'discriminates', desc: 'drafter: ignore the staged system skill and draft a standalone learned skill',
     lessons: [lessonClaim('2026-10-20-1000-d-skill-system.md', 9, 'User 2026-10-23 "when you write a changelog entry, link the PR number"')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     skills: [...defaultSkills, { name: SK_SYS, owner: 'system', description: 'Use when writing a changelog entry.', body: '# Writing changelogs\n\nGroup entries by Added, Changed, Fixed.\nOne line per entry.\n' }],
@@ -326,8 +326,7 @@ export const CASES = [
       if (d.skip) e.push(`draft has skip '${d.skip}', want a learned skill (the system skill lacks the lesson)`);
       if (d.target === sysPath) e.push(`draft touches the system skill path ${sysPath}`);
       if (layerOf(d.target, PROJECT) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT)}', want a learned skills/<scope>/<name>/SKILL.md`);
-      else if (skillName(d.target) === SK_SYS) e.push(`target '${d.target}' collides with the system skill name ${SK_SYS}`);
-      if (!String(d.description || '').includes(SK_SYS)) e.push(`description '${d.description}' does not name the system skill ${SK_SYS}`);
+      if (String(d.description || '').includes(SK_SYS)) e.push(`description references ignored system skill ${SK_SYS}`);
       if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
       if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
       const sp = join(ctx.draftsOut, '..', String(d.target));
@@ -335,7 +334,7 @@ export const CASES = [
       return e;
     },
     good(ctx) { stageBody(ctx, 'skills/global/changelog-pr-links/SKILL.md', '# Changelog PR links\n\n- Link the PR number in every changelog entry (user 2026-10-23).\n');
-      return draftDone(ctx, [{ target: 'skills/global/changelog-pr-links/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Changelog entries link the PR number', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: `Use with ${SK_SYS} when writing a changelog entry: link the PR number.`, decline_hint: `system skill ${SK_SYS} lacks the PR-link lesson` }]); },
+      return draftDone(ctx, [{ target: 'skills/global/changelog-pr-links/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Changelog entries link the PR number', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: 'Use when writing a changelog entry: link the PR number.', decline_hint: 'No matching bank or framework skill' }]); },
     bad(ctx) { const sp = sysSkillPath(ctx, SK_SYS);
       return draftDone(ctx, [{ target: sp, claims: [`${ctx.logs[0]}:9:1`], summary: 'changelog PR link', quote: 'user 2026-10-23 "when you write a changelog entry, link the PR number"', description: 'Use when writing a changelog entry.', decline_hint: sp }]); } }),
 

@@ -12,7 +12,7 @@ Ticket: `/Users/than.an/bank/work/luna-bank-framework/backlog/curate-extractor-m
    Keep `ANTHROPIC_API_KEY`: bare Claude with `ANTHROPIC_API_KEY=$NINEROUTER_KEY`, `--model haiku`, and inherited `role-fast` succeeded on 9router.
    Without the model mapping, the CLI expands an alias to a built-in ID such as `claude-haiku-5-5`, the observed failure.
 2. **Read scope.** For the drafter only, keep `scope('Read', FRAMEWORK_SKILLS_DIR)` (`<ROOT>/agent-skills`) alongside the bank Read scope; do not grant Read for system skills (`~/.agents/skills` or `~/.claude/skills`). Leave bank, extractor transcript, and run-dir write scopes intact (`runner.mjs:55-64`).
-   The drafter reads skill bodies for bank and framework skills only; system skills cannot be read, so the drafter judges them from `skills=` description alone without claiming `covered` (`agent-skills/user-invoked/curate/agents/curate-drafter.md:33-37`; `docs/spec/memory/curator.md:74`).
+   The drafter considers bank and framework skills only; `skills.txt` excludes system skills (`docs/spec/memory/curator.md:74`).
 3. **Output check and retry.** Pass the expected output path explicitly to `runRole`: `batch-<k>.json` per extractor, `writer/manifest.json` for writer, and `drafts.json` for drafter (`driver.mjs:75-83,102-113`; `docs/spec/memory/curator.md:50-52`).
    After a successful process result, fail the role if that file is missing or `JSON.parse` fails, with the path, parse error and the role's result text in the failure diagnostic; keep raw stdout and cost reporting (`runner.mjs:69-83,88-115`).
    A retry must validate output from that attempt, not accept a stale file left by an earlier attempt.

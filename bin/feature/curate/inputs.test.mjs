@@ -28,12 +28,11 @@ test('curate-inputs: skills.txt lists bank, then framework, then system with own
   mkSkill(b, 'skills/global/implementer-brief', SK('implementer-brief', 'Brief an implementer. More.'));
   const frameworkDir = tmp(), systemDir = tmp();
   const fw = mkSkill(frameworkDir, 'fw-skill', SK('fw-skill', 'Framework one.'));
-  const sy = mkSkill(systemDir, 'sys-skill', SK('sys-skill', 'System one.'));
+  mkSkill(systemDir, 'sys-skill', SK('sys-skill', 'System one.'));
   const txt = await skillsTxt(join(b, '.cache', 'curate', 'sk1'), { ...emptyHome(), frameworkDir, systemDir });
   assert.equal(txt, [
     'implementer-brief | bank:global | skills/global/implementer-brief/SKILL.md | Brief an implementer. More.',
     `fw-skill | framework | ${join(fw, 'SKILL.md')} | Framework one.`,
-    `sys-skill | system | ${join(sy, 'SKILL.md')} | System one.`,
   ].map(l => `${l}\n`).join(''));
 });
 
@@ -42,12 +41,11 @@ test('curate-inputs: same name in bank and system gives two lines; project skill
   mkSkill(b, 'skills/global/dup', SK('dup', 'Bank dup.'));
   mkSkill(b, 'skills/p/proj-skill', SK('proj-skill', 'Project one.'));
   const systemDir = tmp();
-  const sy = mkSkill(systemDir, 'dup', SK('dup', 'System dup.'));
+  mkSkill(systemDir, 'dup', SK('dup', 'System dup.'));
   const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk2'), { ...emptyHome(), systemDir })).split('\n').filter(Boolean);
   assert.deepEqual(lines, [
     'dup | bank:global | skills/global/dup/SKILL.md | Bank dup.',
     'proj-skill | bank:p | skills/p/proj-skill/SKILL.md | Project one.',
-    `dup | system | ${join(sy, 'SKILL.md')} | System dup.`,
   ]);
 });
 
@@ -75,8 +73,8 @@ test('curate-inputs: skillsHome entries classified by realpath (ours skipped, fr
   const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk3'), { skillsHome: home, systemDir, frameworkDir })).split('\n').filter(Boolean);
   assert.equal(lines.filter(l => l.startsWith('mine |')).length, 1, lines.join('\n'));
   assert.equal(lines.filter(l => l.includes('| framework |')).length, 1, lines.join('\n'));
-  assert.equal(lines.filter(l => l.includes('| system |')).length, 1, lines.join('\n'));
-  assert.equal(lines.length, 3, lines.join('\n'));
+  assert.equal(lines.filter(l => l.includes('| system |')).length, 0, lines.join('\n'));
+  assert.equal(lines.length, 2, lines.join('\n'));
 });
 
 test('curate-inputs: a skillsHome link to a skill nested inside a framework skill is labelled framework', async () => {
@@ -86,7 +84,7 @@ test('curate-inputs: a skillsHome link to a skill nested inside a framework skil
   const inner = mkSkill(frameworkDir, 'outer/inner', SK('inner', 'Inner.'));
   symlinkSync(inner, join(home, 'inner'));
   const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk5'), { skillsHome: home, systemDir: join(tmp(), 'none'), frameworkDir })).split('\n').filter(Boolean);
-  assert.deepEqual(lines.filter(l => l.startsWith('inner |')), [`inner | framework | ${join(home, 'inner', 'SKILL.md')} | Inner.`]);
+  assert.deepEqual(lines.filter(l => l.startsWith('inner |')), [`inner | framework | ${join(inner, 'SKILL.md')} | Inner.`]);
 });
 
 test('curate-inputs: skills.txt description is the first line of a folded description, empty when missing', async () => {
@@ -130,7 +128,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   assert.deepEqual(rules.find(r => r.path === 'rules/p/two.md'), { path: 'rules/p/two.md', summary: '' });
 
   const skills = readFileSync(join(dir, 'skills.txt'), 'utf8').split('\n').filter(Boolean);
-  assert.ok(skills.some(l => /^my-fixture-skill \| system \| .*SKILL\.md \| Use when fixing fixtures\.$/.test(l)), skills.join(','));
+  assert.ok(!skills.some(l => l.includes(' | system | ')), skills.join(','));
 });
 
 test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
