@@ -12,17 +12,11 @@ Entry point for web operations via 9Router (`POST $NINEROUTER_URL`).
 - **Search queries** (find pages, discover articles, search public posts): dispatch to `9router-web-search`.
 - **Fetch URLs** (extract content, convert URL to markdown, scrape article text): dispatch to `9router-web-fetch`.
 
-## Fallback Combos
+## Provider selection
 
-9Router provides preconfigured provider chains (`owned_by: "combo"`) with automatic fallback:
+1. Send `Authorization: Bearer $NINEROUTER_KEY` with 9Router requests.
+2. Get providers from `GET $NINEROUTER_URL/v1/models/web`: choose kind `webSearch` for search or `webFetch` for fetch.
+3. Send the bare provider name as `model`, stripping `/search` or `/fetch` from its listed ID (for example, `tavily` for search or `jina-reader` for fetch).
+4. On an "Unknown provider" error or empty results, try the next listed provider of the same kind.
 
-| Task | Endpoint | Default model / combo |
-|---|---|---|
-| Search | `POST $NINEROUTER_URL/v1/search` | `search-combo` (chains Tavily, Exa, Brave, Serper, etc.) |
-| Fetch | `POST $NINEROUTER_URL/v1/web/fetch` | `fetch-combo` (chains Firecrawl, Jina Reader, Tavily Extract, Exa) |
-
-## Search-then-fetch workflow
-
-1. Call `9router-web-search` with `model: "search-combo"` and query.
-2. Pick relevant result URLs.
-3. Call `9router-web-fetch` with `model: "fetch-combo"` and `url` to extract full page markdown.
+For search-then-fetch, search first, pick a relevant result URL, then fetch it.
