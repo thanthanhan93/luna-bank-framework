@@ -1,11 +1,9 @@
 ---
 name: shot
-description: Analyse the screenshot on the clipboard (copy a region first with Cmd+Ctrl+Shift+4)
+description: Read the screenshot on the clipboard (copy a region with Cmd+Ctrl+Shift+4 first)
 disable-model-invocation: true
-argument-hint: [question about the image]
 allowed-tools: Read
 ---
-!`rm -f /tmp/agent-shot.png; osascript -e 'set f to open for access POSIX file "/tmp/agent-shot.png" with write permission' -e 'write (the clipboard as «class PNGf») to f' -e 'close access f' >/dev/null 2>&1; [ -s /tmp/agent-shot.png ] && echo "captured" || echo "no clipboard image"`
+!`f=/tmp/agent-shot.png; rm -f $f; osascript -e "write (the clipboard as «class PNGf») to (open for access POSIX file \"$f\" with write permission)" >/dev/null 2>&1; [ -s $f ] && pbcopy </dev/null && echo captured || echo "no image"`
 
-If the line above says "no clipboard image", tell the user to copy a region with Cmd+Ctrl+Shift+4 first, then stop.
-Otherwise Read /tmp/agent-shot.png and answer: $ARGUMENTS
+On "no image", ask for a Cmd+Ctrl+Shift+4 capture and stop; else Read /tmp/agent-shot.png and answer: $ARGUMENTS
