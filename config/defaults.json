@@ -14,6 +14,7 @@
   "guard_dispatch_ms": { "default": 4000, "env": "BANK_GUARD_DISPATCH_TIMEOUT_MS" },
   "guard_check_ms": { "default": 2000, "env": "BANK_GUARD_CHECK_TIMEOUT_MS" },
   "adapter_ms": { "default": 5000, "env": "BANK_ADAPTER_TIMEOUT_MS" },
+  "fetch_skill_ms": { "default": 5000, "env": "BANK_FETCH_SKILL_TIMEOUT_MS" },
   "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
   "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
