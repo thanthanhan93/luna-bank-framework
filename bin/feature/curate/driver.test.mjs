@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
-import { takeLock } from '../../infra/lock.mjs';
+import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { RUN_STALE_MS } from '../../entity/run-state.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
@@ -31,10 +31,11 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
-  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo }) => {
-    roles.push({ role, prompt, saveTo });
+  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out }) => {
+    roles.push({ role, prompt, saveTo, out });
     const n = roles.filter(r => r.role === role).length;
-    if (cfg.role?.(role, n) ) return cfg.role(role, n);
+    if (cfg.noOut?.(role, n)) return { ok: false, code: 0, output: true, error: `output ${out}: missing; result: r`, costUsd: 0.01 };
+    if (cfg.role?.(role, n)) return cfg.role(role, n);
     if (role === 'writer') {
       mkdirSync(join(rd, 'writer'), { recursive: true });
       const man = cfg.manifest ?? [{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }];
@@ -257,9 +258,7 @@ test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches 
   const p2 = bg.cli.find(c => c.a[1] === 'prep').a;
   assert.ok(!p2.includes('--manual') && !p2.includes('--skip-session'));
 });
-const rmLock = w => { takeLockRelease(w.cacheDir); };
-import { releaseLock } from '../../infra/lock.mjs';
-const takeLockRelease = releaseLock;
+const rmLock = w => { releaseLock(w.cacheDir); };
 
 test('driver: fg mode with a held lock returns 1 and keeps the lock', async () => {
   const w = world(); // lock held
@@ -278,7 +277,7 @@ test('driver: no model literal or claude literal outside ROLES; no index.mjs imp
 
 test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
   const t = r => ROLES[r].timeoutMs, waves = 1; // a background run has one batch: one extractor wave
-  const worst = t('extractor') * waves * 2 + Math.max(t('writer'), t('drafter')) * 2 + 8 * CLI_TIMEOUT_MS;
+  const worst = t('extractor') * waves * 2 + t('writer') * 2 + t('drafter') * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
   assert.equal(BG_PARALLEL, 4);
 });
@@ -309,3 +308,53 @@ test('driver: role prompts and runDir carry realpaths when the bank is reached t
   assert.ok(w.roles.length > 0);
   for (const r of w.roles) assert.ok(r.prompt.includes(`bank=${real}`) && !r.prompt.includes(`bank=${link}`), r.prompt.slice(0, 120));
 });
+
+test('driver: each role call gets its output path', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  const ex = w.roles.find(r => r.role === 'extractor');
+  assert.ok(ex?.out?.endsWith('batch-1.json'), ex?.out);
+  const wr = w.roles.find(r => r.role === 'writer');
+  assert.ok(wr?.out?.endsWith('writer/manifest.json'), wr?.out);
+  const dr = w.roles.find(r => r.role === 'drafter');
+  assert.ok(dr?.out?.endsWith('drafts.json'), dr?.out);
+});
+
+test('driver: extractor output failure retries the batch once with the diagnostic, then validate passes', async () => {
+  const w = world({ noOut: (r, n) => r === 'extractor' && n === 1 });
+  assert.equal(await w.run(), 0);
+  const ex = w.roles.filter(r => r.role === 'extractor');
+  assert.equal(ex.length, 2);
+  assert.match(ex[1].prompt, /output .*batch-1\.json: missing; result: r/);
+  assert.equal(w.status().state, 'ready');
+});
+
+test('driver: an extractor batch retried for output is not retried again by validate', async () => {
+  const w = world({ noOut: (r, n) => r === 'extractor' && n === 1, validateCode: 1, validateOut: 'batch-1: bad\nfailed: 1\n' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'validate');
+  assert.equal(w.roles.filter(r => r.role === 'extractor').length, 2);
+});
+
+test('driver: output failing twice stops at extract', async () => {
+  const w = world({ noOut: r => r === 'extractor' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'extract');
+  assert.equal(w.roles.filter(r => r.role === 'extractor').length, 2);
+});
+
+test('driver: writer output failure retries the writer once; verify then never respawns it', async () => {
+  const w = world({ noOut: (r, n) => r === 'writer' && n === 1, verifyCode: 1, verifyOut: 'false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'verify');
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
+});
+
+test('driver: drafter output failure twice stops at draft', async () => {
+  const w = world({ noOut: r => r === 'drafter' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.status().step, 'draft');
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+});
+
