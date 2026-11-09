@@ -21,6 +21,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only the driver, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
 - **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
 - **Logs are never deleted.** `bank curate commit` marks them curated.
+- **Report before commit.** A run with no drafts is still reported (Report block with DROPS count) before its `commit`.
 - **Drops at review.** A unit whose target changed since the run started is dropped when `apply` runs: it prints `dropped <target>: target-changed` (or `dropped <x>: log-changed`) and the logs stay uncurated for a later run. Show these lines to the user.
   At `--yes`, apply also prints `refused <t>: target-changed; units re-staged by a later run` for a note whose target changed: that note stays uncurated for a later run; tell the user.
 - **No expiry.** A ready run waits for review for any length of time.
@@ -61,5 +62,5 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 Applies when `bank curate ready` lists 2 or more runs.
 1. Run `bank curate apply --run <id> --show` for each listed run, oldest first; read each run's `DRAFTS <n>` line.
 2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; knowledge is shown, not asked; ask the user once, only for draft answers (`<#> y|n|e`), and only when some run has `DRAFTS` above 0.
-3. For each run in order, oldest first, never in parallel: apply and commit as in step 3 and step 4 above, with that run's local numbers.
+3. Ask the user first, in the Vietnamese report block. Apply and commit only after the user answers. Never commit a run before its report is shown and its draft answers are in. For each run in order, oldest first, never in parallel: apply (if drafts) and commit with that run's local numbers.
 4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.
