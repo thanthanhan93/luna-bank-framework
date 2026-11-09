@@ -209,3 +209,46 @@ test('--dry with stale links prints would relink and changes nothing', () => {
   assert.match(r.stdout, /^would relink .*skills\/orchestrate/m);
   for (const [p, t] of l) assert.equal(readlinkSync(p), t);
 });
+
+test('bank setup --dry prints would install dependency skill <name> without network call', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /would install dependency skill 9router-web-search/);
+  assert.match(r.stdout, /would install dependency skill 9router-web-fetch/);
+});
+
+test('bank setup preserves valid old dependency version on fetch error and exits 0 with warning', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const skillsDir = join(home, '.claude', 'skills');
+  mkdirSync(join(skillsDir, '9router-web-search'), { recursive: true });
+  mkdirSync(join(skillsDir, '9router-web-fetch'), { recursive: true });
+  writeFileSync(join(skillsDir, '9router-web-search', 'SKILL.md'), '---\nname: 9router-web-search\ndescription: Search\n---\n# Old valid body\n');
+  writeFileSync(join(skillsDir, '9router-web-fetch', 'SKILL.md'), '---\nname: 9router-web-fetch\ndescription: Fetch\n---\n# Old valid body\n');
+  const r = run(mk(home, { BANK_DEPENDENCY_FETCH: 'fail' }, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warning.*preserved existing valid version|Failed to update dependency skill/i);
+  assert.match(r.stdout, /9router-web-search.*preserved.*overwritten: false.*https:\/\/raw\.githubusercontent\.com\/.*simulated network failure/);
+  assert.ok(readFileSync(join(skillsDir, '9router-web-search', 'SKILL.md'), 'utf8').includes('Old valid body'));
+});
+
+test('bank setup reports dependency file conflict and continues with other dependencies and check', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const skillPath = join(home, '.claude/skills/9router-web-search');
+  mkdirSync(dirname(skillPath), { recursive: true });
+  writeFileSync(skillPath, 'user file');
+  const r = run(mk(home, { BANK_DEPENDENCY_FETCH: 'fail' }, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /9router-web-search.*conflict.*overwritten: false.*https:\/\/raw\.githubusercontent\.com\//);
+  assert.match(r.stdout, /9router-web-fetch.*failed.*simulated network failure/);
+  assert.match(r.stdout, /bank check:/);
+  assert.equal(readFileSync(skillPath, 'utf8'), 'user file');
+});
+
+test('bank setup missing dependency version on fetch error continues setup but exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(home, { BANK_DEPENDENCY_FETCH: 'fail' }, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Failed to install dependency skill/i);
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink()); // other setup steps continued
+});

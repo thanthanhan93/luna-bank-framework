@@ -273,10 +273,12 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   });
 
   // ADR 0038 bullet 5: the bank's skills reach pi through resources_discover (skillPaths), not symlinks —
-  // the served dirs are the checkout's agent-skills/ (from ROOT) and the bank's skills/global when it exists.
+  // the served dirs are the checkout's agent-skills/ (from ROOT), the dependency skills dir (~/.claude/skills),
+  // and the bank's skills/global when it exists.
   on('resources_discover', (_event: unknown, _ctx: Ctx): { skillPaths: string[] } => {
     const global = join(bankPath(), 'skills', 'global');
-    return { skillPaths: [join(ROOT, 'agent-skills'), ...(existsSync(global) ? [global] : [])] };
+    const claudeDir = process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, 'skills') : join(homedir(), '.claude', 'skills');
+    return { skillPaths: [join(ROOT, 'agent-skills'), claudeDir, ...(existsSync(global) ? [global] : [])] };
   });
 
   // ADR 0038: tool_call runs two calls in parallel. git-guard (bash only): pipe the guard JSON to `bank.mjs git-guard` (same

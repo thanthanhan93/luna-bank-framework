@@ -28,7 +28,7 @@ export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
 export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
-export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, BANK_GIT_HOOKS_DIR: join(home, '.git-hooks'), ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
+export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, BANK_GIT_HOOKS_DIR: join(home, '.git-hooks'), BANK_DEPENDENCY_FETCH: 'off', ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
 export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
 // origin (bare) + main checkout `main` + worktree `wt` on branch feat + a second clone `other` that pushes the "merged" commit.
 export function mergeFixture() {
