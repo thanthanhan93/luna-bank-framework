@@ -25,7 +25,7 @@
   - Task touches a system not in this repo: `rg -m1 '^summary:' "${MEMORY_BANK:-$HOME/bank}"/knowledge/*/overview.md`.
 - Write (first Read `${BANK_REF}/knowledge.md`):
   - No overview note for this project: write one from the repo.
-  - You verified a fact (file, command output, doc, research, user) that passes the knowledge test: write it now (update existing or create new note) with exact entity names before finishing the task; reply with the path.
+  - You verified a fact (file, command output, doc, user) that passes the knowledge test: write it now (update existing or create new note) with exact entity names; reply with the path.
   - Pointer: add it to `knowledge/<p>/overview.md`, p = the project it is about, or replace one there verified wrong.
   - Entity that is not a project (table, dataset, DAG): its pointer goes in the owner project's overview; owner unknown: a normal note in `knowledge/<current project>/` with exact entity names.
   - Fails the knowledge test: log `Facts:` only.
