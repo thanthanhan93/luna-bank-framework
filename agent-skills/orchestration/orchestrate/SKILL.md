@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files (code, skill, spec, doc) with a checkable finish line, or says go on a named backlog item; never for questions, research, comparisons or discussion.
+description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion.
 ---
 # Orchestrate
 
@@ -12,10 +12,11 @@ On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user 
 ## Entry gate (when you started this skill yourself)
 
 Skip when the user typed `/orchestrate`.
-Otherwise pass all three before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
+Otherwise pass all four before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
 1. The prompt orders a change; a described wish is not an order.
 2. The change lands in this project's files and ends in a PR.
 3. A finish line checkable true/false exists: a named backlog item whose kind is not `decision` (kinds: `protocol/backlog.md`), or an Intent you can state from the prompt.
+4. The edits are not yet settled: the conversation has not fixed what to change and where. Settled: edit directly and open the PR yourself, with no backlog item, planner or plan review.
 
 Questions, research, comparisons, check/decide, brainstorm, grill, `decision` items and bank-data edits fail the gate.
 
@@ -37,7 +38,7 @@ Scope gate only on user request (explore/research/settle approach first): S-tier
    Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief), each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names, or copies a seam-table line verbatim. Gap, oversized task or mismatch: revise call (M); design choice: ask user.
    With plan: one plan task = one Agent call; exception: small same-shape tasks (the same narrow edit repeated across files, no test worth its own review gate) batch into one Agent call - one brief pastes each batched task verbatim, verified and reviewed as one diff. Plan declined: split each todo into calls per the same task-size cap; map each call to files it touches and calls it depends on.
    Calls with disjoint files and no dependency (with plan: `Blocked by` all done - dispatch by frontier, not waves) become separate tasks, run parallel; rest stay in one task, sequential in plan or dependency order. Sequential task runs in item's worktree; each parallel task gets own branch + task worktree `.worktrees/<item-slug>-<task>` from item branch's HEAD.
-   Resume (plan, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty; clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate below; mismatch (sha missing, dirty tree): ask user.
+   Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty; do not rerun plan check; clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate below; mismatch (sha missing, dirty tree): ask user. Unapproved plan or new plan: run plan check and split gate.
    Fresh split: before launch, state split (task, calls, files, depends-on) and plan path to user in ≤5 lines and wait: approved: step 3; changes asked: revise call (M) with user's words, then ask again; plan declined: drop it, split without it, state new split, then step 3.
 3. Implement: implement and fix calls use `subagent_type: luna-bank:implementer` (opencode: `implementer`; model band from `pick-model`, via Agent `model` param); the agent carries the fixed rules.
    Calls within task run sequentially in its worktree, dependency order: no brief states as done what later call creates.
