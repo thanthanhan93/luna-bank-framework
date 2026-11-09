@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { HOME, ROOT } from '../infra/roots.mjs';
 import {
   SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
   skillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
-  skillIndexLine, firstDescLine, readSkillOverrides, frameworkSkills, skillLines,
+  skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
 } from './skill.mjs';
 
 const mkSkill = (bank, name) => {
@@ -290,3 +290,15 @@ test('real agent-skills: top level holds only group folders, leaf names are uniq
 test('skillsWarnings silent with no skills dir', () => {
   assert.deepEqual(skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: join(tmp(), 'm2') }), []);
 });
+
+test('framework skill 9router-web-tool exists and defines web search/fetch dispatch', () => {
+  const p = join(FRAMEWORK_SKILLS_DIR, 'user-invoked', '9router-web-tool', 'SKILL.md');
+  assert.ok(existsSync(p), 'SKILL.md exists');
+  const t = readFileSync(p, 'utf8');
+  assert.match(t, /^name:\s*9router-web-tool$/m);
+  const desc = fullDesc(t);
+  assert.ok(desc.length > 0 && desc.length <= SKILL_DESC_MAX);
+  assert.match(t, /9router-web-search/);
+  assert.match(t, /9router-web-fetch/);
+});
+
