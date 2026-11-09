@@ -64,11 +64,16 @@ test('runnerArgv: writer runs at effort low, other roles carry no --effort, prom
   assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
-test('runnerArgv: only the drafter may Read framework and system skills; writes stay in the run dir', () => {
+test('runnerArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
   const allowed = role => { const a = runnerArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
-  const scopes = [SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
-  for (const s of scopes) assert.ok(allowed('drafter').includes(s));
-  for (const r of ['extractor', 'writer']) for (const s of scopes) assert.ok(!allowed(r).includes(s), r);
+  const fwScope = `Read(//${realOrSelf(FRAMEWORK_SKILLS_DIR)}/**)`;
+  const droppedScopes = [SYSTEM_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
+  assert.ok(allowed('drafter').includes(fwScope));
+  for (const s of droppedScopes) assert.ok(!allowed('drafter').includes(s));
+  for (const r of ['extractor', 'writer']) {
+    assert.ok(!allowed(r).includes(fwScope), r);
+    for (const s of droppedScopes) assert.ok(!allowed(r).includes(s), r);
+  }
   for (const r of Object.keys(ROLES)) assert.ok(!allowed(r).some(x => /^(Edit|Write)\(/.test(x) && /skills/.test(x)), r);
 });
 
