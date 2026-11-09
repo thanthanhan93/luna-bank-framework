@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole, batchTranscripts } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -175,6 +175,26 @@ test('runRole: non-zero exit reports the stdout result subtype, not the stderr w
   assert.equal(e.error, 'boom');
   const n = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
   assert.equal(n.error, 'exit 3');
+});
+
+test('resultText: extracts result text from stdout; garbage gives empty string', () => {
+  assert.equal(resultText('garbage'), '');
+  assert.equal(resultText(JSON.stringify([{ type: 'result', result: 'hello world' }])), 'hello world');
+});
+
+test('runRole: out missing, stale or not JSON fails with path, reason and result text; cost kept; valid passes', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
+  const go = (out, write) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const d = tmp(), f = join(d, 'manifest.json');
+  const miss = await go(f);
+  assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
+  assert.match(miss.error, new RegExp(`output ${f}: missing; result: wrote it`));
+  const bad = await go(f, () => writeFileSync(f, '[] junk'));
+  assert.equal(bad.ok, false); assert.match(bad.error, /output .*manifest\.json: .*JSON/);
+  writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
+  const stale = await go(f);
+  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
+  assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
 });
 
 test('batchTranscripts: transcript paths of batch units', () => {

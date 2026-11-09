@@ -1,6 +1,6 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
@@ -95,11 +95,19 @@ export function parseResult(stdout) {
   return res;
 }
 
+export function resultText(stdout) {
+  let j;
+  try { j = JSON.parse(stdout); } catch { return ''; }
+  const e = Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null);
+  return typeof e?.result === 'string' ? e.result : '';
+}
+
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
+    const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     let c;
@@ -123,6 +131,24 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
+      if (res.ok && expectedOut) {
+        let reason = 'missing';
+        try {
+          const st = statSync(expectedOut);
+          if (st.mtimeMs < t0) {
+            reason = 'stale';
+            throw new Error();
+          }
+          reason = 'parse error';
+          JSON.parse(readFileSync(expectedOut, 'utf8'));
+        } catch (e) {
+          const why = reason === 'parse error' && e.message ? e.message : reason;
+          const rt = resultText(out).slice(0, 200);
+          res.ok = false;
+          res.output = true;
+          res.error = `output ${expectedOut}: ${why}; result: ${rt}`;
+        }
+      }
       fin(res);
     });
   });
