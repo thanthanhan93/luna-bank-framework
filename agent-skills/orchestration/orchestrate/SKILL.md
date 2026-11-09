@@ -60,6 +60,7 @@ Flow summary:
 
 - Find plan: the item's `Plan:` line (path relative to `$MEMORY_BANK`), or the plan path in the item's `## Notes`.
 - Item with a `Parent:` header line or `Plan:` line is complex (`Parent:` without `Plan:`: read `references/planning.md`).
+- Plan found: 2f when its split was already approved, else 2e.
 - No plan: classify item tier per 2c.
 
 #### 2c. Tier
@@ -78,10 +79,10 @@ Flow summary:
 - Item is a concrete change: skip the proposal.
 - Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only.
 - Flat plan: `reviewer` (L, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
-- Plan is a level-1 plan (it has a `## Slices` section), returned by the planner or found by `Plan:`: read `references/planning.md` and follow it instead of the plan check and flat split in 2e.
 
 #### 2e. Plan check and split
 
+- Plan is a level-1 plan (it has a `## Slices` section), returned by the planner or found by `Plan:`: read `references/planning.md` and follow it instead of the plan check and flat split below.
 - Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief).
 - Plan check consistency: each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names, or copies a seam-table line verbatim.
 - Gap, oversized task or mismatch: revise call (M); design choice: ask user.
