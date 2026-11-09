@@ -22,6 +22,7 @@ const KEYS = {
   'timeouts.guard_dispatch_ms': ['BANK_GUARD_DISPATCH_TIMEOUT_MS', 4000],
   'timeouts.guard_check_ms': ['BANK_GUARD_CHECK_TIMEOUT_MS', 2000],
   'timeouts.adapter_ms': ['BANK_ADAPTER_TIMEOUT_MS', 5000],
+  'timeouts.fetch_skill_ms': ['BANK_FETCH_SKILL_TIMEOUT_MS', 5000],
   'timeouts.sweep_lock_stale_ms': ['BANK_SWEEP_LOCK_STALE_MS', 600000],
   'timeouts.sqlite_busy_ms': ['BANK_SQLITE_BUSY_MS', 5000],
   'timeouts.curate_start_ms': ['BANK_CURATE_START_MS', 30000],

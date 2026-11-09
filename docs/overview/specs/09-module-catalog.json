@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "506fb994b29bb57199dd936d2bbd0a28c5aa277d"
+      "revision": "ea05e86e5a461afd5ad28c5a4e5d11d618fc8607"
     },
     "legend": {
       "entries": {
@@ -872,12 +872,31 @@
       ]
     },
     {
+      "id": "bin_entity_dependency_skill_mjs",
+      "type": "cloud",
+      "label": "dependency-skill.mjs",
+      "sublabel": "Dependency skill entity:…",
+      "pos": [
+        718,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/dependency-skill.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_file_history_mjs",
       "type": "cloud",
       "label": "file-history.mjs",
       "sublabel": "File-history entity: path…",
       "pos": [
-        718,
+        944,
         690
       ],
       "size": [
@@ -896,8 +915,8 @@
       "label": "guard-lint.mjs",
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
-        944,
-        690
+        40,
+        740
       ],
       "size": [
         214,
@@ -915,7 +934,7 @@
       "label": "guard-match.mjs",
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
-        40,
+        266,
         740
       ],
       "size": [
@@ -934,7 +953,7 @@
       "label": "guard-signal.mjs",
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
-        266,
+        492,
         740
       ],
       "size": [
@@ -953,7 +972,7 @@
       "label": "guard-view.mjs",
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
-        492,
+        718,
         740
       ],
       "size": [
@@ -972,7 +991,7 @@
       "label": "guard.mjs",
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
-        718,
+        944,
         740
       ],
       "size": [
@@ -991,8 +1010,8 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        944,
-        740
+        40,
+        790
       ],
       "size": [
         214,
@@ -1010,7 +1029,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        40,
+        266,
         790
       ],
       "size": [
@@ -1029,7 +1048,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        266,
+        492,
         790
       ],
       "size": [
@@ -1048,7 +1067,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        492,
+        718,
         790
       ],
       "size": [
@@ -1067,7 +1086,7 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        718,
+        944,
         790
       ],
       "size": [
@@ -1086,8 +1105,8 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        944,
-        790
+        40,
+        840
       ],
       "size": [
         214,
@@ -1105,7 +1124,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        40,
+        266,
         840
       ],
       "size": [
@@ -1124,7 +1143,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        266,
+        492,
         840
       ],
       "size": [
@@ -1143,7 +1162,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        492,
+        718,
         840
       ],
       "size": [
@@ -1162,7 +1181,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        718,
+        944,
         840
       ],
       "size": [
@@ -1181,8 +1200,8 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        944,
-        840
+        40,
+        890
       ],
       "size": [
         214,
@@ -1201,7 +1220,7 @@
       "sublabel": "Infra: central config reader:…",
       "pos": [
         40,
-        940
+        990
       ],
       "size": [
         214,
@@ -1220,7 +1239,7 @@
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
         266,
-        940
+        990
       ],
       "size": [
         214,
@@ -1239,7 +1258,7 @@
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
         492,
-        940
+        990
       ],
       "size": [
         214,
@@ -1258,7 +1277,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         718,
-        940
+        990
       ],
       "size": [
         214,
@@ -1277,7 +1296,7 @@
       "sublabel": "Infra: git wrappers and…",
       "pos": [
         40,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1296,7 +1315,7 @@
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
         266,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1315,7 +1334,7 @@
       "sublabel": "Global background-curate lock: one…",
       "pos": [
         492,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1334,7 +1353,7 @@
       "sublabel": "Infra: bank and framework…",
       "pos": [
         718,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1353,7 +1372,7 @@
       "sublabel": "secret-scan regexes",
       "pos": [
         40,
-        1040
+        1090
       ],
       "size": [
         214,
@@ -1372,7 +1391,7 @@
       "sublabel": "Local date formatting helpers",
       "pos": [
         266,
-        1040
+        1090
       ],
       "size": [
         214,
@@ -1391,7 +1410,7 @@
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
         492,
-        1040
+        1090
       ],
       "size": [
         214,
@@ -1410,7 +1429,7 @@
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        940
+        990
       ],
       "size": [
         214,
@@ -1429,7 +1448,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        990
+        1040
       ],
       "size": [
         214,
@@ -1448,7 +1467,7 @@
       "sublabel": "pi session source for the log…",
       "pos": [
         968,
-        1040
+        1090
       ],
       "size": [
         214,
@@ -1549,6 +1568,7 @@
         "bin_entity_backlog_mjs",
         "bin_entity_cache_mjs",
         "bin_entity_context_switch_mjs",
+        "bin_entity_dependency_skill_mjs",
         "bin_entity_file_history_mjs",
         "bin_entity_guard_lint_mjs",
         "bin_entity_guard_match_mjs",
