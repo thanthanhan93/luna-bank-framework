@@ -21,11 +21,12 @@
 `knowledge/<scope>/<slug>.md`:
 - Read:
   - Look up knowledge before guessing: `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`); many hits → a subagent summarises with sources. A changelog or upgrade you just read, or a tool behaving differently than expected: search notes for that tool + version before relying on or writing a fact about it.
+  - Before researching, debugging, evaluating or designing an entity or tool: search notes for that topic first; read relevant hits before calling external tools.
   - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; then read `knowledge/<p>/overview.md` if it exists; nothing found: say so and ask.
   - Task touches a system not in this repo: `rg -m1 '^summary:' "${MEMORY_BANK:-$HOME/bank}"/knowledge/*/overview.md`.
 - Write (first Read `${BANK_REF}/knowledge.md`):
   - No overview note for this project: write one from the repo.
-  - You verified a fact (file, command output, doc, user) that passes the knowledge test: write it now with exact entity names; reply with the path.
+  - You verified a fact (file, command output, external doc, web research, debug root cause, user) that passes the knowledge test: write it now with exact entity names, updating an existing note or creating an atomic note; reply with the path; do not defer writing until the user asks.
   - Pointer: add it to `knowledge/<p>/overview.md`, p = the project it is about, or replace one there verified wrong.
   - Entity that is not a project (table, dataset, DAG): its pointer goes in the owner project's overview; owner unknown: a normal note in `knowledge/<current project>/` with exact entity names.
   - Fails the knowledge test: log `Facts:` only.

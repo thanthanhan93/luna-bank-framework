@@ -27,7 +27,7 @@ A fact becomes a note iff all four hold:
 3. **Atomic declarative fact.** One fact per note; it states what is true (a procedure is a skill; resident behaviour is a rule).
 4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
 
-Cheap first check: still true next month. Dated past events ("on D, X scored Y") are fixed facts and pass; present-tense "X passing" is a state snapshot → log.
+Cheap first check: still true next month. Dated past events ("on D, X scored Y") are fixed facts and pass only when they establish a reusable baseline or conclusion with pinned version and conditions; present-tense "X passing" or local test suite runs are state snapshots → log.
 
 ## Where behaviour facts live
 
