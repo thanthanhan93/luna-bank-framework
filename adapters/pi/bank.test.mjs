@@ -532,21 +532,19 @@ test('guard failure modes all let the call through', { skip: !canTs }, async () 
 });
 
 test('guard dispatcher timeout: a hanging bank lets the call through', { skip: !canTs }, async () => {
-  const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
-  try {
-    process.env.BANK_ADAPTER_TIMEOUT_MS = '500';
+  {
     const root = tmp();
     mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
     copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config', 'defaults.json'));
     writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
-    writeFileSync(join(root, 'bin', 'bank.mjs'), `import { readFileSync, writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(join(root, 'spawned'))}, '1'); readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n`);
+    writeFileSync(join(root, 'bin', 'bank.mjs'), `import { readFileSync, writeFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') { writeFileSync(${JSON.stringify(join(root, 'guard-spawned'))}, '1'); setInterval(() => {}, 1000); }\n`);
     const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
     const events = {};
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
     assert.equal(await events.tool_call(bashCall('ls'), ctx), undefined);
-    assert.equal(existsSync(join(root, 'spawned')), true);
-  } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
+    assert.equal(existsSync(join(root, 'guard-spawned')), true);
+  }
 });
 
 test('tool input with quotes, newlines and unicode reaches the guard intact', { skip: !canTs }, async () => {
