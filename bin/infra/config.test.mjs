@@ -45,6 +45,9 @@ const KEYS = {
   'paths.dump_events_dir': ['BANK_DUMP_EVENTS', ''],
   'paths.claude_config_dir': ['CLAUDE_CONFIG_DIR', ''],
   'paths.trash_dir': ['BANK_TRASH', ''],
+  'paths.router_haiku_model': ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'role-fast'],
+  'paths.router_sonnet_model': ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'role-strong[1m]'],
+  'paths.router_opus_model': ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'role-specialist[1m]'],
 };
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 

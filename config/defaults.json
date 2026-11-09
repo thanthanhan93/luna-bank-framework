@@ -40,6 +40,9 @@
   "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
   "dump_events_dir": { "default": "", "env": "BANK_DUMP_EVENTS" },
   "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
-  "trash_dir": { "default": "", "env": "BANK_TRASH" }
+  "trash_dir": { "default": "", "env": "BANK_TRASH" },
+  "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
+  "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },
+  "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" }
  }
 }

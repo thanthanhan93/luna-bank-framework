@@ -60,10 +60,19 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
-// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), and an inherited ANTHROPIC_API_KEY is dropped.
+// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), an inherited ANTHROPIC_API_KEY is dropped, and 9router maps role aliases to provider models via config defaults.
 export function runnerEnv(env = process.env) {
   const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
-  return { ...rest, ...(env.NINEROUTER_URL && { ANTHROPIC_BASE_URL: env.NINEROUTER_URL }), ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }) };
+  return {
+    ...rest,
+    ...(env.NINEROUTER_URL && {
+      ANTHROPIC_BASE_URL: env.NINEROUTER_URL,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('paths.router_haiku_model', env),
+      ANTHROPIC_DEFAULT_SONNET_MODEL: cfg('paths.router_sonnet_model', env),
+      ANTHROPIC_DEFAULT_OPUS_MODEL: cfg('paths.router_opus_model', env),
+    }),
+    ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }),
+  };
 }
 
 // stdout of `--output-format json` is an array of events; the entry with type 'result' carries the outcome.

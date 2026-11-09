@@ -76,6 +76,22 @@ test('runnerEnv: 9router vars and BANK_BG', () => {
   assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
 });
 
+test('runnerEnv: 9router sets the claude-9r model mapping, inherited values win, empty falls back', () => {
+  const e = runnerEnv({ NINEROUTER_URL: 'http://r', PATH: 'p' });
+  assert.equal(e.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'role-fast');
+  assert.equal(e.ANTHROPIC_DEFAULT_SONNET_MODEL, 'role-strong[1m]');
+  assert.equal(e.ANTHROPIC_DEFAULT_OPUS_MODEL, 'role-specialist[1m]');
+  const i = runnerEnv({ NINEROUTER_URL: 'http://r', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'mine', ANTHROPIC_DEFAULT_SONNET_MODEL: '' });
+  assert.equal(i.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'mine');
+  assert.equal(i.ANTHROPIC_DEFAULT_SONNET_MODEL, 'role-strong[1m]');
+});
+
+test('runnerEnv: without 9router the model vars are inherited untouched, never added', () => {
+  assert.ok(!('ANTHROPIC_DEFAULT_HAIKU_MODEL' in runnerEnv({ PATH: 'p' })));
+  assert.equal(runnerEnv({ ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-x' }).ANTHROPIC_DEFAULT_HAIKU_MODEL, 'claude-x');
+  assert.ok(!('ANTHROPIC_DEFAULT_OPUS_MODEL' in runnerEnv({ NINEROUTER_URL: '' })));
+});
+
 test('runnerEnv: unset or empty 9router vars omit the Anthropic keys, drop an inherited key, never yield "undefined"', () => {
   for (const nine of [{}, { NINEROUTER_URL: '', NINEROUTER_KEY: '' }]) {
     const e = runnerEnv({ ...nine, ANTHROPIC_API_KEY: 'other', PATH: 'p' });
