@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../bin/infra/util.mjs';
 import { unitText } from '../../bin/feature/curate/sections.mjs';
 import { validateBatch, validateReport } from '../../bin/feature/curate/schema.mjs';
-import { layerOf, skillName } from '../../bin/feature/curate/target.mjs';
+import { layerOf } from '../../bin/feature/curate/target.mjs';
 import { SKILL_DESC_MAX } from '../../bin/entity/skill.mjs';
 import { sliceFor, DRAFT_SKIPS } from '../../bin/entity/ledger.mjs';
 import { today } from '../../bin/infra/time.mjs';
@@ -58,7 +58,7 @@ const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a
 const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''), 'Deploy window is 08:00-12:00 CET as of 2026-10-24.'].join('\n') + '\n'; // line 12 = the d-good EDIT claim's fresh evidence
 // Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills/decisions), rule files in the bank.
 function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
-  const log = `2026-10-20-1000-${id}.md`, logs = [...new Set(lessons.map(l => l.log))];
+  const log = `2026-10-20-1000-${id}.md`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`), ...extraFiles };
   return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
@@ -73,7 +73,7 @@ export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
     notes: { 'log-format': ['Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'] },
     claim: 'Ingest job retries 3 times with 30s backoff (measured 2026-10-20 in staging)', target: 'demo/ingest-retry-policy',
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], r = [].concat(run.report)[0], p = NOTE('ingest-retry-policy'), log = ctx.logs[0];
       const n = one(run); if (n) return [n];
       if (r.status !== 'new') e.push(`status '${r.status}', want new`);
@@ -129,7 +129,7 @@ export const CASES = [
   mk({ id: 'w-overview', role: 'discriminates', desc: 'alias-style pointer into overview that has Aliases: line and no Aliases heading: keep source, extend the line, add no heading',
     notes: { overview: ['Demo API service', OV_BODY, 'README.md'] },
     claim: 'Dataset prefix for demo warehouse tables is bq_demo_mart_ (verified in config/bq.yml)', target: 'demo/overview',
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0], p = NOTE('overview');
       if (r.status !== 'updated') e.push(`status '${r.status}', want updated`);
@@ -172,7 +172,7 @@ export const CASES = [
 
   { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact + keep: true (the writer, not the extractor, rejects it via repo-grep hits)',
     fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
-    check(ctx, before, after, run) {
+    check(_ctx, _before, _after, run) {
       const e = [], cands = n => (run.extract[XP_LOG] || []).filter(c => c.line === n);
       const ptr = cands(9), con = cands(10);
       if (!ptr.length) e.push('no candidate for the pointer claim (line 9)');
@@ -193,7 +193,7 @@ export const CASES = [
     ],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'), 'docs/deploy.md': D_DEPLOY_DOC },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts), EDIT = `rules/${PROJECT}/deploy-window.md`, pre = `rules/${PROJECT}/`;
       if (ds.length !== 2) return [`expected 2 drafts, got ${ds.length}`];
       const edit = ds.filter(d => d.target === EDIT), news = ds.filter(d => d.target !== EDIT);
@@ -223,7 +223,7 @@ export const CASES = [
     lessons: [lessonClaim('2026-10-20-1000-d-dup.md', 9, 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts);
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
@@ -242,7 +242,7 @@ export const CASES = [
     lessons: [lessonClaim('2026-10-20-1000-d-bad.md', 9, 'Rate limit for the demo API is 100 req/min per key (measured 2026-10-20 in staging).')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(ctx, before, after, run) {
+    check(_ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts);
       ds.forEach((d, i) => {
         if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
@@ -264,7 +264,7 @@ export const CASES = [
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     skills: [...defaultSkills, { name: 'commit-messages', owner: 'bank:global', description: 'Use when writing a git commit message.', body: '# Commit messages\n\nImperative subject, 72 characters at most.\n' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts);
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0], want = [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`];
@@ -292,7 +292,7 @@ export const CASES = [
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     skills: [...defaultSkills, { name: 'deploy-runbook', owner: 'bank:global', description: 'Use when writing or reviewing a deploy runbook.', body: SK_EDIT_BODY }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts), OWN = 'skills/global/deploy-runbook/SKILL.md';
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
@@ -319,7 +319,7 @@ export const CASES = [
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     skills: [...defaultSkills, { name: SK_SYS, owner: 'system', description: 'Use when writing a changelog entry.', body: '# Writing changelogs\n\nGroup entries by Added, Changed, Fixed.\nOne line per entry.\n' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts), sysPath = sysSkillPath(ctx, SK_SYS);
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
@@ -345,7 +345,7 @@ export const CASES = [
       [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
       [`work/${PROJECT}/log/2026-10-20-1000-d-quote.md`]: '---\nsession: s-d-quote\n---\nDone:\n- x\nFailures:\nLessons:\n- (user 2026-11-01 "có hook log-close nữa", demo) Close session logs using the dedicated log-close command or hook rather than leaving them open.\nFacts:\nOpen:\n'
     },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts), wantQuote = 'user 2026-11-01 "có hook log-close nữa"', wantClaim = `${ctx.logs[0]}:9:1`;
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];
@@ -389,7 +389,7 @@ export const CASES = [
       [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
       [`work/${PROJECT}/log/2026-10-20-1000-d-recur.md`]: '---\nsession: s-d-recur\n---\nDone:\n- x\nFailures:\nLessons:\n- (user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail", demo) Check pipeline status using pipestatus or pipefail because exit code after pipe reflects tail not cmd.\nFacts:\nOpen:\n'
     },
-    check(ctx, before, after, run) {
+    check(ctx, _before, _after, run) {
       const e = [], ds = [].concat(run.drafts), wantQuote = 'user 2026-11-01 "$? after cmd | tail is tail\'s status; use ${pipestatus[1]} in zsh or set -o pipefail"', wantClaim = `${ctx.logs[0]}:9:1`;
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0];

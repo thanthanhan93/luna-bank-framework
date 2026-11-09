@@ -15,7 +15,7 @@ import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
-export function curateInputs(R, ctx, opts = {}) {
+export function curateInputs(R, _ctx, opts = {}) {
   const led = readLedger(); // throws on a bad ledger line: the dispatcher prints and exits 1
   const rules = [];
   for (const scope of [...new Set(['global', R.project].filter(Boolean))])
