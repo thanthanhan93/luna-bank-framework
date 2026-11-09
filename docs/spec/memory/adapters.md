@@ -8,7 +8,8 @@ One CLI, `$BANK_FRAMEWORK/bin/bank.mjs`, dispatching to modules in `bin/`. Budge
 Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symlink made by `bank setup`), else `~/bank`.
 Code lives at `$BANK_FRAMEWORK`, else `~/.config/luna-bank/framework` (symlink).
 `bank setup [--dry]` creates the bank skeleton, these links, `~/.local/bin/bank`, skill/rules links, downloads declared upstream dependency skills (`9router-web-search`, `9router-web-fetch`) into `skillsHome()` (`~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`) with atomic validation and offline fallback warning, installs the plugin via `claude plugin` (updates it when already installed: marketplace update + plugin update) and, when `~/.config/opencode` exists, the opencode links.
-Setup never overwrites symlinks; it replaces existing dependency skill directories with the upstream copy and reports `overwritten`, while a regular file at a dependency skill path is left untouched and reported as a conflict.
+Setup's link step never overwrites symlinks.
+After a successful download, a symlink or directory at either dependency skill path is replaced by the upstream copy and reported as `overwritten`, while a regular file is left untouched and reported as a conflict.
 Setup exits 1 on conflict or failed `check`.
 
 | Subcommand | Does | Exit |

@@ -62,8 +62,10 @@ cd luna-bank-framework
 node bin/bank.mjs setup          # `--dry` previews
 ```
 
-Setup is idempotent and never overwrites.
-It prints `ok|created|conflict <path> -> <target>` per item and exits 1 on a conflict or a failed `check`.
+Setup's link step never overwrites symlinks.
+After a successful download, it replaces a symlink or directory at a dependency skill path with the upstream copy and reports `overwritten`; a regular file there is left untouched and reported as a conflict.
+`bank setup` installs the upstream `9router-web-search` and `9router-web-fetch` skills and links the `9router-web-tool` entry skill; downloads need network, and offline setup keeps a valid old copy.
+It prints `ok|created|conflict <path> -> <target>` per link and exits 1 on a conflict or a failed `check`.
 It does these steps:
 
 1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `guards/global`, `work`, `git init`) if none exists.
