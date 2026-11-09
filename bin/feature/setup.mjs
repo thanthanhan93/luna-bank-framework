@@ -117,14 +117,12 @@ if (DRY) {
     fetchOpts.fetchFn = () => Promise.reject(new Error('simulated network failure'));
   }
   const depRes = await installDependencySkills(fetchOpts);
+  const warnings = [...depRes.warnings], errors = [...depRes.errors];
   for (const r of depRes.results) {
-    if (r.status === 'preserved') {
-      console.log(`warning: Failed to update dependency skill '${r.name}'; preserved existing valid version`);
-    } else if (r.status === 'failed') {
-      console.log(`Failed to install dependency skill '${r.name}'`);
-      depFailed = true;
-    }
+    const detail = r.status === 'preserved' ? `; warning: ${warnings.shift()}` : r.status === 'failed' ? `; ${errors.shift()}` : '';
+    console.log(`dependency skill ${r.name}: ${r.status}, overwritten: ${r.overwritten}, source: ${r.source}${detail}`);
   }
+  depFailed = !depRes.ok;
 }
 
 // 11 check

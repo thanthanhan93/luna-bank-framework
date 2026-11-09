@@ -38,6 +38,11 @@ export async function installDependencySkills({
     } catch {}
 
     const existed = Boolean(st);
+    if (st && !st.isDirectory() && !st.isSymbolicLink()) {
+      ok = false;
+      results.push({ name, status: 'conflict', source: url, overwritten: false });
+      continue;
+    }
     let existingValid = false;
 
     if (existed && !st.isSymbolicLink() && existsSync(skillFile)) {
@@ -78,13 +83,8 @@ export async function installDependencySkills({
       // If skillDir was a symlink, unlink the symlink first
       if (st?.isSymbolicLink()) {
         unlinkSync(skillDir);
-      } else {
-        mkdirSync(skillDir, { recursive: true });
       }
-
-      if (!existsSync(skillDir)) {
-        mkdirSync(skillDir, { recursive: true });
-      }
+      mkdirSync(skillDir, { recursive: true });
 
       const tmpFile = `${skillFile}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       writeFileSync(tmpFile, fetchedText, 'utf8');

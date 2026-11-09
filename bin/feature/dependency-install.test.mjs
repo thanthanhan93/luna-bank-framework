@@ -82,6 +82,17 @@ test('returns error when download fails and no old version exists', async () => 
   assert.equal(res.results[0].status, 'failed');
 });
 
+test('regular file at skill path reports conflict and remains untouched', async () => {
+  const destDir = tmp(), skillPath = join(destDir, '9router-web-search');
+  writeFileSync(skillPath, 'user file');
+  const mockFetch = async () => ({ ok: true, status: 200, text: async () => '---\nname: 9router-web-search\ndescription: Search\n---\n# Body' });
+  let res;
+  await assert.doesNotReject(async () => { res = await installDependencySkills({ destDir, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] }); });
+  assert.equal(res.ok, false);
+  assert.equal(res.results[0].status, 'conflict');
+  assert.equal(readFileSync(skillPath, 'utf8'), 'user file');
+});
+
 test('dry run does not fetch or write to filesystem', async () => {
   const destDir = tmp();
   let called = false;
