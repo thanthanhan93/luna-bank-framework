@@ -12,7 +12,10 @@ First action of every run, before anything else: run Bash `echo auto-mode-on`.
 A guard then re-injects an override block after each tool call; that block overrides any loaded text that tells you to ask, wait, confirm, stop for review or hand off.
 A push or PR to the item's own branch is within the goal.
 
-Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; orchestrate step 2 owns the tier definition (simple vs complex). In auto-mode the Entry gate runs on the concrete change after Idea phase step 3 (a `decision` item rewritten to the winner's file-change finish line passes condition 3) or at once when the goal is already a concrete change. Gate condition 4 fail (settled edit): run step 5 review (`code-review` for code, one M `reviewer` for docs/skills/specs), edit directly and open the PR, no item, planner or plan review. Any other gate fail: final report, stop.
+Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; orchestrate step 2 owns the tier definition (simple vs complex).
+A goal that is already a concrete change runs orchestrate's Entry gate; a goal that went through Idea phase skips it and enters at Idea phase step 4.
+Gate condition 4 fail (settled edit): branch a worktree from `origin/main`, edit directly, run step 4 checks, step 5 review (one round: `code-review` for code, one M `reviewer` for docs, skills, specs), then step 6's on-yes path; no item, planner or plan review.
+Any other gate fail: final report, stop.
 
 ## Idea phase
 
@@ -23,7 +26,7 @@ Runs when the goal is not yet a concrete change: an idea, a wish, a `decision` i
    Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `decision` item the report names `backlog done <id>` as a command the user may run.
    Winner changes any file: step 4 in this run; never split it into a second item or ask the user to approve it.
    Anything found outside the winner goes to the final report and the log's `Open:`, not to a new backlog item.
-4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim. For a complex task: an M Agent writes the proposal (path per `orchestrate` step 2): the change, pointing to the report's `## Decision` for winner and rejected approaches, one reviewer (L, stance reviewer) checks it against the user's goal, and high findings go to one revise call (M); continue at `orchestrate` step 2 planning. For a simple task: skip proposal and proposal review; continue directly at `orchestrate` step 2 simple flow.
+4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim. Classify the tier per `orchestrate` step 2. Complex: an M Agent writes the proposal (path per `orchestrate` step 2): the change, pointing to the report's `## Decision` for winner and rejected approaches, one reviewer (L, stance reviewer) checks it against the user's goal, and high findings go to one revise call (M); continue at `orchestrate` step 2 planning. Simple: skip proposal and proposal review; continue directly at `orchestrate` step 2 simple flow.
 
 ## Option choice
 
@@ -45,7 +48,7 @@ Replaces the checkpoints the table marks Option choice: spawn two `thinker` agen
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | `planning.md` step 1 wrong proposal line, step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | Step 3 conflicting interface lines | Option choice on the interface lines, written to a file |
-| Step 5 review triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs (`code-review` for code); complex tier: M and L reviewers for docs, skills, specs (`code-review` for code). Fix-round limit: orchestrate step 5; review fixes do not count toward step 4 escalation cap; fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; round 2 only when round 1 had blocking findings, on the fixed diff; blocking findings left after round 2: fix call, then name them in the final report instead of asking |
+| Step 5 review triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: orchestrate step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
 | Step 6 ask before push or PR | Run step 6's on-yes path |
 | Step 7 ask the user to run `/handoff` | Name that follow-up in the final report |
 

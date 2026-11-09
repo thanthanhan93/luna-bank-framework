@@ -26,8 +26,8 @@ Simple-tier docs, skills, and specs get one M `reviewer` at step 5; complex keep
 - **Escalation**: simple escalates to complex if implementer reports a design blocker, a fix needs a file outside the brief, or a second fix call is needed for the task's own tests and checks (step 4).
 Step 5 review fixes do not count toward escalation.
 - **Complex flow**: unchanged from today.
-- **Auto-mode**: runs Entry gate on the concrete change after Idea phase step 3, or immediately when the goal is already a concrete change.
-Gate condition 4 fail: edit directly and open the PR without item, planner, or plan review.
+- **Auto-mode**: runs Entry gate when the goal is already a concrete change; a goal that went through Idea phase skips the gate and enters at Idea phase step 4 (a wish fails gate condition 1, so gating after Idea phase would stop every idea run).
+Gate condition 4 fail: in a worktree, edit directly, run step 4 checks, one step 5 review round, then open the PR without item, planner, or plan review.
 Any other gate fail: final report, stop.
 
 ## Concrete edits per file
@@ -72,12 +72,12 @@ Any other gate fail: final report, stop.
 #### Line 15
 - **Change**: Stop unconditional skipping of Entry gate; specify gate timing and cite orchestrate's tier definition.
 - **New text**:
-  `Run Idea phase when it applies, then orchestrate (read ~/.claude/skills/orchestrate/SKILL.md) with the deltas below; orchestrate step 2 owns the tier definition (simple vs complex). In auto-mode the Entry gate runs on the concrete change after Idea phase step 3 (or at once when the goal is already a concrete change). Gate condition 4 fail (edits settled): edit directly and open the PR, no item, planner or plan review. Any other gate fail: final report, stop.`
+  See `agent-skills/orchestration/auto-mode/SKILL.md` lines 15-18 (owner of the text).
 
 #### Section: `## Idea phase`, Step 4 (lines 26-27)
 - **Change**: Proposal and L reviewer run only for complex tasks. Simple tasks skip proposal and plan review.
 - **New text**:
-  `orchestrate step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a decision item: rewrite its Intent to the winner's file-change finish line), then worktree and claim. For a complex task: an M Agent writes the proposal (path per orchestrate step 2), one reviewer (L, stance reviewer) checks it against the user's goal, and high findings go to one revise call (M); continue at orchestrate step 2 planning. For a simple task: skip proposal and proposal review; continue directly at orchestrate step 2 simple flow.`
+  See `agent-skills/orchestration/auto-mode/SKILL.md` Idea phase step 4 (owner of the text): it classifies the tier per orchestrate step 2, then branches Complex / Simple.
 
 #### Section: `## Checkpoints` table (lines 34-50)
 - **Row "Step 2 fresh split approval"**: Main session's brief split stands as approval (no user ask); continue at step 3.
