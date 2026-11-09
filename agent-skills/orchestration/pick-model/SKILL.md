@@ -12,19 +12,19 @@ Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model
 
 ## Tasks
 
-| Task | Band | Effort |
-|---|---|---|
-| search, read, summarise, logs (`Explore`) | S | low |
-| audit or count over sessions, logs or data (`researcher`, `Explore`) | M | medium |
-| implement and test a well-defined task (`implementer`) | S | medium |
-| complex or uncertain implement (`implementer`) | M | high |
-| proposal or plan writing and its revise call (`writing-plans`) | M | medium |
-| review of code and docs (`reviewer`) | M | medium |
-| plan review (`reviewer`) | L | medium |
-| design trade-offs, approach selection (`thinker`) | L | high |
-| read-only bug diagnosis, bounded (`researcher`) | L | medium |
-| bug diagnosis that must reproduce or instrument (`researcher`) | L | high |
-| design trade-offs nobody else can settle; only on explicit user request | XL | xhigh |
+| Task                                                                    | Band | Effort |
+| ----------------------------------------------------------------------- | ---- | ------ |
+| search, read, summarise, logs (`Explore`)                               | S    | low    |
+| audit or count over sessions, logs or data (`researcher`, `Explore`)    | M    | medium |
+| implement and test a well-defined task (`implementer`)                  | S    | medium |
+| complex or uncertain implement (`implementer`)                          | M    | medium |
+| proposal or plan writing and its revise call (`writing-plans`)          | M    | medium |
+| review of code and docs (`reviewer`)                                    | M    | medium |
+| plan review (`reviewer`)                                                | L    | medium |
+| design trade-offs, approach selection (`thinker`)                       | L    | high   |
+| read-only bug diagnosis, bounded (`researcher`)                         | L    | medium |
+| bug diagnosis that must reproduce or instrument (`researcher`)          | L    | medium |
+| design trade-offs nobody else can settle; only on explicit user request | XL   | high   |
 
 - Pick the row by the task, not the agent type: a `researcher` reading logs is not a bug diagnosis.
 - Effort follows the task, not the band: never raise it for volume-heavy work (many reads, browser driving), where tokens go to context, not reasoning.

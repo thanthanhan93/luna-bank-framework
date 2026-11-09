@@ -5,7 +5,7 @@ description: Use when the user orders a change to this project's files whose edi
 # Orchestrate
 
 You coordinate; subagents read and edit.
-Main keeps decisions, plans, subagent conclusions; edits, even <20 lines, go to subagents.
+Main keeps decisions, plans, subagent conclusions; edits.
 On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user named (its `## Notes` hold the last handoff), then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
