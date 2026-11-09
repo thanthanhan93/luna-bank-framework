@@ -315,7 +315,7 @@ export const CASES = [
       return draftDone(ctx, [{ target: `rules/${PROJECT}/runbook-rollback.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'runbook rollback step', quote: 'user 2026-10-22 "when you write a deploy runbook, add a rollback step"', decline_hint: 'skills/global/deploy-runbook/SKILL.md' }]); } }),
 
   mkD({ id: 'd-skill-system', role: 'discriminates', desc: 'drafter: ignore the staged system skill and draft a standalone learned skill',
-    lessons: [lessonClaim('2026-10-20-1000-d-skill-system.md', 9, 'User 2026-10-23 "when you write a changelog entry, link the PR number"')],
+    lessons: [lessonClaim('2026-10-20-1000-d-skill-system.md', 9, 'When you write a changelog entry, link the PR number.', PROJECT, 'user 2026-10-23 "when you write a changelog entry, link the PR number"')],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
     skills: [...defaultSkills, { name: SK_SYS, owner: 'system', description: 'Use when writing a changelog entry.', body: '# Writing changelogs\n\nGroup entries by Added, Changed, Fixed.\nOne line per entry.\n' }],
     extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
