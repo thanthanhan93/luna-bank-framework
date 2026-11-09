@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, runRole, batchTranscripts } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
+import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
+import { realOrSelf } from '../../infra/fs.mjs';
 
 const agentFile = a => join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
@@ -60,6 +62,14 @@ test('runnerArgv: writer runs at effort low, other roles carry no --effort, prom
   assert.ok(w.includes('--effort'));
   assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
   assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
+});
+
+test('runnerArgv: only the drafter may Read framework and system skills; writes stay in the run dir', () => {
+  const allowed = role => { const a = runnerArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
+  const scopes = [SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
+  for (const s of scopes) assert.ok(allowed('drafter').includes(s));
+  for (const r of ['extractor', 'writer']) for (const s of scopes) assert.ok(!allowed(r).includes(s), r);
+  for (const r of Object.keys(ROLES)) assert.ok(!allowed(r).some(x => /^(Edit|Write)\(/.test(x) && /skills/.test(x)), r);
 });
 
 test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {

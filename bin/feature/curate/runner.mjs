@@ -1,4 +1,4 @@
-// Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools. Feature module; imports infra only.
+// Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,6 +6,7 @@ import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { stubTranscript } from '../../entity/stub.mjs';
+import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
@@ -56,7 +57,9 @@ export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
-    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`), scope('Edit', runDir), scope('Write', runDir),
+    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`),
+    ...(role === 'drafter' ? [scope('Read', SYSTEM_SKILLS_DIR), scope('Read', FRAMEWORK_SKILLS_DIR), scope('Read', skillsHome())] : []),
+    scope('Edit', runDir), scope('Write', runDir),
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
