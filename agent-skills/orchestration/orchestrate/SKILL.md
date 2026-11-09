@@ -30,33 +30,129 @@ Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort
 
 Scope gate only on user request (explore/research/settle approach first): S-tier subagents gather facts (`file:line`), then step 1. Otherwise do what asked; ambiguity blocking progress: ask user (step 1).
 
-1. Decision between options for user: brief (today, finding, options), ask numbered questions; run 2 `thinker` agents (M + L) only if user asks. Plain clarification questions: ask directly. No split, worktrees or file edits until user answers.
-2. Split into tasks. Input = one backlog item (its Todo list) or ad-hoc request (`bank backlog add "<title>" --kind <kind> --intent "<finish line>"` first, kind per `protocol/backlog.md`, so also one item; name the id and Intent in your next reply to the user); several items given: ask user to pick one or open one session per item. Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge; claim item from there (`bank backlog claim <id>`) before work starts.
-   Find plan: the item's `Plan:` line (path relative to `$MEMORY_BANK`), or the plan path in the item's `## Notes`. Item with a `Parent:` header line or `Plan:` line is complex (`Parent:` without `Plan:`: read `references/planning.md`).
-   No plan: classify item tier.
-   Simple (all four hold): (1) no open design choice; (2) every brief writable now from opened `file:line` in at most 5 tool calls; (3) at most 3 implementer calls under the task-size cap (plan check below) or one docs/skill topic; (4) no shared contract (`docs/spec/`, `protocol/`, an ADR, CLI argument shape, behaviour across multi-CLI adapters/hooks).
-   Complex: any condition fails or cannot be verified.
-   Simple flow: skip proposal, planner and plan review; split as for a declined plan (below), writing each brief yourself via `Skill({ skill: 'implementer-brief' })`; state the split in ≤5 lines and continue at step 3 without waiting.
-   Escalation: simple becomes complex if the implementer reports a design blocker, a fix call needs a file outside the brief, or a second fix call is needed for the task's own tests/checks (step 4; step 5 review fixes do not count). Then keep existing commits and continue at Complex flow with what was learned.
-   Complex flow: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`; item is a concrete change: skip the proposal. Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only; flat plan: `reviewer` (L, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
-   Plan is a level-1 plan (it has a `## Slices` section), returned by the planner or found by `Plan:`: read `references/planning.md` and follow it instead of the plan check and flat split below.
-   Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief), each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names, or copies a seam-table line verbatim. Gap, oversized task or mismatch: revise call (M); design choice: ask user.
-   With plan: one plan task = one Agent call; exception: small same-shape tasks (the same narrow edit repeated across files, no test worth its own review gate) batch into one Agent call - one brief pastes each batched task verbatim, verified and reviewed as one diff. Plan declined: split each todo into calls per the same task-size cap; map each call to files it touches and calls it depends on.
-   Calls with disjoint files and no dependency (with plan: `Blocked by` all done - dispatch by frontier, not waves) become separate tasks, run parallel; rest stay in one task, sequential in plan or dependency order. Sequential task runs in item's worktree; each parallel task gets own branch + task worktree `.worktrees/<item-slug>-<task>` from item branch's HEAD.
-   Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty; do not rerun plan check; clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate below; mismatch (sha missing, dirty tree): ask user. Unapproved plan or new plan: run plan check and split gate.
-   Fresh split: before launch, state split (task, calls, files, depends-on) and plan path to user in ≤5 lines and wait: approved: step 3; changes asked: revise call (M) with user's words, then ask again; plan declined: drop it, split without it, state new split, then step 3.
-3. Implement: implement and fix calls use `subagent_type: luna-bank:implementer` (opencode: `implementer`; model band from `pick-model`, via Agent `model` param); the agent carries the fixed rules.
-   Calls within task run sequentially in its worktree, dependency order: no brief states as done what later call creates.
-   With plan: each brief pastes its plan task verbatim (Files, Interfaces, Steps with `Expected:`) and every `Ruling:` line touching it. Plan declined, 2+ calls share interface: before task's first call, list one line per interface, call producing it, calls consuming it, exact name and shape; each brief pastes its lines verbatim. Conflict between two calls' lines: settle before launch, ask user if design choice.
-   Before writing each implement or fix brief, run `Skill({ skill: 'implementer-brief' })`; it owns what the brief holds.
-   Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow; never move test-writing steps into orchestrator or verifier prompts.
-4. Verify after every implement or fix call, in its worktree, before next. Before call, record `git rev-parse HEAD` as `<base>`. After: `git diff --stat <base>..HEAD` lists only brief's files (else fix call); run project's own test/lint/build commands; grep each deletion or rename subagent reports; report pass/fail + first error only.
-   With plan: compare each step's `Expected:` with real output; code wrong: fix call; plan wrong: append `Ruling: Task <N>: <change, why>` to plan.
-   Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (agents/implementer.md:24, :31); missing-module failure or no red evidence = vacuous, fix call. `git stash` forbidden.
-   Subagents commit own call; you merge. Red: fix call. Green, with plan: append `Task <N>: done <sha>` to plan (parallel task: after its merge below); new session resumes at first task without that line.
-   Parallel batch done: merge each task branch into item's worktree, re-run these checks there, commit merge on green, then remove each task worktree whose `git status --porcelain` empty. Merge conflict: fix call (back to 3) in item's worktree, brief holds both branches' intent and conflicting hunks.
-5. Review range `origin/main...HEAD` (after `git fetch`). Diff touches code: `code-review` skill, args `origin/main <backlog item path>`. Docs, skills or specs only: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask". One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls. Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike. A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
-   You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief). Rest (`UNVERIFIED`, lower severity, judgement calls) go to the PR body or the claimed item's Todo, unless user asks to fix. Max 2 rounds (simple tier: max 1 round), then ask user.
-6. Ask user before push/PR.
-   On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user. The PR body and final report quote every pass/fail or count claim as `cmd→result` from step 4's real output; no unmeasured counts. Stacked PR: when a base PR merges, retarget the child PR to main before merging it; a dependent task branches from the parent branch and waits only until the parent has an open PR.
-7. End: ask user to run `/handoff` (unfinished; you cannot invoke it); merged: `backlog sync` closes it (`protocol/backlog.md`); remove merged worktrees only if `git status --porcelain` empty there.
+Flow summary:
+- Step 1: Decide options or ask clarifying questions before work starts.
+- Step 2: Split request into tasks via item, worktree, tier, plan and split gates.
+- Routing for step 2: plan found: complex; no plan: tier; simple skips proposal/planner/plan review; complex runs them.
+- Step 3: Implement sequentially in worktree per task using implementer subagents.
+- Step 4: Verify test/lint/build, diff bounds, and red-first evidence after each call.
+- Step 5: Review changes against `origin/main...HEAD` with round limits and triage.
+- Step 6: Push and PR with user approval, linking rulings and verified results.
+- Step 7: End with `/handoff` prompt, sync and worktree cleanup.
+
+### 1. Decide
+
+- Decision between options for user: brief (today, finding, options), ask numbered questions.
+- Run 2 `thinker` agents (M + L) only if user asks.
+- Plain clarification questions: ask directly.
+- No split, worktrees or file edits until user answers.
+
+### 2. Split
+
+#### 2a. Item and worktree
+
+- Input: one backlog item (its Todo list) or ad-hoc request (`bank backlog add "<title>" --kind <kind> --intent "<finish line>"` first, kind per `protocol/backlog.md`, so also one item; name the id and Intent in your next reply to the user).
+- Several items given: ask user to pick one or open one session per item.
+- Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge.
+- Claim item from there (`bank backlog claim <id>`) before work starts.
+
+#### 2b. Find plan
+
+- Find plan: the item's `Plan:` line (path relative to `$MEMORY_BANK`), or the plan path in the item's `## Notes`.
+- Item with a `Parent:` header line or `Plan:` line is complex (`Parent:` without `Plan:`: read `references/planning.md`).
+- No plan: classify item tier per 2c.
+
+#### 2c. Tier
+
+- Simple definition (all four hold): (1) no open design choice; (2) every brief writable now from opened `file:line` in at most 5 tool calls; (3) at most 3 implementer calls under the task-size cap (plan check in 2e) or one docs/skill topic; (4) no shared contract (`docs/spec/`, `protocol/`, an ADR, CLI argument shape, behaviour across multi-CLI adapters/hooks).
+- Complex: any condition fails or cannot be verified.
+- Simple flow: skip proposal, planner and plan review.
+- Simple flow: split as for a declined plan (in 2e), writing each brief yourself via `Skill({ skill: 'implementer-brief' })`.
+- Simple flow: state the split in ≤5 lines and continue at step 3 without waiting.
+- Escalation: simple becomes complex if the implementer reports a design blocker, a fix call needs a file outside the brief, or a second fix call is needed for the task's own tests/checks (step 4; step 5 review fixes do not count).
+- Escalation: then keep existing commits and continue at Complex flow with what was learned.
+
+#### 2d. Plan (complex)
+
+- Complex flow: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`.
+- Item is a concrete change: skip the proposal.
+- Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only.
+- Flat plan: `reviewer` (L, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
+- Plan is a level-1 plan (it has a `## Slices` section), returned by the planner or found by `Plan:`: read `references/planning.md` and follow it instead of the plan check and flat split in 2e.
+
+#### 2e. Plan check and split
+
+- Plan check, by you: every task has Files, Interfaces and `Blocked by`, fits the task-size cap (one behaviour + its test per Agent call, ≤2 non-test files; docs-only call: no file cap, one topic; batched same-shape call: no file cap, every file's change listed line-by-line in the brief).
+- Plan check consistency: each Consumes matches, by exact name and shape, a Produces of a task its `Blocked by` names, or copies a seam-table line verbatim.
+- Gap, oversized task or mismatch: revise call (M); design choice: ask user.
+- With plan: one plan task = one Agent call.
+- Exception: small same-shape tasks (the same narrow edit repeated across files, no test worth its own review gate) batch into one Agent call - one brief pastes each batched task verbatim, verified and reviewed as one diff.
+- Plan declined: split each todo into calls per the same task-size cap.
+- Plan declined: map each call to files it touches and calls it depends on.
+- Calls with disjoint files and no dependency (with plan: `Blocked by` all done - dispatch by frontier, not waves) become separate tasks, run parallel; rest stay in one task, sequential in plan or dependency order.
+- Sequential task runs in item's worktree.
+- Each parallel task gets own branch + task worktree `.worktrees/<item-slug>-<task>` from item branch's HEAD.
+
+#### 2f. Resume
+
+- Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty.
+- Do not rerun plan check.
+- Clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate in 2g.
+- Mismatch (sha missing, dirty tree): ask user.
+- Unapproved plan or new plan: run plan check and split gate.
+
+#### 2g. Fresh split
+
+- Fresh split: before launch, state split (task, calls, files, depends-on) and plan path to user in ≤5 lines and wait.
+- Approved: step 3.
+- Changes asked: revise call (M) with user's words, then ask again.
+- Plan declined: drop it, split without it, state new split, then step 3.
+
+### 3. Implement
+
+- Implement: implement and fix calls use `subagent_type: luna-bank:implementer` (opencode: `implementer`; model band from `pick-model`, via Agent `model` param); the agent carries the fixed rules.
+- Calls within task run sequentially in its worktree, dependency order: no brief states as done what later call creates.
+- With plan: each brief pastes its plan task verbatim (Files, Interfaces, Steps with `Expected:`) and every `Ruling:` line touching it.
+- Plan declined, 2+ calls share interface: before task's first call, list one line per interface, call producing it, calls consuming it, exact name and shape; each brief pastes its lines verbatim.
+- Conflict between two calls' lines: settle before launch, ask user if design choice.
+- Before writing each implement or fix brief, run `Skill({ skill: 'implementer-brief' })`; it owns what the brief holds.
+- Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow; never move test-writing steps into orchestrator or verifier prompts.
+
+### 4. Verify
+
+- Verify after every implement or fix call, in its worktree, before next.
+- Before call, record `git rev-parse HEAD` as `<base>`.
+- After: `git diff --stat <base>..HEAD` lists only brief's files (else fix call); run project's own test/lint/build commands; grep each deletion or rename subagent reports; report pass/fail + first error only.
+- With plan: compare each step's `Expected:` with real output; code wrong: fix call; plan wrong: append `Ruling: Task <N>: <change, why>` to plan.
+- Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (agents/implementer.md:24, :31); missing-module failure or no red evidence = vacuous, fix call.
+- `git stash` forbidden.
+- Subagents commit own call; you merge.
+- Red: fix call.
+- Green, with plan: append `Task <N>: done <sha>` to plan (parallel task: after its merge below); new session resumes at first task without that line.
+- Parallel batch done: merge each task branch into item's worktree, re-run these checks there, commit merge on green, then remove each task worktree whose `git status --porcelain` empty.
+- Merge conflict: fix call (back to 3) in item's worktree, brief holds both branches' intent and conflicting hunks.
+
+### 5. Review
+
+- Review range `origin/main...HEAD` (after `git fetch`).
+- Diff touches code: `code-review` skill, args `origin/main <backlog item path>`.
+- Docs, skills or specs only: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
+- One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls.
+- Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike.
+- A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
+- You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief).
+- Rest (`UNVERIFIED`, lower severity, judgement calls) go to the PR body or the claimed item's Todo, unless user asks to fix.
+- Max 2 rounds (simple tier: max 1 round), then ask user.
+
+### 6. Push and PR
+
+- Ask user before push/PR.
+- On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user.
+- The PR body and final report quote every pass/fail or count claim as `cmd→result` from step 4's real output; no unmeasured counts.
+- Stacked PR: when a base PR merges, retarget the child PR to main before merging it; a dependent task branches from the parent branch and waits only until the parent has an open PR.
+
+### 7. End
+
+- Ask user to run `/handoff` (unfinished; you cannot invoke it).
+- Merged: `backlog sync` closes it (`protocol/backlog.md`).
+- Remove merged worktrees only if `git status --porcelain` empty there.
