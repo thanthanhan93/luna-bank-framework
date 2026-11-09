@@ -2131,7 +2131,10 @@ window.onhashchange = hashFile;
 // Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
 // ponytail: no tables/nesting/emphasis; upgrade: a real renderer if notes need it.
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+// bank-relative paths of files the bank lists (work/<p>/docs/..., rules/..., etc.) become links; hashchange opens them
+const PATH_RE = /\b(?:rules|knowledge|work|skills|guards)\/[\w.\/-]*[\w]/g;
+const linkPaths = s => { const known = new Set(S.files.map(f => f.p)); return s.replace(PATH_RE, m => known.has(m) ? `<a href="#${encodeURI(m)}">${m}</a>` : m); };
+const inline = s => linkPaths(esc(s)).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
   .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target=_blank rel=noopener>$1</a>');
 function render(t) {
   let out = '', code = null, list = false;
