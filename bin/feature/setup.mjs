@@ -9,6 +9,8 @@ import { git } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
+import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
+import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR } from '../entity/layers.mjs';
 import { check } from './check.mjs';
 
@@ -97,6 +99,34 @@ if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions',
 // 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
 const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
 if (gp) for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
-// 10 check
+
+// 10 dependency skills
+let depFailed = false;
+const depEnv = process.env.BANK_DEPENDENCY_FETCH;
+if (DRY) {
+  for (const dep of DEPENDENCY_SKILLS) {
+    console.log(`would install dependency skill ${dep.name}`);
+  }
+} else if (depEnv !== 'off') {
+  const fetchOpts = {
+    destDir: skillsHome(),
+    dryRun: false,
+    timeoutMs: cfg('timeouts.fetch_skill_ms'),
+  };
+  if (depEnv === 'fail') {
+    fetchOpts.fetchFn = () => Promise.reject(new Error('simulated network failure'));
+  }
+  const depRes = await installDependencySkills(fetchOpts);
+  for (const r of depRes.results) {
+    if (r.status === 'preserved') {
+      console.log(`warning: Failed to update dependency skill '${r.name}'; preserved existing valid version`);
+    } else if (r.status === 'failed') {
+      console.log(`Failed to install dependency skill '${r.name}'`);
+      depFailed = true;
+    }
+  }
+}
+
+// 11 check
 const bad = existsSync(BANK) ? check() : 0;
-process.exit(conflicts || bad ? 1 : 0);
+process.exit(conflicts || bad || depFailed ? 1 : 0);

@@ -1,24 +1,8 @@
 // Dependency skill installation feature: downloads, validates, and installs dependency skills.
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../entity/dependency-skill.mjs';
 import { skillsHome } from '../entity/skill.mjs';
-
-function removePathSafe(targetPath) {
-  let st;
-  try {
-    st = lstatSync(targetPath);
-  } catch {
-    return;
-  }
-  if (st.isSymbolicLink()) {
-    unlinkSync(targetPath);
-  } else if (st.isDirectory()) {
-    rmSync(targetPath, { recursive: true, force: true });
-  } else {
-    unlinkSync(targetPath);
-  }
-}
 
 export async function installDependencySkills({
   destDir = skillsHome(),

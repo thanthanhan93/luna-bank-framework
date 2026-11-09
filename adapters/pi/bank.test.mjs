@@ -354,29 +354,31 @@ test('pstack child compaction leaves no stub', { skip: !canTs }, async () => {
 const repoRoot = () => realpathSync(join(import.meta.dirname, '..', '..'));
 const skillsBank = () => { const b = tmp(); mkdirSync(join(b, 'skills', 'global'), { recursive: true }); return b; };
 
-test('resources_discover returns the framework and bank skills dirs', { skip: !canTs }, async () => {
+test('resources_discover returns the framework, dependency skills, and bank skills dirs', { skip: !canTs }, async () => {
   const bank = skillsBank();
   process.env.MEMORY_BANK = bank;
   const h = await setup();
   assert.ok('resources_discover' in h.events);
   const res = await h.events.resources_discover(EV.resources_discover, h.ctx('s-skills'));
-  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), join(bank, 'skills', 'global')]);
+  const { skillsHome } = await import('../../bin/entity/skill.mjs');
+  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), skillsHome(), join(bank, 'skills', 'global')]);
 });
 
 test('skillPaths omits the bank skills dir when it does not exist', { skip: !canTs }, async () => {
   process.env.MEMORY_BANK = tmp(); // no skills/global inside
   const h = await setup();
   const res = await h.events.resources_discover(EV.resources_discover, h.ctx('s-noskills'));
-  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills')]);
+  const { skillsHome } = await import('../../bin/entity/skill.mjs');
+  assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), skillsHome()]);
 });
 
 test('skillPaths follows MEMORY_BANK changed between calls', { skip: !canTs }, async () => {
   const [a, b] = [skillsBank(), skillsBank()];
   const h = await setup();
   process.env.MEMORY_BANK = a;
-  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-a'))).skillPaths[1], join(a, 'skills', 'global'));
+  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-a'))).skillPaths[2], join(a, 'skills', 'global'));
   process.env.MEMORY_BANK = b;
-  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-b'))).skillPaths[1], join(b, 'skills', 'global'));
+  assert.deepEqual((await h.events.resources_discover(EV.resources_discover, h.ctx('s-b'))).skillPaths[2], join(b, 'skills', 'global'));
 });
 
 test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMORY_BANK is unset', { skip: !canTs }, async () => {
@@ -386,11 +388,11 @@ test('skillPaths falls back to ~/.config/luna-bank/bank, then ~/bank, when MEMOR
     const home = tmp(); process.env.HOME = home;
     const h = await setup();
     mkdirSync(join(home, 'bank', 'skills', 'global'), { recursive: true });
-    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-home'))).skillPaths[1], join(home, 'bank', 'skills', 'global'));
+    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-home'))).skillPaths[2], join(home, 'bank', 'skills', 'global'));
     const cfgBank = skillsBank();
     mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
     symlinkSync(cfgBank, join(home, '.config', 'luna-bank', 'bank'));
-    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-cfg'))).skillPaths[1], join(realpathSync(cfgBank), 'skills', 'global'));
+    assert.equal((await h.events.resources_discover(EV.resources_discover, h.ctx('s-cfg'))).skillPaths[2], join(realpathSync(cfgBank), 'skills', 'global'));
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
@@ -569,7 +571,7 @@ test('git-guard deny wins over the guard reply', { skip: !canTs }, async () => {
 
 test('non-string toolName spawns nothing', { skip: !canTs }, async () => {
   const calls = [];
-  const h = await setup(null, async (args, opts) => { calls.push(args); return ''; });
+  const h = await setup(null, async (args) => { calls.push(args); return ''; });
   assert.equal(await h.events.tool_call({ tool: 'bash', input: EV.tool_call.input }, h.ctx('s-g12')), undefined);
   assert.equal(calls.length, 0);
   assert.equal(h.calls.length, 0);
@@ -776,7 +778,6 @@ const fakeGhBin = () => {
   chmodSync(join(bin, 'gh'), 0o755);
   return bin;
 };
-const PR_LIST = /pr list --head feat-s --state all/g;
 // Poll the gh log until `re` matches; the bound is BANK_ADAPTER_TIMEOUT_MS (env override from bin/testkit.mjs), not a literal.
 const ghSeen = async (log, re) => {
   const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000);
