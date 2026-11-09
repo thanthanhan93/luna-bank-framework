@@ -5,6 +5,7 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 ## Before spawning
 
 - Pick the tier with `pick-model`.
+- Set no `isolation` for read-only agents (`Explore`, `researcher`, `thinker`, `reviewer`): the worktree hook blocks their multi-step Bash; isolation is for throwaway edit probes only.
 - Before a long multi-agent run, show the remaining steps with their cost and a cheaper option, and wait.
 
 ## Brief

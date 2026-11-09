@@ -15,6 +15,7 @@ Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model
 | Task | Band | Effort |
 |---|---|---|
 | search, read, summarise, logs (`Explore`) | S | low |
+| audit or count over sessions, logs or data (`researcher`, `Explore`) | M | medium |
 | implement and test a well-defined task (`implementer`) | S | medium |
 | complex or uncertain implement (`implementer`) | M | high |
 | proposal or plan writing and its revise call (`writing-plans`) | M | medium |
@@ -25,6 +26,7 @@ Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model
 | bug diagnosis that must reproduce or instrument (`researcher`) | L | high |
 | design trade-offs nobody else can settle; only on explicit user request | XL | xhigh |
 
+- Pick the row by the task, not the agent type: a `researcher` reading logs is not a bug diagnosis.
 - Effort follows the task, not the band: never raise it for volume-heavy work (many reads, browser driving), where tokens go to context, not reasoning.
 - Source per row: plan, proposal, revise and review rows are the user's order; the two diagnosis rows are `syzon-system/extracted/rules/Model_Selection_Policy.md:65-66` (opus at medium: A/B in `docs/wayfinder/syzon-standards/03-bug-diagnosis-on-opus.md`); every other row is our own choice, unmeasured.
 - Raise the band or effort for a fix or retry call only when the failure names a capability gap (e.g. the call needed a cross-file design the lower band missed); a second red alone is not one.
