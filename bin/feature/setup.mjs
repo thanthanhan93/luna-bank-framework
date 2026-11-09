@@ -93,6 +93,7 @@ if (existsSync(oc)) {
   link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
   link(join(oc, 'commands', 'overview.md'), join(skills.get('overview'), 'SKILL.md'));
+  link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));

@@ -184,6 +184,7 @@ test('every leaf skill linked by name, no group folder linked, rerun creates not
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const n of ['orchestrate', 'curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
   for (const g of ['orchestration', 'user-invoked']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
+  for (const n of ['handoff', 'log', 'overview', 'shot']) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
 });
 
