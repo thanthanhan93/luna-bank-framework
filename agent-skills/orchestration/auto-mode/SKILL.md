@@ -12,7 +12,7 @@ First action of every run, before anything else: run Bash `echo auto-mode-on`.
 A guard then re-injects an override block after each tool call; that block overrides any loaded text that tells you to ask, wait, confirm, stop for review or hand off.
 A push or PR to the item's own branch is within the goal.
 
-Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; skip its Entry gate.
+Run Idea phase when it applies, then `orchestrate` (read `~/.claude/skills/orchestrate/SKILL.md`) with the deltas below; orchestrate step 2 owns the tier definition (simple vs complex). In auto-mode the Entry gate runs on the concrete change after Idea phase step 3 (a `decision` item rewritten to the winner's file-change finish line passes condition 3) or at once when the goal is already a concrete change. Gate condition 4 fail (settled edit): run step 5 review (`code-review` for code, one M `reviewer` for docs/skills/specs), edit directly and open the PR, no item, planner or plan review. Any other gate fail: final report, stop.
 
 ## Idea phase
 
@@ -23,7 +23,7 @@ Runs when the goal is not yet a concrete change: an idea, a wish, a `decision` i
    Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `decision` item the report names `backlog done <id>` as a command the user may run.
    Winner changes any file: step 4 in this run; never split it into a second item or ask the user to approve it.
    Anything found outside the winner goes to the final report and the log's `Open:`, not to a new backlog item.
-4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim; then an M Agent writes the proposal there (path per `orchestrate` step 2): the change, pointing to the report's `## Decision` for winner and rejected approaches. One `reviewer` (L, stance reviewer) checks it against the user's goal; its `[high]` findings go to one revise call (M). Continue at `orchestrate` step 2 planning on that proposal.
+4. `orchestrate` step 2 adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim. For a complex task: an M Agent writes the proposal (path per `orchestrate` step 2), one reviewer (L, stance reviewer) checks it against the user's goal, and high findings go to one revise call (M); continue at `orchestrate` step 2 planning. For a simple task: skip proposal and proposal review; continue directly at `orchestrate` step 2 simple flow.
 
 ## Option choice
 
