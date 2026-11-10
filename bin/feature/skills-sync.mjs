@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlink
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
-import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../entity/skill.mjs';
+import { skillsHome, skillsDir, skillFile, isOurs } from '../entity/skill.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
