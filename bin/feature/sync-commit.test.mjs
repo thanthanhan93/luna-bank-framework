@@ -272,13 +272,15 @@ test('hooks.json: Stop runs context-check only, no guard dispatcher', () => {
   assert.deepEqual(hookNames(groups[0]), ['context-check']);
 });
 
-test('hooks.json: PreToolUse runs git-guard on Bash, then the dispatcher on every tool', () => {
+test('hooks.json: PreToolUse runs git-guard on Bash, agent-isolation on Agent, then the dispatcher on every tool', () => {
   const groups = hooksOf('PreToolUse');
-  assert.equal(groups.length, 2);
+  assert.equal(groups.length, 3);
   assert.equal(groups[0].matcher, 'Bash');
   assert.deepEqual(hookNames(groups[0]), ['git-guard']);
-  assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
-  assert.deepEqual(hookNames(groups[1]), [claudeRun('before-tool')]);
+  assert.equal(groups[1].matcher, 'Agent');
+  assert.deepEqual(hookNames(groups[1]), ['agent-isolation']);
+  assert.equal(groups[2].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[2]), [claudeRun('before-tool')]);
 });
 
 test('hooks.json: PostToolUse runs only the guard dispatcher, on every tool', () => {

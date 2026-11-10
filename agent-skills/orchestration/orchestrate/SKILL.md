@@ -111,7 +111,7 @@ Flow summary:
 
 ### 3. Implement
 
-- Implement: implement and fix calls use `subagent_type: luna-bank:implementer` (opencode: `implementer`; model band from `pick-model`, via Agent `model` param); the agent carries the fixed rules.
+- Implement: implement and fix calls use `subagent_type: luna-bank:implementer` (opencode: `implementer`; model band from `pick-model`, via Agent `model` param); name the task worktree in the brief.
 - Calls within task run sequentially in its worktree, dependency order: no brief states as done what later call creates.
 - With plan: each brief pastes its plan task verbatim (Files, Interfaces, Steps with `Expected:`) and every `Ruling:` line touching it.
 - Plan declined, 2+ calls share interface: before task's first call, list one line per interface, call producing it, calls consuming it, exact name and shape; each brief pastes its lines verbatim.

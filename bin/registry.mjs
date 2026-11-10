@@ -6,6 +6,7 @@ export const COMMANDS = [
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
   { name: 'context-check', help: ['context-check < hook.json'], load: () => import('./cmd/context-check.mjs') },
   { name: 'git-guard', help: ['git-guard < hook.json'], load: () => import('./cmd/git-guard.mjs') },
+  { name: 'agent-isolation', help: ['agent-isolation < hook.json'], load: () => import('./cmd/agent-isolation.mjs') },
   {
     name: 'guard',
     help: [
