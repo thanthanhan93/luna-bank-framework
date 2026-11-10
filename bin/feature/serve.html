@@ -1492,7 +1492,8 @@ table.fm td:first-child {
     <span id=bpath></span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
-    <button id=guardsBtn class="badge" title="Read-only list of guards, grouped by when they fire">Guards</button>
+    <button id=refreshBtn class="btn btn-sm" title="Reload state from the bank">⟳ Refresh</button>
+    <button id=guardsBtn class="btn btn-sm" title="Read-only list of guards, grouped by when they fire">Guards</button>
     <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
     <button id=ahead class="badge" style="display:none;" aria-label="Unpushed commits"></button>
     <span id=cnt class=badge></span>
@@ -2125,6 +2126,7 @@ async function openGuards() { // fetched once per open; a stale answer after lea
   } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
 }
 $('guardsBtn').onclick = () => { location.hash = '#guards'; };
+$('refreshBtn').onclick = () => { load(); }; // hashFile inside load() re-opens #guards or the current file
 function home() { if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
 
