@@ -1,9 +1,10 @@
 // Domain module: learned-skill link sync (bank skills/global -> harness skills dir). Locations, the "ours" rule, lint and warnings live in entity/skill.mjs.
-import { existsSync, lstatSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync, appendFileSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
-import { skillsHome, skillsDir, skillFile, isOurs } from '../entity/skill.mjs';
+import { git, project } from '../infra/git.mjs';
+import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../entity/skill.mjs';
 
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
@@ -37,8 +38,39 @@ const linkScope = (bank, scope, dest) => {
   return out;
 };
 
-// Returns output lines: `created|relinked|conflict|removed <dest>/<name>`; a correct link yields none. Never throws.
-export const syncSkills = (bank = BANK, dest = skillsHome()) => linkScope(bank, 'global', dest);
-
 // Links `<bank>/skills/<project>/<name>` into a checkout's skills dir (`projectSkillsHome`); same output lines. Never throws.
-export const syncProjectSkills = (bank = BANK, project, dest) => linkScope(bank, project, dest);
+export const syncProjectSkills = (bank = BANK, name, dest) => linkScope(bank, name, dest);
+
+// Appends `/.claude/skills/<name>` lines to the checkout's info/exclude when absent. Fail-open.
+const excludeLinks = (checkout, names) => {
+  try {
+    const ex = resolve(checkout, git('rev-parse', '--git-path', 'info/exclude', { cwd: checkout }));
+    const text = existsSync(ex) ? readFileSync(ex, 'utf8') : '';
+    const have = new Set(text.split('\n'));
+    const add = names.map(n => `/.claude/skills/${n}`).filter(l => !have.has(l));
+    if (!add.length) return;
+    mkdirSync(dirname(ex), { recursive: true });
+    appendFileSync(ex, (text && !text.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
+  } catch {}
+};
+
+// Project pass for a repo cwd: project name from project(cwd), checkout from `git rev-parse --show-toplevel`. [] outside a repo or with null cwd.
+const syncProjectPass = (bank, cwd) => {
+  if (!cwd) return [];
+  const name = project(cwd); if (!name) return [];
+  const checkout = git('rev-parse', '--show-toplevel', { cwd }); if (!checkout) return [];
+  const pdest = projectSkillsHome(checkout);
+  const out = syncProjectSkills(bank, name, pdest);
+  const pdir = skillsDir(name, bank);
+  const owned = dirs(pdir).filter(n => existsSync(skillFile(pdir, n)) && isOurs(join(pdest, n), bank));
+  excludeLinks(checkout, owned);
+  return out;
+};
+
+// Returns output lines: `created|relinked|conflict|removed <dest>/<name>`, then project lines when cwd is a repo; a correct link yields none. Never throws.
+export const syncSkills = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
+  const global = linkScope(bank, 'global', dest);
+  let proj = [];
+  try { proj = syncProjectPass(bank, cwd); } catch {}
+  return [...global, ...proj];
+};
