@@ -292,7 +292,7 @@ test('skillsWarnings silent with no skills dir', () => {
 });
 
 test('framework skill 9router-web-tool exists and defines web search/fetch dispatch', () => {
-  const p = join(FRAMEWORK_SKILLS_DIR, 'user-invoked', '9router-web-tool', 'SKILL.md');
+  const p = join(FRAMEWORK_SKILLS_DIR, 'utility', '9router-web-tool', 'SKILL.md');
   assert.ok(existsSync(p), 'SKILL.md exists');
   const t = readFileSync(p, 'utf8');
   assert.match(t, /^name:\s*9router-web-tool$/m);

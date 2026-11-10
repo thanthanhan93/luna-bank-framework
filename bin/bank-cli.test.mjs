@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [--subagent] [rules|works|index|skills ...] | context subagent --cli <claude|opencode|pi> | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p] | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | curate ready (ready runs, oldest first: `<run> <project>` per line) | curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [--subagent] [rules|works|index|skills ...] | context subagent --cli <claude|opencode|pi> | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | agent-isolation < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p] | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] | curate validate|verify|grep|inputs|apply|commit --run <id> | curate ready (ready runs, oldest first: `<run> <project>` per line) | curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
@@ -195,11 +195,11 @@ test('bin/cmd/guard.mjs imports nothing relative statically', () => {
   assert.match(src, /await import\('\.\.\/feature\/guard-dispatch\.mjs'\)/);
 });
 
-test('bin/registry.mjs exports COMMANDS with 18 entries in exact USAGE order', async () => {
+test('bin/registry.mjs exports COMMANDS with 19 entries in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
-  assert.equal(mod.COMMANDS.length, 18);
-  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'guard', 'check', 'backlog', 'recent', 'curate', 'curate-bg', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
+  assert.equal(mod.COMMANDS.length, 19);
+  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'agent-isolation', 'guard', 'check', 'backlog', 'recent', 'curate', 'curate-bg', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx.help, ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode|pi>', 'context status']);
   assert.equal(typeof ctx.load, 'function');

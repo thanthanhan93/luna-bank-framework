@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "cbce73ef1ac2b3696c58065dc6b607f5bc0617f8"
+      "revision": "060292346e7ab785ab7f232225b120870bea5e4f"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "18 command descriptors",
+      "label": "19 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -47,10 +47,29 @@
       ],
       "sources": [
         {
-          "path": "bin/cmd/backlog.mjs"
+          "path": "bin/cmd/agent-isolation.mjs"
         },
         {
-          "path": "bin/cmd/check.mjs"
+          "path": "bin/cmd/backlog.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_agent_isolation_mjs",
+      "type": "backend",
+      "label": "agent-isolation.mjs",
+      "sublabel": "Strip the Agent tool's isolation…",
+      "pos": [
+        40,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/agent-isolation.mjs"
         }
       ]
     },
@@ -60,7 +79,7 @@
       "label": "backlog-sync.mjs",
       "sublabel": "Backlog sync: the only caller of…",
       "pos": [
-        40,
+        266,
         154
       ],
       "size": [
@@ -79,7 +98,7 @@
       "label": "backlog.mjs",
       "sublabel": "backlogCmd: the backlog…",
       "pos": [
-        266,
+        492,
         154
       ],
       "size": [
@@ -98,7 +117,7 @@
       "label": "check.mjs",
       "sublabel": "Bank lint (bank check):…",
       "pos": [
-        492,
+        718,
         154
       ],
       "size": [
@@ -117,7 +136,7 @@
       "label": "context-check.mjs",
       "sublabel": "Context-size check run as a hook…",
       "pos": [
-        718,
+        944,
         154
       ],
       "size": [
@@ -136,8 +155,8 @@
       "label": "context.mjs",
       "sublabel": "Session-start context output…",
       "pos": [
-        944,
-        154
+        40,
+        204
       ],
       "size": [
         214,
@@ -155,7 +174,7 @@
       "label": "dependency-install.mjs",
       "sublabel": "Dependency skill installation…",
       "pos": [
-        40,
+        266,
         204
       ],
       "size": [
@@ -174,7 +193,7 @@
       "label": "git-guard.mjs",
       "sublabel": "Git guard run as a PreToolUse hook",
       "pos": [
-        266,
+        492,
         204
       ],
       "size": [
@@ -193,7 +212,7 @@
       "label": "guard-check.mjs",
       "sublabel": "Guard check decision: match…",
       "pos": [
-        492,
+        718,
         204
       ],
       "size": [
@@ -212,7 +231,7 @@
       "label": "guard-dispatch.mjs",
       "sublabel": "Guard dispatcher: runs the guards…",
       "pos": [
-        718,
+        944,
         204
       ],
       "size": [
@@ -231,8 +250,8 @@
       "label": "guard-limits.mjs",
       "sublabel": "Guard dispatcher limits:…",
       "pos": [
-        944,
-        204
+        40,
+        254
       ],
       "size": [
         214,
@@ -250,7 +269,7 @@
       "label": "guard-list.mjs",
       "sublabel": "Guard list: prints one row per…",
       "pos": [
-        40,
+        266,
         254
       ],
       "size": [
@@ -269,7 +288,7 @@
       "label": "guard-reply.mjs",
       "sublabel": "Reply composer: turns the fires of…",
       "pos": [
-        266,
+        492,
         254
       ],
       "size": [
@@ -288,7 +307,7 @@
       "label": "guard-show.mjs",
       "sublabel": "Guard show: prints the full block…",
       "pos": [
-        492,
+        718,
         254
       ],
       "size": [
@@ -307,7 +326,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        718,
+        944,
         254
       ],
       "size": [
@@ -326,8 +345,8 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        944,
-        254
+        40,
+        304
       ],
       "size": [
         214,
@@ -345,7 +364,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +478,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -478,7 +497,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -1512,6 +1531,7 @@
       "kind": "region",
       "label": "feature/ - use cases (each bank command)",
       "wraps": [
+        "bin_feature_agent_isolation_mjs",
         "bin_feature_backlog_sync_mjs",
         "bin_feature_backlog_mjs",
         "bin_feature_check_mjs",
