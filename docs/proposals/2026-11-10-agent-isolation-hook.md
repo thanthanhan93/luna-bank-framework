@@ -46,5 +46,11 @@ worktree path (`.worktrees/`). Other spawns pass through untouched.
 
 - `bin/feature/agent-isolation.test.mjs`: strip keeps the rest of the input;
   passes through probes without an item path, other tools, clean calls, bad JSON.
-- Headless replay of the failing case shape (implementer brief + isolation) at
-  PR review.
+- Live headless smoke (role-lead via the gateway, 2026-11-10), session inside a
+  sandbox item worktree, Agent call forced to carry `isolation: "worktree"`:
+  2/2 hook-on runs landed the edit + commit in the item worktree with no
+  refusal; 2/2 hook-off controls reproduced the failure (agent isolated in
+  `.claude/worktrees/agent-<id>`, harness blocked the item worktree, agent
+  refused to work around the check and returned without changes).
+- Not exercisable in the sandbox: PR creation (no GitHub) and the auto-mode
+  deny/retry cycle (`--dangerously-skip-permissions`).
