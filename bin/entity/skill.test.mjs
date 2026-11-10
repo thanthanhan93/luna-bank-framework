@@ -6,7 +6,7 @@ import { tmp } from '../testkit.mjs';
 import { HOME, ROOT } from '../infra/roots.mjs';
 import {
   SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
-  skillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
+  skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
 } from './skill.mjs';
 
@@ -34,6 +34,10 @@ test('skillsHome: CLAUDE_CONFIG_DIR wins, else home/.claude/skills', () => {
   assert.equal(skillsHome({ CLAUDE_CONFIG_DIR: '/x/cfg' }, '/h'), '/x/cfg/skills');
   assert.equal(skillsHome({}, '/h'), '/h/.claude/skills');
   assert.equal(skillsHome({ CLAUDE_CONFIG_DIR: '' }, '/h'), '/h/.claude/skills');
+});
+
+test('projectSkillsHome: checkout/.claude/skills, independent of CLAUDE_CONFIG_DIR', () => {
+  assert.equal(projectSkillsHome('/c/repo'), '/c/repo/.claude/skills');
 });
 
 test('skillsHome and readSkillOverrides: the injected env decides, process.env CLAUDE_CONFIG_DIR is ignored', () => {

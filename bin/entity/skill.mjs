@@ -11,11 +11,16 @@ export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/ski
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
 export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills');
 
+const CLAUDE_SKILLS_REL = ['.claude', 'skills']; // harness skills dir relative to a home or checkout root
+
 // Skills dir read by Claude Code and opencode: $CLAUDE_CONFIG_DIR/skills when set, else ~/.claude/skills.
 export const skillsHome = (env = process.env, home = HOME) => {
   const d = cfg('paths.claude_config_dir', env);
-  return d ? join(d, 'skills') : join(home, '.claude', 'skills');
+  return d ? join(d, 'skills') : join(home, ...CLAUDE_SKILLS_REL);
 };
+
+// Project skills dir of a checkout read by Claude Code and opencode: <checkout>/.claude/skills.
+export const projectSkillsHome = checkout => join(checkout, ...CLAUDE_SKILLS_REL);
 
 export const skillsRoot = (bank = BANK) => join(bank, SKILLS_DIR); // <bank>/skills
 export const skillsDir = (scope, bank = BANK) => join(skillsRoot(bank), scope); // <bank>/skills/<scope>
