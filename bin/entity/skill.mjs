@@ -17,6 +17,9 @@ export const skillsHome = (env = process.env, home = HOME) => {
   return d ? join(d, 'skills') : join(home, '.claude', 'skills');
 };
 
+// Project skills dir of a checkout read by Claude Code and opencode: <checkout>/.claude/skills.
+export const projectSkillsHome = checkout => join(checkout, '.claude', 'skills');
+
 export const skillsRoot = (bank = BANK) => join(bank, SKILLS_DIR); // <bank>/skills
 export const skillsDir = (scope, bank = BANK) => join(skillsRoot(bank), scope); // <bank>/skills/<scope>
 export const skillFile = (dir, name) => join(dir, name, 'SKILL.md'); // <dir>/<name>/SKILL.md

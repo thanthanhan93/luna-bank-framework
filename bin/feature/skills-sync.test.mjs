@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, symlinkSync, lstatSync, readlinkSync, realpathSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, symlinkSync, lstatSync, readlinkSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkEnv, runEnv } from '../testkit.mjs';
 import * as S from './skills-sync.mjs';
@@ -148,4 +148,70 @@ test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
   assert.match(r.stdout, /^conflict .*alpha/);
   assert.equal(lstatSync(join(cfg, 'skills', 'alpha')).isDirectory(), true);
   assert.equal((r.stdout + r.stderr).split('\n').filter(l => l.startsWith('conflict ')).length, 1);
+});
+
+// Project pass: bank skills/<project>/<name> linked into a checkout's .claude/skills.
+const mkProjSkill = (bank, proj, name, withMd = true) => {
+  const d = join(bank, 'skills', proj, name);
+  mkdirSync(d, { recursive: true });
+  if (withMd) writeFileSync(join(d, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\nbody\n`);
+  return d;
+};
+
+test('syncProjectSkills creates a link for skills/<project>/<name>', () => {
+  const bank = tmp(), dest = tmp(), d = mkProjSkill(bank, 'proj', 'a');
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), [`created ${join(dest, 'a')}`]);
+  assert.equal(realpathSync(join(dest, 'a')), realpathSync(d));
+});
+
+test('syncProjectSkills second run returns []', () => {
+  const bank = tmp(), dest = tmp(); mkProjSkill(bank, 'proj', 'a');
+  S.syncProjectSkills(bank, 'proj', dest);
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), []);
+});
+
+test('syncProjectSkills leaves a real dir at dest/<name> untouched and prints conflict', () => {
+  const bank = tmp(), dest = tmp(); mkProjSkill(bank, 'proj', 'a');
+  mkdirSync(join(dest, 'a')); writeFileSync(join(dest, 'a', 'SKILL.md'), 'mine');
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), [`conflict ${join(dest, 'a')}`]);
+  assert.ok(lstatSync(join(dest, 'a')).isDirectory());
+  assert.equal(readFileSync(join(dest, 'a', 'SKILL.md'), 'utf8'), 'mine');
+});
+
+test('syncProjectSkills leaves a foreign symlink untouched and prints conflict', () => {
+  const bank = tmp(), dest = tmp(), other = tmp(); mkProjSkill(bank, 'proj', 'a');
+  symlinkSync(other, join(dest, 'a'));
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), [`conflict ${join(dest, 'a')}`]);
+  assert.equal(readlinkSync(join(dest, 'a')), other);
+});
+
+test('syncProjectSkills removes a dangling bank-owned link', () => {
+  const bank = tmp(), dest = tmp(), d = mkProjSkill(bank, 'proj', 'a');
+  S.syncProjectSkills(bank, 'proj', dest);
+  rmSync(d, { recursive: true });
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), [`removed ${join(dest, 'a')}`]);
+  assert.equal(lstatSync(join(dest, 'a'), { throwIfNoEntry: false }), undefined);
+});
+
+test('syncProjectSkills gives no link to a skill of another project', () => {
+  const bank = tmp(), dest = tmp(); mkProjSkill(bank, 'proj', 'a'); mkProjSkill(bank, 'other', 'b');
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), [`created ${join(dest, 'a')}`]);
+  assert.equal(existsSync(join(dest, 'b')), false);
+});
+
+test('syncProjectSkills: a name shared with a global skill links into the project dest only', () => {
+  const bank = tmp(), globalDest = tmp(), projDest = tmp();
+  mkSkill(bank, 'a');
+  const proj = mkProjSkill(bank, 'proj', 'a');
+  assert.deepEqual(S.syncSkills(bank, globalDest), [`created ${join(globalDest, 'a')}`]);
+  const globalTarget = readlinkSync(join(globalDest, 'a'));
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', projDest), [`created ${join(projDest, 'a')}`]);
+  assert.equal(realpathSync(join(projDest, 'a')), realpathSync(proj));
+  assert.equal(readlinkSync(join(globalDest, 'a')), globalTarget);
+});
+
+test('syncProjectSkills skips a folder without SKILL.md', () => {
+  const bank = tmp(), dest = tmp(); mkProjSkill(bank, 'proj', 'nomd', false);
+  assert.deepEqual(S.syncProjectSkills(bank, 'proj', dest), []);
+  assert.equal(existsSync(join(dest, 'nomd')), false);
 });
