@@ -54,23 +54,28 @@ const excludeLinks = (checkout, names) => {
   } catch {}
 };
 
-// Project pass for a repo cwd: project name from project(cwd), checkout from `git rev-parse --show-toplevel`. [] outside a repo or with null cwd.
+// Project pass for a repo cwd: project name from project(cwd), checkout from `git rev-parse --show-toplevel`. Empty result outside a repo or with null cwd.
+// `linked`: the checkout holds at least one bank-owned project link after the pass (new, relinked or already there).
 const syncProjectPass = (bank, cwd) => {
-  if (!cwd) return [];
-  const name = project(cwd); if (!name) return [];
-  const checkout = git('rev-parse', '--show-toplevel', { cwd }); if (!checkout) return [];
+  const none = { lines: [], linked: false };
+  if (!cwd) return none;
+  const name = project(cwd); if (!name) return none;
+  const checkout = git('rev-parse', '--show-toplevel', { cwd }); if (!checkout) return none;
   const pdest = projectSkillsHome(checkout);
-  const out = syncProjectSkills(bank, name, pdest);
+  const lines = syncProjectSkills(bank, name, pdest);
   const pdir = skillsDir(name, bank);
   const owned = dirs(pdir).filter(n => existsSync(skillFile(pdir, n)) && isOurs(join(pdest, n), bank));
   excludeLinks(checkout, owned);
-  return out;
+  return { lines, linked: owned.length > 0 };
 };
 
-// Returns output lines: `created|relinked|conflict|removed <dest>/<name>`, then project lines when cwd is a repo; a correct link yields none. Never throws.
-export const syncSkills = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
+// Returns output lines `created|relinked|conflict|removed <dest>/<name>` (global, then project when cwd is a repo; a correct link yields none) and `linked`: a bank project link exists in cwd's checkout. Never throws.
+export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
   const global = linkScope(bank, 'global', dest);
-  let proj = [];
+  let proj = { lines: [], linked: false };
   try { proj = syncProjectPass(bank, cwd); } catch {}
-  return [...global, ...proj];
+  return { lines: [...global, ...proj.lines], linked: proj.linked };
 };
+
+// Returns output lines only (see syncSkillsReport). Never throws.
+export const syncSkills = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => syncSkillsReport(bank, dest, cwd).lines;

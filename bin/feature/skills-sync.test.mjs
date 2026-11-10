@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmp, mkEnv, SCRIPT, g } from '../testkit.mjs';
 import { projectSkillsHome } from '../entity/skill.mjs';
 import * as S from './skills-sync.mjs';
-const cliIn = (env, cwd) => spawnSync('node', [SCRIPT, 'skills-sync'], { env, cwd, encoding: 'utf8' });
+const cliIn = (env, cwd, flag) => spawnSync('node', [SCRIPT, 'skills-sync', ...(flag ? [flag] : [])], { env, cwd, encoding: 'utf8' });
 
 const mkSkill = (bank, name, withMd = true) => {
   const d = join(bank, 'skills', 'global', name);
@@ -270,4 +270,40 @@ test('project with no skills creates no .claude dir and no exclude line', () => 
   assert.equal(existsSync(join(wt, '.claude')), false);
   const ex = existsSync(excludeFile(wt)) ? readFileSync(excludeFile(wt), 'utf8') : '';
   assert.equal(ex.includes('/.claude/skills/'), false);
+});
+
+// Hook mode (`skills-sync --hook`): stdout is only the SessionStart JSON; reload when project skills are linked in the checkout.
+const RELOAD = { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } };
+test('skills-sync --hook prints only reloadSkills JSON after a project link is created', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp(), repo = mkRepo(), wt = addWt(repo, 'w1');
+  mkProjSkill(bank, 'proj', 'a');
+  const r = cliIn(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), wt, '--hook');
+  assert.equal(r.status, 0);
+  assert.deepEqual(JSON.parse(r.stdout), RELOAD);
+  assert.match(r.stderr, /^created .*a$/m);
+});
+
+test('skills-sync --hook reloads on a repeat run where the project link already exists', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp(), repo = mkRepo(), wt = addWt(repo, 'w1');
+  mkProjSkill(bank, 'proj', 'a');
+  const env = mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg });
+  cliIn(env, wt, '--hook');
+  const r = cliIn(env, wt, '--hook');
+  assert.equal(r.stdout, JSON.stringify(RELOAD) + '\n');
+});
+
+test('skills-sync --hook prints nothing on stdout when the checkout has no project skills', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp(), repo = mkRepo(), wt = addWt(repo, 'w1');
+  const r = cliIn(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), wt, '--hook');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
+
+test('skills-sync plain CLI keeps plain lines and prints no reload JSON', () => {
+  const home = tmp(), cfg = tmp(), bank = tmp(), repo = mkRepo(), wt = addWt(repo, 'w1');
+  mkProjSkill(bank, 'proj', 'a');
+  const r = cliIn(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), wt);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^created /);
+  assert.equal(r.stdout.includes('reloadSkills'), false);
 });
