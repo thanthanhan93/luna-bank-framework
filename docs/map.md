@@ -176,7 +176,7 @@ Entry points:
   - `curate drive [--project p|--all] [--skip-session <id>]` `curate ready` (ready runs oldest first, `<run> <project>` per line; `ready()`) and `curate status <run> [--wait] [--why]` (`--why` on a failed run adds the roles.jsonl summary and role stdout paths; `drive()`, `driveRun()`, `status()` in `bin/feature/curate/drive.mjs`): the foreground `/curate` starts the driver and polls it; `status` exits 0 ready, 1 failed, 2 running, 3 unknown run.
   - `log-stub`: `logStub()`; `log-close`: `closeLogFile()` and `setClosedFrontmatter()`.
   - `guard`: `bank guard run <moment> --cli <claude|opencode|pi>` reads hook JSON on stdin, prints the reply JSON, exit 0 always (hot path, silence on failure); `list|show` are the read subs (`main()`, lazily loaded).
-  - `context-check`: `contextCheck()`; `git-guard`: `gitGuard()`.
+  - `context-check`: `contextCheck()`; `git-guard`: `gitGuard()`; `agent-isolation`: `agentIsolation()` (`bin/feature/agent-isolation.mjs`): on a `PreToolUse` `Agent` event whose input carries `isolation`, answers `hookSpecificOutput.updatedInput` with the `isolation` field removed (replaces the whole input, so every other field is carried) when the spawn is one the framework runs unisolated: a read-only or implementer tier (`explore|researcher|thinker|reviewer|implementer`, `luna-bank:` prefix optional) or a brief naming an item worktree (`.worktrees/`); throwaway probes and other spawns pass silently, as do other tools and unparseable input.
 - `hooks/hooks.json`: events to commands, via `${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs`.
 - `.claude-plugin/plugin.json`: plugin manifest that ships the hooks.
 - `adapters/opencode/bank.js`: opencode v2 plugin.
