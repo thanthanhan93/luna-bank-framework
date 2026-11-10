@@ -474,9 +474,12 @@ const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); ass
 test('serve.html: Guards is a header button routed by #guards, not a tab and not on the dashboard', () => {
   const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
   assert.match(hdr, /<button[^>]*id=guardsBtn[^>]*>\s*Guards/);
+  assert.match(hdr, /id=guardsBtn[^>]*class="btn btn-sm"/, 'guardsBtn is styled as a button, not a badge');
   assert.doesNotMatch(tabs, /Guards/);
   assert.doesNotMatch(tabs, /data-val="guards"/);
   assert.match(html, /guardsBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.hash\s*=\s*'#guards'/);
+  assert.match(hdr, /<button[^>]*id=refreshBtn[^>]*>/);
+  assert.match(html, /refreshBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*load\(\)/);
   assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
   assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
   assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
