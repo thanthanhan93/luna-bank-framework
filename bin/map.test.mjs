@@ -36,7 +36,7 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
 });
 
 test('map.md: every backticked name() exists in bin/**/*.mjs (cmd, feature, entity, infra, source, entry) or adapters/opencode/*.js', () => {
-  const files = [...walkFiles('bin', (rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
+  const files = [...walkFiles('bin', (_rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
   const fns = [...new Set([...mapText().matchAll(/`([A-Za-z_$][\w$]*)\(\)`/g)].map(m => m[1]))];
@@ -73,7 +73,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 // CODING_STANDARDS.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
 // modules), imports point down only with no cycles, and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
-const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
+const [, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
   const out = [];
   for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
