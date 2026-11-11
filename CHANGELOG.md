@@ -1,7 +1,165 @@
 # Changelog
-<!-- covered through: cfa05b0 -->
+<!-- covered through: 4c97b568 -->
 
 User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+
+## 2026-11-10 · project skill links
+### Added
+- skills: SessionStart links project bank skills into each checkout and reloads them in Claude Code (0d597a65, 18f25c73, 3babc23f)
+
+## 2026-11-10 · agent isolation
+### Fixed
+- hooks: agent-isolation removes isolation from agent calls so work lands in the current worktree (09997ba0)
+
+## 2026-11-10 · UI refresh
+### Added
+- ui: Refresh button reloads the bank view (335dc2d3)
+
+## 2026-11-09 · screenshot clipboard
+### Fixed
+- skills: `/shot` clears the clipboard after saving, preventing a later invocation from rereading the image (0b9d9a7f)
+
+## 2026-11-09 · screenshot skill
+### Added
+- skills: `/shot` saves an image from the clipboard (ac84702e)
+
+## 2026-11-09 · direct changes
+### Added
+- ui: rendered bank documents link bank-relative paths (10008f58)
+### Changed
+- curate: one-sitting review reports results before committing (466aaa9e)
+- orchestrate: resuming an approved plan skips another plan review (611d8611)
+- protocol: test and eval runs of this project's code are logged as snapshots rather than knowledge notes (8ea45678)
+
+## 2026-11-09 · curate runner
+### Changed
+- curate: drafter inputs include framework and bank skills, not system skills (4cf45503)
+### Fixed
+- curate: role output files are checked and output failures retried once; 9router aliases resolve in the runner (513b36c4, 896d307d, 1c076345)
+
+## 2026-11-09 · task tiers
+### Changed
+- orchestrate: simple tasks use a shorter flow and escalate when needed; auto-mode checkpoints follow the tier (6d5d8da2, 90cf982b, ffdaa1cf)
+
+## 2026-11-09 · dependency skills
+### Added
+- setup: installs dependency skills and exposes them to pi; `9router-web-tool` routes web search and fetch (58341f47, 8b99c697, 236a3c2e)
+
+## 2026-11-08 · role diagnostics
+### Added
+- curate: `status --why` summarizes failed role calls; raw output, model and effort are recorded (8ee2544e, 25c65f94)
+### Changed
+- curate: background runs process one batch at a time (e594f051)
+
+## 2026-11-08 · configuration defaults
+### Changed
+- bank: tunable defaults live in `config/defaults.json`, with environment overrides; invalid configuration reports an error (c4b2eb83, fdca0ba8, 7ef603ca)
+
+## 2026-11-08 · curate multiple runs
+### Changed
+- curate: background runs can start while another run awaits review; up to five ready runs are allowed (0601681b, c713fd14)
+- curate: review displays knowledge changes and asks for draft decisions; `apply --show` starts with the draft count (f058ca57)
+
+## 2026-11-08 · model selection
+### Changed
+- skills: `pick-model` selects model references by mode and effort by task (be112ac6, 49662695, d0e4c3f0)
+
+## 2026-11-08 · Orca dispatch marker
+### Changed
+- opencode: sessions launched with the Orca dispatch marker receive child-session context (d4323e06, 790bd1d5)
+- skills: `orca-dispatch` loads when the user names Orca (bbfb0321)
+
+## 2026-11-08 · direct changes
+### Fixed
+- check: environment secret detection matches keywords at the end of variable names and ignores numeric values (e4206f6a)
+
+## 2026-11-08 · Orca dispatch
+### Added
+- skills: `orca-dispatch` sends orchestration work to Orca and retries with a stronger 9router group when credentials are unavailable (0e1e3191, 6d647bc9)
+
+## 2026-11-08 · UI controls
+### Added
+- ui: read-only Guards view, subagent context switches, curate notice and unpushed bank count (8921d702, c4559f10, da883f15, ad3dd888)
+### Changed
+- ui: Bank check and Session context show the same eight context parts (c4d24d05)
+
+## 2026-11-08 · pi child sessions
+### Fixed
+- pi: pstack child sessions receive subagent context, write no stub and skip background sweep and curate (30729708, ba7bc75d, 2df3f8a1)
+
+## 2026-11-08 · subagent context
+### Changed
+- context: subagent rules and skills can be switched independently from main-session context (134acf88)
+- opencode: child sessions receive subagent context instead of the main-session blocks (3cb95a9d)
+
+## 2026-11-08 · background curate
+### Added
+- curate: session-start background processing stages notes for review across qualifying projects; `curate drive`, `status` and ready notices expose the run (24cc7116)
+- curate: one-sitting review combines ready runs and numbers drafts across them (c36fff13)
+
+## 2026-11-08 · context warning
+### Changed
+- context-check: warning threshold rises from 150k to 185k tokens (a7dad2d6)
+
+## 2026-11-08 · session context
+### Removed
+- context: `context works` no longer injects the recent-sessions block (f9988836)
+
+## 2026-11-08 · file recall
+### Added
+- bank: `recent --file` finds sessions associated with a file (298ee9d1, f24d4241, 8c6d7ebe)
+- log-stub: records modified files, including paths in Bash `git add` commands (2dcd2fde, f4b93e7c)
+
+## 2026-11-08 · compact warning
+### Fixed
+- context-check: compaction instructs the summary to drop stale context-size warnings (bff6f43e)
+
+## 2026-11-08 · backlog parents
+### Added
+- backlog: `list` displays each item's parent and blocking reason (bf6260b4)
+
+## 2026-11-08 · curate writer
+### Changed
+- curate: writer judges claims before writing and writes each note once (e201c6d6)
+
+## 2026-11-08 · backlog UI
+### Changed
+- ui: backlog chips show derived item states instead of discuss and handoff (82345b75)
+
+## 2026-11-08 · work handoff
+### Changed
+- skills: `/handoff` writes next-session notes in the claimed item rather than a separate handoff document (c4b3ad33)
+
+## 2026-11-08 · backlog startup sync
+### Added
+- backlog: session start launches background sync on Claude Code, opencode and pi (e8880368)
+
+## 2026-11-08 · work context
+### Changed
+- context: `works` displays the claimed item, derived item states and worktree cleanup information (fb42f3a8, 46c1d039, c21bafa7)
+
+## 2026-11-08 · backlog sync
+### Added
+- backlog: `sync` moves landed items to done; list shows kind, derived state, branch and PR (bc425d3e, 4642531c, 8c40a086)
+
+## 2026-11-08 · backlog metadata
+### Added
+- backlog: `add` accepts `--kind` and `--parent`; `done --evidence` records evidence (5889ad9a, 4cb3bbd2)
+- log-stub: records the claimed item ID (cb3d5f18)
+### Changed
+- backlog: claim files include checkout and link time, and claiming requires a branch (c46bf7bf)
+
+## 2026-11-08 · auto-mode decisions
+### Changed
+- auto-mode: discuss items continue to a PR when the selected outcome changes files; record-only outcomes stop (a2559445, c56d1186)
+
+## 2026-11-07 · auto-mode ideas
+### Changed
+- auto-mode: researches before evaluating ideas, records the selected approach in a reviewed proposal and stops on no-change outcomes (a99aa941, 1757bf7c)
+
+## 2026-11-07 · grouped skills
+### Changed
+- setup: discovers framework skills in nested groups and repairs links after they move (24661a31)
 
 ## 2026-11-07 · guard subagent-start
 ### Added
