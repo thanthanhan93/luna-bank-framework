@@ -550,30 +550,21 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Git Guard và Guard Engine giữa các Adapter",
       "items": [
-        "hooks/hooks.json:137-147 & bin/feature/git-guard.mjs:13: Claude Code chặn git push vào PR đã merge và checkout chuyển nhánh ở main checkout; worktree add thiếu backlog claim chỉ được nhắc",
-        "adapters/opencode/bank.js:106-119 & adapters/pi/bank.ts:252: opencode (tool.hook execute.before, deny thành throw, cần opencode 2.1.0) và pi (tool_call, deny thành block) có git-guard cùng guard run before-tool; cả ba chặn trước khi shell chạy",
-        "bin/feature/guard-dispatch.mjs:106: một dispatcher cho cả ba CLI (--cli claude|opencode|pi), đọc guards/ lúc chạy, fail open; cặp (moment, effect) ngoài CELLS bị bỏ qua; opencode pre-compact thuộc UNROUTED (bin/entity/guard.mjs:11)",
-        "Bất đối xứng subagent-start: Claude Code có hook SubagentStart (hooks.json:86); opencode giả lập ở lượt context đầu của child session (bank.js:78-80, subStarted); pi chưa route (không có child marker)"
+        "Bất đối xứng git-guard & guard engine (subagent-start giả lập, pre-compact UNROUTED) — chi tiết: trang 10 (guard engine)"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Marker Tạm thời vs Heap In-Memory",
       "items": [
-        "bin/feature/context-check.mjs:9-27: Claude Code đọc 1MB đuôi JSONL transcript (CTX_WARN=150000), giữ marker theo session, PreCompact xóa; turnNudge() mỗi lượt thứ 10 chỉ chạy trên Claude Code (gap trong adapters.md)",
-        "adapters/opencode/bank.js:175: opencode lưu tokens từ session.step.ended trong Map JS, chạy context-check ở session.execution.succeeded",
-        "adapters/pi/bank.ts:160: pi đọc getContextUsage tại agent_settled, cảnh báo 1 lần mỗi session, nằm trong system prompt đến khi compaction",
-        "Stateful khác nhau: Claude Code dùng file marker đĩa + transcript; opencode mất trạng thái nếu server restart hoặc chạy opencode run --standalone"
+        "Token guard stateful khác nhau theo từng hàng trong ma trận trên: CC giữ marker đĩa + transcript tail, opencode mất trạng thái khi server restart, pi cảnh báo 1 lần mỗi session"
       ]
     },
     {
       "dot": "cyan",
       "title": "Điểm căng thẳng: Log Stub, Sweep và Skills",
       "items": [
-        "hooks/hooks.json:52-62 & bin/feature/log-stub.mjs:26-34: Claude Code đóng log (closed:) tại SessionEnd rồi sync --bg; logStub chọn source đầu tiên khớp applies() trong SOURCES = pi, claude, opencode (bin/source/)",
-        "adapters/opencode/bank.js:149-160: opencode không có SessionEnd; spawn log-stub ở turn end và compaction, export session JSON ra file tạm; log-sweep --bg chạy ở setup nhưng opencode chưa được quét (source không có list())",
-        "adapters/pi/bank.ts:132,177-194: pi spawn log-sweep ở session_start, log-stub (pi SessionEnd, có closed) rồi sync --bg ở session_shutdown, stub pi compaction quanh compaction",
-        "bin/feature/skills-sync.mjs:12 & adapters/pi/bank.ts:243: Claude Code link skills/global qua skills-sync; opencode đọc cùng thư mục (adapter chạy skills-sync, bỏ output); pi dùng resources_discover skillPaths, không symlink, không skills-sync"
+        "Log stub, sweep & skills-sync mỗi adapter (sweep chưa quét opencode) — chi tiết: trang 03 (log-stub, signals & sweep)"
       ]
     }
   ]

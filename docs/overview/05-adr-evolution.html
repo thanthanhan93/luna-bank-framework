@@ -5740,9 +5740,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Nút thắt Curate Tương tác</h3>
         </div>
         <ul>
-          <li>ADR 0033 đưa vào truy vết ứng viên và lời nhắc y/n tương tác bắt buộc để tạo rule</li>
-          <li>PR #51 ngừng parse transcript để tiết kiệm token; ADR 0035 khắc phục bằng cách đưa text lỗi công cụ vào stub signals (sau thu hẹp còn CHỈ lỗi công cụ, ERROR_AT=1),</li>
-          <li>Cổng phê duyệt tương tác ngăn chặn việc đánh giá tự động hàng đêm và các swarm agent chạy nền</li>
+          <li>Chi tiết stub, sweep và signals: xem trang 03 (Knowledge Lifecycle) và ADR 0035</li>
         </ul>
       </div>
 
@@ -5752,9 +5750,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Giới hạn Sụp đổ INDEX ở mức 120 Ghi chú</h3>
         </div>
         <ul>
-          <li>ADR 0032 giới hạn INDEX tính toán ở 120 dòng để giữ context khởi động session dưới 10.000 ký tự</li>
-          <li>Thử nghiệm ban đầu hoãn FTS5 đến 1.000 ghi chú, nhưng đề xuất bank search &amp; ADR 0036 đã đưa vào tìm kiếm lai FTS5 + Ollama</li>
-          <li>Vượt quá 120 ghi chú sẽ kích hoạt gộp mạnh cấp thư mục, khiến agent không còn thấy tiêu đề của từng ghi chú</li>
+          <li>Bất biến INDEX 120 ghi chú và cơ chế gộp: xem trang 12 (Retrieval) và các invariants trong docs/map.md</li>
         </ul>
       </div>
 
@@ -5764,9 +5760,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Phân kỳ Thích ứng Harness</h3>
         </div>
         <ul>
-          <li>ADR 0032 nhắm đến hook của Claude Code; bản port Opencode hiện thực hóa việc can thiệp tool trong bộ nhớ</li>
-          <li>ADR 0038 bổ sung adapter thứ ba (pi extension cấp user) với guard đầy đủ nhất: git-guard chặn bash qua tool_call</li>
-          <li>Việc thiếu đặc tả hợp nhất giữa các harness dẫn đến tư thế bảo mật và cơ chế cache trạng thái bị phân kỳ</li>
+          <li>Lịch sử: ADR 0032 nhắm hook Claude Code, sau đó port opencode rồi pi (ADR 0038)</li>
+          <li>Trạng thái parity hiện tại giữa các harness: xem trang 04 (Adapter Parity)</li>
         </ul>
       </div>
     </div>

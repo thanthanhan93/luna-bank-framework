@@ -113,24 +113,8 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart: context glossary, protocol, rules, works, index",
+      "label": "SessionStart: inject bank context — chi tiết: trang 12",
       "variant": "emphasis"
-    },
-    {
-      "id": "m2",
-      "from": "bank_cli",
-      "to": "bank_fs",
-      "y": 210,
-      "label": "Đọc glossary, protocol, rules, backlog claim, INDEX, skill project",
-      "variant": "default"
-    },
-    {
-      "id": "m4",
-      "from": "bank_cli",
-      "to": "harness",
-      "y": 250,
-      "label": "Trả stdout context (mỗi lệnh cap 10.000 chars)",
-      "variant": "return"
     },
     {
       "id": "m5",
@@ -263,14 +247,8 @@
     {
       "participant": "bank_cli",
       "from": 170,
-      "to": 255,
+      "to": 180,
       "type": "backend"
-    },
-    {
-      "participant": "bank_fs",
-      "from": 210,
-      "to": 215,
-      "type": "database"
     },
     {
       "participant": "agent",
@@ -392,32 +370,21 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
       "items": [
-        "protocol/log.md & agent-skills/log/SKILL.md: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file",
-        "bin/feature/log-stub.mjs:30 & docs/adr/0035-session-error-signals.md: stub luôn được ghi lại ở SessionEnd; signals cơ học chỉ gồm tool error text (ERROR_AT = 1, 160 chars), không có assistant text",
-        "bin/feature/log-sweep.mjs: phiên bị kill (không có SessionEnd) được log-sweep --bg bù ở SessionStart tiếp theo: idle >= 60 phút, 7 ngày gần nhất, tối đa 20 phiên/lần; opencode chưa được sweep",
-        "bin/feature/log-stub.mjs:26: Seam nguồn session SOURCES (pi, claude, opencode) cung cấp records chuẩn hoá; source đầu tiên khớp applies() được chọn",
-        "Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; thông tin ngữ cảnh đầy đủ phụ thuộc vào ý thức của agent"
+        "Ghi log 5 heading chỉ dựa vào prompt, runtime CLI không ép buộc; stub & signals cơ học (tool error) là lưới an toàn — chi tiết: trang 03 (log-stub, signals & sweep)"
       ]
     },
     {
       "dot": "amber",
       "title": "Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter",
       "items": [
-        "hooks/hooks.json: PreToolUse chạy git-guard (matcher Bash) rồi guard run before-tool; opencode chặn qua tool.execute.before (deny thành throw); pi qua tool_call (deny thành block)",
-        "bin/feature/git-guard.mjs: chặn git checkout/switch ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext",
-        "Guard engine (docs/spec/memory/guards.md): 5 moment prompt-submit, before-tool, after-tool, pre-compact, subagent-start; bảng CELLS chỉ cho cặp (moment, effect) hợp lệ; fail open, ghi signal",
-        "Giới hạn đã ghi: opencode không route pre-compact block; pi không route subagent-start; subagent-start trên opencode chạy ở lần context đầu của child session",
-        "Hạn chế: Regex git-guard có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ"
+        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode, pi — chi tiết: trang 04 (adapter parity); worktree claim & PR state trong git-guard: trang 11"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 150k",
       "items": [
-        "bin/feature/context-check.mjs:9: CTX_WARN = 150000; context-check chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear; pi đọc token từ ctx.getContextUsage() tại agent_settled",
-        "bin/feature/context-check.mjs:9,49: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens",
-        "turnNudge (context-check.mjs:12): mỗi 10 lượt user, nếu chưa có log mới, nhắc ghi log; chỉ chạy trên Claude Code (khoảng trống adapter đã ghi)",
-        "Hành vi: Agent nhận nhắc ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM"
+        "Vòng đời vẫn giữ m12: context-check cảnh báo token >= 150k một lần mỗi session; cách mỗi adapter đọc token & gap nudge — chi tiết: trang 04"
       ]
     }
   ]

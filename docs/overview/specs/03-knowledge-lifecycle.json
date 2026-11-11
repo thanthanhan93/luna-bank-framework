@@ -66,19 +66,19 @@
       ]
     },
     {
-      "id": "cli_curate_prep",
+      "id": "curate_pipeline",
       "type": "backend",
-      "label": "bank curate prep",
-      "sublabel": "lọc fresh & noise",
+      "label": "Pipeline /curate",
+      "sublabel": "prep→gate→ledger · trang 06",
       "stage": 1,
       "row": 1,
-      "tag": "curate/prep.mjs",
+      "tag": "docs/spec/memory/curator.md",
       "sources": [
         {
-          "path": "bin/feature/curate/prep.mjs",
-          "line": 16,
-          "end_line": 100,
-          "label": "curate prep filter"
+          "path": "docs/spec/memory/curator.md",
+          "line": 34,
+          "end_line": 35,
+          "label": "curate pipeline"
         }
       ]
     },
@@ -103,33 +103,16 @@
       "id": "cli_search",
       "type": "backend",
       "label": "bank search",
-      "sublabel": "FTS5 + ollama, RRF",
+      "sublabel": "FTS5 + vector · trang 12",
       "stage": 1,
       "row": 4,
-      "tag": "bin/feature/search.mjs:260",
+      "tag": "docs/overview/12-retrieval.html",
       "sources": [
         {
           "path": "bin/feature/search.mjs",
           "line": 260,
           "end_line": 265,
           "label": "searchFull"
-        }
-      ]
-    },
-    {
-      "id": "curate_roles",
-      "type": "backend",
-      "label": "writer + drafter",
-      "sublabel": "notes | rule/skill draft",
-      "stage": 2,
-      "row": 2,
-      "tag": "agent-skills/curate/agents/",
-      "sources": [
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 34,
-          "end_line": 35,
-          "label": "writer and drafter roles"
         }
       ]
     },
@@ -147,23 +130,6 @@
           "line": 20,
           "end_line": 28,
           "label": "session protocol"
-        }
-      ]
-    },
-    {
-      "id": "user_gate",
-      "type": "security",
-      "label": "User Gate (y/n/e)",
-      "sublabel": "duyệt rule & skill draft",
-      "stage": 3,
-      "row": 0,
-      "tag": "curator.md:75-96",
-      "sources": [
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 75,
-          "end_line": 96,
-          "label": "curate approval"
         }
       ]
     },
@@ -253,23 +219,6 @@
       ]
     },
     {
-      "id": "bank_ledger",
-      "type": "database",
-      "label": "decisions.jsonl",
-      "sublabel": "ledger decline/skip",
-      "stage": 3,
-      "row": 1,
-      "tag": "bin/entity/ledger.mjs:137",
-      "sources": [
-        {
-          "path": "bin/entity/ledger.mjs",
-          "line": 137,
-          "end_line": 160,
-          "label": "recordDecisions"
-        }
-      ]
-    },
-    {
       "id": "note_invalid",
       "type": "security",
       "label": "Invalidate note",
@@ -354,34 +303,20 @@
     {
       "id": "f_prep_filter",
       "from": "bank_work",
-      "to": "cli_curate_prep",
-      "label": "lọc fresh",
+      "to": "curate_pipeline",
+      "label": "log & lessons",
       "variant": "default"
     },
     {
       "id": "f_prep_yield",
-      "from": "cli_curate_prep",
-      "to": "skill_curate",
-      "label": "units",
+      "from": "skill_curate",
+      "to": "curate_pipeline",
+      "label": "chạy pipeline",
       "variant": "emphasis"
-    },
-    {
-      "id": "f_write_know",
-      "from": "curate_roles",
-      "to": "bank_knowledge",
-      "label": "note",
-      "variant": "emphasis"
-    },
-    {
-      "id": "f_propose_diff",
-      "from": "curate_roles",
-      "to": "user_gate",
-      "label": "draft",
-      "variant": "security"
     },
     {
       "id": "f_verdict_rules",
-      "from": "user_gate",
+      "from": "curate_pipeline",
       "to": "bank_rules",
       "label": "rule",
       "variant": "security",
@@ -389,17 +324,17 @@
     },
     {
       "id": "f_verdict_skills",
-      "from": "user_gate",
+      "from": "curate_pipeline",
       "to": "bank_skills",
       "label": "skill",
       "variant": "security"
     },
     {
-      "id": "f_user_ledger",
-      "from": "user_gate",
-      "to": "bank_ledger",
-      "label": "decl",
-      "variant": "security"
+      "id": "f_write_know",
+      "from": "curate_pipeline",
+      "to": "bank_knowledge",
+      "label": "note",
+      "variant": "emphasis"
     },
     {
       "id": "f_ctx_rules",
@@ -472,13 +407,6 @@
       "variant": "emphasis"
     },
     {
-      "id": "f_curate_roles",
-      "from": "skill_curate",
-      "to": "curate_roles",
-      "label": "validate+inputs",
-      "variant": "emphasis"
-    },
-    {
       "id": "f_hook_start",
       "from": "hook_start",
       "to": "cli_context",
@@ -491,13 +419,6 @@
       "to": "cli_context",
       "label": "works",
       "variant": "default"
-    },
-    {
-      "id": "f_ledger_slice",
-      "from": "bank_ledger",
-      "to": "curate_roles",
-      "label": "slice",
-      "variant": "dashed"
     }
   ],
   "cards": [
@@ -514,18 +435,14 @@
       "dot": "amber",
       "title": "Giới hạn Ngân sách & Sụp đổ INDEX",
       "items": [
-        "bin/infra/roots.mjs:7 & bin/infra/fs.mjs:23: OUT_MAX=10000 ký tự là cap mỗi lệnh hook (cap()); context rules --global (opencode, pi) không cap",
-        "bin/feature/context.mjs:16-17: INDEX_MAX=120, SKILLS_MAX=40, RULES_WARN=10000 ký tự, CONTEXT_WARN (rules+index+skills) chỉ là warn; ITEM_WARN=20 cắt thân task đã claim",
-        "bin/feature/context.mjs:79: khi INDEX vượt 120 dòng, gộp theo scope (- knowledge/<scope>: N notes (...))"
+        "Cap 10k ký tự mỗi lệnh hook, INDEX_MAX=120 (gộp theo scope khi vượt), warn rules 10000 — chi tiết: trang 12 (retrieval & budgets)"
       ]
     },
     {
       "dot": "violet",
       "title": "Curate: Writer/Drafter, Cổng Duyệt & Ledger",
       "items": [
-        "docs/spec/memory/curator.md:34-35: curate-writer (1 session/run) ghi notes + manifest; curate-drafter chọn rule, learned skill hoặc skip cho từng nhóm lesson; chạy song song, verify chặn false receipt",
-        "agent-skills/curate/SKILL.md:27-90: user duyệt y/n/e từng draft; apply --yes ghi rules/skills; draft bị n cần lý do user (--decline-reasons) và được ghi vào curate/decisions.jsonl",
-        "bin/entity/ledger.mjs:137: ledger decisions.jsonl (layer rule|note|skill) cắt thành slice cho drafter/writer lần sau; curate commit stamp curated: <run-id> (không xóa log), check chỉ warn, 1 commit rồi bank sync"
+        "Writer/drafter song song, user duyệt y/n/e, ledger decisions.jsonl — chi tiết: trang 06 (curate pipeline)"
       ]
     },
     {
