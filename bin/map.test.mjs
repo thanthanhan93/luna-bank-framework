@@ -508,12 +508,37 @@ const adapterCallsCommand = (text, cmd) => {
   return false;
 };
 
+const registeredCommands = () => new Set(
+  readdirSync(resolve(root, 'bin/cmd'))
+    .filter(f => f.endsWith('.mjs'))
+    .map(f => f.slice(0, -4)),
+);
+
+const adapterCommands = (text, registered) => {
+  const out = new Set();
+  if (!text) return out;
+  const re = /(?:bank\s*\([^)]*?,\s*|\[[^\]]*?,\s*)['"]([a-z][a-z0-9-]*)['"](?:\s*,\s*['"]([a-z][a-z0-9-]*)['"])?/g;
+  for (const m of text.matchAll(re)) {
+    const [, cmd, sub] = m;
+    if (!registered.has(cmd)) continue;
+    if ((cmd === 'backlog' || cmd === 'context' || cmd === 'guard') && sub) out.add(`${cmd} ${sub}`);
+    else if (cmd !== 'context') out.add(cmd);
+  }
+  return out;
+};
+
 const checkParity = (md, hooksJson, adapterMap) => {
   const table = parseParityTable(md);
   const errors = [];
   const hCmds = hookCommands(hooksJson);
   for (const cmd of hCmds) {
     if (!table.has(cmd)) errors.push(`missing row in ## Parity for hooks.json command: ${cmd}`);
+  }
+  const registered = registeredCommands();
+  for (const [cli, text] of Object.entries(adapterMap)) {
+    for (const cmd of adapterCommands(text, registered)) {
+      if (!table.has(cmd)) errors.push(`missing row in ## Parity for ${cli} command: ${cmd}`);
+    }
   }
   for (const [cmd, row] of table) {
     for (const cli of ['claude', 'opencode', 'pi']) {
@@ -549,6 +574,15 @@ test('structure[parity]: parser and matcher handle negative cases and edge input
   assert.ok(checkParity(emptyReasonMd, baseHooks, { opencode: '', pi: '' }).some(e => e.includes('empty reason')));
   // inverse missing wiring (done: without call)
   assert.ok(checkParity(baseMd, { hooks: {} }, { opencode: '', pi: '' }).some(e => e.includes('does not call command')));
+  // adapter-only command absent from ## Parity table must fail
+  assert.ok(
+    checkParity(baseMd, baseHooks, { opencode: "spawn('node', [S, 'log-stub', 'prompt'])", pi: '' }).some(e => e.includes('log-stub')),
+  );
+  // arbitrary quoted string in adapter is not treated as an invocation
+  assert.deepEqual(
+    checkParity(baseMd, baseHooks, { opencode: 'const s = "log-stub";', pi: '' }),
+    [],
+  );
   // distinct backlog sync vs sync
   assert.equal(adapterCallsCommand("spawn('node', [S, 'backlog', 'sync', '--bg'])", 'sync'), false);
   assert.equal(adapterCallsCommand("spawn('node', [S, 'backlog', 'sync', '--bg'])", 'backlog sync'), true);
