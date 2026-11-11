@@ -36,7 +36,7 @@ test('map.md: repo paths at tracked top-level entries exist', () => {
 });
 
 test('map.md: every backticked name() exists in bin/**/*.mjs (cmd, feature, entity, infra, source, entry) or adapters/opencode/*.js', () => {
-  const files = [...walkFiles('bin', (rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
+  const files = [...walkFiles('bin', (_rel, name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).map(f => resolve(root, f)),
     ...readdirSync(resolve(root, 'adapters/opencode')).filter(f => f.endsWith('.js')).map(f => resolve(root, 'adapters/opencode', f))];
   const code = files.map(f => readFileSync(f, 'utf8')).join('\n');
   const fns = [...new Set([...mapText().matchAll(/`([A-Za-z_$][\w$]*)\(\)`/g)].map(m => m[1]))];
@@ -73,7 +73,7 @@ test('map.md: every hook event is in the Mental model section', () => {
 // CODING_STANDARDS.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
 // modules), imports point down only with no cycles, and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
-const [ENTRY_MAIN, ENTRY_REGISTRY] = ENTRY;
+const [, ENTRY_REGISTRY] = ENTRY;
 const walkFiles = (dir, accept) => { // recursive walk of repo-relative dir -> repo-relative paths where accept(rel, name) is true
   const out = [];
   for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
@@ -459,6 +459,138 @@ const checkHot = (g, hot, commands) => { const w = walkHot(g, hot, commands); re
 
 const hooksPath = resolve(root, 'hooks/hooks.json');
 const ADAPTERS = ['adapters/opencode/bank.js', 'adapters/pi/bank.ts'];
+
+const parseParityTable = md => { // -> Map<cmd, { claude, opencode, pi }>
+  const sec = md.match(/^## Parity\s*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m)?.[1] ?? '';
+  const out = new Map();
+  for (const line of sec.split('\n')) {
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|').slice(1, -1).map(s => s.trim());
+    if (cells.length !== 4 || cells[0] === 'Command' || /^-+$/.test(cells[0])) continue;
+    const cmd = cells[0].replace(/^`|`$/g, '').trim();
+    if (!cmd) continue;
+    out.set(cmd, { claude: cells[1], opencode: cells[2], pi: cells[3] });
+  }
+  return out;
+};
+
+const hookCommands = hooksJson => { // -> Set<normalized cmd>
+  const out = new Set();
+  const walk = v => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (typeof v.command === 'string') {
+        for (const m of v.command.matchAll(/bank\.mjs"?\s+([^;&|\n]+)/g)) {
+          const toks = m[1].trim().split(/\s+/).filter(t => !t.startsWith('-'));
+          if (toks.length) out.add(toks.slice(0, 2).join(' '));
+        }
+      }
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(hooksJson);
+  return out;
+};
+
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const adapterCallsCommand = (text, cmd) => {
+  if (!text || !cmd) return false;
+  const parts = cmd.trim().split(/\s+/);
+  if (parts.length === 1) {
+    const re = new RegExp(`(?<!['"]backlog['"]\\s*,\\s*)['"]${escRe(parts[0])}['"]`);
+    return re.test(text);
+  }
+  const adj = new RegExp(`['"]${escRe(parts[0])}['"]\\s*,\\s*['"]${escRe(parts[1])}['"]`);
+  if (adj.test(text)) return true;
+  if (parts[0] === 'context') {
+    return new RegExp(`['"]context['"]`).test(text) && new RegExp(`['"]${escRe(parts[1])}['"]`).test(text);
+  }
+  return false;
+};
+
+const registeredCommands = () => new Set(
+  readdirSync(resolve(root, 'bin/cmd'))
+    .filter(f => f.endsWith('.mjs'))
+    .map(f => f.slice(0, -4)),
+);
+
+const adapterCommands = (text, registered) => {
+  const out = new Set();
+  if (!text) return out;
+  const re = /(?:bank\s*\([^)]*?,\s*|\[[^\]]*?,\s*)['"]([a-z][a-z0-9-]*)['"](?:\s*,\s*['"]([a-z][a-z0-9-]*)['"])?/g;
+  for (const m of text.matchAll(re)) {
+    const [, cmd, sub] = m;
+    if (!registered.has(cmd)) continue;
+    if ((cmd === 'backlog' || cmd === 'context' || cmd === 'guard') && sub) out.add(`${cmd} ${sub}`);
+    else if (cmd !== 'context') out.add(cmd);
+  }
+  return out;
+};
+
+const checkParity = (md, hooksJson, adapterMap) => {
+  const table = parseParityTable(md);
+  const errors = [];
+  const hCmds = hookCommands(hooksJson);
+  for (const cmd of hCmds) {
+    if (!table.has(cmd)) errors.push(`missing row in ## Parity for hooks.json command: ${cmd}`);
+  }
+  const registered = registeredCommands();
+  for (const [cli, text] of Object.entries(adapterMap)) {
+    for (const cmd of adapterCommands(text, registered)) {
+      if (!table.has(cmd)) errors.push(`missing row in ## Parity for ${cli} command: ${cmd}`);
+    }
+  }
+  for (const [cmd, row] of table) {
+    for (const cli of ['claude', 'opencode', 'pi']) {
+      const val = row[cli] ?? '';
+      const m = val.match(/^(done|gap|n\/a):\s*(.*)$/);
+      if (!m) { errors.push(`${cmd} (${cli}): invalid cell "${val}" (must start with done:, gap:, or n/a:)`); continue; }
+      if ((m[1] === 'gap' || m[1] === 'n/a') && !m[2].trim()) errors.push(`${cmd} (${cli}): empty reason after ${m[1]}:`);
+      const isDone = m[1] === 'done';
+      const wired = cli === 'claude' ? hCmds.has(cmd) : adapterCallsCommand(adapterMap[cli] ?? '', cmd);
+      if (wired && !isDone) errors.push(`${cmd} (${cli}): CLI calls command but cell is "${val}"`);
+      if (isDone && !wired) errors.push(`${cmd} (${cli}): cell is "${val}" but CLI does not call command`);
+    }
+  }
+  return errors;
+};
+
+test('structure[parity]: hooks.json and adapters match docs/spec/memory/adapters.md ## Parity', t => {
+  const md = src('docs/spec/memory/adapters.md');
+  const hooks = readJson(hooksPath);
+  const adapterMap = {
+    opencode: src('adapters/opencode/bank.js'),
+    pi: src('adapters/pi/bank.ts'),
+  };
+  report(t, 'parity', checkParity(md, hooks, adapterMap), true);
+});
+
+test('structure[parity]: parser and matcher handle negative cases and edge inputs', () => {
+  const baseMd = '## Parity\n| Command | Claude Code | opencode | pi |\n|---|---|---|---|\n| `sync` | done: SessionEnd | gap: no sync | n/a: none |\n';
+  const baseHooks = { hooks: { SessionEnd: [{ hooks: [{ command: 'node bank.mjs sync --bg' }] }] } };
+  assert.deepEqual(checkParity(baseMd, baseHooks, { opencode: '', pi: '' }), []);
+  // empty reason
+  const emptyReasonMd = baseMd.replace('gap: no sync', 'gap:   ');
+  assert.ok(checkParity(emptyReasonMd, baseHooks, { opencode: '', pi: '' }).some(e => e.includes('empty reason')));
+  // inverse missing wiring (done: without call)
+  assert.ok(checkParity(baseMd, { hooks: {} }, { opencode: '', pi: '' }).some(e => e.includes('does not call command')));
+  // adapter-only command absent from ## Parity table must fail
+  assert.ok(
+    checkParity(baseMd, baseHooks, { opencode: "spawn('node', [S, 'log-stub', 'prompt'])", pi: '' }).some(e => e.includes('log-stub')),
+  );
+  // arbitrary quoted string in adapter is not treated as an invocation
+  assert.deepEqual(
+    checkParity(baseMd, baseHooks, { opencode: 'const s = "log-stub";', pi: '' }),
+    [],
+  );
+  // distinct backlog sync vs sync
+  assert.equal(adapterCallsCommand("spawn('node', [S, 'backlog', 'sync', '--bg'])", 'sync'), false);
+  assert.equal(adapterCallsCommand("spawn('node', [S, 'backlog', 'sync', '--bg'])", 'backlog sync'), true);
+  // empty strings, quotes, newlines, unicode
+  assert.equal(adapterCallsCommand('', ''), false);
+  assert.equal(adapterCallsCommand('const s = "sync"; // ✓\n', 'sync'), true);
+  assert.deepEqual(parseParityTable(''), new Map());
+});
 
 test('structure[hotpath]: hot set derived, hot closure reaches only entity, infra and source', t => {
   const names = COMMANDS.map(c => c.name);

@@ -12,9 +12,7 @@ Reviewers and implementers check code against this file.
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only.
 - `bin/cmd/` files are thin descriptors `{name, help, run}`; a new command is one descriptor + one domain module.
 - Cold commands import their domain module lazily (dynamic import inside `run`).
-- Hot-path commands (named in `hooks/hooks.json`, spawned by `adapters/opencode/bank.js` and `adapters/pi/bank.ts`) import nothing cold; `context` always exits 0, except when `config/defaults.json` is missing or unparsable (broken checkout: `bin/infra/config.mjs` throws on the first `cfg()` call, which `bin/infra/roots.mjs` makes at import).
-- Process boundary: adapters and hooks never import `bin/`; they spawn `bin/bank.mjs` as a CLI.
-- Adapter tests use payloads recorded from the real CLI (`BANK_DUMP_EVENTS=<dir>`, fixtures in `adapters/*/fixtures/`), never hand-built ones; an event not yet recorded is named in the test file.
+- Hook and adapter standards (hot path, process boundary, recorded payloads): see `rules/HOOK_STANDARDS.md`.
 
 ## Architecture (as built)
 Layers, imports point down only: `cmd` → `feature` → `entity` → `infra`, with `source/` (CLI transcript readers) at the edge.
