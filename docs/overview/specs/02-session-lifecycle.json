@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
+      "revision": "ab8a00ef686fda72edc111b24bfce80d60712add"
     }
   },
   "participants": [
@@ -24,7 +24,7 @@
         {
           "path": "hooks/hooks.json",
           "line": 1,
-          "end_line": 158,
+          "end_line": 184,
           "label": "hooks config"
         }
       ]
@@ -62,7 +62,7 @@
       "sublabel": "Trợ lý LLM",
       "sources": [
         {
-          "path": "agent-skills/log/SKILL.md",
+          "path": "agent-skills/user-invoked/log/SKILL.md",
           "line": 1,
           "end_line": 19,
           "label": "/log skill"
@@ -84,7 +84,7 @@
         {
           "path": "protocol/protocol.md",
           "line": 1,
-          "end_line": 75,
+          "end_line": 72,
           "label": "protocol"
         }
       ]
@@ -98,12 +98,12 @@
     },
     {
       "from": 400,
-      "to": 760,
+      "to": 800,
       "label": "Giai đoạn 2: Thực thi, Guard & Ghi Log"
     },
     {
-      "from": 770,
-      "to": 900,
+      "from": 810,
+      "to": 940,
       "label": "Giai đoạn 3: Rút gọn Ngữ cảnh & Đóng Session"
     }
   ],
@@ -129,7 +129,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 340,
-      "label": "SessionStart: skills-sync + log-sweep --bg (detached)",
+      "label": "SessionStart bg: skills-sync --hook, log-sweep, backlog, curate",
       "variant": "default"
     },
     {
@@ -165,10 +165,18 @@
       "variant": "security"
     },
     {
+      "id": "m8b",
+      "from": "harness",
+      "to": "bank_cli",
+      "y": 550,
+      "label": "PreToolUse(Agent): agent-isolation",
+      "variant": "security"
+    },
+    {
       "id": "m9",
       "from": "bank_cli",
       "to": "worktree",
-      "y": 550,
+      "y": 590,
       "label": "Kiểm tra branch, PR state (gh pr view) & git-dir",
       "variant": "default"
     },
@@ -176,7 +184,7 @@
       "id": "m10",
       "from": "bank_cli",
       "to": "harness",
-      "y": 590,
+      "y": 630,
       "label": "Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)",
       "variant": "security"
     },
@@ -184,7 +192,7 @@
       "id": "m10b",
       "from": "harness",
       "to": "bank_cli",
-      "y": 630,
+      "y": 670,
       "label": "PostToolUse: guard after-tool (vd pull-main)",
       "variant": "security"
     },
@@ -192,7 +200,7 @@
       "id": "m10c",
       "from": "harness",
       "to": "bank_cli",
-      "y": 670,
+      "y": 710,
       "label": "SubagentStart: guard subagent-start",
       "variant": "security"
     },
@@ -200,7 +208,7 @@
       "id": "m11",
       "from": "agent",
       "to": "bank_fs",
-      "y": 715,
+      "y": 755,
       "label": "Ghi log 5 heading (Done, Failures, Lessons, Facts, Open)",
       "variant": "emphasis"
     },
@@ -208,15 +216,15 @@
       "id": "m12",
       "from": "harness",
       "to": "bank_cli",
-      "y": 745,
-      "label": "Stop hook: context-check cảnh báo token >= 150k (1 lần/session)",
+      "y": 785,
+      "label": "Stop hook: context-check cảnh báo token >= 185k (1 lần/session)",
       "variant": "security"
     },
     {
       "id": "m13",
       "from": "harness",
       "to": "bank_cli",
-      "y": 790,
+      "y": 830,
       "label": "PreCompact: log-stub, context-check, guard pre-compact",
       "variant": "default"
     },
@@ -224,7 +232,7 @@
       "id": "m14",
       "from": "harness",
       "to": "bank_cli",
-      "y": 840,
+      "y": 880,
       "label": "SessionEnd: log-stub rồi sync --bg (timeout 10s)",
       "variant": "default"
     },
@@ -232,7 +240,7 @@
       "id": "m15",
       "from": "bank_cli",
       "to": "bank_fs",
-      "y": 880,
+      "y": 920,
       "label": "Ghi lại stub + closed:, signals nếu có lỗi tool; sync --bg đẩy bank",
       "variant": "return"
     }
@@ -253,7 +261,7 @@
     {
       "participant": "agent",
       "from": 290,
-      "to": 720,
+      "to": 760,
       "type": "frontend"
     },
     {
@@ -289,26 +297,20 @@
     {
       "participant": "harness",
       "from": 465,
-      "to": 675,
+      "to": 715,
       "type": "backend"
     },
     {
       "participant": "bank_cli",
       "from": 510,
-      "to": 595,
+      "to": 635,
       "type": "backend"
     },
     {
       "participant": "worktree",
-      "from": 550,
-      "to": 555,
+      "from": 590,
+      "to": 595,
       "type": "cloud"
-    },
-    {
-      "participant": "bank_cli",
-      "from": 630,
-      "to": 635,
-      "type": "backend"
     },
     {
       "participant": "bank_cli",
@@ -317,51 +319,57 @@
       "type": "backend"
     },
     {
+      "participant": "bank_cli",
+      "from": 710,
+      "to": 715,
+      "type": "backend"
+    },
+    {
       "participant": "bank_fs",
-      "from": 715,
-      "to": 720,
+      "from": 755,
+      "to": 760,
       "type": "database"
     },
     {
       "participant": "harness",
-      "from": 740,
-      "to": 750,
+      "from": 780,
+      "to": 790,
       "type": "backend"
     },
     {
       "participant": "bank_cli",
-      "from": 745,
-      "to": 750,
-      "type": "backend"
-    },
-    {
-      "participant": "harness",
       "from": 785,
-      "to": 795,
-      "type": "backend"
-    },
-    {
-      "participant": "bank_cli",
-      "from": 790,
-      "to": 795,
+      "to": 790,
       "type": "backend"
     },
     {
       "participant": "harness",
-      "from": 835,
-      "to": 845,
+      "from": 825,
+      "to": 835,
       "type": "backend"
     },
     {
       "participant": "bank_cli",
-      "from": 840,
+      "from": 830,
+      "to": 840,
+      "type": "backend"
+    },
+    {
+      "participant": "harness",
+      "from": 875,
       "to": 885,
+      "type": "backend"
+    },
+    {
+      "participant": "bank_cli",
+      "from": 880,
+      "to": 925,
       "type": "backend"
     },
     {
       "participant": "bank_fs",
-      "from": 880,
-      "to": 885,
+      "from": 920,
+      "to": 925,
       "type": "database"
     }
   ],
@@ -382,9 +390,9 @@
     },
     {
       "dot": "violet",
-      "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 150k",
+      "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 185k",
       "items": [
-        "Vòng đời vẫn giữ m12: context-check cảnh báo token >= 150k một lần mỗi session; cách mỗi adapter đọc token & gap nudge — chi tiết: trang 04"
+        "Vòng đời vẫn giữ m12: context-check cảnh báo token >= 185k (cfg context.warn_tokens) một lần mỗi session; cách mỗi adapter đọc token & gap nudge — chi tiết: trang 04"
       ]
     }
   ]
