@@ -138,15 +138,15 @@ The guard is a guard under `protocol/guard.md`, written after this spec is appro
 | Port verb | Meaning | Orca 1.4.255 verb | Verified |
 |---|---|---|---|
 | `start(spec, workspace, agent, model?)` | start one worker for one unit | `orchestration worker-start --spec-file - --worktree <selector> --agent <id>` | yes |
-| `send(handle, message)` | steer a running worker | `orchestration send --to dispatch:<id>` | no |
+| `send(handle, message)` | steer a running worker | `orchestration send --to dispatch:<id>` | yes (headless, probe 8) |
 | `ask` (worker side) / `reply` | worker pauses for the coordinator | `orchestration ask` / `reply --id <msg>` | yes, one round trip |
 | `await(types, timeoutMs)` | block for `question`, `escalation`, `worker_done` | `orchestration check --run <id> --types ... --wait --timeout-ms` | yes |
-| `read(handle)` | bounded output of a worker | `orchestration worker-read` | no |
+| `read(handle)` | bounded output of a worker | `orchestration worker-read` | yes (headless, probe 8) |
 | `stop(handle)` / `release(handle)` | fence a stalled worker / free a settled one | `worker-stop` / `worker-release` | yes |
 | retry | replay a mutation after an unknown result | `--retry-request <id>` | no |
 
 Rules:
-- Orca UI is not a dependency: the port uses CLI verbs only. `orca serve` with `ORCA_SERVE_RUNTIME=orcad` started without the UI; the verbs against it are unverified.
+- Orca UI is not a dependency: the port uses CLI verbs only. `orca serve` with `ORCA_SERVE_RUNTIME=orcad` started without the UI; the verbs `start`, `check`, `read`, `send`, `stop`, `release` ran against it (probe 8); `ask`/`reply` and retry did not.
 - Model ids come from the pick-model policy. Observed once: `--model claude-haiku-5-5` made the worker report a model error and end with an `escalation`, dispatch left open. Treat `escalation` as a first-class event and `stop` the dispatch.
 - Results come back by pointer: one `worker_done` batch was 566 bytes (observed once; no general bound is established); full output is read with `read`, never inlined.
 - The coordinator creates the worktree under `.worktrees/<branch>`, claims the item from inside it (section 7) and passes the worktree as an existing selector. `--worktree new-child` places the worktree at `<checkout>/<name>`, outside `.worktrees/`, with no `.claim` (observed).
@@ -184,16 +184,16 @@ Each fact is a requirement with a fallback; probe 1, 2 (payload), 4 and 7 (serve
 | Fact | Status | If it fails |
 |---|---|---|
 | Worker ask/reply under user guards | confirmed (one round trip) | adjust the worker contract |
-| Worker marker across CLIs, and a worker running under its own auto-mode guard | unverified | limit worker roles to verified CLIs |
+| Worker marker across CLIs, and a worker running under its own auto-mode guard | Claude worker: no Luna marker in its env; the auto-mode guard fires in it (probe 3). Other CLIs: unverified | limit worker roles to verified CLIs |
 | Idle interactive coordinator push-wake | unverified (a mid-turn message was seen) | use `check --wait` plus disk pointers |
 | Non-Orca coordinator wake | unverified | `check --wait` as a bounded wait |
-| `orca serve` orchestration verbs without the app | unverified | document the boundary; other runtime adapter |
-| 5 to 10 concurrent sessions | unverified | configurable default cap |
-| Concurrent item writes: claims use an atomic `linkSync`, `syncBacklog` writes without a lock (`bin/feature/backlog-sync.mjs`) | unverified under several workers | serialize the coordinator's item writes, or lock the sync |
+| `orca serve` orchestration verbs without the app | `start`, `await`, `read`, `send`, `stop`, `release` confirmed on a headless server beside the app (probe 8); a host with no app installed, `ask`/`reply` and retry unverified | document the boundary; other runtime adapter |
+| 5 to 10 concurrent sessions | 6 concurrent workers confirmed, no refusal (probe 10); 10 and long tasks unverified | configurable default cap |
+| Concurrent item writes: claims use an atomic `linkSync`, `syncBacklog` writes without a lock (`bin/feature/backlog-sync.mjs`) | `add` and `claim` confirmed race-safe; `sync` loses at most a cache update (probe 9) | no lock needed for `add` and `claim`; lock the sync cache only if a probe shows harm |
 | Fields the backlog lacks: authority level, priority across items, approval | open | a change to `protocol/backlog.md` that first checks every consumer, or a line convention in `Intent:`; settled at level-2 planning of slice 2 |
 | How an item id maps to its runtime dispatch | open | settled at level-2 planning of slice 2 |
-| A worker session can spawn a subagent | confirmed (probe 8: one `Agent` call in the worker transcript, `general-purpose`) | n/a |
-| A subagent's own `Agent` call is refused or reaches the guard | unverified (probe 8 inconclusive: the worker transcript shows one `Agent` call, the worker's; it does not show whether the subagent tried one) | the guard in section 8 is the only block; probe it live with the guard installed |
+| A worker session can spawn a subagent | confirmed (probe 11: a worker started a `general-purpose` subagent) | n/a |
+| A subagent's own `Agent` call is refused or reaches the guard | not refused: a subagent's own call launched a grandchild (probe 11, no guard installed) | the guard in section 8 is the only block; probe it live with the guard installed (slice 1) |
 | The nested-spawn guard has a per-CLI key | Claude: `agent_id` in subagents only; opencode: `agent_id` also on a dispatched worker; pi: no marker | opencode: a marker that tells a real child from a dispatched worker (an adapter change, checked against `docs/spec/memory/adapters.md`); pi: limit pi workers to roles that need no subagent, or leave it unenforced and say so |
 
 ## 12. Authority
