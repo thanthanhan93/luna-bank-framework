@@ -42,6 +42,28 @@ Ready wins over failed wins over skipped.
 - `bg curate skipped: <reason> (<age> ago)`: only when no ready run exists and `bg-skip.json` is younger than 24 h.
 - Every line shows in every session (a non-git cwd too: only the global tiers apply), whatever project the run or skip belongs to; a line of another project ends with ` (project <p>)`. `/curate review` takes the ready run from any session.
 
+## Parity
+
+| Command | Claude Code | opencode | pi |
+|---|---|---|---|
+| `agent-isolation` | done: PreToolUse (Agent) | n/a: Claude Agent tool isolation field has no counterpart | n/a: Claude Agent tool isolation field has no counterpart |
+| `backlog sync` | done: SessionStart | done: context hook | done: session_start |
+| `context glossary` | done: SessionStart | done: context hook | done: before_agent_start |
+| `context index` | done: SessionStart | done: context hook | done: before_agent_start |
+| `context protocol` | done: SessionStart | done: context hook | done: before_agent_start |
+| `context rules` | done: SessionStart | done: context hook (--global) | done: before_agent_start (--global) |
+| `context skills` | done: SessionStart | done: context hook | done: before_agent_start |
+| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | done: before_agent_start (pstack child) |
+| `context works` | done: SessionStart | done: context hook | done: before_agent_start |
+| `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: agent_settled |
+| `curate-bg` | done: SessionStart | done: context hook | done: session_start |
+| `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
+| `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |
+| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction | done: session_shutdown, session_before_compact, session_compact |
+| `log-sweep` | done: SessionStart | done: setup (sweeps Claude/pi only) | done: session_start |
+| `skills-sync` | done: SessionStart | done: context hook | n/a: pi serves skills via resources_discover |
+| `sync` | done: SessionEnd | gap: opencode does not sync | done: session_shutdown |
+
 ## Claude Code
 
 - Global rules load natively: `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global/` (symlink; no size cap, no copy step). Verified 2026-10-16 (Claude Code CLI): plain rules load at start, no approval prompt. The docs' symlink limit applies to project `.claude/rules/`.
@@ -69,26 +91,18 @@ Ready wins over failed wins over skipped.
 
 ## opencode
 
-Parity (opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`):
+opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`.
 
-| Claude Code | opencode | Status |
-|---|---|---|
-| global rules (`~/.claude/rules/bank`) + `context rules`/`works`/`index` at SessionStart | `context` hook, main session: `context glossary` + `context protocol` + `context rules --global` + `context works` + `context index` + `context skills` into the system prompt, once per session; a child session: `context subagent --cli opencode` (rules incl. global, plus skills) | done |
-| `log-stub` at SessionEnd/PreCompact | `log-stub` at turn end, compaction; main sessions only (child and marked dispatched sessions are skipped); no session end, so `closed` comes from `/log final` | done |
-| `curate-bg --quiet` at SessionStart | the `context` hook miss branch spawns it detached once per main session ID, never for a marked dispatched session (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts | done |
-| `log-sweep --bg` at SessionStart | plugin `setup` spawns it detached; the `context` hook miss branch (once per session start, in the session dir, never awaited, only once the session lookup succeeded) also spawns `backlog sync --bg`; log-sweep is a no-op for opencode sessions until the opencode source has `list()` (it sweeps Claude Code and pi transcripts only) | done |
-| log-stub `signals:` (transcript) | yes, via `opencode session export <id>` temp-file export | done |
-| `context-check` at UserPromptSubmit/Stop | last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory) | done |
-| global learned skills (`skills/global/<name>`, linked into `~/.claude/skills`) and project learned skills (`skills/<project>/<name>`, linked into `<checkout>/.claude/skills`) | same dirs are read by opencode; the adapter runs `skills-sync` at session start for the session cwd (main session; output discarded, never injected) | done |
-| project skill index (`context skills` at SessionStart) | `context skills` joins the `context` hook text (main session) after `context index` | done |
-| `/curate` skill (`~/.claude/skills/curate`) | same dir is read by opencode | done |
-| user-only skills (`/handoff`, `/log`, `/overview`) | `~/.config/opencode/commands/<name>.md` symlink to SKILL.md (opencode 2.0.26 hides `disable-model-invocation` skills and has no skill slash commands) | done |
-| subagents `~/.claude/agents/*.md` | `agents/*.md` in this repo, dual frontmatter; link into both dirs | file done, links open |
-| curate agents `curate-extractor`, `curate-writer`, `curate-drafter` (`agent-skills/user-invoked/curate/agents/`) | same names; `bank setup` links the 3 files into `~/.claude/agents/` and, when `~/.config/opencode` exists, `~/.config/opencode/agents/`; the plugin does not ship them; unknown agent type: run `bank setup`, restart the session | done |
-| auto-memory off | no memory plugin in `opencode.json` `plugin` (checked 2026-10-23) | done |
-| `git-guard` at PreToolUse | needs opencode 2.1.0 (hook API, `shell` tool name): `ctx.tool.hook('execute.before')` on the `bash`/`shell` tool (name matched case-insensitively); pipes `{tool_name: 'Bash', tool_input: {command}, cwd}` to `bank git-guard`; a deny reply throws `Error(reason)`, which blocks the call; empty output, spawn error, timeout or bad JSON lets the tool run (fail open); before-tool has no inject channel (the after-tool and prompt-submit routes are in the `guard engine moments` row); child sessions are guarded too | done |
-| `guard engine moments` (prompt-submit block and inject, before-tool block, after-tool inject; pre-compact block; subagent-start inject) | prompt-submit: `session.hook('prompt')` (block throws, inject appends to `e.prompt.text`); before-tool: `tool.hook('execute.before')` throws, with the `permission.hook('evaluate')` deny backstop; after-tool: `tool.hook('execute.after')` pushes `{type:'text'}` to `e.result.content` on a successful call only (a call whose `result.metadata.exit` is a nonzero number is a failure: shell probe 2026-11-07, only the shell tool carries `exit`); pre-compact: not routed (`UNROUTED` in `bin/entity/guard.mjs`); subagent-start: `context` hook, first call of a child session, once per sessionID, pushes the message into `e.system`; limits: `guards.md` "Recorded CLI limits" | done |
-| `turnNudge` at UserPromptSubmit (every 10th user turn, "write the log", `bin/feature/context-check.mjs`) | none: Claude Code only | gap |
+- Context: the `context` hook injects `context glossary` + `context protocol` + `context rules --global` + `context works` + `context index` + `context skills` (in that order) into the system prompt once per main session; a child session gets `context subagent --cli opencode` (rules incl. global, plus skills).
+- `log-stub`: runs at turn end and compaction for main sessions only (child and marked dispatched sessions are skipped); no session end, so `closed` comes from `/log final`; `signals:` comes from `opencode session export <id>` temp-file export.
+- `curate-bg --quiet`: the `context` hook miss branch spawns it detached once per main session ID, never for a marked dispatched session (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts.
+- `log-sweep --bg` and `backlog sync --bg`: plugin `setup` spawns `log-sweep --bg` detached (a no-op for opencode sessions until the opencode source has `list()`; it sweeps Claude Code and pi transcripts only); the `context` hook miss branch (once per session start, in the session dir, never awaited, only once the session lookup succeeded) also spawns `backlog sync --bg`.
+- `context-check`: last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory).
+- Skills and commands: global learned skills (`~/.claude/skills`) and project learned skills (`<checkout>/.claude/skills`) are read by opencode; the adapter runs `skills-sync` at session start for the session cwd (main session; output discarded, never injected). `/curate` (`~/.claude/skills/curate`) is read from the same dir. User-only skills (`/handoff`, `/log`, `/overview`) use `~/.config/opencode/commands/<name>.md` symlinks to `SKILL.md` (opencode 2.0.26 hides `disable-model-invocation` skills and has no skill slash commands).
+- Agents and auto-memory: subagents use `agents/*.md` in this repo (dual frontmatter, linked into both dirs; file done, links open). Curate agents (`curate-extractor`, `curate-writer`, `curate-drafter` in `agent-skills/user-invoked/curate/agents/`) are linked by `bank setup` into `~/.claude/agents/` and, when `~/.config/opencode` exists, `~/.config/opencode/agents/` (the plugin does not ship them; unknown agent type: run `bank setup`, restart the session). Auto-memory is off (no memory plugin in `opencode.json` `plugin`, checked 2026-10-23).
+- `git-guard`: needs opencode 2.1.0 (hook API, `shell` tool name): `ctx.tool.hook('execute.before')` on the `bash`/`shell` tool (name matched case-insensitively); pipes `{tool_name: 'Bash', tool_input: {command}, cwd}` to `bank git-guard`; a deny reply throws `Error(reason)`, which blocks the call; empty output, spawn error, timeout or bad JSON lets the tool run (fail open); before-tool has no inject channel; child sessions are guarded too.
+- `guard run`: prompt-submit uses `session.hook('prompt')` (block throws, inject appends to `e.prompt.text`); before-tool uses `tool.hook('execute.before')` (throws, with the `permission.hook('evaluate')` deny backstop); after-tool uses `tool.hook('execute.after')` and pushes `{type:'text'}` to `e.result.content` on a successful call only (a call whose `result.metadata.exit` is a nonzero number is a failure: shell probe 2026-11-07, only the shell tool carries `exit`); pre-compact is not routed (`UNROUTED` in `bin/entity/guard.mjs`); subagent-start uses the `context` hook on the first call of a child session, once per `sessionID`, pushing the message into `e.system`; limits: `guards.md` "Recorded CLI limits".
+- `turnNudge` (`bin/feature/context-check.mjs`, every 10th user turn, "write the log"): gap (Claude Code only).
 
 A child session gets `context subagent --cli opencode` (rules incl. global, plus project skills; no glossary, protocol, works, index) and keeps the subagent-start guard; decision: `~/bank/work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md`. A session also counts as a child when the Orca dispatch marker is set in the opencode process (set with `opencode --standalone`; `adapters/opencode/bank.js` owns the marker name), so a dispatched session gets the same group, guards and skips; it leaves no stub.
 
@@ -100,21 +114,17 @@ A plugin calls the same script at session start, and `log-stub` (JSON `{session_
 
 ## pi
 
-Parity (pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-coding-agent-adapter.md); adapter: `adapters/pi/bank.ts`):
+pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-coding-agent-adapter.md); adapter: `adapters/pi/bank.ts`.
 
-| Claude Code | pi | Status |
-|---|---|---|
-| SessionStart context (six commands) | `before_agent_start`: `context glossary`, `context protocol`, `context rules --global`, `context works`, `context index`, `context skills` run on the first run per session; output cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction; a pstack child (`--pstack-depth` >= 1 in argv, set by pstack) runs `context subagent --cli pi` only (rules incl. global plus project skills, minus parts switched off by `bank context off --subagent`), per `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision` | done |
-| `log-stub` at SessionEnd/PreCompact | `session_shutdown` spawns log-stub (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn log-stub (`pi compaction`), deduped to one stub by session id; a child session writes no stub | done |
-| `curate-bg --quiet` at SessionStart | `session_start` spawns it detached, never awaited; the gate decides whether a run starts; a child session spawns neither | done |
-| `log-sweep --bg` at SessionStart | `session_start` spawns it detached, never awaited, then spawns `backlog sync --bg` the same way; sweeps Claude Code and pi transcripts; a child session spawns neither | done |
-| log-stub `signals:` (transcript) | session JSONL read directly via `ctx.sessionManager.getSessionFile()` (`bin/source/pi.mjs`), no export step | done |
-| `context-check` at UserPromptSubmit/Stop | `agent_settled`, tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it | done |
-| `git-guard` at PreToolUse | `tool_call` on bash (`event.toolName`); a deny reply maps to `{ block: true, reason }` | done |
-| `guard engine moments` (prompt-submit block and inject, before-tool block, after-tool inject; pre-compact block; subagent-start inject) | prompt-submit: `input` on interactive and rpc sources only (block tells the user and returns `{action:'handled'}`, inject returns `transform`); before-tool: `tool_call` returns `{block, reason}`, git-guard deny wins; after-tool: `tool_result` appends one text block on a successful call only (`isError` skipped); pre-compact: `session_before_compact` returns `{cancel:true}`, not on `overflow`; subagent-start: not routed (no subagent-start guard call; a pstack child is detected by `--pstack-depth` for context only); no turn-end guard and no `ask` path (`context-check` at `agent_settled` is the only settle-time call); limits: `guards.md` "Recorded CLI limits" | done |
-| skills (`~/.claude/skills/curate`) | `resources_discover` returns `skillPaths: [<checkout>/agent-skills, <skillsHome>, <bank>/skills/global]` (where `<skillsHome>` is `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, including downloaded dependency skills; the bank path only when that dir exists), no symlinks, no `skills-sync`; user-only via `disable-model-invocation: true` | done |
-| `turnNudge` at UserPromptSubmit (every 10th user turn, "write the log") | none: Claude Code only | gap |
-| subagents `~/.claude/agents/*.md` | pstack children load the bank extension: they get `context subagent --cli pi` and write no stub (`--pstack-depth` >= 1) | done |
+- Context: `before_agent_start` runs `context glossary`, `context protocol`, `context rules --global`, `context works`, `context index`, `context skills` on the first run per session; output is cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction; a pstack child (`--pstack-depth` >= 1 in argv, set by pstack) runs `context subagent --cli pi` only (rules incl. global plus project skills, minus parts switched off by `bank context off --subagent`, per `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision`).
+- `log-stub` and `sync --bg`: `session_shutdown` spawns `log-stub` (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn `log-stub` (`pi compaction`), deduped to one stub by session id; a child session writes no stub. `signals:` reads the session JSONL directly via `ctx.sessionManager.getSessionFile()` (`bin/source/pi.mjs`), no export step.
+- `curate-bg --quiet`, `log-sweep --bg`, `backlog sync --bg`: `session_start` spawns them detached, never awaited (curate gate decides whether a run starts; `log-sweep` sweeps Claude Code and pi transcripts); a child session spawns neither `curate-bg` nor `log-sweep`.
+- `context-check`: `agent_settled` reads tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it.
+- `git-guard`: `tool_call` on bash (`event.toolName`); a deny reply maps to `{ block: true, reason }`.
+- `guard run`: prompt-submit uses `input` on interactive and rpc sources only (block tells the user and returns `{action:'handled'}`, inject returns `transform`); before-tool uses `tool_call` returning `{block, reason}` (`git-guard` deny wins); after-tool uses `tool_result` appending one text block on a successful call only (`isError` skipped); pre-compact uses `session_before_compact` returning `{cancel:true}`, not on `overflow`; subagent-start is not routed (no subagent-start guard call; a pstack child is detected by `--pstack-depth` for context only); no turn-end guard and no `ask` path (`context-check` at `agent_settled` is the only settle-time call); limits: `guards.md` "Recorded CLI limits".
+- Skills: `resources_discover` returns `skillPaths: [<checkout>/agent-skills, <skillsHome>, <bank>/skills/global]` (where `<skillsHome>` is `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, including downloaded dependency skills; the bank path only when that dir exists), no symlinks, no `skills-sync`; user-only via `disable-model-invocation: true`.
+- `turnNudge` (every 10th user turn, "write the log"): gap (Claude Code only).
+- Subagents: pstack children load the bank extension, get `context subagent --cli pi`, and write no stub (`--pstack-depth` >= 1).
 
 Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/feature/setup.mjs:75-76`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
 
