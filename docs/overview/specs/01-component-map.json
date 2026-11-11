@@ -467,18 +467,14 @@
       "dot": "violet",
       "title": "CHAN: guard khai báo tay, chưa có cạnh từ curate",
       "items": [
-        "guards/<scope>/<id>/GUARD.md do người viết (docs/spec/memory/guards.md); curate chỉ ghi rules, skills, knowledge",
-        "Guard inject trả additionalContext vào session; git-guard chặn git checkout/switch trên main checkout, push nhánh đã merge",
-        "opencode: pre-compact không route; pi: subagent-start không route; turnNudge chỉ chạy trên Claude Code"
+        "Định tuyến theo từng CLI: xem trang 04 (Adapter Parity); cơ chế guard engine: trang 10 (Guard Engine)"
       ]
     },
     {
       "dot": "cyan",
       "title": "Điểm căng thẳng: Chi phí khi Export Transcript, Sweep & Signals",
       "items": [
-        "bin/source/opencode.mjs:12 gọi opencode session export ra file tạm (os.tmpdir); pi đọc JSONL trực tiếp, không cần export",
-        "log-sweep --bg (SessionStart): tối đa 20 phiên/lần, idle 60 phút, 7 ngày gần nhất; opencode chưa có list() nên không được sweep",
-        "bin/feature/log-stub.mjs:30 ERROR_AT = 1: chỉ lỗi công cụ tạo signals (ADR 0035); source đầu tiên khớp applies() được chọn (SOURCES: pi, claude, opencode)"
+        "Số liệu chi tiết (export transcript, giới hạn sweep, ERROR_AT): xem trang 03 (Knowledge Lifecycle) — chủ sở hữu của chủ đề"
       ]
     }
   ]

@@ -386,10 +386,7 @@
    "dot": "violet",
    "title": "Định tuyến theo CLI",
    "items": [
-    "Claude Code: hooks/hooks.json gọi guard run <moment> --cli claude cho pre-compact, subagent-start, prompt-submit, after-tool, before-tool",
-    "opencode: prompt-submit, before-tool, after-tool và subagent-start; subagent-start emulate ở context hook đầu tiên của child session (adapters/opencode/bank.js:75-84); pre-compact là UNROUTED (guard.mjs:11)",
-    "pi: gọi guard run với --cli pi cho pre-compact, prompt-submit, after-tool, before-tool (adapters/pi/bank.ts:202-261); không thấy subagent-start",
-    "before-tool: git-guard chạy song song với dispatcher; deny của git-guard thắng"
+    "Bảng định tuyến moment theo từng CLI (Claude Code, opencode, pi): xem trang 04 (Adapter Parity)"
    ]
   },
   {

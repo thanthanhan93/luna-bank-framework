@@ -5245,10 +5245,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <!-- Activations -->
         <rect x="124.5" y="165" width="10" height="130" rx="3" class="c-mask"/>
         <rect x="124.5" y="165" width="10" height="130" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="295.25" y="170" width="10" height="85" rx="3" class="c-mask"/>
-        <rect x="295.25" y="170" width="10" height="85" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="807.5" y="210" width="10" height="5" rx="3" class="c-mask"/>
-        <rect x="807.5" y="210" width="10" height="5" rx="3" class="c-database" stroke-width="1"/>
+        <rect x="295.25" y="170" width="10" height="10" rx="3" class="c-mask"/>
+        <rect x="295.25" y="170" width="10" height="10" rx="3" class="c-backend" stroke-width="1"/>
         <rect x="466" y="290" width="10" height="430" rx="3" class="c-mask"/>
         <rect x="466" y="290" width="10" height="430" rx="3" class="c-frontend" stroke-width="1"/>
         <rect x="124.5" y="335" width="10" height="10" rx="3" class="c-mask"/>
@@ -5289,119 +5287,103 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect x="807.5" y="880" width="10" height="5" rx="3" class="c-database" stroke-width="1"/>
 
         <!-- Messages -->
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionStart: context glossary, protocol, rules, works, index" data-edge-key="0" data-edge-id="m1">
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionStart: inject bank context — chi tiết: trang 12" data-edge-key="0" data-edge-id="m1">
           <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m1" data-composition-points="136.5,170;293.25,170" d="M 136.5 170 L 293.25 170" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <g data-detail="context">
-          <rect x="7.575000000000017" y="150" width="414.59999999999997" height="18" rx="3" class="c-mask"/>
-          <text x="214.875" y="160" class="t-edge-emphasis" font-size="11" text-anchor="middle">SessionStart: context glossary, protocol, rules, works, index</text>
+          <rect x="30.67500000000001" y="150" width="368.4" height="18" rx="3" class="c-mask"/>
+          <text x="214.875" y="160" class="t-edge-emphasis" font-size="11" text-anchor="middle">SessionStart: inject bank context — chi tiết: trang 12</text>
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="bank_fs" data-edge-label="Đọc glossary, protocol, rules, backlog claim, INDEX, skill project" data-edge-key="1" data-edge-id="m2">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="bank_fs" data-composition-edge-id="m2" data-composition-points="307.25,210;805.5,210" d="M 307.25 210 L 805.5 210" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <g data-detail="context">
-          <rect x="332.57500000000005" y="190" width="447.59999999999997" height="18" rx="3" class="c-mask"/>
-          <text x="556.375" y="200" class="t-muted" font-size="11" text-anchor="middle">Đọc glossary, protocol, rules, backlog claim, INDEX, skill project</text>
-        </g>
-        </g>
-
-        <g data-edge-from="bank_cli" data-edge-to="harness" data-edge-label="Trả stdout context (mỗi lệnh cap 10.000 chars)" data-edge-key="2" data-edge-id="m4">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="harness" data-composition-edge-id="m4" data-composition-points="293.25,250;136.5,250" d="M 293.25 250 L 136.5 250" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
-        <g data-detail="context">
-          <rect x="57.07500000000002" y="230" width="315.59999999999997" height="18" rx="3" class="c-mask"/>
-          <text x="214.875" y="240" class="t-muted" font-size="11" text-anchor="middle">Trả stdout context (mỗi lệnh cap 10.000 chars)</text>
-        </g>
-        </g>
-
-        <g data-edge-from="harness" data-edge-to="agent" data-edge-label="Inject stdout context vào system prompt" data-edge-key="3" data-edge-id="m5">
-          <path data-composition-edge-from="harness" data-composition-edge-to="agent" data-composition-edge-id="m5" data-composition-points="136.5,290;464,290" d="M 136.5 290 L 464 290" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
+        <g data-edge-from="harness" data-edge-to="agent" data-edge-label="Inject stdout context vào system prompt" data-edge-key="1" data-edge-id="m5">
+          <path data-composition-edge-from="harness" data-composition-edge-to="agent" data-composition-edge-id="m5" data-composition-points="136.5,290;464,290" d="M 136.5 290 L 464 290" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="165.55" y="270" width="269.4" height="18" rx="3" class="c-mask"/>
           <text x="300.25" y="280" class="t-muted" font-size="11" text-anchor="middle">Inject stdout context vào system prompt</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionStart: skills-sync + log-sweep --bg (detached)" data-edge-key="4" data-edge-id="m5b">
-          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m5b" data-composition-points="136.5,340;293.25,340" d="M 136.5 340 L 293.25 340" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionStart: skills-sync + log-sweep --bg (detached)" data-edge-key="2" data-edge-id="m5b">
+          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m5b" data-composition-points="136.5,340;293.25,340" d="M 136.5 340 L 293.25 340" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="33.97500000000002" y="320" width="361.79999999999995" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="330" class="t-muted" font-size="11" text-anchor="middle">SessionStart: skills-sync + log-sweep --bg (detached)</text>
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="bank_fs" data-edge-label="Link skills/global; ghi stub cho phiên idle không có SessionEnd" data-edge-key="5" data-edge-id="m5c">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="bank_fs" data-composition-edge-id="m5c" data-composition-points="307.25,380;805.5,380" d="M 307.25 380 L 805.5 380" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <g data-edge-from="bank_cli" data-edge-to="bank_fs" data-edge-label="Link skills/global; ghi stub cho phiên idle không có SessionEnd" data-edge-key="3" data-edge-id="m5c">
+          <path data-composition-edge-from="bank_cli" data-composition-edge-to="bank_fs" data-composition-edge-id="m5c" data-composition-points="307.25,380;805.5,380" d="M 307.25 380 L 805.5 380" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="342.475" y="360" width="427.79999999999995" height="18" rx="3" class="c-mask"/>
           <text x="556.375" y="370" class="t-muted" font-size="11" text-anchor="middle">Link skills/global; ghi stub cho phiên idle không có SessionEnd</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="UserPromptSubmit: context-check, nudge, guard prompt-submit" data-edge-key="6" data-edge-id="m6">
-          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m6" data-composition-points="136.5,430;293.25,430" d="M 136.5 430 L 293.25 430" class="a-security" data-animate="edge" style="--step:6" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="UserPromptSubmit: context-check, nudge, guard prompt-submit" data-edge-key="4" data-edge-id="m6">
+          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m6" data-composition-points="136.5,430;293.25,430" d="M 136.5 430 L 293.25 430" class="a-security" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="14.175000000000011" y="410" width="401.4" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="420" class="t-edge-security" font-size="11" text-anchor="middle">UserPromptSubmit: context-check, nudge, guard prompt-submit</text>
         </g>
         </g>
 
-        <g data-edge-from="agent" data-edge-to="harness" data-edge-label="Tool call: Bash(&#39;git checkout / commit / push&#39;)" data-edge-key="7" data-edge-id="m7">
-          <path data-composition-edge-from="agent" data-composition-edge-to="harness" data-composition-edge-id="m7" data-composition-points="464,470;136.5,470" d="M 464 470 L 136.5 470" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <g data-edge-from="agent" data-edge-to="harness" data-edge-label="Tool call: Bash(&#39;git checkout / commit / push&#39;)" data-edge-key="5" data-edge-id="m7">
+          <path data-composition-edge-from="agent" data-composition-edge-to="harness" data-composition-edge-id="m7" data-composition-points="464,470;136.5,470" d="M 464 470 L 136.5 470" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="139.15" y="450" width="322.2" height="18" rx="3" class="c-mask"/>
           <text x="300.25" y="460" class="t-muted" font-size="11" text-anchor="middle">Tool call: Bash(&#39;git checkout / commit / push&#39;)</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PreToolUse(Bash): git-guard, rồi guard run before-tool" data-edge-key="8" data-edge-id="m8">
-          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m8" data-composition-points="136.5,510;293.25,510" d="M 136.5 510 L 293.25 510" class="a-security" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PreToolUse(Bash): git-guard, rồi guard run before-tool" data-edge-key="6" data-edge-id="m8">
+          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m8" data-composition-points="136.5,510;293.25,510" d="M 136.5 510 L 293.25 510" class="a-security" data-animate="edge" style="--step:6" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="30.67500000000001" y="490" width="368.4" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="500" class="t-edge-security" font-size="11" text-anchor="middle">PreToolUse(Bash): git-guard, rồi guard run before-tool</text>
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="worktree" data-edge-label="Kiểm tra branch, PR state (gh pr view) &amp; git-dir" data-edge-key="9" data-edge-id="m9">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="worktree" data-composition-edge-id="m9" data-composition-points="307.25,550;634.75,550" d="M 307.25 550 L 634.75 550" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <g data-edge-from="bank_cli" data-edge-to="worktree" data-edge-label="Kiểm tra branch, PR state (gh pr view) &amp; git-dir" data-edge-key="7" data-edge-id="m9">
+          <path data-composition-edge-from="bank_cli" data-composition-edge-to="worktree" data-composition-edge-id="m9" data-composition-points="307.25,550;634.75,550" d="M 307.25 550 L 634.75 550" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="306.6" y="530" width="328.79999999999995" height="18" rx="3" class="c-mask"/>
           <text x="471" y="540" class="t-muted" font-size="11" text-anchor="middle">Kiểm tra branch, PR state (gh pr view) &amp; git-dir</text>
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="harness" data-edge-label="Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)" data-edge-key="10" data-edge-id="m10">
-          <path data-composition-edge-from="bank_cli" data-composition-edge-to="harness" data-composition-edge-id="m10" data-composition-points="293.25,590;136.5,590" d="M 293.25 590 L 136.5 590" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <g data-edge-from="bank_cli" data-edge-to="harness" data-edge-label="Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)" data-edge-key="8" data-edge-id="m10">
+          <path data-composition-edge-from="bank_cli" data-composition-edge-to="harness" data-composition-edge-id="m10" data-composition-points="293.25,590;136.5,590" d="M 293.25 590 L 136.5 590" class="a-security" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="4.275000000000006" y="570" width="421.2" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="580" class="t-edge-security" font-size="11" text-anchor="middle">Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PostToolUse: guard after-tool (vd pull-main)" data-edge-key="11" data-edge-id="m10b">
-          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m10b" data-composition-points="136.5,630;293.25,630" d="M 136.5 630 L 293.25 630" class="a-security" data-animate="edge" style="--step:11" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PostToolUse: guard after-tool (vd pull-main)" data-edge-key="9" data-edge-id="m10b">
+          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m10b" data-composition-points="136.5,630;293.25,630" d="M 136.5 630 L 293.25 630" class="a-security" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="63.67500000000001" y="610" width="302.4" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="620" class="t-edge-security" font-size="11" text-anchor="middle">PostToolUse: guard after-tool (vd pull-main)</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SubagentStart: guard subagent-start" data-edge-key="12" data-edge-id="m10c">
-          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m10c" data-composition-points="136.5,670;293.25,670" d="M 136.5 670 L 293.25 670" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SubagentStart: guard subagent-start" data-edge-key="10" data-edge-id="m10c">
+          <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m10c" data-composition-points="136.5,670;293.25,670" d="M 136.5 670 L 293.25 670" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="93.375" y="650" width="243" height="18" rx="3" class="c-mask"/>
           <text x="214.875" y="660" class="t-edge-security" font-size="11" text-anchor="middle">SubagentStart: guard subagent-start</text>
         </g>
         </g>
 
-        <g data-edge-from="agent" data-edge-to="bank_fs" data-edge-label="Ghi log 5 heading (Done, Failures, Lessons, Facts, Open)" data-edge-key="13" data-edge-id="m11">
-          <path data-composition-edge-from="agent" data-composition-edge-to="bank_fs" data-composition-edge-id="m11" data-composition-points="478,715;805.5,715" d="M 478 715 L 805.5 715" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <g data-edge-from="agent" data-edge-to="bank_fs" data-edge-label="Ghi log 5 heading (Done, Failures, Lessons, Facts, Open)" data-edge-key="11" data-edge-id="m11">
+          <path data-composition-edge-from="agent" data-composition-edge-to="bank_fs" data-composition-edge-id="m11" data-composition-points="478,715;805.5,715" d="M 478 715 L 805.5 715" class="a-emphasis" data-animate="edge" style="--step:11" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <g data-detail="context">
           <rect x="450.95000000000005" y="695" width="381.59999999999997" height="18" rx="3" class="c-mask"/>
           <text x="641.75" y="705" class="t-edge-emphasis" font-size="11" text-anchor="middle">Ghi log 5 heading (Done, Failures, Lessons, Facts, Open)</text>
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="Stop hook: context-check cảnh báo token &gt;= 150k (1 lần/session)" data-edge-key="14" data-edge-id="m12">
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="Stop hook: context-check cảnh báo token &gt;= 150k (1 lần/session)" data-edge-key="12" data-edge-id="m12">
           <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m12" data-composition-points="136.5,745;293.25,745" d="M 136.5 745 L 293.25 745" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <g data-detail="context">
           <rect x="0.9750000000000227" y="725" width="427.79999999999995" height="18" rx="3" class="c-mask"/>
@@ -5409,7 +5391,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PreCompact: log-stub, context-check, guard pre-compact" data-edge-key="15" data-edge-id="m13">
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="PreCompact: log-stub, context-check, guard pre-compact" data-edge-key="13" data-edge-id="m13">
           <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m13" data-composition-points="136.5,790;293.25,790" d="M 136.5 790 L 293.25 790" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="30.67500000000001" y="770" width="368.4" height="18" rx="3" class="c-mask"/>
@@ -5417,7 +5399,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionEnd: log-stub rồi sync --bg (timeout 10s)" data-edge-key="16" data-edge-id="m14">
+        <g data-edge-from="harness" data-edge-to="bank_cli" data-edge-label="SessionEnd: log-stub rồi sync --bg (timeout 10s)" data-edge-key="14" data-edge-id="m14">
           <path data-composition-edge-from="harness" data-composition-edge-to="bank_cli" data-composition-edge-id="m14" data-composition-points="136.5,840;293.25,840" d="M 136.5 840 L 293.25 840" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="50.47500000000002" y="820" width="328.79999999999995" height="18" rx="3" class="c-mask"/>
@@ -5425,7 +5407,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="bank_cli" data-edge-to="bank_fs" data-edge-label="Ghi lại stub + closed:, signals nếu có lỗi tool; sync --bg đẩy bank" data-edge-key="17" data-edge-id="m15">
+        <g data-edge-from="bank_cli" data-edge-to="bank_fs" data-edge-label="Ghi lại stub + closed:, signals nếu có lỗi tool; sync --bg đẩy bank" data-edge-key="15" data-edge-id="m15">
           <path data-composition-edge-from="bank_cli" data-composition-edge-to="bank_fs" data-composition-edge-id="m15" data-composition-points="307.25,880;805.5,880" d="M 307.25 880 L 805.5 880" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="329.275" y="860" width="454.2" height="18" rx="3" class="c-mask"/>
@@ -5435,8 +5417,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Segment Labels -->
         <g data-graph-role="segment-label" data-segment-id="0">
-          <rect x="424.17499999999995" y="134" width="237.6" height="18" rx="3" class="c-mask"/>
-          <text x="430.17499999999995" y="147" class="t-muted" font-size="9" font-weight="600">Giai đoạn 1: Bắt đầu Session &amp; Chèn Context</text>
+          <rect x="401.075" y="134" width="237.6" height="18" rx="3" class="c-mask"/>
+          <text x="407.075" y="147" class="t-muted" font-size="9" font-weight="600">Giai đoạn 1: Bắt đầu Session &amp; Chèn Context</text>
         </g>
         <g data-graph-role="segment-label" data-segment-id="1">
           <rect x="56" y="378" width="211.6" height="18" rx="3" class="c-mask"/>
@@ -5710,11 +5692,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt</h3>
         </div>
         <ul>
-          <li>protocol/log.md &amp; agent-skills/log/SKILL.md: Ghi log theo 5 heading bắt buộc (Done, Failures, Lessons, Facts, Open) qua prompt, runtime CLI không ép buộc khi ghi file</li>
-          <li>bin/feature/log-stub.mjs:30 &amp; docs/adr/0035-session-error-signals.md: stub luôn được ghi lại ở SessionEnd; signals cơ học chỉ gồm tool error text (ERROR_AT = 1, 160 chars), không có assistant text</li>
-          <li>bin/feature/log-sweep.mjs: phiên bị kill (không có SessionEnd) được log-sweep --bg bù ở SessionStart tiếp theo: idle &gt;= 60 phút, 7 ngày gần nhất, tối đa 20 phiên/lần; opencode chưa được sweep</li>
-          <li>bin/feature/log-stub.mjs:26: Seam nguồn session SOURCES (pi, claude, opencode) cung cấp records chuẩn hoá; source đầu tiên khớp applies() được chọn</li>
-          <li>Hệ quả: Session không ghi log chỉ để lại stub ngắn gọn; thông tin ngữ cảnh đầy đủ phụ thuộc vào ý thức của agent</li>
+          <li>Ghi log 5 heading chỉ dựa vào prompt, runtime CLI không ép buộc; stub &amp; signals cơ học (tool error) là lưới an toàn — chi tiết: trang 03 (log-stub, signals &amp; sweep)</li>
         </ul>
       </div>
 
@@ -5724,11 +5702,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter</h3>
         </div>
         <ul>
-          <li>hooks/hooks.json: PreToolUse chạy git-guard (matcher Bash) rồi guard run before-tool; opencode chặn qua tool.execute.before (deny thành throw); pi qua tool_call (deny thành block)</li>
-          <li>bin/feature/git-guard.mjs: chặn git checkout/switch ở main checkout, push vào PR đã MERGED (gh pr view, timeout 5s); worktree add thiếu backlog claim chỉ được nhắc qua additionalContext</li>
-          <li>Guard engine (docs/spec/memory/guards.md): 5 moment prompt-submit, before-tool, after-tool, pre-compact, subagent-start; bảng CELLS chỉ cho cặp (moment, effect) hợp lệ; fail open, ghi signal</li>
-          <li>Giới hạn đã ghi: opencode không route pre-compact block; pi không route subagent-start; subagent-start trên opencode chạy ở lần context đầu của child session</li>
-          <li>Hạn chế: Regex git-guard có thể bị vượt qua nếu lệnh git nằm trong subshell phức tạp hoặc script nội bộ</li>
+          <li>Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode, pi — chi tiết: trang 04 (adapter parity); worktree claim &amp; PR state trong git-guard: trang 11</li>
         </ul>
       </div>
 
@@ -5738,10 +5712,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Điểm căng thẳng: Giám sát Ngưỡng Token Context 150k</h3>
         </div>
         <ul>
-          <li>bin/feature/context-check.mjs:9: CTX_WARN = 150000; context-check chỉ phát cảnh báo khuyến nghị qua additionalContext, không thể tự ngắt session hay ép buộc /clear; pi đọc token từ ctx.getContextUsage() tại agent_settled</li>
-          <li>bin/feature/context-check.mjs:9,49: Đọc CTX_TAIL (1MB) ở cuối file transcript khi thiếu trường tokens</li>
-          <li>turnNudge (context-check.mjs:12): mỗi 10 lượt user, nếu chưa có log mới, nhắc ghi log; chỉ chạy trên Claude Code (khoảng trống adapter đã ghi)</li>
-          <li>Hành vi: Agent nhận nhắc ghi log và yêu cầu user chạy /handoff và /clear, nhưng việc thực thi tùy thuộc vào LLM</li>
+          <li>Vòng đời vẫn giữ m12: context-check cảnh báo token &gt;= 150k một lần mỗi session; cách mỗi adapter đọc token &amp; gap nudge — chi tiết: trang 04</li>
         </ul>
       </div>
     </div>

@@ -5727,10 +5727,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Định tuyến theo CLI</h3>
         </div>
         <ul>
-          <li>Claude Code: hooks/hooks.json gọi guard run &lt;moment&gt; --cli claude cho pre-compact, subagent-start, prompt-submit, after-tool, before-tool</li>
-          <li>opencode: prompt-submit, before-tool, after-tool và subagent-start; subagent-start emulate ở context hook đầu tiên của child session (adapters/opencode/bank.js:75-84); pre-compact là UNROUTED (guard.mjs:11)</li>
-          <li>pi: gọi guard run với --cli pi cho pre-compact, prompt-submit, after-tool, before-tool (adapters/pi/bank.ts:202-261); không thấy subagent-start</li>
-          <li>before-tool: git-guard chạy song song với dispatcher; deny của git-guard thắng</li>
+          <li>Bảng định tuyến moment theo từng CLI (Claude Code, opencode, pi): xem trang 04 (Adapter Parity)</li>
         </ul>
       </div>
 
