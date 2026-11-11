@@ -8,7 +8,7 @@
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework.git",
-      "revision": "56165091f490a0ae9f7bc0579ab43016b7b75fc5"
+      "revision": "ab8a00ef686fda72edc111b24bfce80d60712add"
     },
     "legend": {
       "entries": {
@@ -146,7 +146,7 @@
       "id": "cmd",
       "type": "backend",
       "label": "cmd/",
-      "sublabel": "17 thin descriptors",
+      "sublabel": "19 thin descriptors",
       "pos": [
         640,
         155
@@ -227,7 +227,7 @@
       "id": "infra",
       "type": "cloud",
       "label": "infra/",
-      "sublabel": "roots, fs, git, util, hook",
+      "sublabel": "roots, config, fs, git, gh, lock, hook",
       "pos": [
         980,
         485
@@ -383,13 +383,13 @@
       "id": "cmd-feature",
       "from": "cmd",
       "to": "feature",
-      "label": "19 imports (8 lazy)"
+      "label": "22 imports (10 lazy)"
     },
     {
       "id": "feature-entity",
       "from": "feature",
       "to": "entity",
-      "label": "80 imports"
+      "label": "105 imports"
     },
     {
       "id": "feature-source",
@@ -401,13 +401,13 @@
       "id": "entity-infra",
       "from": "entity",
       "to": "infra",
-      "label": "30 imports"
+      "label": "43 imports"
     },
     {
       "id": "feature-infra",
       "from": "feature",
       "to": "infra",
-      "label": "89 imports",
+      "label": "125 imports",
       "fromSide": "right",
       "toSide": "top"
     },
@@ -430,7 +430,7 @@
       "title": "Direction holds",
       "items": [
         "cmd -> feature -> entity -> infra; feature -> source",
-        "Counts are import statements per layer pair, non-test bin/**/*.mjs, counted by script",
+        "Counts are import statements per layer pair (static `from` + dynamic `import()`), non-test bin/**/*.mjs, counted with rg",
         "No upward or skipping edge found; ALLOWED in bin/map.test.mjs (source -> infra allowed, 1 import)",
         "feature -> infra skips entity: allowed, shown as a bypass"
       ]
@@ -439,9 +439,9 @@
       "dot": "cyan",
       "title": "Notable modules",
       "items": [
-        "feature (34 files incl. curate/): check, context, context-check, guard-dispatch, guard-check, git-guard, log-stub, search, serve, setup, sync",
-        "entity (19): layers, log, stub, backlog, handoff, ledger, skill, rule, note, guard, guard-lint, guard-match, run",
-        "infra (9): roots, env, fs, git, frontmatter, secrets, time, util, hook",
+        "feature (42 files incl. curate/): check, context, context-check, guard-dispatch, guard-check, git-guard, log-stub, search, serve, setup, sync",
+        "entity (21): layers, log, stub, backlog, handoff, ledger, skill, rule, note, guard, guard-lint, guard-match, run",
+        "infra (11): roots, config, fs, git, gh, lock, frontmatter, secrets, time, util, hook",
         "source (3): claude, opencode, pi (import only infra/util)"
       ]
     },

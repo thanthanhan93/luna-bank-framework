@@ -12,7 +12,7 @@
       "id": "cc_context",
       "type": "frontend",
       "label": "Context Claude Code",
-      "sublabel": "6 lệnh context, resume bỏ 3",
+      "sublabel": "10 lệnh context, resume bỏ 3",
       "pos": [
         40,
         80
@@ -42,7 +42,7 @@
       "id": "oc_context",
       "type": "frontend",
       "label": "Hook Context Opencode",
-      "sublabel": "session.hook(context), 1 lần/session",
+      "sublabel": "session.hook(context) 1 lần + bg: backlog sync, curate-bg",
       "pos": [
         800,
         80
@@ -57,7 +57,7 @@
       "id": "pi_context",
       "type": "frontend",
       "label": "Context pi",
-      "sublabel": "before_agent_start, 1 lần/session",
+      "sublabel": "before_agent_start 1 lần + bg: backlog sync, curate-bg",
       "pos": [
         1180,
         80
@@ -81,7 +81,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:137-147"
+      "tag": "hooks.json:154-163"
     },
     {
       "id": "core_guards",
@@ -141,13 +141,13 @@
         240,
         68
       ],
-      "tag": "hooks.json:63-125, context-check.mjs:12-27"
+      "tag": "hooks.json:71-141, context-check.mjs:12-27"
     },
     {
       "id": "core_tokens",
       "type": "backend",
       "label": "Logic Token Guard",
-      "sublabel": "cảnh báo ở CTX_WARN=150k",
+      "sublabel": "cảnh báo ở warn_tokens=185k (config)",
       "pos": [
         420,
         440
@@ -201,7 +201,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:44-85"
+      "tag": "hooks.json:60-93"
     },
     {
       "id": "core_capture",
@@ -321,7 +321,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:86-158"
+      "tag": "hooks.json:94-182"
     },
     {
       "id": "core_guard_engine",
@@ -564,7 +564,8 @@
       "dot": "cyan",
       "title": "Điểm căng thẳng: Log Stub, Sweep và Skills",
       "items": [
-        "Log stub, sweep & skills-sync mỗi adapter (sweep chưa quét opencode) — chi tiết: trang 03 (log-stub, signals & sweep)"
+        "Log stub, sweep & skills-sync mỗi adapter (sweep chưa quét opencode) — chi tiết: trang 03 (log-stub, signals & sweep)",
+        "opencode & pi chạy bg backlog sync --bg + curate-bg --quiet mỗi session; session con chỉ nhận context subagent --cli (bank.js:83-99, bank.ts:161-176)"
       ]
     }
   ]
