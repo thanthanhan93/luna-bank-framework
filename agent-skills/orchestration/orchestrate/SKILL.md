@@ -37,6 +37,7 @@ Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort
 
 ## Loop per request
 
+Choose the finish line from the user's requested outcome: an answer after the requested investigation, a decision after recording the choice and completing any file change it entails, or a concrete file change after verification, review and PR. Continue until that outcome is delivered.
 Scope gate only on user request (explore/research/settle approach first): S-tier subagents gather facts (`file:line`), then step 1. Otherwise do what asked; ambiguity blocking progress: ask user (step 1).
 
 Flow summary:
