@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion.
+description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. Auto mode runs only when the invoke is `/orchestrate auto` (the arg `auto`): the same loop runs unattended to PR; never enter auto mode from message wording or on your own.
 ---
 # Orchestrate
 
@@ -8,6 +8,13 @@ You coordinate; subagents read and edit.
 Main keeps decisions, plans, subagent conclusions; edits.
 On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user named (its `## Notes` hold the last handoff), then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
+
+## Mode
+
+Attended is the default: every section below runs as written.
+Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
+Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
+First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
 
 ## Entry gate (when you started this skill yourself)
 
@@ -19,6 +26,8 @@ Otherwise pass all four before any `bank` command, worktree or Agent call; on a 
 4. The edits are not yet settled: the conversation has not fixed what to change and where. Settled: edit directly and open the PR yourself, with no backlog item, planner or plan review.
 
 Questions, research, comparisons, check/decide, brainstorm, grill, `decision` items and bank-data edits fail the gate.
+
+Auto mode: gate condition 4 fail (settled edit): branch a worktree from `origin/main`, edit directly, run step 4 checks, step 5 review (one round: `code-review` for code, one M `reviewer` for docs, skills, specs), then step 6's on-yes path; no item, planner or plan review. Any other gate fail: final report, stop.
 
 ## Reply discipline (every step)
 
@@ -42,6 +51,7 @@ Flow summary:
 
 ### 1. Decide
 
+- No open question (the prompt names the change and a checkable finish line): state the reading in ≤3 lines and go to step 2. Questions asked: no split, worktrees or file edits until the user answers; ask only on blocking ambiguity, a design choice or an option decision.
 - Decision between options for user: brief (today, finding, options), ask numbered questions.
 - Run 2 `thinker` agents (M + L) only if user asks.
 - Plain clarification questions: ask directly.
@@ -125,7 +135,7 @@ Flow summary:
 - Before call, record `git rev-parse HEAD` as `<base>`.
 - After: `git diff --stat <base>..HEAD` lists only brief's files (else fix call); run project's own test/lint/build commands; grep each deletion or rename subagent reports; report pass/fail + first error only.
 - With plan: compare each step's `Expected:` with real output; code wrong: fix call; plan wrong: append `Ruling: Task <N>: <change, why>` to plan.
-- Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (agents/implementer.md:24, :31); missing-module failure or no red evidence = vacuous, fix call.
+- Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (the Test section of `agents/implementer.md`); missing-module failure or no red evidence = vacuous, fix call.
 - `git stash` forbidden.
 - Subagents commit own call; you merge.
 - Red: fix call.
