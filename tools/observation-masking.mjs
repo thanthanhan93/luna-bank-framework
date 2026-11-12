@@ -121,7 +121,7 @@ export function maskTranscript(filePath, options = {}) {
       const name = tu?.name || 'unknown';
       const shortArg = extractShortArg(tu?.input);
       const target = shortArg ? `${name} ${shortArg}` : name;
-      const placeholder = `[masked: ${target}, ${tr.chars} chars; re-run the tool to restore]`;
+      const placeholder = `[masked: ${target}, ${tr.chars} chars]`;
       afterChars += charLength(placeholder);
     } else {
       afterChars += tr.chars;

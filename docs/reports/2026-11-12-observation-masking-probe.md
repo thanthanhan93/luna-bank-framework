@@ -16,14 +16,24 @@ The following probe findings record what Claude Code and opencode permit a hook 
 
 ## Rule-based observation masking
 
-Observation masking replaces old tool results with short restorable placeholders.
-The JetBrains study (arXiv 2508.21433) reported approximately 50% cost reduction versus unmasked history, performing equal to or better than LLM summarization.
+Observation masking replaces old tool observations with a short placeholder.
+The JetBrains study (arXiv 2508.21433, "The Complexity Trap", full text read 2026-11-12) finds Observation Masking has the lowest cost per instance in 4 of 5 experimental setups and solves as many instances as LLM summarization.
+The "about 50% cost cut" figure from an earlier researcher summary was not found in the passages read and is not cited here.
 The tool `tools/observation-masking.mjs` simulates rule-based masking on Claude Code transcripts.
 
 ### Rule specification
 
-- Rule: every `tool_result` older than the last N results (default `keep = 10`) whose text exceeds 200 characters is replaced by placeholder `[masked: <tool name> <short arg: file_path or command first 60 chars>, <chars> chars; re-run the tool to restore]`.
+- Rule: every `tool_result` older than the last N results (default `keep = 10`) whose text exceeds 200 characters is replaced by placeholder `[masked: <tool name> <short arg: file_path or command first 60 chars>, <chars> chars]`.
 - Tool results shorter than or equal to 200 characters and all non-tool text remain intact.
+### What comes from the paper and what is the agent's choice
+
+| Parameter | Paper (arXiv 2508.21433) | This script |
+|---|---|---|
+| Placeholder text | Example only: "Previous 8 lines omitted for brevity."; not an experimental variable | Agent's choice, not user-approved; kept short: tool name, short arg, size; no "restore" hint because a re-run may not return the same output |
+| Window | Rolling window of M turns (a turn = reasoning, action, observation); M = 10 peaks, M = 20 is lower, a pilot used M = 5 | N = 10 tool results: number borrowed, unit differs |
+| Length threshold | None: every observation outside the window is masked | 200 chars: agent's choice |
+| What is masked | Observations only; reasoning and actions stay | Same |
+
 - Scope choice: only main-thread lines are counted; records with `isSidechain: true` are skipped because subagent executions reside in their own transcript trees.
 
 ### Empirical measurements (5 largest transcripts)
@@ -35,19 +45,19 @@ Observation Masking Probe (keep=10, >200 chars masked; tokens estimate = chars /
 
 Transcript            Results  Masked  Before (chars)  After (chars)  Reduction  Est. Tok Saved  Ceiling (Tool Share)
 --------------------  -------  ------  --------------  -------------  ---------  --------------  --------------------
-24e6b5fa-d8e3-4586-a  865      613     1,158,950       99,291         91.4%      264,915         28.7%               
-c07d8d6d-572f-448a-b  879      616     994,506         91,390         90.8%      225,779         28.6%               
-4c787df7-2655-4245-8  804      585     970,838         81,050         91.7%      222,447         26.3%               
-735d5402-bc1c-44d8-a  783      423     893,046         95,706         89.3%      199,335         33.4%               
-5bf178d3-35e9-403e-8  203      119     302,666         28,386         90.6%      68,570          30.3%               
+24e6b5fa-d8e3-4586-a  865      613     1,158,950       82,127         92.9%      269,206         28.7%
+c07d8d6d-572f-448a-b  879      616     994,506         74,142         92.5%      230,091         28.6%
+4c787df7-2655-4245-8  804      585     970,838         64,670         93.3%      226,542         26.3%
+735d5402-bc1c-44d8-a  783      423     893,046         83,862         90.6%      202,296         33.4%
+5bf178d3-35e9-403e-8  203      119     302,666         25,054         91.7%      69,403          30.3%
 --------------------  -------  ------  --------------  -------------  ---------  --------------  --------------------
-TOTAL                 3534     2356    4,320,006       395,823        90.8%      981,046         29.0%               
+TOTAL                 3534     2356    4,320,006       329,855        92.4%      997,538         29.0%
 
 Note: Token estimate = chars / 4. Ceiling = share of tool-result characters in total transcript text.
 ```
 
 Across the 5 sessions totaling 3,534 tool results, 2,356 results (66.7%) exceeded 200 characters and sat outside the 10-call recency window.
-Masking cut tool-result volume from 4.32M characters down to 395.8K characters (90.8% reduction), saving an estimated 981,046 tokens across 5 sessions (~196k tokens per session).
+Masking cut tool-result volume from 4.32M characters down to 329.9K characters (92.4% reduction), saving an estimated 997,538 tokens across 5 sessions (~200k tokens per session); the token figure is a chars/4 estimate.
 Tool-result text accounts for 29.0% of total transcript characters across these sessions, establishing the maximum theoretical session token savings achievable via observation masking alone.
 
 ## Baseline for selective-context-compaction

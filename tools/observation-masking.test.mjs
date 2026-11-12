@@ -78,8 +78,8 @@ test('tool_result older than last N (>200 chars) is masked; <=200 chars stays in
     assert.equal(res.toolResultsTotal, 3);
     assert.equal(res.toolResultsMasked, 1);
     assert.equal(res.beforeChars, 250 + 13 + 300);
-    // Placeholder for call 1: [masked: Bash git status --porcelain, 250 chars; re-run the tool to restore]
-    const expectedPlaceholder = '[masked: Bash git status --porcelain, 250 chars; re-run the tool to restore]';
+    // Placeholder for call 1: [masked: Bash git status --porcelain, 250 chars]
+    const expectedPlaceholder = '[masked: Bash git status --porcelain, 250 chars]';
     assert.equal(res.afterChars, expectedPlaceholder.length + 13 + 300);
   });
 });
@@ -112,7 +112,7 @@ test('tool_result content as array of text blocks is handled and masked correctl
     assert.equal(res.toolResultsMasked, 1);
     const totalChars = (6 * 30) + (6 * 30); // 360 chars
     assert.equal(res.beforeChars, totalChars);
-    const expectedPlaceholder = `[masked: Edit /path/to/file.js, ${totalChars} chars; re-run the tool to restore]`;
+    const expectedPlaceholder = `[masked: Edit /path/to/file.js, ${totalChars} chars]`;
     assert.equal(res.afterChars, expectedPlaceholder.length);
   });
 });
@@ -134,7 +134,7 @@ test('tool_result with no matching tool_use uses "unknown" name and no short arg
     const res = maskTranscript(file, { keep: 0 });
     assert.equal(res.toolResultsTotal, 1);
     assert.equal(res.toolResultsMasked, 1);
-    const expectedPlaceholder = '[masked: unknown, 250 chars; re-run the tool to restore]';
+    const expectedPlaceholder = '[masked: unknown, 250 chars]';
     assert.equal(res.afterChars, expectedPlaceholder.length);
   });
 });
@@ -156,7 +156,7 @@ test('unicode counts characters, not UTF-8 bytes', () => {
     assert.ok(expectedChars > 200);
     assert.equal(res.beforeChars, expectedChars);
     assert.equal(res.toolResultsMasked, 1);
-    const expectedPlaceholder = `[masked: Bash echo unicode, ${expectedChars} chars; re-run the tool to restore]`;
+    const expectedPlaceholder = `[masked: Bash echo unicode, ${expectedChars} chars]`;
     assert.equal(res.afterChars, Array.from(expectedPlaceholder).length);
   });
 });
