@@ -1535,6 +1535,21 @@ const api = (path, method = 'GET') => fetch(path, { method, headers: method === 
 let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, commitMsg = null;
 const opened = new Set(['#open']);
 
+// filter bar survives a reload: saved per bank in localStorage, restored by load(); the open doc already survives via the hash
+const FKEY = b => 'bank-ui-filters:' + b;
+function saveFilters() {
+  if (!S.bank) return;
+  try { localStorage.setItem(FKEY(S.bank), JSON.stringify({ q: $('q').value, k: $('k').value, pj: $('pj').value, s: $('s').value, hd: $('hd').checked, uc: $('uc').checked })); } catch {}
+}
+function restoreFilters() {
+  let v; try { v = JSON.parse(localStorage.getItem(FKEY(S.bank)) || ''); } catch {}
+  if (!v || typeof v !== 'object') return;
+  $('q').value = v.q || ''; $('pj').value = v.pj || ''; $('s').value = v.s || 'created';
+  $('hd').checked = !!v.hd; $('uc').checked = !!v.uc;
+  selectKindTab(v.k || '');
+  syncPj();
+}
+
 function selectKindTab(val) {
   const tabs = $('kinds').querySelectorAll('button[role="tab"]');
   tabs.forEach(t => {
@@ -1624,6 +1639,7 @@ async function load() {
   for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (p === 'global' ? '🌐 ' : '📁 ') + p); opt.value = p; pj.append(opt); }
   if (projs.includes(prev)) pj.value = prev; else pj.value = '';
   syncPj();
+  restoreFilters();
   draw();
   hashFile();
   fetchRefs();
@@ -2186,10 +2202,11 @@ $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); 
 $('s').onchange = () => {
   semHits = null;
   draw();
+  saveFilters();
 };
 
 function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') { syncPj(); if (!cur) dash(); } semHits = null; draw(); };
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') { syncPj(); if (!cur) dash(); } semHits = null; draw(); saveFilters(); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {
