@@ -1,0 +1,31 @@
+// Curate preflight: one 1-token call per router model a role uses, before prep, so a bad model name or key fails in seconds at no cost.
+import { cfg } from '../../infra/config.mjs';
+import { ROLES, runnerEnv } from './runner.mjs';
+
+const ALIAS = { haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL' };
+
+// null when every role model answers 2xx, else a one-line reason starting `preflight:`. A missing router url or key is the gate's refusal, not ours.
+export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
+  if (!env.NINEROUTER_URL || !env.NINEROUTER_KEY) return null;
+  const renv = runnerEnv(env);
+  const models = [...new Set(Object.values(ROLES).map(r => r.model))];
+  for (const alias of models) {
+    const model = renv[ALIAS[alias]] || alias;
+    try {
+      const res = await fetchImpl(`${env.NINEROUTER_URL}/v1/messages`, {
+        method: 'POST',
+        headers: { 'x-api-key': env.NINEROUTER_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }),
+        signal: AbortSignal.timeout(cfg('timeouts.curate_preflight_ms', env)),
+      });
+      if (!res.ok) {
+        const text = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120);
+        return `preflight: ${alias} (${model}) HTTP ${res.status} ${text}`.trim();
+      }
+      await res.body?.cancel().catch(() => {});
+    } catch (e) {
+      return `preflight: ${alias} (${model}) ${e?.name === 'TimeoutError' ? 'timeout' : e?.message || e}`;
+    }
+  }
+  return null;
+}

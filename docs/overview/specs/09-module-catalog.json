@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "060292346e7ab785ab7f232225b120870bea5e4f"
+      "revision": "e1bff1d68507c837c3739e1ea24737156a574c48"
     },
     "legend": {
       "entries": {
@@ -644,12 +644,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_preflight_mjs",
+      "type": "backend",
+      "label": "preflight.mjs",
+      "sublabel": "Curate preflight: one 1-token call…",
+      "pos": [
+        492,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/preflight.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_prep_mjs",
       "type": "backend",
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        492,
+        718,
         490
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        718,
+        944,
         490
       ],
       "size": [
@@ -687,8 +706,8 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        944,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -706,7 +725,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -725,7 +744,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        718,
+        944,
         540
       ],
       "size": [
@@ -782,8 +801,8 @@
       "label": "stale.mjs",
       "sublabel": "Stale-unit handling for staged…",
       "pos": [
-        944,
-        540
+        40,
+        590
       ],
       "size": [
         214,
@@ -801,7 +820,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        40,
+        266,
         590
       ],
       "size": [
@@ -820,7 +839,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        266,
+        492,
         590
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        492,
+        718,
         590
       ],
       "size": [
@@ -1544,6 +1563,7 @@
         "bin_feature_curate_driver_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
+        "bin_feature_curate_preflight_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
@@ -1587,6 +1607,7 @@
         "bin_feature_curate_driver_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
+        "bin_feature_curate_preflight_mjs",
         "bin_feature_curate_prep_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",

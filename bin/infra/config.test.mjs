@@ -28,6 +28,7 @@ const KEYS = {
   'timeouts.curate_start_ms': ['BANK_CURATE_START_MS', 30000],
   'timeouts.curate_poll_ms': ['BANK_CURATE_POLL_MS', 5000],
   'timeouts.router_ping_ms': ['BANK_ROUTER_PING_MS', 2000],
+  'timeouts.curate_preflight_ms': ['BANK_CURATE_PREFLIGHT_TIMEOUT_MS', 30000],
   'timeouts.bg_spawn_ms': ['BANK_BG_SPAWN_MS', 200],
   'timeouts.curate_extractor_ms': ['BANK_CURATE_EXTRACTOR_TIMEOUT_MS', 300000],
   'timeouts.curate_writer_ms': ['BANK_CURATE_WRITER_TIMEOUT_MS', 600000],
