@@ -93,7 +93,7 @@ Ready wins over failed wins over skipped.
 
 opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`.
 
-- Context: the `context` hook injects `context glossary` + `context protocol` + `context rules --global` + `context works` + `context index` + `context skills` (in that order) into the system prompt once per main session; a child session gets `context subagent --cli opencode` (rules incl. global, plus skills).
+- Context: the `context` hook injects `context glossary` + `context protocol` + `context rules --global` + `context skills` + `context index` + `context works` (in that order) into the system prompt once per main session; a child session gets `context subagent --cli opencode` (rules incl. global, plus skills).
 - `log-stub`: runs at turn end and compaction for main sessions only (child and marked dispatched sessions are skipped); no session end, so `closed` comes from `/log final`; `signals:` comes from `opencode session export <id>` temp-file export.
 - `curate-bg --quiet`: the `context` hook miss branch spawns it detached once per main session ID, never for a marked dispatched session (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts.
 - `log-sweep --bg` and `backlog sync --bg`: plugin `setup` spawns `log-sweep --bg` detached (a no-op for opencode sessions until the opencode source has `list()`; it sweeps Claude Code and pi transcripts only); the `context` hook miss branch (once per session start, in the session dir, never awaited, only once the session lookup succeeded) also spawns `backlog sync --bg`.
@@ -116,7 +116,7 @@ A plugin calls the same script at session start, and `log-stub` (JSON `{session_
 
 pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-coding-agent-adapter.md); adapter: `adapters/pi/bank.ts`.
 
-- Context: `before_agent_start` runs `context glossary`, `context protocol`, `context rules --global`, `context works`, `context index`, `context skills` on the first run per session; output is cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction; a pstack child (`--pstack-depth` >= 1 in argv, set by pstack) runs `context subagent --cli pi` only (rules incl. global plus project skills, minus parts switched off by `bank context off --subagent`, per `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision`).
+- Context: `before_agent_start` runs `context glossary`, `context protocol`, `context rules --global`, `context skills`, `context index`, `context works` on the first run per session; output is cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction; a pstack child (`--pstack-depth` >= 1 in argv, set by pstack) runs `context subagent --cli pi` only (rules incl. global plus project skills, minus parts switched off by `bank context off --subagent`, per `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision`).
 - `log-stub` and `sync --bg`: `session_shutdown` spawns `log-stub` (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn `log-stub` (`pi compaction`), deduped to one stub by session id; a child session writes no stub. `signals:` reads the session JSONL directly via `ctx.sessionManager.getSessionFile()` (`bin/source/pi.mjs`), no export step.
 - `curate-bg --quiet`, `log-sweep --bg`, `backlog sync --bg`: `session_start` spawns them detached, never awaited (curate gate decides whether a run starts; `log-sweep` sweeps Claude Code and pi transcripts); a child session spawns neither `curate-bg` nor `log-sweep`.
 - `context-check`: `agent_settled` reads tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it.
@@ -128,7 +128,7 @@ pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-co
 
 Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/feature/setup.mjs:75-76`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
 
-Limits: the main session injects the same six outputs as opencode's main session (glossary + protocol + `rules --global` + works + index + skills); a child injects `context subagent --cli pi` only; both print uncapped; the 20000 total (global + project rule bodies + index + skills, works excluded) is a warn only.
+Limits: the main session injects the same six outputs as opencode's main session (glossary + protocol + `rules --global` + skills + index + works); a child injects `context subagent --cli pi` only; both print uncapped; the 20000 total (global + project rule bodies + index + skills, works excluded) is a warn only.
 
 Package pin: `@earendil-works/pi-coding-agent`; the npm names `pi` and `@mariozechner/pi` are unrelated packages (ADR 0038).
 
