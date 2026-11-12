@@ -67,7 +67,7 @@ Flow summary:
 
 ### 1. Decide
 
-- No open question (the prompt names the change and a checkable finish line): state the reading in ≤3 lines and go to step 2; ask only on blocking ambiguity, a design choice or an option decision.
+- No open question (the prompt names the change and a checkable finish line): state the reading in ≤3 lines and go to step 2. Questions asked: no split, worktrees or file edits until the user answers; ask only on blocking ambiguity, a design choice or an option decision.
 - Decision between options for user: brief (today, finding, options), ask numbered questions.
 - Run 2 `thinker` agents (M + L) only if user asks.
 - Plain clarification questions: ask directly.
@@ -192,13 +192,13 @@ Flow summary:
 | Scope gate (loop intro, on user request) | Idea phase step 1 replaces it |
 | `### 1. Decide` option decision | Option choice on the options; take the winner |
 | `#### 2a. Item and worktree` several items given | Take the item the goal names, else the first |
-| `#### 2e. Plan check` design choice | A design choice found at plan check or by a simple-tier implementer escalates the task to complex (2c escalation); then Option choice on the plan |
+| `#### 2e. Plan check and split` design choice | A design choice found at plan check or by a simple-tier implementer escalates the task to complex (2c escalation); then Option choice on the plan |
 | `#### 2f. Resume` sha missing | Redo that task and every later one |
 | `#### 2f. Resume` dirty tree | Another session may own it: write the final report and stop |
 | `#### 2g. Fresh split` approval wait | Simple tier: main session's brief split stands as approval (no plan review, no user ask); continue at step 3. Complex tier: the plan's one review (2d, or `planning.md` step 5 for a slice plan) stands as approval; continue at step 3 |
 | `planning.md` step 1 show level 1 and stop | That step's one review stands as approval; continue at step 2 |
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
-| `planning.md` step 1 wrong proposal line, or step 4 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
+| `planning.md` step 1 wrong proposal line, or `planning.md` step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | `### 3. Implement` conflicting interface lines | Option choice on the interface lines, written to a file |
 | `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
 | `### 6. Push and PR` ask before push or PR | Run step 6's on-yes path |
