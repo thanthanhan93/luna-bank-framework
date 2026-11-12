@@ -27,6 +27,7 @@ put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
 put('rules/p4/l.md', lesson('[src/**]', 'SRC LESSON'));
 put('work/p4/backlog/p4-item.md', '# STATE P4\n');
 put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
+put('skills/p4/sk1/SKILL.md', '---\nname: sk1\ndescription: P4 test skill description\nsource: test:1\ncreated: 2026-01-01\n---\nbody\n');
 process.env.MEMORY_BANK = bank;
 const repo = mkrepo('p4');
 
@@ -78,13 +79,22 @@ test('system prompt: protocol heading once, before the rules part; again once af
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
 });
 
-test('system prompt: works heading once, after the rules part, before INDEX; cached between', async () => {
+test('system prompt: works heading once, after the rules part, after INDEX; cached between', async () => {
   process.env.MEMORY_BANK = bank;
   const p = await load(), W = '# Bank works';
   const out = await p.system('sw1');
   assert.equal(count(out, W), 1); assert.match(out, /STATE P4/);
-  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf(W) < out.indexOf('# INDEX:'));
+  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf('# INDEX:') < out.indexOf(W));
   assert.equal(count(await p.system('sw1'), W), 1); // cached text pushed once per call, not accumulated
+});
+
+test('system prompt: context sections inject in exact order glossary, protocol, rules, skills, index, works', async () => {
+  process.env.MEMORY_BANK = bank;
+  const p = await load();
+  const out = await p.system('sg-order');
+  const pos = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:', '# INDEX:', '# Bank works'].map(x => out.indexOf(x));
+  assert.ok(pos[0] >= 0, 'glossary present');
+  for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `section ${i} after section ${i - 1}`);
 });
 
 test('system prompt: glossary once, right before the protocol; cached between; again after compaction', async () => {
