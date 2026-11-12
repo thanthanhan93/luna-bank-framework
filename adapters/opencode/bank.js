@@ -67,12 +67,12 @@ async function setup(ctx) {
     try {
       const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
       dump('session.get', res);
-      if (d) { s = { dir: d, child: !!res.parentID || dispatched(), agent: res.agent }; sessions.set(sid, s); return s; }
+      if (d) { s = { dir: d, child: !!res.parentID || dispatched(), topLevel: !res.parentID && dispatched(), agent: res.agent }; sessions.set(sid, s); return s; }
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
-  // A child or marked session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither.
-  const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}) } : {};
+  // A child or marked session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither. A marked session with no parentID is a dispatched top-level worker, not a subagent: it also sends top_level_worker so a guard on agent_id can tell it from a child.
+  const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}), ...(s.topLevel ? { top_level_worker: true } : {}) } : {};
   await ctx.session.hook('context', async e => {
     dump('hook.context', { sessionID: e.sessionID });
     let t = sys.get(e.sessionID);

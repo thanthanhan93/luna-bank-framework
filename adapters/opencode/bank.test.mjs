@@ -832,6 +832,20 @@ test('marked session: execute.before sends agent_id (the sessionID)', () => with
   const c = JSON.parse(p.calls().at(-1).input);
   assert.equal(c.agent_id, REC_SID);
 }, recordedGet)));
+test('marked top-level session: execute.before sends top_level_worker; a child and the main session send none', () => withMarker('1', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_a');
+  const [t, c] = p.calls().slice(-2).map(x => JSON.parse(x.input));
+  assert.equal(t.agent_id, REC_SID);
+  assert.equal(t.top_level_worker, true);
+  assert.equal(c.agent_id, 'ses_child_a');
+  assert.equal('top_level_worker' in c, false);
+}, async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: REC_SID, agent: 'probe-cap' } : {}) }))));
+test('unmarked main session: execute.before sends no top_level_worker', () => withMode('allow', async p => {
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  const c = JSON.parse(p.calls().at(-1).input);
+  assert.equal('top_level_worker' in c, false);
+}));
 // stubs(0) returns at once, so absence needs a sentinel: an unmarked session (cached as main before the marker is set) ends after the marked one and must leave its stub.
 test('marked session: turn end leaves no stub', async () => {
   const p = await stubEnv(), SENTINEL = 'ses_sentinel01';
