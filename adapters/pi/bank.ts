@@ -175,7 +175,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
     if (cached === undefined) {
       const parts = child
         ? [['context', 'subagent', '--cli', 'pi']]
-        : [['context', 'glossary'], ['context', 'protocol'], ['context', 'rules', '--global'], ['context', 'works'], ['context', 'index'], ['context', 'skills']];
+        : [['context', 'glossary'], ['context', 'protocol'], ['context', 'rules', '--global'], ['context', 'skills'], ['context', 'index'], ['context', 'works']];
       const outs = await Promise.all(parts.map(args => bankFn(args)));
       cached = outs.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
       contexts.set(sid, cached);
