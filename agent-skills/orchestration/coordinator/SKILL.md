@@ -56,6 +56,11 @@ Commands and rules: `references/session-port.md`.
 - A worker may use its own subagents; a subagent never spawns one (the `no-nested-subagent` guard blocks it).
 - Run units that do not conflict at once; several workers are fine (spec section 9).
 
+## Research and decision
+
+A unit of this kind, or a change with an open technical choice, runs the proposal gate: `references/proposal-gate.md` (spec section 6).
+Its deliverable is the approved proposal path; a clear change skips the gate.
+
 ## Stop a task
 
 - `worker-stop` its dispatch; keep its target reserved until the fence is confirmed (`worker-show` says `settled`); then `release`.
