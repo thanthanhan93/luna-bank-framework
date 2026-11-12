@@ -2,7 +2,6 @@
 // Rule-based observation masking probe for Claude Code transcripts. Zero deps.
 // Masks tool_result blocks older than the last N calls exceeding 200 chars.
 import fs from 'node:fs';
-import readline from 'node:readline';
 
 export const USAGE = 'usage: node tools/observation-masking.mjs <transcript.jsonl>... [--keep N]';
 
@@ -28,7 +27,7 @@ export function extractShortArg(input) {
   return '';
 }
 
-export function extractMessageText(m, oType) {
+export function extractMessageText(m) {
   if (!m) return { textChars: 0, toolResults: [] };
   let textChars = 0;
   const toolResults = [];
