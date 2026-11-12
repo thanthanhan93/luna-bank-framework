@@ -111,9 +111,11 @@ The item format, link and status are owned by `protocol/backlog.md`, the glossar
 | branch, worktree | the item link and its worktree |
 | status | derived (ADR 0039) |
 
-**What the backlog does not hold** (section 11 lists each as open):
-- **Dispatch** (worker handle, runtime, retry token): held by the runtime (Orca Run, Task, Dispatch: `worker-show`, `request-show`). ADR 0039 keeps worker liveness out of links, so it is not a bank record.
-- **Authority level, priority across items, approval** (`user`, `thinkers`, `deadlocked`).
+**What the backlog does not hold, and where it goes** (decided 2026-11-12, `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-12-coordinator-slice-2-decisions-report.md`):
+- **Dispatch** (worker handle, run, terminal, retry token): held by the runtime, never written to the item (ADR 0039 keeps worker liveness out of bank files). The coordinator starts each worker with `--task-title "<project>/<id>"` and `--worktree branch:<branch>`; after a restart it finds the dispatch with `run-list`, then `task-list --run` and `worker-list --run`, matched on the title or the workspace path.
+- **Authority level and priority:** lines in the item's `## Notes`: `Authority: <local|external write|user sign-off>` (absent means `local`) and `Priority: <n>` (absent means last). No new header field and no change to `protocol/backlog.md`.
+- **Approval:** while pending, the first `Todo:` line is `Approve <proposal path> (blocked: waiting on you: ...)`; once settled, `Approval: <user|thinkers>` in `## Notes`; a deadlock is a pending line that names both sides.
+- `/handoff` overwrites `## Notes` (`protocol/handoff.md`): after a handoff the coordinator rewrites its lines. If a live run loses them, the fallback is optional header fields in `protocol/backlog.md`, checked against every consumer first.
 
 **Ad hoc tasks:** a task with no project has no item, no claim and no stored state.
 The coordinator runs it and returns the result; after a restart it is not rebuilt.
@@ -190,8 +192,8 @@ Each fact is a requirement with a fallback; probe 1, 2 (payload), 4 and 7 (serve
 | `orca serve` orchestration verbs without the app | `start`, `await`, `read`, `send`, `stop`, `release` confirmed on a headless server beside the app (probe 8); a host with no app installed, `ask`/`reply` and retry unverified | document the boundary; other runtime adapter |
 | 5 to 10 concurrent sessions | 6 concurrent workers confirmed, no refusal (probe 10); 10 and long tasks unverified | configurable default cap |
 | Concurrent item writes: claims use an atomic `linkSync`, `syncBacklog` writes without a lock (`bin/feature/backlog-sync.mjs`) | `add` and `claim` confirmed race-safe; `sync` loses at most a cache update (probe 9) | no lock needed for `add` and `claim`; lock the sync cache only if a probe shows harm |
-| Fields the backlog lacks: authority level, priority across items, approval | open | a change to `protocol/backlog.md` that first checks every consumer, or a line convention in `Intent:`; settled at level-2 planning of slice 2 |
-| How an item id maps to its runtime dispatch | open | settled at level-2 planning of slice 2 |
+| Fields the backlog lacks: authority level, priority across items, approval | decided: lines in `## Notes` and a first `Todo:` line (section 7); the replay used the `(blocked:` line (probe 14); `Authority:`, `Priority:` and approval lines not exercised | optional header fields in `protocol/backlog.md` after a consumer check |
+| How an item id maps to its runtime dispatch | decided: runtime lookup by task title and workspace path (section 7); the lookup verbs work after release (probe 14); recovery from a lost session not yet run | a `Dispatch:` pointer in `## Notes` |
 | A worker session can spawn a subagent | confirmed (probe 11: a worker started a `general-purpose` subagent) | n/a |
 | A subagent's own `Agent` call is refused or reaches the guard | not refused without a guard (probe 11); refused with `no-nested-subagent` installed, on Claude Code (probe 12) | the guard in section 8 is the only block; opencode live smoke and pi (unenforced) remain |
 | The nested-spawn guard has a per-CLI key | Claude: `agent_id` in subagents only; opencode: `agent_id` also on a dispatched worker; pi: no marker | opencode: a marker that tells a real child from a dispatched worker (an adapter change, checked against `docs/spec/memory/adapters.md`); pi: limit pi workers to roles that need no subagent, or leave it unenforced and say so |

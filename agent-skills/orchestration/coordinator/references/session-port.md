@@ -14,7 +14,7 @@ Evidence for each line: probes 1, 1a, 1b, 8, 10 and 12 in `docs/proposals/2026-1
 
 | Verb | Command |
 |---|---|
-| start | `orca orchestration worker-start --spec-file - --agent <id> --worktree branch:<branch> --run <run id>` (brief on stdin) |
+| start | `orca orchestration worker-start --spec-file - --agent <id> --worktree branch:<branch> --run <run id> --task-title "<project>/<item id>"` (brief on stdin) |
 | await | `orca orchestration check --run <run id> --types worker_done,escalation,question --wait --timeout-ms <n>` |
 | read | `orca orchestration worker-read --dispatch <dispatch id>` |
 | send | `orca orchestration send --to dispatch:<dispatch id> --subject <s> --body <b>` |
@@ -24,6 +24,15 @@ Evidence for each line: probes 1, 1a, 1b, 8, 10 and 12 in `docs/proposals/2026-1
 
 Create the run first: `orca orchestration run-create --objective <text>`.
 A repo Orca does not list (`orca repo list`) is registered first: `orca repo add --path <checkout>`.
+
+## Find a dispatch
+
+After a restart, or when the dispatch id is lost, find it from the runtime; no item holds it.
+1. `orca orchestration run-list --json`: each run has an `id` and `objective`; page with `--cursor`.
+2. `orca orchestration task-list --run <run id> --json`: match `title` to `<project>/<item id>`; take `id` (the task id) and `status`.
+3. `orca orchestration worker-list --run <run id> --json`: join on `taskId`; read `dispatchId`, `state`, `liveness`, `terminalState` and `workspace`.
+- `worker-list` and `task-list` keep a released dispatch and its title (live check, probe 14), so a settled task is still found.
+- A follow-up `send` to a worker creates a second dispatch on the same task: take the latest `state`.
 
 ## Rules
 

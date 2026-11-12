@@ -31,14 +31,36 @@ Only for a unit given to a worker in a project (spec section 7).
 A task with no project, or an operation you ran yourself, gets no item and no stored state.
 Several tasks from one request may share a parent item (`Parent:`).
 
+## Add a task while others run
+
+A new task never interrupts unrelated work.
+1. Settle its goal (above); place its units (above).
+2. Run the conflict check: `references/conflict-check.md`. It answers `start`, `queue(<owner>)` or `isolate`.
+3. `start` and `isolate`: create and assign (above). `queue`: create the item, write `(blocked: <owner item id>)` on its first `Todo:` line, and start no worker until the owner finishes or stops.
+
+## Item fields
+
+A project task keeps three coordinator fields in the item (spec section 7), never in `Intent:` and never in a header.
+- `Authority: <local|external write|user sign-off>` in `## Notes`; absent means `local`.
+- `Priority: <n>` in `## Notes`; absent means last.
+- Approval: while a proposal is pending, the first `Todo:` line is `Approve <proposal path> (blocked: waiting on you: ...)`; once settled, `Approval: <user|thinkers>` in `## Notes`.
+`/handoff` overwrites `## Notes`: after a handoff, rewrite these lines.
+
 ## Run the worker
 
 Commands and rules: `references/session-port.md`.
 - The brief holds: the item path to read first, the finish line, the scope and write boundary, the authority level, and "do not start a subagent that starts a subagent".
+- Start the worker with `--task-title "<project>/<item id>"`: after a restart the dispatch is found by that title (`references/session-port.md`, "Find a dispatch"). No item holds a dispatch id.
 - Choose the model per `pick-model`; leave `--model` unset when it names none.
 - Await with `check --wait`. On `question`, answer from settled context or ask the user. On `escalation`, `stop` the dispatch and read its output.
 - A worker may use its own subagents; a subagent never spawns one (the `no-nested-subagent` guard blocks it).
 - Run units that do not conflict at once; several workers are fine (spec section 9).
+
+## Stop a task
+
+- `worker-stop` its dispatch; keep its target reserved until the fence is confirmed (`worker-show` says `settled`); then `release`.
+- Other tasks keep running.
+- Record why on the item: the first `Todo:` line says what remains.
 
 ## Close the task
 
