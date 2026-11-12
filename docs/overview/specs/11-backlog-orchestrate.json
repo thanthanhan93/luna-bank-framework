@@ -242,8 +242,8 @@
       "width": 150,
       "sources": [
         {
-          "path": "agent-skills/orchestration/auto-mode/SKILL.md",
-          "line": 38,
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 198,
           "label": "fresh split approval"
         }
       ]
@@ -317,8 +317,8 @@
       "width": 150,
       "sources": [
         {
-          "path": "agent-skills/orchestration/auto-mode/SKILL.md",
-          "line": 55,
+          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
+          "line": 217,
           "label": "Still asks: merge"
         }
       ]
