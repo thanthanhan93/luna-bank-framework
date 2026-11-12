@@ -12,6 +12,7 @@ import { one } from '../../infra/util.mjs';
 import { prep } from './prep.mjs';
 import { validate } from './validate.mjs';
 import { verify } from './verify.mjs';
+import { repair } from './repair.mjs';
 import { apply } from './apply.mjs';
 import { commit } from './commit.mjs';
 import { repoGrep } from './repo-grep.mjs';
@@ -61,7 +62,7 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: runDir(BANK, run), ...readUnits(BANK, run) };
-    return await { validate, verify, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
+    return await { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);
     return 1;

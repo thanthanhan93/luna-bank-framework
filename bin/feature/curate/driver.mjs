@@ -11,6 +11,7 @@ import { curateDir } from '../../entity/cache.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
+import { preflight } from './preflight.mjs';
 import { reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
 
@@ -54,6 +55,13 @@ async function pool(items, n, fn) {
 
 const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop()); return j && typeof j.run === 'string' && Number.isInteger(j.units) && Number.isInteger(j.batches) ? j : null; } catch { return null; } };
 
+// No run id yet: a dir of its own carries the failed status so the gate's cooldown sees it.
+function failNoRun(S, step, error) {
+  S.runDir = join(S.cacheDir, `${runStamp()}-${S.project.replace(/[^\w.-]/g, '_')}-prepfail`);
+  mkdirSync(S.runDir, { recursive: true });
+  return S.fail(step, error);
+}
+
 // Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, logLine, fail, step}. A step returns null on success, else the exit code from S.fail.
 function prepStep(S) {
   const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
@@ -61,10 +69,7 @@ function prepStep(S) {
   const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
   if (!j) {
     if (prep.code === 0 && /nothing to curate/.test(prep.stdout)) return { done: 0 };
-    // no run id: a dir of its own carries the failed status so the gate's cooldown sees it
-    S.runDir = join(S.cacheDir, `${runStamp()}-${S.project.replace(/[^\w.-]/g, '_')}-prepfail`);
-    mkdirSync(S.runDir, { recursive: true });
-    return { done: S.fail('prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
+    return { done: failNoRun(S, 'prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
   }
   S.id = j.run; S.units = j.units; S.nb = j.batches;
   S.runDir = realOrSelf(j.dir || join(S.cacheDir, S.id)); // prompts carry realpaths: the runner's Edit scope is a realpath rule (/tmp -> /private/tmp)
@@ -136,9 +141,10 @@ async function writeDraftStep(S) {
   return null;
 }
 
-// verify; on errors respawn the blamed role(s) once with the error lines appended, then verify again
+// repair (mechanical fixes in code), then verify; on errors respawn the blamed role(s) once with the error lines appended, then verify again
 async function verifyStep(S) {
   S.step('verify');
+  S.curate('repair', '--run', S.id);
   let ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
   const errLines = v => v.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
@@ -154,6 +160,7 @@ async function verifyStep(S) {
   if (!w2.ok) return S.fail('write', why(w2));
   if (!d2.ok) return S.fail('draft', why(d2));
   S.step('verify');
+  S.curate('repair', '--run', S.id);
   ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
   S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: errLines(ver).slice(0, 20), at: Date.now() });
@@ -180,7 +187,7 @@ function receiptMissing(S) {
 }
 
 // mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
-export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole }) {
+export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight }) {
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
@@ -221,6 +228,8 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     },
   };
   try {
+    const bad = await preflightImpl();
+    if (bad) return failNoRun(S, 'preflight', bad);
     const p = prepStep(S);
     if (p) return p.done;
     const failed = S.units > 0

@@ -45,7 +45,7 @@ const world = (cfg = {}) => {
     if (role === 'drafter') writeFileSync(join(rd, 'drafts.json'), JSON.stringify(cfg.drafts ?? []));
     return { ok: true, costUsd: cfg.noCost ? undefined : 0.01 };
   };
-  const run = (extra = {}) => runDriver({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, runRoleImpl, ...extra });
+  const run = (extra = {}) => runDriver({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, runRoleImpl, preflightImpl: async () => cfg.preflight ?? null, ...extra });
   const status = () => existsSync(join(runDir, 'status.json')) ? JSON.parse(readFileSync(join(runDir, 'status.json'), 'utf8')) : null;
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
@@ -59,7 +59,17 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.deepEqual(s.counts, { drafts: 0, updates: 0, newNotes: 1 });
   assert.deepEqual(s.roleCosts, { extractor: 0.01, writer: 0.01, drafter: 0.01 });
   assert.equal(s.costUsd, 0.03);
-  assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'verify']);
+  assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'repair', 'verify']);
+  assert.ok(w.lockGone());
+});
+
+test('driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released', async () => {
+  const w = world({ preflight: 'preflight: haiku (role-fast) HTTP 404 model not found' });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual([subs(w), w.roles.length], [[], 0]);
+  const dir = readdirSync(join(w.cacheDir)).find(d => d.endsWith('-prepfail'));
+  const s = JSON.parse(readFileSync(join(w.cacheDir, dir, 'status.json'), 'utf8'));
+  assert.deepEqual([s.state, s.step, s.class], ['failed', 'preflight', 'infra']);
   assert.ok(w.lockGone());
 });
 

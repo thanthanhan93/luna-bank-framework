@@ -13,9 +13,19 @@ export const READY_CAP = 5; // ready runs, all projects together, that may wait 
 // One boundary for every `at`-based window: strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
 
+// Failure classes: infra (model, auth, budget, router, empty reply: a retry cannot help), timeout, content (a step or verify rejected the output).
+export const FAIL_CLASSES = Object.freeze({ infra: 'infra', timeout: 'timeout', content: 'content' });
+const INFRA = /^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i;
+export const failClass = error => {
+  const s = String(error ?? '');
+  if (INFRA.test(s)) return FAIL_CLASSES.infra;
+  return s === 'timeout' ? FAIL_CLASSES.timeout : FAIL_CLASSES.content;
+};
+
 export function writeStatus(runDir, s) {
   const e = s.error == null ? {} : { error: String(s.error).slice(0, ERROR_MAX) };
-  writeJson(join(runDir, 'status.json'), { ...s, ...e, at: Date.now() });
+  const c = s.state === STATES.failed && s.error != null ? { class: failClass(s.error) } : {};
+  writeJson(join(runDir, 'status.json'), { ...s, ...e, ...c, at: Date.now() });
 }
 
 export function readStatus(runDir) {
