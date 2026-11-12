@@ -67,14 +67,14 @@ Guard `subagent-start` không lặp lại sau compaction, vì `subStarted` khôn
 | Ba probe `opencode run` gọi tool `subagent` trong checkout bank. Child có `parentID`. Cả ba mẫu báo thấy 89 skill gồm skill global, khối skill project và "# Bank rules". Main khớp child ở mọi cột.
 | Probe cách ly dùng `HOME` tạm, ở thư mục ngoài project bank. Opencode đọc `$HOME/.claude/skills` và theo symlink của từng mục: một symlink `settle-decision` làm số skill tăng từ 8 lên 9, như một bản copy thật. Trỏ `HOME/.claude` về `~/.claude` thật cho 78 skill, gồm `settle-decision` và `redesign`.
 | Inject của bank không thể là nguồn: `context skills` chỉ in skill project, và thư mục probe không phải project bank.
-| Với `HOME/bank` có mặt, `skills-sync` tạo 18 symlink trong HOME tạm. Mọi probe đều chạy 2 lần mỗi điều kiện.[](source:bank-js)
+| Với `HOME/bank` có mặt, `skills-sync` tạo 18 symlink trong HOME tạm. Hai run liên tiếp trong cùng một HOME tạm: run 1 thấy 8 skill và không thấy skill global, run 2 thấy 26 skill gồm cả ba skill global được hỏi. Vậy lần chạy đầu trong một HOME mới không thấy link vừa tạo; từ lần sau thì thấy.[](source:bank-js)
 
 @callout id=unverified level=open-question title="Còn mở"
-| Mọi kết quả là model tự báo. Một probe trước cho thấy symlink không được nhận. Probe sau không tái lập kết quả đó, nên tôi coi nó là lỗi của probe, chưa rõ lỗi nằm ở đâu. Chưa đọc source scanner của opencode, và chưa rõ `skills-sync` chạy trước hay sau lần quét đầu, nên một link mới có thể chỉ hiện ở phiên kế.
+| Mọi kết quả là model tự báo, mỗi điều kiện chạy 2 lần. Source scanner (binary opencode 2.2.6) theo symlink bằng `stat`, quét lại khi file đổi, nhưng probe cho thấy lần chạy đầu vẫn không thấy link do `skills-sync` vừa tạo. Cơ chế chính xác (watcher chậm hơn lần quét đầu) chưa được tách ra. Kết quả "symlink không được nhận" trước đó là trường hợp lần chạy đầu này, không phải lỗi probe.
 
 ```bash title="Kiểm lại phần đã chạy được"
 bank context status
 bank context subagent --cli opencode | grep -n '^# '
 ```
 
-- [ ] Chạy hai lần liên tiếp trong cùng một HOME tạm có `HOME/bank`, để xác nhận `skills-sync` chạy sau lần quét đầu.
+- [ ] Chạy lại với HOME tạm đã có sẵn link từ trước, để tách "link tạo quá muộn" khỏi "watcher chưa kịp rescan".
