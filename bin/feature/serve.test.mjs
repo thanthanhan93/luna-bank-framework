@@ -323,7 +323,7 @@ test('serve: /api/check row carries parts and session that move with the switche
 
     let { c, row } = await rowOf();
     assert.ok(row.parts);
-    const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.index + r.parts.skills + r.parts.works;
+    const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index + r.parts.works;
     assert.equal(row.session, sum(row));
     const x = await (await fetch(`${base}/api/context`)).json();
 

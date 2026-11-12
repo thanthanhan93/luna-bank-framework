@@ -497,7 +497,7 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
   for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
-  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.index + s.parts.skills + s.parts.works;
+  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills + s.parts.index + s.parts.works;
   const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
   assert.equal(p.parts.rules + p.parts.index + p.parts.skills + on.shared.globalRules + on.shared.globalSkills, p.total);

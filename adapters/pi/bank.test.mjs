@@ -18,7 +18,7 @@ const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, 
 const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
 
-// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'works'|'index'|'skills').
+// Fake pi: records pi.on registrations; pi.exec stub answers per subcommand (args[2] = 'glossary'|'protocol'|'rules'|'skills'|'index'|'works').
 // bankImpl (optional) fakes the bank() spawn layer entirely (stdin-piped calls: git-guard, context-check); register(pi, bankImpl).
 // usage (optional) is what the fake ctx.getContextUsage() returns (agent_settled context guard).
 // argv (optional) overrides process.argv for the pstack child check (`--pstack-depth N`).
@@ -44,13 +44,13 @@ test('default export registers the session handlers', { skip: !canTs }, async ()
   assert.ok('before_agent_start' in h.events);
 });
 
-test('first run appends glossary, protocol, rules, works, index, skills to the system prompt', { skip: !canTs }, async () => {
+test('first run appends glossary, protocol, rules, skills, index, works to the system prompt', { skip: !canTs }, async () => {
   const h = await setup(cannedExec());
   const res = await h.run('s-order');
-  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'WORKS', '# INDEX:', '# SKILLS:'].join('\n\n');
+  const tail = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:', '# INDEX:', 'WORKS'].join('\n\n');
   assert.ok(res.systemPrompt.startsWith('BASE\n\n'));
   assert.ok(res.systemPrompt.endsWith(tail), 'prompt must end with the six sections in order');
-  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'works', 'index', 'skills']);
+  assert.deepEqual(h.calls.map(c => c.args[2]), ['glossary', 'protocol', 'rules', 'skills', 'index', 'works']);
 });
 
 test('childDepth reads --pstack-depth from argv, 0 when missing or invalid', { skip: !canTs }, async () => {
@@ -402,7 +402,7 @@ test('before_agent_start injects context skills output', { skip: !canTs }, async
   const h = await setup((_cmd, args) => ({ stdout: args[2] === 'skills' ? 'PROJECT SKILL INDEX' : args[2] === 'index' ? 'IDX' : '' }));
   const res = await h.run('s-ctx-skills');
   assert.ok(h.calls.some(c => c.args[1] === 'context' && c.args[2] === 'skills'));
-  assert.ok(res.systemPrompt.endsWith('IDX\n\nPROJECT SKILL INDEX'), 'skills output follows index');
+  assert.ok(res.systemPrompt.endsWith('PROJECT SKILL INDEX\n\nIDX'), 'skills output precedes index');
 });
 
 test('recorded events: the real session lifecycle runs through the adapter', { skip: !canTs }, async () => {
