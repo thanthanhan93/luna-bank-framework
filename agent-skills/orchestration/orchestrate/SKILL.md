@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion.
+description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. With `auto` in the invoke or the words "auto mode" in the user's own message, the same loop runs unattended to PR; never enter auto mode unless the user's own message says it.
 ---
 # Orchestrate
 
@@ -8,6 +8,14 @@ You coordinate; subagents read and edit.
 Main keeps decisions, plans, subagent conclusions; edits.
 On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user named (its `## Notes` hold the last handoff), then continue loop.
 `bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
+
+## Mode
+
+Attended is the default: every section below runs as written.
+Auto mode: the invoke carries `auto` (`/orchestrate auto`) or the user's own message says "auto mode". It latches from the invoke to the final report or until the user says stop; outside auto mode those behaviours are not default.
+Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules; it runs research, thinker option selection and reviewer checks on the user's behalf.
+First action of an auto run, before anything else: run Bash `echo auto-mode-on`; a guard then re-injects an override block after each tool call that overrides any loaded text telling you to ask, wait, confirm, stop for review or hand off. The last action before the final report: run Bash `echo auto-mode-off`.
+A push or PR to the item's own branch is within the goal.
 
 ## Entry gate (when you started this skill yourself)
 
@@ -20,11 +28,28 @@ Otherwise pass all four before any `bank` command, worktree or Agent call; on a 
 
 Questions, research, comparisons, check/decide, brainstorm, grill, `decision` items and bank-data edits fail the gate.
 
+Auto mode: gate condition 4 fail (settled edit): branch a worktree from `origin/main`, edit directly, run step 4 checks, step 5 review (one round: `code-review` for code, one M `reviewer` for docs, skills, specs), then step 6's on-yes path; no item, planner or plan review. Any other gate fail: final report, stop.
+
 ## Reply discipline (every step)
 
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
 Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill.
+
+## Idea phase (auto only)
+
+Runs when the goal is not yet a concrete change: an idea, a wish, a `decision` item, a choice between approaches, or no checkable finish line. A concrete change with a checkable finish line skips the Idea phase and enters at the Entry gate.
+1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
+2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
+3. Option choice with the report path in each thinker's prompt. An S Agent appends `## Decision` to the report: winner, rejected approaches with one reason each. The report is the decision record: never write the decision as a repo file of its own.
+   Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `decision` item the report names `backlog done <id>` as a command the user may run.
+   Winner changes any file: step 4 in this run; never split it into a second item or ask the user to approve it.
+   Anything found outside the winner goes to the final report and the log's `Open:`, not to a new backlog item.
+4. Step 2a adds the item (Intent from the winning approach) or uses the item the goal names (a `decision` item: rewrite its Intent to the winner's file-change finish line), then worktree and claim. Then 2b Find plan first: the item has a `Plan:` line or the plan sits in its `## Notes`: 2f resume (no proposal, no plan check, no rewrite). No plan, complex tier: an M Agent writes the proposal (path per 2d), pointing to the report's `## Decision` for winner and rejected approaches; one reviewer (L, stance reviewer) checks it against the user's goal, high findings go to one revise call (M); continue at 2d planning. No plan, simple tier: skip proposal and proposal review; continue at 2c simple flow.
+
+## Option choice (auto only)
+
+Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn two `thinker` agents on different models (M and L), given the user's goal in their words, observed constraints and the Idea phase report when one exists; both top picks are the same approach: take it; they differ or tie on a fix (the goal names a defect or recorded miss): the smaller change; on a build, redesign or extension: the approach that meets more of the user's stated goal by the thinkers' reasons, the smaller change only when still tied; note the pick and the disagreement in the report. A thinker's research request that can flip the ranking: one `researcher` (M) on it, then rerun Option choice once with its report.
 
 ## Loop per request
 
@@ -42,6 +67,7 @@ Flow summary:
 
 ### 1. Decide
 
+- No open question (the prompt names the change and a checkable finish line): state the reading in ≤3 lines and go to step 2; ask only on blocking ambiguity, a design choice or an option decision.
 - Decision between options for user: brief (today, finding, options), ask numbered questions.
 - Run 2 `thinker` agents (M + L) only if user asks.
 - Plain clarification questions: ask directly.
@@ -157,3 +183,36 @@ Flow summary:
 - Ask user to run `/handoff` (unfinished; you cannot invoke it).
 - Merged: `backlog sync` closes it (`protocol/backlog.md`).
 - Remove merged worktrees only if `git status --porcelain` empty there.
+
+## Auto checkpoints (auto only)
+
+| Stop point (attended) | Auto mode |
+|---|---|
+| `### 1. Decide` blocking ambiguity, plain clarification | Idea phase step 1, then Option choice on the readings; take the winner |
+| Scope gate (loop intro, on user request) | Idea phase step 1 replaces it |
+| `### 1. Decide` option decision | Option choice on the options; take the winner |
+| `#### 2a. Item and worktree` several items given | Take the item the goal names, else the first |
+| `#### 2e. Plan check` design choice | A design choice found at plan check or by a simple-tier implementer escalates the task to complex (2c escalation); then Option choice on the plan |
+| `#### 2f. Resume` sha missing | Redo that task and every later one |
+| `#### 2f. Resume` dirty tree | Another session may own it: write the final report and stop |
+| `#### 2g. Fresh split` approval wait | Simple tier: main session's brief split stands as approval (no plan review, no user ask); continue at step 3. Complex tier: the plan's one review (2d, or `planning.md` step 5 for a slice plan) stands as approval; continue at step 3 |
+| `planning.md` step 1 show level 1 and stop | That step's one review stands as approval; continue at step 2 |
+| `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
+| `planning.md` step 1 wrong proposal line, or step 4 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
+| `### 3. Implement` conflicting interface lines | Option choice on the interface lines, written to a file |
+| `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
+| `### 6. Push and PR` ask before push or PR | Run step 6's on-yes path |
+| `### 7. End` ask the user to run `/handoff` | Name that follow-up in the final report |
+
+## Done (auto only)
+
+- Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
+- A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
+- Ask the user nothing except under Still asks; message the user at done or at a stop (final report); the one-line progress replies of the reply discipline stay.
+- The last action before the final report: run Bash `echo auto-mode-off`.
+- The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
+
+## Still asks (auto only)
+
+- **Merge**: the final report asks for explicit approval.
+- **Irreversible or outward-facing action** beyond the user's stated goal (force push, delete, message, publish): confirm first.
