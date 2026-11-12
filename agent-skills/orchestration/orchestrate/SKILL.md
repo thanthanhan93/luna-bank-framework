@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. With `auto` in the invoke or the words "auto mode" in the user's own message, the same loop runs unattended to PR; never enter auto mode unless the user's own message says it.
+description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. Auto mode runs only when the invoke is `/orchestrate auto` (the arg `auto`): the same loop runs unattended to PR; never enter auto mode from message wording or on your own.
 ---
 # Orchestrate
 
@@ -12,7 +12,7 @@ On invoke: read the bank backlog item `work/<project>/backlog/<id>.md` the user 
 ## Mode
 
 Attended is the default: every section below runs as written.
-Auto mode: the invoke carries `auto` (`/orchestrate auto`) or the user's own message says "auto mode". It latches from the invoke to the final report or until the user says stop.
+Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
 Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
 
