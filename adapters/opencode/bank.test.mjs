@@ -48,7 +48,7 @@ test('v2 default export: id + setup only', async () => {
 
 test('system prompt: global rules, state, INDEX from the session dir', async () => {
   const p = await load();
-  assert.match(await p.system('s1'), /GLOBAL RULE[\s\S]*STATE P4[\s\S]*NOTE SUMMARY/);
+  assert.match(await p.system('s1'), /GLOBAL RULE[\s\S]*NOTE SUMMARY[\s\S]*STATE P4/);
 });
 
 test('system prompt: global rules over 10k are not truncated', async () => {
