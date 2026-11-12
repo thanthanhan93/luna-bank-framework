@@ -2,7 +2,6 @@
 name: log
 description: Write or update the session log in the memory bank now.
 argument-hint: "[final] What to stress in the log"
-disable-model-invocation: true
 ---
 
 Write the session log now. Format: the log reference named in the Memory bank protocol (session-start context).
@@ -15,5 +14,5 @@ Arguments, when given, name what to stress; a first argument `final` means the s
 3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
    The log is final from here; leave it unedited.
    Done when `log-close` exits 0 (or `final` was not passed).
-4. **Reply** with the log path only, one line.
-   Done when the single-line reply is sent.
+4. **Reply.** When invoked directly by the user, reply with the log path only, one line.
+   Done when the single-line reply is sent, or the skill was called by another skill.
