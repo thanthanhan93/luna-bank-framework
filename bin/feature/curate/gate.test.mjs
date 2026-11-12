@@ -299,11 +299,11 @@ test('gate: breaker after 2 infra failures in the ledger; budget when the day sp
   assert.deepEqual(await run('g10', c, { ping }), { ok: false, reason: 'breaker' });
   assert.equal(ping.calls.length, 1);
   const d = tmp();
-  appendRunEnd(d, { run: 'a', state: 'ready', costUsd: 4.99 });
+  appendRunEnd(d, { run: 'a', state: 'ready', costUsd: 9.99 });
   assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
   releaseLock(d);
   appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 0.02 });
   assert.deepEqual(await run('g10', d), { ok: false, reason: 'budget' });
-  assert.deepEqual(await run('g10', d, { env: { ...env, BANK_CURATE_DAILY_CENTS: '1000' } }), { ok: true, project: 'g10' });
+  assert.deepEqual(await run('g10', d, { env: { ...env, BANK_CURATE_DAILY_CENTS: '2000' } }), { ok: true, project: 'g10' });
   releaseLock(d);
 });

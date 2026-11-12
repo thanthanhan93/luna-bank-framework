@@ -33,7 +33,7 @@
   "transcript_fresh_ms": { "default": 3600000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
-  "curate_daily_cents": { "default": 500, "env": "BANK_CURATE_DAILY_CENTS" }
+  "curate_daily_cents": { "default": 1000, "env": "BANK_CURATE_DAILY_CENTS" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
