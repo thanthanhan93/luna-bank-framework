@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "e1bff1d68507c837c3739e1ea24737156a574c48"
+      "revision": "e58f3121967b087e2c36de9d0ba72bba697e58fb"
     },
     "legend": {
       "entries": {
@@ -682,13 +682,32 @@
       ]
     },
     {
+      "id": "bin_feature_curate_repair_mjs",
+      "type": "backend",
+      "label": "repair.mjs",
+      "sublabel": "curate repair: fix the mechanical…",
+      "pos": [
+        944,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/repair.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_repo_grep_mjs",
       "type": "backend",
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        944,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -706,7 +725,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -725,7 +744,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        718,
+        944,
         540
       ],
       "size": [
@@ -782,8 +801,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        944,
-        540
+        40,
+        590
       ],
       "size": [
         214,
@@ -801,7 +820,7 @@
       "label": "stale.mjs",
       "sublabel": "Stale-unit handling for staged…",
       "pos": [
-        40,
+        266,
         590
       ],
       "size": [
@@ -820,7 +839,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        266,
+        492,
         590
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        492,
+        718,
         590
       ],
       "size": [
@@ -858,7 +877,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        718,
+        944,
         590
       ],
       "size": [
@@ -1565,6 +1584,7 @@
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_preflight_mjs",
         "bin_feature_curate_prep_mjs",
+        "bin_feature_curate_repair_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",
@@ -1609,6 +1629,7 @@
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_preflight_mjs",
         "bin_feature_curate_prep_mjs",
+        "bin_feature_curate_repair_mjs",
         "bin_feature_curate_repo_grep_mjs",
         "bin_feature_curate_reports_mjs",
         "bin_feature_curate_role_prompt_mjs",

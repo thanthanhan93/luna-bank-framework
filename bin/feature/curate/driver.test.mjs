@@ -59,7 +59,7 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.deepEqual(s.counts, { drafts: 0, updates: 0, newNotes: 1 });
   assert.deepEqual(s.roleCosts, { extractor: 0.01, writer: 0.01, drafter: 0.01 });
   assert.equal(s.costUsd, 0.03);
-  assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'verify']);
+  assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'repair', 'verify']);
   assert.ok(w.lockGone());
 });
 
