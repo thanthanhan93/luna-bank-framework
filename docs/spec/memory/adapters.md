@@ -106,7 +106,7 @@ opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`.
 
 A child session gets `context subagent --cli opencode` (rules incl. global, plus project skills; no glossary, protocol, works, index) and keeps the subagent-start guard; decision: `~/bank/work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md`. A session also counts as a child when the Orca dispatch marker is set in the opencode process (set with `opencode --standalone`; `adapters/opencode/bank.js` owns the marker name), so a dispatched session gets the same group, guards and skips; it leaves no stub.
 
-For a child session only, `execute.before` and `execute.after` send `agent_id` (the child `sessionID`) and `agent_type` (`agent` from `session.get`), so per-subagent guards work; the main session sends neither; the event field is in `guards.md`.
+For a child session only, `execute.before` and `execute.after` send `agent_id` (the child `sessionID`) and `agent_type` (`agent` from `session.get`), so per-subagent guards work; the main session sends neither. A dispatched top-level session (`BANK_DISPATCH=1`, no `parentID`) also sends `top_level_worker: true`, so a guard on `agent_id` can tell it from a child; the event field is in `guards.md`.
 
 Live opencode tests use only `-m 9router/role-fast`.
 
