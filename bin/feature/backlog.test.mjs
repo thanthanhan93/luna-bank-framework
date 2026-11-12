@@ -258,7 +258,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   execFileSync('chmod', ['755', join(unbank, 'work/unreadable/backlog')]);
   assert.equal(rUn.status, 0); assert.match(rUn.stdout, /backlog: unavailable/);
 
-  // context: own claimed item in full, others sorted taken-first then id with tags
+  // context: own claimed item trimmed, others sorted taken-first then id with tags
   const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/bl2/backlog/own-task.md', '# Own Task\nIntent: finish it\nTodo:\n- [ ] do step 1\n');
   put(bank, 'work/bl2/backlog/own-task.claim', `${br}\n`);
@@ -269,7 +269,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   put(bank, 'work/bl2/backlog/open-item.md', '# Open Item\n');
 
   const ctx = run(bank, repo, 'context', 'works').stdout;
-  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\nTodo:\n- \[ \] do step 1/);
+  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\n- \[ \] do step 1\nNotes: read ## Notes in work\/bl2\/backlog\/own-task\.md when you need the last handoff\./);
   assert.match(ctx, /\[idle: checkout missing\] feat\/other/);
   assert.match(ctx, /\[blocked\]/);
   assert.match(ctx, /\[parked: when CI is green\]/);

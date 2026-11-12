@@ -79,6 +79,23 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
+// Claimed item block in worksOutput: title, intent, open todos from Todo:, and notes pointer.
+function claimedItemLines(proj, x) {
+  const p = itemRel(proj, x.id), out = [`Claimed by this branch: ${p}`];
+  const bl = (x.body || '').split(/\r?\n/), t = bl.find(l => /^#\s+/.test(l));
+  if (t) out.push(t.trim());
+  if (x.intent) out.push(`Intent: ${x.intent}`);
+  const ti = bl.findIndex(l => /^Todo:\s*$/i.test(l.trim()));
+  if (ti >= 0) {
+    for (let i = ti + 1; i < bl.length; i++) {
+      if (/^#+\s+/.test(bl[i])) break;
+      if (/^\s*-\s*\[ \]\s*/.test(bl[i])) out.push(bl[i].trim());
+    }
+  }
+  out.push(`Notes: read ## Notes in ${p} when you need the last handoff.`);
+  return out.join('\n');
+}
+
 // Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: only the global curate notice line.
 export function worksOutput(proj) {
   const parts = []; let list = '';
@@ -87,7 +104,7 @@ export function worksOutput(proj) {
       try {
         const me = claimKey();
         const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) { const b = x.body.trim().split('\n').filter(l => !/^\s*- \[x\]/i.test(l)); parts.push(`Claimed by this branch: ${itemRel(proj, x.id)}\n${b.join('\n')}`); } // in full; check warns on the works size (OUT_WARN)
+        for (const x of all.filter(x => x.owner === me)) parts.push(claimedItemLines(proj, x)); // trimmed (intent, open todos, notes pointer); check warns on the works size (OUT_WARN)
         const other = all.filter(x => x.owner !== me);
         if (other.length) {
           other.sort(byTaken);

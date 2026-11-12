@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync, realpathSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -328,7 +328,7 @@ test('curate-drafter: reads decisions= slice, not the ledger', () => {
 
 test('output cap: context works truncated', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/p5/backlog/big.md', 'x'.repeat(15000));
+  put(bank, 'work/p5/backlog/big.md', 'Intent: ' + 'x'.repeat(15000));
   put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'context', 'works');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
@@ -337,7 +337,7 @@ test('output cap: context works truncated', () => {
 
 test('check: works output over OUT_WARN warns', () => {
   const bank = tmp(), repo = mkrepo('p6'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/p6/backlog/big.md', 'x'.repeat(9800));
+  put(bank, 'work/p6/backlog/big.md', 'Intent: ' + 'x'.repeat(9200));
   put(bank, 'work/p6/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
@@ -482,7 +482,7 @@ test('context skills keeps the whole absolute path for a long description', () =
 test('context rules loads all rules', () => {
   const bank = tmp(), repo = mkrepo('pb'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
-  put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
+  put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nIntent: CLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
   const each = Math.floor(9500 / 4); // rules total ~9500: above the old 9000 budget, below the 10000 cap
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
@@ -500,7 +500,7 @@ test('context rules loads all rules', () => {
 
 test('context rules loads 340 one-line rules', () => {
   const bank = tmp(), repo = mkrepo('pc'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
+  put(bank, 'work/pc/backlog/mine.md', '---\ntitle: item mine\n---\nIntent: CLAIMED-BODY\n'); put(bank, 'work/pc/backlog/mine.claim', `${br}\n`);
   for (let i = 0; i < 6; i++) put(bank, `work/pc/log/2026-10-2${i}-0900-s${i}.md`, 'x\n');
   for (let i = 0; i < 340; i++) put(bank, `rules/pc/r${String(i).padStart(3, '0')}.md`, `Rule number ${i} one line.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
@@ -781,15 +781,39 @@ test('works: cleanup block has its own limit of 10 lines', () => {
   assert.equal(block.length, 11); assert.equal(block.at(-1), '…2 more cleanup lines');
 });
 
-test('works: claimed item prints in full, Notes past line 20 included', () => {
+test('works: claimed item prints only title, Intent, open todos and pointer; Notes and done todos omitted', () => {
   const bank = tmp(), repo = mkrepo('ry', 'main');
   g(repo, 'checkout', '-q', '-b', 'feat-me');
-  put(bank, 'work/ry/backlog/big.md', '# big\n' + Array.from({ length: 30 }, (_, n) => `line ${n}`).join('\n') + '\n## Notes\nNOTE_LATE\n');
+  put(bank, 'work/ry/backlog/big.md', '# big\nIntent: finish big item\nTodo:\n- [ ] open step 1\n- [x] done step 2\n- [ ] open step 3\n## Notes\nNOTE_LATE\n');
   put(bank, 'work/ry/backlog/big.claim', 'feat-me\n');
   const w = worksIn(bank, repo).stdout;
-  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md/);
-  assert.match(w, /NOTE_LATE/);
-  assert.doesNotMatch(w, /rest in the file/);
+  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md\n# big\nIntent: finish big item\n- \[ \] open step 1\n- \[ \] open step 3\nNotes: read ## Notes in work\/ry\/backlog\/big\.md when you need the last handoff\./);
+  assert.doesNotMatch(w, /done step 2/);
+  assert.doesNotMatch(w, /NOTE_LATE/);
+});
+
+test('works: claimed item edge cases - no Todo section, no Intent, empty body', () => {
+  const bank = tmp(), repo = mkrepo('rye', 'main');
+  g(repo, 'checkout', '-q', '-b', 'feat-edge');
+  put(bank, 'work/rye/backlog/notodo.md', '# No Todo\nIntent: just intent\n');
+  put(bank, 'work/rye/backlog/notodo.claim', 'feat-edge\n');
+  let w = worksIn(bank, repo).stdout;
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/notodo\.md\n# No Todo\nIntent: just intent\nNotes: read ## Notes in work\/rye\/backlog\/notodo\.md when you need the last handoff\./);
+  assert.doesNotMatch(w, /- \[ \]/);
+
+  put(bank, 'work/rye/backlog/nointent.md', '# No Intent\nTodo:\n- [ ] only step\n');
+  put(bank, 'work/rye/backlog/nointent.claim', 'feat-edge\n');
+  rmSync(join(bank, 'work/rye/backlog/notodo.claim'), { force: true });
+  w = worksIn(bank, repo).stdout;
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/nointent\.md\n# No Intent\n- \[ \] only step\nNotes: read ## Notes in work\/rye\/backlog\/nointent\.md when you need the last handoff\./);
+  assert.doesNotMatch(w, /Intent:/);
+
+  put(bank, 'work/rye/backlog/empty.md', '');
+  put(bank, 'work/rye/backlog/empty.claim', 'feat-edge\n');
+  rmSync(join(bank, 'work/rye/backlog/nointent.claim'), { force: true });
+  w = worksIn(bank, repo).stdout;
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/empty\.md\nNotes: read ## Notes in work\/rye\/backlog\/empty\.md when you need the last handoff\./);
+  assert.doesNotMatch(w, /Claimed by this branch:.*\n\n.*Notes:/);
 });
 
 test('works: cleanup failure drops only the cleanup block, backlog list stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
