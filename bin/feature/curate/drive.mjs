@@ -10,7 +10,7 @@ import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
-import { STATES, openRuns, readyRuns, readStatus, runState } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
 
 export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
@@ -53,11 +53,15 @@ async function waitFor(found, st, capMs, pollMs) {
 export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = cfg('timeouts.curate_start_ms'), pollMs = cfg('timeouts.curate_poll_ms') } = {}) {
   const all = o.all === true;
   const explicit = typeof o.project === 'string';
-  const project = explicit ? o.project : cwdProject();
+  const resumeId = typeof o.resume === 'string' && /^[\w.-]+$/.test(o.resume) ? o.resume : null;
+  const project = explicit ? o.project : (resumeId && readStatus(join(cacheDir, resumeId))?.project) || cwdProject();
   const skip = typeof o['skip-session'] === 'string' ? ['--skip-session', o['skip-session']] : [];
   const open = openRuns(cacheDir);
   const mine = r => all || r.project === project;
-  if (!all) {
+  const resume = resumeId;
+  if (o.resume !== undefined && !resume) { console.error('bank: curate drive: --resume needs a run id'); return 2; }
+  if (resume && all) { console.error('bank: curate drive: --resume and --all do not combine'); return 2; }
+  if (!all && !resume) {
     const ready = (project && takeReady(cacheDir, project)) || (explicit ? null : takeReady(cacheDir)); // no --project: a ready run of any project is taken too (review takes any ready run); explicit --project: only its own
     if (ready) { console.log(`run ${ready.run} ready`); return 0; }
     if (!project) { console.error('bank: curate drive: need --project <p>, --all or a git repo'); return 2; }
@@ -80,7 +84,7 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   releaseLock(cacheDir);
   const before = new Set(open.map(r => r.run));
   let st;
-  try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', project]), ...skip], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${e.message}`); return 1; }
+  try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', project]), ...skip, ...(resume ? ['--resume', resume] : [])], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${e.message}`); return 1; }
   const fresh = () => openRuns(cacheDir).filter(r => mine(r) && !before.has(r.run));
   const got = await waitFor(() => fresh().length > 0, st, startMs, pollMs);
   if (got) {
@@ -106,9 +110,10 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
   const run = driver || (await import('./driver.mjs')).runDriver;
   const skipSession = typeof o['skip-session'] === 'string' ? o['skip-session'] : undefined;
   if (o.all !== true) {
-    const project = typeof o.project === 'string' ? o.project : cwdProject();
+    const resume = typeof o.resume === 'string' ? o.resume : undefined;
+    const project = typeof o.project === 'string' ? o.project : (resume && readStatus(join(cacheDir, resume))?.project) || cwdProject();
     if (!project) { console.error('bank: curate --drive-run: need --project <p> or --all'); return 2; }
-    return await run({ project, mode: 'fg', manual: true, skipSession, cacheDir });
+    return await run({ project, mode: 'fg', manual: true, skipSession, cacheDir, resume });
   }
   let code = 0;
   for (const project of needWork(cacheDir, openRuns(cacheDir))) {
@@ -164,6 +169,14 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
 }
 
 // `curate ready`: one `<run> <project>` line per ready run, oldest first (the review sitting reads it); exit 0 when none.
+// Last n run ends from the ledger, oldest first: when, run, state, step, class, cost, duration.
+export function runs(n = 10, cacheDir = curateDir(BANK)) {
+  for (const e of readRunEnds(cacheDir).slice(-n)) {
+    console.log([new Date(e.at).toISOString(), e.run, e.state, e.step ?? '-', e.class ?? '-', `$${(e.costUsd ?? 0).toFixed(2)}`, `${Math.round((e.durationMs ?? 0) / 1000)}s`].join(' '));
+  }
+  return 0;
+}
+
 export function ready(cacheDir = curateDir(BANK)) {
   for (const r of readyRuns(cacheDir)) console.log(`${r.run} ${r.project}`);
   return 0;

@@ -6,7 +6,7 @@ export default {
   async run(args) {
     if (BG_FORMS.includes(args[0])) return await (await import('../feature/curate/bg.mjs')).curateBg(args); // manual alias of curate-bg
     const [sub, ...rest] = args;
-    if (!['prep', 'drive', 'ready', 'status', '--drive-run', 'validate', 'verify', 'grep', 'inputs', 'apply', 'commit'].includes(sub)) {
+    if (!['prep', 'drive', 'ready', 'runs', 'status', '--drive-run', 'validate', 'verify', 'grep', 'inputs', 'apply', 'commit'].includes(sub)) {
       console.error('usage: bank.mjs curate prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] [--stage] [--json] [--manual] | validate|verify|grep|inputs|apply|commit --run <id> | drive [--project <p>|--all] [--skip-session <id>] | ready | status <run> [--wait] [--why] | curate-bg [--quiet] [--project <p>]');
       return 2;
     }

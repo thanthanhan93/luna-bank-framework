@@ -1,7 +1,7 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, existsSync, readdirSync, appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -9,7 +9,9 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
-import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
+import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
+import { unitsFile } from '../../entity/run.mjs';
+import { staleLogs } from './stale.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 import { reportPath } from './reports.mjs';
@@ -77,6 +79,31 @@ function prepStep(S) {
   return null;
 }
 
+// Resume a failed run: reuse its units, batch outputs and finished roles. A role is done when its last roles.jsonl line is ok; costs and attempt counters carry over so role-<role>-<n>.json files are never overwritten.
+function resumeStep(S, cost, attempts) {
+  const dir = join(S.cacheDir, S.resume), refuse = m => { console.error(`bank: curate resume ${S.resume}: ${m}`); return { done: 1 }; };
+  const st = readStatus(dir);
+  if (!st) return refuse('unknown run');
+  if (runState(dir) !== STATES.failed) return refuse(`state is ${runState(dir)}, only a failed run resumes`);
+  if (st.project !== S.project) return refuse(`run belongs to ${st.project}, not ${S.project}`);
+  let R;
+  try { R = readJson(unitsFile(dir)); } catch { return refuse('units.json unreadable'); }
+  R.dir = dir;
+  const stale = [...staleLogs(R)];
+  if (stale.length) return refuse(`unit logs changed since prep (${stale.slice(0, 3).join(', ')}); start a new run`);
+  for (const l of slurpLines(join(dir, 'roles.jsonl'))) {
+    if (!l.role || !(l.role in cost)) continue;
+    attempts[l.role] = Math.max(attempts[l.role] || 0, l.attempt || 0);
+    cost[l.role] += typeof l.costUsd === 'number' && Number.isFinite(l.costUsd) ? l.costUsd : 0;
+    if (l.ok) S.done.add(l.role); else S.done.delete(l.role);
+  }
+  S.id = st.run || S.resume; S.units = R.units.length; S.nb = R.batches.length; S.runDir = realOrSelf(dir);
+  S.common = { bank: S.bank, repo: ROOT, project: S.project };
+  return null;
+}
+
+const slurpLines = f => { try { return readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; } };
+
 async function extractStep(S) {
   S.step('extract');
   const exCtx = S.ctxOf('extractor');
@@ -84,7 +111,9 @@ async function extractStep(S) {
   const exOut = k => join(S.runDir, `batch-${k}.json`);
   const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
+  const have = k => S.resume && !!slurp(exOut(k), null); // a resumed run keeps a batch output that parses; validate still judges it
   const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
+    if (have(k)) return { ok: true };
     let r = await S.ask('extractor', exPrompt(k), S.reads(k), exOut(k));
     if (!r.ok && r.output) {
       S.retried.add(`extractor:${k}`);
@@ -135,7 +164,7 @@ async function writeDraftStep(S) {
     }
     return r;
   };
-  const [w, d] = await Promise.all([runOne('writer', S.wPrompt, S.wOut), runOne('drafter', S.dPrompt, S.dOut)]);
+  const [w, d] = await Promise.all([S.done.has('writer') ? { ok: true } : runOne('writer', S.wPrompt, S.wOut), S.done.has('drafter') ? { ok: true } : runOne('drafter', S.dPrompt, S.dOut)]);
   if (!w.ok) return S.fail('write', why(w));
   if (!d.ok) return S.fail('draft', why(d));
   return null;
@@ -187,12 +216,13 @@ function receiptMissing(S) {
 }
 
 // mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
-export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight }) {
+export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
   const attempts = {}; // role calls so far in this run, respawns included
-  let called = false, currentStep = 'prep';
+  let called = false, currentStep = 'prep', callCost = 0; // callCost: spent by this call only (a resume's earlier spend is on its earlier ledger line)
+  const t0Run = Date.now();
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
   const costFields = () => called ? { costUsd: round(total()) } : {};
@@ -207,8 +237,12 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
-    retried: new Set(),
-    fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); return 1; },
+    retried: new Set(), done: new Set(), resume,
+    end: (state, extra = {}) => { // one ledger line per run end; a ledger failure never fails the run
+      if (!S.runDir) return;
+      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
+    },
+    fail: (at, error) => { if (S.runDir) { writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     reads: k => batchTranscripts({ runDir: S.runDir, bank, project, k }),
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
@@ -222,7 +256,8 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       const at = Date.now();
       called = true;
       logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call
-      cost[role] += typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
+      const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
+      cost[role] += c; callCost += c;
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;
     },
@@ -230,7 +265,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   try {
     const bad = await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
-    const p = prepStep(S);
+    const p = resume ? resumeStep(S, cost, attempts) : prepStep(S);
     if (p) return p.done;
     const failed = S.units > 0
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
@@ -242,6 +277,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
     const count = st => man.filter(e => e.status === st).length;
     writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+    S.end(STATES.ready);
     return 0;
   } catch (e) {
     return S.fail(currentStep, e?.message || String(e));

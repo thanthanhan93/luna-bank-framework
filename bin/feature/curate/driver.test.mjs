@@ -6,7 +6,7 @@ import { tmp } from '../../testkit.mjs';
 import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
-import { RUN_STALE_MS } from '../../entity/run-state.mjs';
+import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
 const world = (cfg = {}) => {
@@ -61,6 +61,15 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(s.costUsd, 0.03);
   assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'repair', 'verify']);
   assert.ok(w.lockGone());
+  const ends = readRunEnds(w.cacheDir);
+  assert.deepEqual(ends.map(e => [e.state, e.costUsd]), [['ready', 0.03]]);
+});
+
+test('driver: a failed run appends one ledger line with step and class', async () => {
+  const w = world({ preflight: 'preflight: haiku (role-fast) HTTP 404 x' });
+  await w.run();
+  const ends = readRunEnds(w.cacheDir);
+  assert.deepEqual(ends.map(e => [e.state, e.step, e.class]), [['failed', 'preflight', 'infra']]);
 });
 
 test('driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released', async () => {
@@ -368,3 +377,58 @@ test('driver: drafter output failure twice stops at draft', async () => {
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
 });
 
+
+// ---- resume ----
+const failedRun = (w, { roles = [], batch = true, writerOut = false, drafterOut = false, stale = false } = {}) => {
+  mkdirSync(w.runDir, { recursive: true });
+  const f = join(w.runDir, 'log-a.md'); // stands in for a unit log under the bank
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], files: {}, started: Date.now(), staged: true }));
+  writeFileSync(join(w.runDir, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
+  if (batch) writeFileSync(join(w.runDir, 'batch-1.json'), '[]');
+  writeFileSync(join(w.runDir, 'roles.jsonl'), roles.map(r => JSON.stringify(r)).join('\n') + '\n');
+  return f;
+};
+const R = (role, attempt, ok, costUsd = 0.5) => ({ role, attempt, step: 'x', ok, costUsd });
+
+test('driver resume: finished roles are not re-asked; the failed role runs with the next attempt number; costs carry over', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), R('drafter', 1, false)] });
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.deepEqual(w.roles.map(r => r.role), ['drafter']);
+  assert.match(w.roles[0].saveTo, /role-drafter-2\.json$/);
+  const s = w.status();
+  assert.equal(s.state, 'ready');
+  assert.deepEqual(s.roleCosts, { extractor: 0.5, writer: 0.5, drafter: 0.51 });
+  assert.ok(!subs(w).includes('prep'));
+});
+
+test('driver resume: a missing batch output re-asks the extractor only', async () => {
+  const w = world();
+  failedRun(w, { batch: false, roles: [R('extractor', 1, false)] });
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.deepEqual(w.roles.map(r => r.role), ['extractor', 'writer', 'drafter']);
+});
+
+test('driver resume: refuses a run that is not failed, another project, or has a changed unit log', async () => {
+  for (const [mut, msg] of [
+    [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'ready', project: 'demo', at: Date.now() })), /only a failed run resumes/],
+    [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'failed', project: 'other', at: Date.now() })), /belongs to other/],
+    [(d) => writeFileSync(join(d, 'units.json'), JSON.stringify({ project: 'demo', batches: [[0]], units: [{ log: 'a.md' }], files: { 'gone.md': 'x' } })), /unit logs changed/],
+  ]) {
+    const w = world();
+    failedRun(w);
+    mut(w.runDir);
+    const errs = [], e = console.error; console.error = m => errs.push(m);
+    try { assert.equal(await w.run({ resume: '20260101-000000-demo' }), 1); } finally { console.error = e; }
+    assert.match(errs.join('\n'), msg);
+    assert.equal(w.roles.length, 0);
+    assert.ok(w.lockGone());
+  }
+});
+
+test('driver resume: an unknown run id refuses without spawning anything', async () => {
+  const w = world();
+  const e = console.error; console.error = () => {};
+  try { assert.equal(await w.run({ resume: '20260101-000000-nope' }), 1); } finally { console.error = e; }
+  assert.deepEqual([w.roles.length, subs(w)], [0, []]);
+});
