@@ -39,6 +39,7 @@ const KEYS = {
   'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 3600000],
   'windows.sweep_days': ['BANK_SWEEP_DAYS', 7],
   'windows.sweep_cap_sessions': ['BANK_SWEEP_CAP', 20],
+  'windows.curate_daily_cents': ['BANK_CURATE_DAILY_CENTS', 500],
   'paths.memory_bank': ['MEMORY_BANK', ''],
   'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
   'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],
@@ -61,7 +62,7 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
       assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents)$/.test(key), `${key} must end with a unit suffix`);
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }

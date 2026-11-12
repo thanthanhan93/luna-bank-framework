@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, READY_CAP, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass } from './run-state.mjs';
+import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, READY_CAP, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, spentWithin, infraBreaker } from './run-state.mjs';
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -222,4 +222,23 @@ test('failClass: infra reasons, timeout, everything else content; writeStatus st
   assert.equal(readStatus(d).class, 'timeout');
   writeStatus(d, { state: 'running', step: 'draft' });
   assert.equal(readStatus(d).class, undefined);
+});
+
+test('run ledger: append and read, bad line skipped, spentWithin sums the window, infraBreaker needs 2 newest infra failures', () => {
+  const c = tmp(), now = Date.now();
+  assert.deepEqual(readRunEnds(c), []);
+  assert.equal(infraBreaker(c), false);
+  appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0.5 });
+  assert.equal(infraBreaker(c), false);
+  writeFileSync(join(c, 'runs.jsonl'), 'not json\n', { flag: 'a' });
+  appendRunEnd(c, { run: 'b', state: 'failed', class: 'infra', costUsd: 1 });
+  assert.equal(readRunEnds(c).length, 2);
+  assert.equal(spentWithin(c, D, now + 1000), 1.5);
+  assert.equal(spentWithin(c, D, now + 2 * D), 0);
+  assert.equal(infraBreaker(c), true);
+  appendRunEnd(c, { run: 'c', state: 'ready', costUsd: 2 });
+  assert.equal(infraBreaker(c), false);
+  appendRunEnd(c, { run: 'd', state: 'failed', class: 'timeout', costUsd: 0 });
+  appendRunEnd(c, { run: 'e', state: 'failed', class: 'infra', costUsd: 0 });
+  assert.equal(infraBreaker(c), false);
 });

@@ -6,7 +6,7 @@ import { tmp } from '../../testkit.mjs';
 import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
-import { RUN_STALE_MS } from '../../entity/run-state.mjs';
+import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
 const world = (cfg = {}) => {
@@ -61,6 +61,15 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(s.costUsd, 0.03);
   assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'repair', 'verify']);
   assert.ok(w.lockGone());
+  const ends = readRunEnds(w.cacheDir);
+  assert.deepEqual(ends.map(e => [e.state, e.costUsd]), [['ready', 0.03]]);
+});
+
+test('driver: a failed run appends one ledger line with step and class', async () => {
+  const w = world({ preflight: 'preflight: haiku (role-fast) HTTP 404 x' });
+  await w.run();
+  const ends = readRunEnds(w.cacheDir);
+  assert.deepEqual(ends.map(e => [e.state, e.step, e.class]), [['failed', 'preflight', 'infra']]);
 });
 
 test('driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released', async () => {

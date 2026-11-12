@@ -1,7 +1,7 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -9,7 +9,7 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
-import { writeStatus, readStatus, runState, STATES } from '../../entity/run-state.mjs';
+import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { staleLogs } from './stale.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
@@ -221,7 +221,8 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
   const attempts = {}; // role calls so far in this run, respawns included
-  let called = false, currentStep = 'prep';
+  let called = false, currentStep = 'prep', callCost = 0; // callCost: spent by this call only (a resume's earlier spend is on its earlier ledger line)
+  const t0Run = Date.now();
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
   const costFields = () => called ? { costUsd: round(total()) } : {};
@@ -237,7 +238,11 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
     retried: new Set(), done: new Set(), resume,
-    fail: (at, error) => { if (S.runDir) writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); return 1; },
+    end: (state, extra = {}) => { // one ledger line per run end; a ledger failure never fails the run
+      if (!S.runDir) return;
+      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
+    },
+    fail: (at, error) => { if (S.runDir) { writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     reads: k => batchTranscripts({ runDir: S.runDir, bank, project, k }),
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
@@ -251,7 +256,8 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       const at = Date.now();
       called = true;
       logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call
-      cost[role] += typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
+      const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
+      cost[role] += c; callCost += c;
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;
     },
@@ -271,6 +277,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
     const count = st => man.filter(e => e.status === st).length;
     writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+    S.end(STATES.ready);
     return 0;
   } catch (e) {
     return S.fail(currentStep, e?.message || String(e));

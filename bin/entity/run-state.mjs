@@ -1,10 +1,11 @@
 // Run-state entity: the one owner of a curate run's status.json, the state names and the windows (stale, cooldown, prune). Run id and run dir stay in run.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
 import { LOCK_STALE_MS } from '../infra/lock.mjs';
 import { unitsFile } from './run.mjs';
+import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
 export const RUN_STALE_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
@@ -109,4 +110,29 @@ export function pruneRuns(cacheDir, now = Date.now()) {
     const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
     if ((state === STATES.failed || state === STATES.reviewed) && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Run ledger: one line per run end `{run, project, state, step?, class?, costUsd, durationMs, manual?, at}`, in curateDir/runs.jsonl. costUsd is what that call spent (a resumed run's earlier cost sits on its earlier line), so a window sum is real spend.
+export function appendRunEnd(cacheDir, entry) {
+  appendFileSync(join(cacheDir, RUNS_LOG_FILE), JSON.stringify({ ...entry, at: Date.now() }) + '\n');
+}
+
+// Ledger lines oldest first; a missing file is [], a bad line is skipped.
+export function readRunEnds(cacheDir) {
+  let raw = '';
+  try { raw = readFileSync(join(cacheDir, RUNS_LOG_FILE), 'utf8'); } catch { return []; }
+  const out = [];
+  for (const l of raw.split('\n')) { try { if (l.trim()) out.push(JSON.parse(l)); } catch { /* skip */ } }
+  return out;
+}
+
+// Spend of all run ends inside windowMs (all projects, manual runs included: the money is the same).
+export const spentWithin = (cacheDir, windowMs, now = Date.now()) =>
+  readRunEnds(cacheDir).filter(e => within(e.at, windowMs, now)).reduce((a, e) => a + (Number.isFinite(e.costUsd) ? e.costUsd : 0), 0);
+
+export const BREAKER_FAILS = 2;
+// True when the newest BREAKER_FAILS ledger lines are all failed with class infra: a retry cannot help, so background curate stops until a run ends otherwise (a manual `drive` that succeeds).
+export function infraBreaker(cacheDir) {
+  const last = readRunEnds(cacheDir).slice(-BREAKER_FAILS);
+  return last.length === BREAKER_FAILS && last.every(e => e.state === STATES.failed && e.class === FAIL_CLASSES.infra);
 }

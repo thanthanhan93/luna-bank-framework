@@ -10,7 +10,7 @@ import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
-import { STATES, openRuns, readyRuns, readStatus, runState } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
 
 export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
@@ -169,6 +169,14 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
 }
 
 // `curate ready`: one `<run> <project>` line per ready run, oldest first (the review sitting reads it); exit 0 when none.
+// Last n run ends from the ledger, oldest first: when, run, state, step, class, cost, duration.
+export function runs(n = 10, cacheDir = curateDir(BANK)) {
+  for (const e of readRunEnds(cacheDir).slice(-n)) {
+    console.log([new Date(e.at).toISOString(), e.run, e.state, e.step ?? '-', e.class ?? '-', `$${(e.costUsd ?? 0).toFixed(2)}`, `${Math.round((e.durationMs ?? 0) / 1000)}s`].join(' '));
+  }
+  return 0;
+}
+
 export function ready(cacheDir = curateDir(BANK)) {
   for (const r of readyRuns(cacheDir)) console.log(`${r.run} ${r.project}`);
   return 0;

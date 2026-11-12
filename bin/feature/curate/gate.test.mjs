@@ -10,7 +10,7 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
 const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
-const { FAILED_COOLDOWN_MS, RUN_STALE_MS, READY_CAP } = await import('../../entity/run-state.mjs');
+const { FAILED_COOLDOWN_MS, RUN_STALE_MS, READY_CAP, appendRunEnd } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
@@ -31,7 +31,7 @@ test('LOCK_STALE_MS === RUN_STALE_MS', () => {
 });
 
 test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
-  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router']);
+  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router', 'budget', 'breaker']);
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -287,4 +287,23 @@ test('gate (all projects): no-router and locked come after the pick', async () =
 test('gate (all projects): a project name with unusual characters is returned verbatim', async () => {
   fresh(); logsOn('we ird.name_é', five('01'));
   assert.equal((await any(tmp())).project, 'we ird.name_é');
+});
+
+test('gate: breaker after 2 infra failures in the ledger; budget when the day spend reaches the cap; both before the router ping', async () => {
+  logs('g10', 5);
+  const c = tmp(), ping = spy();
+  appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0 });
+  assert.deepEqual(await run('g10', c, { ping }), { ok: true, project: 'g10' });
+  releaseLock(c);
+  appendRunEnd(c, { run: 'b', state: 'failed', class: 'infra', costUsd: 0 });
+  assert.deepEqual(await run('g10', c, { ping }), { ok: false, reason: 'breaker' });
+  assert.equal(ping.calls.length, 1);
+  const d = tmp();
+  appendRunEnd(d, { run: 'a', state: 'ready', costUsd: 4.99 });
+  assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
+  releaseLock(d);
+  appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 0.02 });
+  assert.deepEqual(await run('g10', d), { ok: false, reason: 'budget' });
+  assert.deepEqual(await run('g10', d, { env: { ...env, BANK_CURATE_DAILY_CENTS: '1000' } }), { ok: true, project: 'g10' });
+  releaseLock(d);
 });
