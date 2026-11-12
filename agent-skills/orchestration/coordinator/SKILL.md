@@ -56,6 +56,10 @@ Commands and rules: `references/session-port.md`.
 - A worker may use its own subagents; a subagent never spawns one (the `no-nested-subagent` guard blocks it).
 - Run units that do not conflict at once; several workers are fine (spec section 9).
 
+## Recover
+
+On restart, or when a worker is silent: `references/recovery.md` (spec section 10). Reconcile before any retry; never reset dirty edits.
+
 ## Stop a task
 
 - `worker-stop` its dispatch; keep its target reserved until the fence is confirmed (`worker-show` says `settled`); then `release`.

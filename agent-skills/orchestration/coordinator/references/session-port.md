@@ -43,3 +43,10 @@ After a restart, or when the dispatch id is lost, find it from the runtime; no i
 - A `worker_done` is a pointer: verify the deliverable on disk or in git before closing the task.
 - `release` each settled dispatch.
 - A headless `orca serve` takes `--bind 127.0.0.1`; its default binds every interface.
+
+## Without Orca.app
+
+Verified on a headless `orca serve` (probes 7 and 8 in `docs/proposals/2026-11-11-multi-task-coordinator.md`):
+- Verbs: `worker-start`, `check --wait`, `worker-read`, `send`, `worker-stop`, `worker-release`, `run-create`.
+- Setup: `--bind 127.0.0.1`, `orca repo add --path <checkout>`, a terminal handle (`orca terminal create --worktree branch:<branch>`) for the caller, and `--pairing-code <code>` on every client call.
+- Not verified: `ask`/`reply`, `--retry-request`, a host with no Orca.app installed, push-wake of an idle coordinator, a non-Orca caller without a terminal handle (refused with `no_active_sender_terminal`).
