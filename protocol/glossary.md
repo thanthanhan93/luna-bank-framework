@@ -93,8 +93,8 @@ A `Facts:` line in a log, with its source.
 Derived from the link, PR and worktree. A landing PR is a PR whose head is the linked branch and whose base is the repo's default branch; the link has landed when a landing PR merged after the link time and no landing PR is open. The first match in this order:
 1. **done:** the item file is in `backlog/done/`.
 2. **in review:** a link exists and a landing PR is open.
-3. **in worktree:** a link exists and the recorded checkout has a worktree on the branch; carries the age of its last commit.
-4. **idle:** a link exists and none of the above; reason: closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing.
+3. **in worktree:** a link exists and the recorded checkout has a worktree on the branch.
+4. **idle:** a link exists and none of the above.
 5. **open:** no link.
 
 Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `), `gh as of <age>` (this link's last `gh` read failed).
