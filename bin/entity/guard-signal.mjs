@@ -6,12 +6,13 @@ import { today } from '../infra/time.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { isProjectName } from './project.mjs';
 import { WORK_DIR } from './layers.mjs';
+import { cacheRoot, ensureCache } from './cache.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
-export const signalDir = (bank, project) => join(bank, WORK_DIR, typeof project === 'string' && isProjectName(project) ? project : 'global', 'guards');
+export const signalDir = (bank, project) => join(cacheRoot(bank), 'guards', typeof project === 'string' && isProjectName(project) ? project : 'global');
 
 const clip = s => { const c = String(s).slice(0, DETAIL_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
 
@@ -34,6 +35,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   const dir = signalDir(bank, project);
   const file = join(dir, `${today(now)}-${sidSafe(sid).slice(0, 8) || 'nosid'}.jsonl`);
   try {
+    ensureCache(bank, { swallow: true });
     mkdirSync(dir, { recursive: true });
     appendFileSync(file, JSON.stringify({ ts: now.toISOString(), ...r }) + '\n');
     return true;
@@ -42,9 +44,8 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 
 export function readSignals(bank = BANK) {
   const out = [];
-  for (const p of dirs(join(bank, WORK_DIR)).sort()) {
-    const dir = join(bank, WORK_DIR, p, 'guards');
-    let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { continue; }
+  const scan = dir => {
+    let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
       let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
       for (const line of text.split('\n')) {
@@ -55,6 +56,8 @@ export function readSignals(bank = BANK) {
         } catch {}
       }
     }
-  }
+  };
+  for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p));
+  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'));
   return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
 }

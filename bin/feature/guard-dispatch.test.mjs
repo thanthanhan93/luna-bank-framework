@@ -159,7 +159,7 @@ T('dispatch: readGuards throwing records dispatcher and fails open', async () =>
 
 T('dispatch: an unwritable signal store does not change the reply', async () => {
   const bank = mkbank();
-  writeFileSync(join(bank, 'work'), 'a file, not a folder');
+  writeFileSync(join(bank, '.cache'), 'a file, not a folder');
   addGuard(bank, 'no-rm', BLOCK);
   const r = await go(bank);
   assert.ok(denied(r.reply));
@@ -180,7 +180,7 @@ T('dispatch: an unresolved project is recorded as dispatcher no-project and rout
   const np = () => readSignals(bank).filter(r => r.guard === '-' && r.kind === 'dispatcher' && r.detail === 'no-project');
   assert.equal(np().length, 1);
   assert.deepEqual({ guard: readSignals(bank)[0].guard, detail: readSignals(bank)[0].detail }, { guard: '-', detail: 'no-project' });
-  assert.ok(existsSync(join(bank, 'work', 'global', 'guards')));
+  assert.ok(existsSync(join(bank, '.cache', 'guards', 'global')));
   await go(bank);
   assert.equal(np().length, 2);
 });

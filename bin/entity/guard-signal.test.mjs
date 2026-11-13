@@ -13,10 +13,10 @@ const lines = file => readFileSync(file, 'utf8').split('\n').filter(Boolean);
 const put = (bank, project, name, text) => { const d = signalDir(bank, project); mkdirSync(d, { recursive: true }); writeFileSync(join(d, name), text); };
 const REC = { guard: 'g-one', version: '0a1b2c3d', kind: 'fire', effect: 'block' };
 
-test('appendSignal: writes {ts, ...rec} to work/<project>/guards/<date>-<sid8>.jsonl and returns true', () => {
+test('appendSignal: writes {ts, ...rec} to .cache/guards/<project>/<date>-<sid8>.jsonl and returns true', () => {
   const bank = tmp();
   assert.equal(appendSignal(REC, { bank, project: 'p', sid: 'sess1234-abcdef', now: NOW }), true);
-  const file = join(bank, 'work', 'p', 'guards', today(NOW) + '-sess1234.jsonl');
+  const file = join(bank, '.cache', 'guards', 'p', today(NOW) + '-sess1234.jsonl');
   const l = lines(file);
   assert.equal(l.length, 1);
   assert.deepEqual(JSON.parse(l[0]), { ts: NOW.toISOString(), guard: 'g-one', version: '0a1b2c3d', kind: 'fire', effect: 'block' });
@@ -35,11 +35,12 @@ test('appendSignal: two calls append in order and never rewrite', () => {
   assert.equal(JSON.parse(l[1]).guard, 'g-two');
 });
 
-test('appendSignal: no project or an invalid project writes under work/global/guards', () => {
+test('appendSignal: no project or an invalid project writes under .cache/guards/global', () => {
   const bank = tmp();
   for (const project of [undefined, '', '../x', 'a/b', 'é']) assert.equal(appendSignal(REC, { bank, project, sid: 's', now: NOW }), true, String(project));
-  assert.deepEqual(readdirSync(join(bank, 'work')), ['global']);
-  assert.equal(lines(join(bank, 'work', 'global', 'guards', today(NOW) + '-s.jsonl')).length, 5);
+  assert.deepEqual(readdirSync(join(bank, '.cache', 'guards')), ['global']);
+  assert.equal(lines(join(bank, '.cache', 'guards', 'global', today(NOW) + '-s.jsonl')).length, 5);
+  assert.equal(existsSync(join(bank, '.cache', '.gitignore')), true);
 });
 
 test('appendSignal: sid is sanitised and cut to 8', () => {
@@ -51,9 +52,9 @@ test('appendSignal: sid is sanitised and cut to 8', () => {
   }
 });
 
-test('appendSignal: creates missing work/<project>/guards, but not a missing bank', () => {
+test('appendSignal: creates missing .cache/guards/<project>, but not a missing bank', () => {
   const bank = tmp();
-  assert.equal(existsSync(join(bank, 'work')), false);
+  assert.equal(existsSync(join(bank, '.cache')), false);
   assert.equal(appendSignal(REC, { bank, project: 'p', sid: 's', now: NOW }), true);
   assert.equal(existsSync(signalDir(bank, 'p')), true);
   const gone = join(tmp(), 'no-such-bank');
@@ -99,7 +100,7 @@ test('appendSignal: refuses an empty or invalid record and writes nothing', () =
   const bank = tmp();
   for (const rec of [undefined, null, {}, { guard: '' }, { guard: 'g' }, { guard: 'g', kind: 'bogus' }, { guard: 'g', kind: 'run', result: 'weird' }, { guard: 'g', kind: 'pending' }, { guard: 'g', kind: 'delivered' }, { guard: 'g', kind: 'cap' }])
     assert.equal(appendSignal(rec, { bank, project: 'p', sid: 's', now: NOW }), false, JSON.stringify(rec));
-  assert.equal(existsSync(join(bank, 'work')), false);
+  assert.equal(existsSync(join(bank, '.cache')), false);
 });
 
 test('appendSignal: accepts every SIGNAL_KINDS entry', () => {
@@ -115,8 +116,8 @@ test('appendSignal: never throws when the path is unusable', () => {
   writeFileSync(file, 'x');
   assert.equal(appendSignal(REC, { bank: file, project: 'p', sid: 's', now: NOW }), false);
   const bank = join(t, 'bank');
-  mkdirSync(join(bank, 'work', 'p'), { recursive: true });
-  writeFileSync(join(bank, 'work', 'p', 'guards'), 'x');
+  mkdirSync(join(bank, '.cache', 'guards'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'guards', 'p'), 'x');
   assert.equal(appendSignal(REC, { bank, project: 'p', sid: 's', now: NOW }), false);
 });
 
@@ -184,4 +185,19 @@ test('readSignals: ignores non-jsonl files and a directory named like a log', ()
   mkdirSync(join(bank, 'work', 'r'), { recursive: true });
   writeFileSync(join(bank, 'work', 'r', 'guards'), 'x');
   assert.deepEqual(readSignals(bank), [a]);
+});
+
+test('readSignals reads across both .cache/guards and legacy work/<p>/guards in ts order', () => {
+  const bank = tmp();
+  const r = (ts, guard) => JSON.stringify({ ts, guard, version: 'v', kind: 'run' }) + '\n';
+  mkdirSync(join(bank, '.cache', 'guards', 'p'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'guards', 'p', '2026-11-02-a.jsonl'), r('2026-11-02T10:00:00.000Z', 'cache-p'));
+  mkdirSync(join(bank, '.cache', 'guards', 'global'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'guards', 'global', '2026-11-02-b.jsonl'), r('2026-11-02T08:00:00.000Z', 'cache-global'));
+  mkdirSync(join(bank, 'work', 'old', 'guards'), { recursive: true });
+  writeFileSync(join(bank, 'work', 'old', 'guards', '2026-11-01-c.jsonl'), r('2026-11-01T07:00:00.000Z', 'legacy-old'));
+  mkdirSync(join(bank, 'work', 'global', 'guards'), { recursive: true });
+  writeFileSync(join(bank, 'work', 'global', 'guards', '2026-11-02-d.jsonl'), r('2026-11-02T09:00:00.000Z', 'legacy-global'));
+
+  assert.deepEqual(readSignals(bank).map(x => x.guard), ['legacy-old', 'cache-global', 'legacy-global', 'cache-p']);
 });
