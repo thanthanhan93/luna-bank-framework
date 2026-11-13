@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { styleText } from 'node:util';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
@@ -16,7 +17,81 @@ import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
-const say = (st, p, t = '') => console.log(`${st} ${p}${t ? ' -> ' + t : ''}`);
+
+function getRealBank() {
+  try { if (existsSync(BANK)) return realpathSync(BANK); } catch {}
+  return '';
+}
+
+function replacePrefix(pathStr, prefix, replacement) {
+  if (!pathStr || !prefix) return pathStr;
+  if (pathStr === prefix) return replacement;
+  const sep = pathStr.includes('\\') ? '\\' : '/';
+  const prefixWithSep = prefix.endsWith(sep) ? prefix : prefix + sep;
+  if (pathStr.startsWith(prefixWithSep)) {
+    return replacement + sep + pathStr.slice(prefixWithSep.length);
+  }
+  return pathStr;
+}
+
+function shortPath(p) {
+  if (!p || typeof p !== 'string') return p;
+  const realBank = getRealBank();
+  if (realBank) {
+    const s = replacePrefix(p, realBank, '<bank>');
+    if (s !== p) return s;
+  }
+  if (BANK) {
+    const s = replacePrefix(p, BANK, '<bank>');
+    if (s !== p) return s;
+  }
+  if (ROOT) {
+    const s = replacePrefix(p, ROOT, '<repo>');
+    if (s !== p) return s;
+  }
+  if (HOME) {
+    const s = replacePrefix(p, HOME, '~');
+    if (s !== p) return s;
+  }
+  return p;
+}
+
+const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR && process.env.NODE_DISABLE_COLORS !== '1');
+const color = (fmt, txt) => (useColor ? styleText(fmt, txt) : txt);
+
+const STATUS_COLORS = {
+  ok: 'green',
+  updated: 'green',
+  created: 'cyan',
+  installed: 'cyan',
+  relinked: 'yellow',
+  preserved: 'yellow',
+  'would create': 'yellow',
+  'would relink': 'yellow',
+  'would run': 'yellow',
+  'would install': 'yellow',
+  conflict: 'red',
+  failed: 'red',
+};
+
+const colorStatus = st => {
+  const c = STATUS_COLORS[st];
+  return c ? color(c, st) : st;
+};
+
+let firstSection = true;
+const section = title => {
+  if (!firstSection) console.log();
+  firstSection = false;
+  console.log(color(['bold', 'cyan'], `[${title}]`));
+};
+
+const say = (st, p, t = '') => {
+  const badge = colorStatus(st);
+  const shortP = shortPath(p);
+  const shortTarget = t ? ' -> ' + shortPath(t) : '';
+  console.log(`${badge} ${shortP}${shortTarget}`);
+};
 
 // Dangling symlink whose target lies under the framework skills dir: a link of an older layout, safe to replace.
 function staleFrameworkLink(path, st) {
@@ -46,6 +121,7 @@ function link(path, target, isDir = false) {
 }
 
 // 1 bank skeleton
+section('Core & Bank');
 if (existsSync(BANK)) say('ok', BANK);
 else if (DRY) say('would create', BANK);
 else {
@@ -61,9 +137,10 @@ link(join(HOME, '.local', 'bin', 'bank'), join(ROOT, 'bin', 'bank.mjs'));
 const lb = join(HOME, '.local', 'bin');
 if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 // 4 skills, curate agents; 5 rules
+section('Claude Code');
 const skills = new Map();
 for (const [n, d] of frameworkSkills()) {
-  if (skills.has(n)) { conflicts++; say('conflict', n, `${skills.get(n)} and ${d}: two framework skills share a name`); } else skills.set(n, d);
+  if (skills.has(n)) { conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
 }
 if (conflicts) process.exit(1);
 for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
@@ -87,6 +164,7 @@ else runClaude(cmds);
 // 7 opencode
 const oc = join(HOME, '.config', 'opencode');
 if (existsSync(oc)) {
+  section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
   for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
@@ -96,17 +174,26 @@ if (existsSync(oc)) {
   link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
-if (existsSync(join(HOME, '.pi'))) link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
+if (existsSync(join(HOME, '.pi'))) {
+  section('Pi');
+  link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
+}
 // 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
 const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
-if (gp) for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+if (gp) {
+  section('Git Hooks');
+  for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+}
 
 // 10 dependency skills
 let depFailed = false;
 const depEnv = process.env.BANK_DEPENDENCY_FETCH;
+if (DRY || depEnv !== 'off') {
+  section('Dependencies');
+}
 if (DRY) {
   for (const dep of DEPENDENCY_SKILLS) {
-    console.log(`would install dependency skill ${dep.name}`);
+    console.log(`${colorStatus('would install')} dependency skill ${dep.name}`);
   }
 } else if (depEnv !== 'off') {
   const fetchOpts = {
@@ -121,11 +208,12 @@ if (DRY) {
   const warnings = [...depRes.warnings], errors = [...depRes.errors];
   for (const r of depRes.results) {
     const detail = r.status === 'preserved' ? `; warning: ${warnings.shift()}` : r.status === 'failed' ? `; ${errors.shift()}` : '';
-    console.log(`dependency skill ${r.name}: ${r.status}, overwritten: ${r.overwritten}, source: ${r.source}${detail}`);
+    console.log(`dependency skill ${r.name}: ${colorStatus(r.status)}, overwritten: ${r.overwritten}, source: ${r.source}${detail}`);
   }
   depFailed = !depRes.ok;
 }
 
 // 11 check
+if (existsSync(BANK)) console.log();
 const bad = existsSync(BANK) ? check() : 0;
 process.exit(conflicts || bad || depFailed ? 1 : 0);

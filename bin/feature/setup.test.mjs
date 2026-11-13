@@ -191,7 +191,11 @@ test('every leaf skill linked by name, no group folder linked, rerun creates not
 test('stale links of the old flat layout are relinked, exit 0', () => {
   const { home, env } = setupEnv(), l = oldLinks(home);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const [p] of l) { assert.match(r.stdout, new RegExp(`^relinked ${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} -> `, 'm')); assert.ok(existsSync(p), p); }
+  for (const [p] of l) {
+    const sp = p.startsWith(home) ? p.replace(home, '~') : p;
+    assert.match(r.stdout, new RegExp(`^relinked ${sp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} -> `, 'm'));
+    assert.ok(existsSync(p), p);
+  }
 });
 
 test('dangling link outside agent-skills and live link elsewhere stay conflict, exit 1', () => {
@@ -252,4 +256,24 @@ test('bank setup missing dependency version on fetch error continues setup but e
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Failed to install dependency skill/i);
   assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink()); // other setup steps continued
+});
+
+test('setup output includes section groups and shorthand path tokens', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  mkdirSync(join(home, '.pi'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const r = run(env, 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\[Core & Bank\]/);
+  assert.match(r.stdout, /\[Claude Code\]/);
+  assert.match(r.stdout, /\[OpenCode\]/);
+  assert.match(r.stdout, /\[Pi\]/);
+  assert.match(r.stdout, /\[Git Hooks\]/);
+  assert.match(r.stdout, /\[Dependencies\]/);
+  assert.match(r.stdout, /would create <bank>/);
+  assert.match(r.stdout, /~\/\.config\/luna-bank\/framework -> <repo>/);
+  assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
+  assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
+  assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
 });
