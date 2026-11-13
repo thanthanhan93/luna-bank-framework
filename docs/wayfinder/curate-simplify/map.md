@@ -24,7 +24,7 @@ Implementation belongs outside this map.
 - [01](01-log-item-eligibility.md): no item governs a log; every log and stub waits 4 hours, then curate archives it read-only.
 - [02](02-independent-stub-selection.md): no log-stub pairing; each file is its own unit; the `liveTr` hold goes.
 - [03](03-staged-target-conflicts.md): one ready run at a time; a changed target drops that outcome and its source files stay in `log/`.
-- [04](04-check-ownership.md): files freeze in `log/curating/` during a run; repair, verify, one retry per role, verify; commit archives a file once every outcome of it has a result in `apply.json`.
+- [04](04-check-ownership.md): files remain in `log/` during a run; repair, verify, one retry per role, verify; commit archives a file once every outcome of it has a result in `apply.json`.
 
 ## Design handoff
 

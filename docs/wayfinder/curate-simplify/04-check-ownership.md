@@ -13,16 +13,15 @@ Do not assume checks for claim provenance and false receipts are redundant with 
 
 ## Resolution (closed 2026-11-13)
 
-Each check has one owner; a file is frozen while curated, so no stage re-checks the source logs.
+Each check has one owner; source files stay in `log/` during a run, and changes made during the run may be missed.
 
 ### Lifecycle of a source file
 - Waiting: a log or stub sits in `log/` until 4 hours after its own last write (ticket 01).
-- Curating: when prep starts a run it moves the run's files to `log/curating/<run-id>/` in the bank; no writer edits a file there, so a continued session writes a new file in `log/`.
-- Privacy & mid-run sync: `work/*/log/curating/` is gitignored in the bank (`$MEMORY_BANK/.gitignore`), so mid-run syncs from other sessions never commit or leak in-flight frozen logs.
-- Crash recovery: at gate, any `log/curating/<run-id>/` folder whose run is neither running nor ready (or older than `RUN_STALE_MS` = 2h) is swept by gate, moving files back to `log/`. (Simpler option noted for implementation: logs remain in `log/` during the run without a separate curating folder; any edits during the curate window are accepted as missed, and commit moves directly from `log/` to `log/archive/`).
-- Collision safety: returning files to `log/` or moving to `log/archive/` uses a suffix on clash (e.g. `<slug>-1.md`), never overwriting an active session's newly written file.
-- Commit: each file moves to `log/archive/` (read-only) or back to `log/` per the archive proof below.
-- Readers (`bank recent`, file history) read `log/`, `log/curating/` and `log/archive/`.
+- Curating: selected files remain in `log/` during the run; updates made during the run may be missed.
+- Commit: each file moves directly from `log/` to `log/archive/` (read-only) or remains in `log/` per the archive proof below.
+- Collision safety: moving a file uses a suffix on a name clash (e.g. `<slug>-1.md`), never overwriting an existing file.
+- Readers (`bank recent`, file history) read `log/` and `log/archive/`.
+- Temporary directory: if implementation uses `log/curating/`, gitignore `work/*/log/curating/` so another session's sync cannot commit in-flight files.
 
 ### Role output: repair, verify, one retry
 1. Repair (code, no model): fixes only pure mechanical syntax that needs zero semantic judgement - trailing text after the JSON value or a code fence in role output, a note missing `created:` (run date via `today()`), and orphan staged notes.
@@ -40,7 +39,7 @@ Each check has one owner; a file is frozen while curated, so no stage re-checks 
 ### Removed or downgraded
 - Summary over 80 chars no longer fails verify (`verify.mjs:156`, `bin/feature/curate/schema.mjs:69-70`); clean-rules shortens later.
 - False receipt (`verify.mjs:135,164`) and staged file missing become warnings in the run's `summary.txt` for a later audit, not failures.
-- `unitProblems` at verify, apply and commit (`bin/feature/curate/reports.mjs:119-132`, `verify.mjs:117`, `apply.mjs:31-37`, `commit.mjs:106-110`), the prep hash in `units.json` and `bin/feature/curate/stale.mjs`: frozen files cannot change.
+- `unitProblems` at verify, apply and commit (`bin/feature/curate/reports.mjs:119-132`, `verify.mjs:117`, `apply.mjs:31-37`, `commit.mjs:106-110`), the prep hash in `units.json` and `bin/feature/curate/stale.mjs`: updates during a run may be missed.
 - The whole-role retry after verify and `blame` (`bin/feature/curate/driver.mjs:30-34,180-200`), the separate output-format retry `runOne` (`driver.mjs:159-166`) and `receiptMissing` (`driver.mjs:209-216`): replaced by the single retry above.
 - Verify checks already made dead by repair (`verify.mjs:169-176,198-200`).
 - From tickets 01-03: the `isCuratedText` and `held` prep filters, `liveTr`, `READY_CAP` (now any ready run blocks), `keepSrc`, the stub branch in `schema.mjs:33-34`.
@@ -57,4 +56,4 @@ Daily spend cap and infra breaker at the gate (`bin/feature/curate/bg.mjs:44-45`
 Evidence (bank `.cache/curate/*/roles.jsonl`, 28 runs, 2026-11-13): verify failed first in 6 runs and the whole-role retry rescued 1 (`20261110-114328`); errors were summary length (8 lines), claim missing (9) and orphan note (7) - the last two follow from an invalid entry because verify counts only valid ones (`verify.mjs:91-105`) - plus one malformed manifest, one false receipt, two duplicate draft targets and one edited unit file. A duplicate target in `20261113-055127`, after repair landed in `1d6e9120`, suggests a repair bug to check at implementation.
 Source: user 2026-11-13 "nên chuyển log về tmp để đảm bảo ko ai sửa lúc curate, nên later update là nằm ở file mới, khi duyệt thì chuyển qua archieve"; "summary 80 chỉ là tương đối có thể rút trong khi rule-clean sau, ko dùng code cắt chữ"; "tạm bỏ qua case vậy nhưng lưu lại để mai mốt audit phát hiện"; "format repair code đc ko > verify > 1 retry > verify > vẫn fail là fail"; "đúng. nó xảy ra trong session cùng user duyet pk".
 Independent evaluation: two thinkers (opus, sonnet) both picked no model retry after verify plus code repair; they differed on keeping `blame` for the failure status (opus) or deleting it (sonnet). The user chose one retry after code repair, which needs no `blame`.
-Rejected: keep the log-change check at three stages, or at commit only (frozen files make it moot); drop retry entirely (a model-fixable shape error would restart the whole run); retry editing only the named entries (new merge logic); re-read bank targets before archiving (repeats what apply's copy already proves).
+Rejected: keep the log-change check at three stages, or at commit only (the user accepts missed updates during the run); drop retry entirely (a model-fixable shape error would restart the whole run); retry editing only the named entries (new merge logic); re-read bank targets before archiving (repeats what apply's copy already proves).
