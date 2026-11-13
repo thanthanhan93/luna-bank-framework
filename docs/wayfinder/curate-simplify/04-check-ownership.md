@@ -17,15 +17,18 @@ Each check has one owner; a file is frozen while curated, so no stage re-checks 
 
 ### Lifecycle of a source file
 - Waiting: a log or stub sits in `log/` until 4 hours after its own last write (ticket 01).
-- Curating: when prep starts a run it moves the run's files to `log/curating/` in the bank; no writer edits a file there, so a continued session writes a new file in `log/`.
-- Failed or abandoned run: its files move back to `log/`; a same-session file written meanwhile is a separate unit.
-- Commit: each file moves to `log/archive/` (read-only) or back to `log/` per the archive proof below; a name clash in `archive/` gets a suffix, never an overwrite.
+- Curating: when prep starts a run it moves the run's files to `log/curating/<run-id>/` in the bank; no writer edits a file there, so a continued session writes a new file in `log/`.
+- Privacy & mid-run sync: `work/*/log/curating/` is gitignored in the bank (`$MEMORY_BANK/.gitignore`), so mid-run syncs from other sessions never commit or leak in-flight frozen logs.
+- Crash recovery: at gate, any `log/curating/<run-id>/` folder whose run is neither running nor ready (or older than `RUN_STALE_MS` = 2h) is swept by gate, moving files back to `log/`. (Simpler option noted for implementation: logs remain in `log/` during the run without a separate curating folder; any edits during the curate window are accepted as missed, and commit moves directly from `log/` to `log/archive/`).
+- Collision safety: returning files to `log/` or moving to `log/archive/` uses a suffix on clash (e.g. `<slug>-1.md`), never overwriting an active session's newly written file.
+- Commit: each file moves to `log/archive/` (read-only) or back to `log/` per the archive proof below.
 - Readers (`bank recent`, file history) read `log/`, `log/curating/` and `log/archive/`.
 
 ### Role output: repair, verify, one retry
-1. Repair (code, no model): fixes what needs no content judgement - trailing text after the JSON value or a code fence in a role output, a note missing `created:` (run date via `today()`), orphan or skip-entry staged notes and repeated draft targets as today (`bin/feature/curate/repair.mjs:9-39`).
+1. Repair (code, no model): fixes only pure mechanical syntax that needs zero semantic judgement - trailing text after the JSON value or a code fence in role output, a note missing `created:` (run date via `today()`), and orphan staged notes.
+   (Note: `mergeDraftTargets` is removed from repair; duplicate draft targets are rejected by verify and fixed by the drafter's retry).
 2. Verify per role: writer part and drafter part are checked separately, so the failing role is known without a regex.
-3. One retry: each role with errors re-runs once with its error lines appended.
+3. One retry: each role with errors re-runs once with its error lines appended. Duplicate draft targets are cleanly resolved by the drafter on this single retry.
 4. Repair and verify again; still failing fails the run, and background curate starts a fresh run later.
 - A role that wrote no output or a stale one (`bin/feature/curate/runner.mjs:134-141`) goes straight to its one retry.
 
