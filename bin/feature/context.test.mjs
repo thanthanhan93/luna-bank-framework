@@ -904,9 +904,9 @@ const curateFx = (proj = 'cn') => {
 };
 const AGO3D = () => Date.now() - 3 * DAY - 36e5;
 
-test('works notice: ready run shows id and age in days', () => {
+test('works notice: ready run shows id and age in days and paused clause', () => {
   const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
-  assert.match(f.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review/);
+  assert.match(f.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused/);
 });
 test('works notice: failed run shows step and age', () => {
   const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
@@ -934,33 +934,31 @@ test('works notice: another project\'s failed run or skip shows with its project
 });
 test('works notice: a ready run of another project or a manual run shows with its project', () => {
   const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
-  assert.match(f.works(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  assert.match(f.works(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
   const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
-  assert.match(g.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review$/m);
+  assert.match(g.works(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused$/m);
 });
 test('works notice: non-git cwd shows the global ready notice with its project; no run shows nothing', () => {
   const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
   const r = run(f.bank, tmp(), 'context', 'works');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /curate run 20261105-100000-zz ready \(3d\) - run \/curate review \(project zz\)/);
+  assert.match(r.stdout, /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
   const e = run(curateFx().bank, tmp(), 'context', 'works');
   assert.equal(e.status, 0); assert.equal(e.stdout, '');
 });
-test('works notice: 2 ready runs show one count line with the projects; READY_CAP (5) add the paused clause; 1 stays the single line', () => {
+test('works notice: 2+ ready runs show one count line with the projects and paused clause; 1 has single line', () => {
   const f = curateFx('cn'); f.status('20261105-100000-aa', { state: 'ready', at: AGO3D(), project: 'my-a' });
-  assert.match(f.works(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review \(project my-a\)/);
+  assert.match(f.works(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review - background curate paused \(project my-a\)/);
   f.status('20261106-100000-bb', { state: 'ready', at: AGO3D(), project: 'b' });
   const two = f.works();
-  assert.match(two, /^2 curate runs ready \(projects my-a, b\) - run \/curate review$/m);
-  assert.doesNotMatch(two, /paused/);
+  assert.match(two, /^2 curate runs ready \(projects my-a, b\) - run \/curate review - background curate paused$/m);
   f.status('20261107-100000-cc', { state: 'ready', at: AGO3D(), project: 'cn' });
   f.status('20261107-110000-dd', { state: 'ready', at: AGO3D(), project: 'dn' });
-  assert.doesNotMatch(f.works(), /paused/);
   f.status('20261107-120000-ee', { state: 'ready', at: AGO3D(), project: 'en' });
   assert.match(f.works(), /^5 curate runs ready \(projects my-a, b, cn, dn, en\) - run \/curate review - background curate paused$/m);
   const g = run(f.bank, tmp(), 'context', 'works');
   assert.equal(g.status, 0);
-  assert.match(g.stdout, /^5 curate runs ready \(projects my-a, b, cn, dn, en\)/m);
+  assert.match(g.stdout, /^5 curate runs ready \(projects my-a, b, cn, dn, en\) - run \/curate review - background curate paused$/m);
 });
 test('works notice: skip older than 24 h shows nothing', () => {
   const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);

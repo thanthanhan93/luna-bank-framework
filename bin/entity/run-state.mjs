@@ -10,7 +10,6 @@ import { RUNS_LOG_FILE } from './cache.mjs';
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
 export const RUN_STALE_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 export const ERROR_MAX = 300;
-export const READY_CAP = 5; // ready runs, all projects together, that may wait for review: at the cap background curate pauses; a project can hold several ready runs, so 3 (sized for 3 qualifying projects) was too tight
 // One boundary for every `at`-based window: strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
 
@@ -68,10 +67,10 @@ export function readyRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
-// Tail of the ready-runs notice line: the review call to action, plus the paused clause once `count` ready runs reach READY_CAP.
-export const readyNoticeTail = count => ` - run /curate review${count >= READY_CAP ? ' - background curate paused' : ''}`;
+// Tail of every ready-run notice line: any ready run pauses background curate (gate() refuses `unreviewed`).
+export const READY_NOTICE_TAIL = ' - run /curate review - background curate paused';
 
-// Notice run, first match wins: (1) the session project's newest non-manual run when ready or failed within FAILED_COOLDOWN_MS; (2) the newest ready run of any project (manual included: it counts toward READY_CAP); (3) the newest failed run of any project inside FAILED_COOLDOWN_MS, where a project's failure counts only while it is that project's newest non-manual run (a newer reviewed or running run hides older ones). The returned status carries the effective state (a stale running run reads as failed) and its project.
+// Notice run, first match wins: (1) the session project's newest non-manual run when ready or failed within FAILED_COOLDOWN_MS; (2) the newest ready run of any project (manual included: it pauses background curate too); (3) the newest failed run of any project inside FAILED_COOLDOWN_MS, where a project's failure counts only while it is that project's newest non-manual run (a newer reviewed or running run hides older ones). The returned status carries the effective state (a stale running run reads as failed) and its project.
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
   let own = null, ready = null, failed = null;

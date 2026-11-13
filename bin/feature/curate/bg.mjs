@@ -9,7 +9,7 @@ import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogDates } from '../../entity/log-list.mjs';
-import { STATES, READY_CAP, openRuns, readyRuns, recentFailure, pruneRuns, spentWithin, infraBreaker } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, spentWithin, infraBreaker } from '../../entity/run-state.mjs';
 
 
 export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router', 'budget', 'breaker']; // reasons the user must see
@@ -20,7 +20,7 @@ const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(cfg('timeouts.router_ping_ms')) }); return true; } catch { return false; }
 };
 
-// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run do not count, so a project with a ready run qualifies again once CURATE_AT settled logs lie outside every open run of it. Returns {project} or the refusal.
+// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run do not count. Returns {project} or the refusal.
 function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   let cooling = null, best = null;
@@ -35,7 +35,7 @@ function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, READY_CAP ready runs, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, breaker, budget, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
@@ -44,7 +44,7 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   if (infraBreaker(cacheDir)) return { ok: false, reason: 'breaker' };
   if (spentWithin(cacheDir, DAY_MS, now) >= cfg('windows.curate_daily_cents', env) / 100) return { ok: false, reason: 'budget' };
   const ready = readyRuns(cacheDir, now);
-  if (ready.length >= READY_CAP) return { ok: false, reason: 'unreviewed', ready: ready.length };
+  if (ready.length > 0) return { ok: false, reason: 'unreviewed', ready: ready.length };
   const picked = pick(project, cacheDir, now, open);
   if (picked.reason) return { ok: false, ...picked };
   let up = false;
@@ -60,7 +60,7 @@ function noteSkip(cacheDir, project, reason) {
   if (GATE_SKIP_NOTICE.includes(reason)) { try { writeJson(join(cacheDir, BG_SKIP_FILE), { project: project ?? null, reason, at: Date.now() }); } catch {} }
 }
 
-// The detached child's loop: run the driver for `project` (it releases the lock when done); when it left a new ready run, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. `once` (explicit --project) stops after the first run. Stops when nothing qualifies, the cap is reached, or a run fails or makes no ready run; a machine-wide refusal leaves the skip notice. Returns the last driver exit code.
+// The detached child's loop: run the driver for `project` (it releases the lock when done); when it left a new ready run, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. `once` (explicit --project) stops after the first run. Stops when nothing qualifies, a ready run waits for review (the gate refuses `unreviewed`), or a run fails or makes no ready run; a machine-wide refusal leaves the skip notice. Returns the last driver exit code.
 export async function runChain({ project, cacheDir, run, gateImpl = gate, once = false }) {
   for (;;) {
     const before = new Set(readyRuns(cacheDir).map(r => r.run));
