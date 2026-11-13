@@ -207,6 +207,18 @@ test('batchTranscripts: transcript paths of batch units', () => {
   mkdirSync(join(bank, 'work', 'p', 'log'), { recursive: true });
   writeFileSync(join(bank, 'work', 'p', 'log', 'a.md'), 'transcript: /abs/a.jsonl\n');
   writeFileSync(join(bank, 'work', 'p', 'log', 'b.md'), 'transcript: ?\n');
-  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: 2, units: [{ stub: 'a.md' }, { stub: 'b.md' }, { stub: 'zz.md' }] }));
+  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: 2, batches: [[0, 1], [2]], units: [{ stub: 'a.md' }, { stub: 'b.md' }, { stub: 'zz.md' }] }));
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl']);
+});
+
+test('batchTranscripts: budget-split batches use their recorded unit indexes', () => {
+  const bank = tmp(), runDir = tmp(), logs = join(bank, 'work', 'p', 'log');
+  mkdirSync(logs, { recursive: true });
+  const units = ['a', 'b', 'c'].map(name => {
+    writeFileSync(join(logs, `${name}.md`), `transcript: /abs/${name}.jsonl\n`);
+    return { stub: `${name}.md` };
+  });
+  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: null, batches: [[0, 1], [2]], units }));
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl', '/abs/b.jsonl']);
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/abs/c.jsonl']);
 });

@@ -42,7 +42,8 @@ export function batchTranscripts({ runDir, bank, project, k }) {
   const out = [];
   try {
     const R = readJson(unitsFile(runDir));
-    for (const u of R.units.slice((k - 1) * R.batch, k * R.batch)) {
+    for (const i of R.batches[k - 1]) {
+      const u = R.units[i];
       if (!u.stub) continue;
       const f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8')).path;
       if (f.startsWith('/')) out.push(f);
