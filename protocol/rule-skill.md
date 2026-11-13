@@ -22,6 +22,17 @@ Skill only:
 - Steps in run order; a long body groups them under headings by phase (before / while / after).
 - Do not restate the trigger: the `description` carries it.
 
+## Description
+
+A skill's `description:` line routes: it carries the moment of use and nothing else. Good iff all hold:
+- Moment-first: the trigger opens the line ("Editing a CLAUDE.md", "The user asks about all open PRs"), never a topic noun phrase.
+- Cue-naming: when the moment has a cue — the user's own words, an error string, a literal token — the line names one.
+- Remedy-free: steps, commands, paths and reasons live in the body; a concrete value appears only as the cue itself.
+- Echo-free: the body never restates the line; the line may index the body's topics, never its steps or values; a one-line skill whose body only echoes moves its detail to the body.
+- Neighbour-separable: a case belonging to an adjacent skill fails this line's opening clause.
+- Bounded: one line, at most 250 characters; quote a line holding a colon.
+- Avoid: "how to", a topic label, restating what the `name` already says.
+
 ## File boundaries
 - One triggered behavior per file: one triggering situation, one observable outcome; every line serves it.
 - Merge files with the same trigger and outcome; split a line that triggers independently or serves another outcome: shared entities or vocabulary never justify merging.
