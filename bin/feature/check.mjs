@@ -234,7 +234,7 @@ const WARN_GROUPS = [
 ];
 function groupWarns(warn) {
   const by = new Map([...WARN_GROUPS.map(([n]) => [n, []]), ['Other', []]]);
-  for (const m of warn) by.get((WARN_GROUPS.find(([, re]) => re.test(m)) || ['Other'])[0]).push(m);
+  for (const m of warn) by.get(WARN_GROUPS.find(([, re]) => re.test(m))?.[0] ?? 'Other').push(m);
   return [...by].filter(([, ms]) => ms.length);
 }
 export function formatCheck({ bad, warn, sizes, shared }) {
