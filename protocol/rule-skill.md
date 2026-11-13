@@ -22,16 +22,6 @@ Skill only:
 - Steps in run order; a long body groups them under headings by phase (before / while / after).
 - Do not restate the trigger: the `description` carries it.
 
-## Description
-
-A skill's `description:` line (at most 250 characters) carries the moment of use only; the body carries the procedure.
-- The trigger opens the line, verb first ("Editing a CLAUDE.md", "Before merging a pipeline change", "The user asks for a Top-N list"), never a topic noun phrase.
-- An index sentence may follow: the outcome, or one boundary sentence when another skill's trigger is adjacent.
-- Never the remedy: steps, commands and reasons live in the body; naming them in the description duplicates the body and spends the budget that triggering needs.
-- The body never restates the description: a one-line skill whose body only echoes the description moves its detail to the body, or loses the echo.
-- A concrete value appears in the description only when it is itself the trigger cue (an error string, a literal token), not something the procedure prints.
-- Quote the line when it holds a colon: an unquoted `: ` parses as a nested mapping and the loader drops the skill.
-
 ## File boundaries
 - One triggered behavior per file: one triggering situation, one observable outcome; every line serves it.
 - Merge files with the same trigger and outcome; split a line that triggers independently or serves another outcome: shared entities or vocabulary never justify merging.
