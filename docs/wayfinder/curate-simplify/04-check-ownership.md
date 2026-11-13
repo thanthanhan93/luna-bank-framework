@@ -50,8 +50,13 @@ Each check has one owner; source files stay in `log/` during a run, and changes 
 - Apply (code, copies the reviewed staged file) and commit run back to back in the user's `/curate review` session (`agent-skills/user-invoked/curate/SKILL.md:46-60`); apply records results only and no longer edits `R.units`, so `dropUnits` goes.
 - Archive moves and bank writes land in one bank commit; a failed sync leaves the run uncommitted and `bank curate commit` re-runs.
 
-### Spending bounds kept
-Daily spend cap and infra breaker at the gate (`bin/feature/curate/bg.mjs:44-45`), one running run and the lock, one ready run (ticket 03), per-call budget and role timeouts (`bin/feature/curate/runner.mjs:16-18,58`), preflight, one retry per role per run.
+### Run bounds
+
+- Gate: retain the infra breaker, one running run and its lock, the single-ready-run rule in ticket 03, and preflight.
+Remove the daily spend cap.
+- Role calls: retain the per-call budget and one retry per role per run.
+Set the extractor timeout to 600 seconds and the writer and drafter timeouts to 900 seconds each, with environment overrides.
+- Source: user 2026-11-13 "bỏ daily spend cap, timeout tăng lên 600 900 cho các role"; "600 extract và 900 cho 2 roles còn lại".
 
 Evidence (bank `.cache/curate/*/roles.jsonl`, 28 runs, 2026-11-13): verify failed first in 6 runs and the whole-role retry rescued 1 (`20261110-114328`); errors were summary length (8 lines), claim missing (9) and orphan note (7) - the last two follow from an invalid entry because verify counts only valid ones (`verify.mjs:91-105`) - plus one malformed manifest, one false receipt, two duplicate draft targets and one edited unit file. A duplicate target in `20261113-055127`, after repair landed in `1d6e9120`, suggests a repair bug to check at implementation.
 Source: user 2026-11-13 "nên chuyển log về tmp để đảm bảo ko ai sửa lúc curate, nên later update là nằm ở file mới, khi duyệt thì chuyển qua archieve"; "summary 80 chỉ là tương đối có thể rút trong khi rule-clean sau, ko dùng code cắt chữ"; "tạm bỏ qua case vậy nhưng lưu lại để mai mốt audit phát hiện"; "format repair code đc ko > verify > 1 retry > verify > vẫn fail là fail"; "đúng. nó xảy ra trong session cùng user duyet pk".

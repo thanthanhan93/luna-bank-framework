@@ -34,5 +34,5 @@ The linked ticket resolutions own the decisions.
 ## Out of scope
 
 - Implementing the design or changing production code on this map.
-- Changing extractor/drafter prompts, role model selection, timeout and ready-run cap; keep the existing integrity item responsible for its live smoke and PR.
+- Changing extractor/drafter prompts or role model selection; keep the existing integrity item responsible for its live smoke and PR.
 - Changing whether knowledge notes require user acceptance or whether rule and skill drafts do.

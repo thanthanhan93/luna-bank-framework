@@ -8,7 +8,7 @@ Implementation is not part of this map.
 
 ## Remaining flow
 
-1. **Gate:** retain the spending and concurrency bounds in [ticket 04](04-check-ownership.md#spending-bounds-kept); background work starts only when no run in any project awaits review, per [ticket 03](03-staged-target-conflicts.md#resolution-closed-2026-11-13).
+1. **Gate:** retain the spending and concurrency bounds in [ticket 04](04-check-ownership.md#run-bounds); background work starts only when no run in any project awaits review, per [ticket 03](03-staged-target-conflicts.md#resolution-closed-2026-11-13).
 2. **Prep:** select logs and stubs independently under the age rule in [ticket 01](01-log-item-eligibility.md#resolution-closed-2026-11-13), leave selected files in `log/` per [ticket 04](04-check-ownership.md#lifecycle-of-a-source-file), and batch units per [ticket 02](02-independent-stub-selection.md#resolution-closed-2026-11-13).
 3. **Extract and validate:** extract claims from the units and validate their source and shape; grep fact claims and assemble writer and drafter inputs.
 4. **Draft and verify:** run the writer and drafter, then follow [ticket 04's repair, per-role verify and retry sequence](04-check-ownership.md#role-output-repair-verify-one-retry).
@@ -23,7 +23,7 @@ The detailed checks and their removal or downgrade are owned by [ticket 04](04-c
 
 | Owner | Responsibility | Authority |
 |---|---|---|
-| Gate | Spending bounds, lock and ready-run admission | [04](04-check-ownership.md#spending-bounds-kept), [03](03-staged-target-conflicts.md#resolution-closed-2026-11-13) |
+| Gate | Infra breaker, lock and ready-run admission | [04](04-check-ownership.md#run-bounds), [03](03-staged-target-conflicts.md#resolution-closed-2026-11-13) |
 | Prep | Eligibility, independent units and noise | [01](01-log-item-eligibility.md#resolution-closed-2026-11-13), [02](02-independent-stub-selection.md#resolution-closed-2026-11-13), [04](04-check-ownership.md#lifecycle-of-a-source-file) |
 | Validate | Extracted candidate shape and source mapping | `docs/map.md`, curate flow |
 | Repair | Deterministic role-output corrections | [04](04-check-ownership.md#role-output-repair-verify-one-retry) |
@@ -52,6 +52,7 @@ Coordinate the unit shape and noise handling with slice 1 and all consumers.
 Keep its separately tracked repeated-apply issue outside this handoff.
 4. **Repair, verify and retry:** implement the role boundary, warnings and removals in [ticket 04](04-check-ownership.md#role-output-repair-verify-one-retry), including removal of source-change checks under the accepted lifecycle in slice 1.
 Follow the ticket's duplicate-target boundary: verify rejects duplicates and the drafter gets its single retry; repair does not merge draft targets.
+5. **Run bounds:** remove the daily cap and configure role timeouts as specified in [ticket 04](04-check-ownership.md#run-bounds), retaining environment overrides and the remaining bounds.
 
 ## Implementation verification
 
