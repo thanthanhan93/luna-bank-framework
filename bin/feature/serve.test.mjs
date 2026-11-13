@@ -277,6 +277,7 @@ test('serve: POST /api/commit holds back file with secret', async () => {
 test('serve: /api/check returns checkData and /api/context reads and writes the switch file', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  put(bank, 'rules/p/r.md', 'PROJECT RULE\n');
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
   try {
     const [line] = await once(srv.stdout, 'data');
@@ -287,13 +288,13 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
     assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
     assert.ok(c.sizes.some(z => z.scope === 'global'));
     assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
-    assert.ok(c.sizes.every(z => z.scope === 'global' || z.scope === c.scope)); // not one bar per project in the bank
+    assert.ok(c.sizes.some(z => z.scope === 'p')); // one row per project in the bank, not just the server cwd scope: the UI picks the scope
     const t0 = c.sizes.find(z => z.scope === c.scope).total;
 
     let x = await (await fetch(`${base}/api/context`)).json();
     assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
     assert.deepEqual(x.off, []);
-    assert.ok(x.chars.rules > 0);
+    assert.ok(!('chars' in x)); // per-scope char counts come from the /api/check rows, not the switch state
 
     x = await (await post('name=works&set=off')).json();
     assert.deepEqual(x.off, ['works']);
@@ -325,13 +326,12 @@ test('serve: /api/check row carries parts and session that move with the switche
     assert.ok(row.parts);
     const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index + r.parts.works;
     assert.equal(row.session, sum(row));
-    const x = await (await fetch(`${base}/api/context`)).json();
 
     const before = row;
     await post('name=works&set=off');
     ({ row } = await rowOf());
     assert.equal(row.parts.works, 0);
-    assert.equal(row.session, before.session - x.chars.works);
+    assert.equal(row.session, before.session - before.works);
 
     const mid = row;
     await post('name=rules&set=off');
@@ -356,8 +356,6 @@ test('serve: /api/context group=subagent reads and writes context-off-subagent, 
     assert.ok(x.subagent);
     assert.deepEqual(x.subagent.switchable, ['rules', 'skills']);
     assert.deepEqual(x.subagent.off, []);
-    assert.equal(x.subagent.chars.rules, x.chars.rules);
-    assert.equal(x.subagent.chars.skills, x.chars.skills);
 
     x = await (await post('name=skills&set=off&group=subagent')).json();
     assert.deepEqual(x.subagent.off, ['skills']);
