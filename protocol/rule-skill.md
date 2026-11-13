@@ -28,7 +28,6 @@ A learned skill's `description:` holds the glossary's trigger line and index lin
 - Cue-naming: when `source:` or the body quotes the user's words, an error string or a literal token that marks the moment, the line names one ("Access Denied bigquery.jobs", "`/orchestrate auto`").
 - Remedy-free: the line holds no step, command, path, value or reason the body acts on; a "Use to <verb>" tail, a "<moment>: <do X>" tail and a "never X" tail are remedies.
 - Indexed: after the moment, the line names the body's topics as nouns; a body topic with its own trigger is named there or split per File boundaries.
-- Neighbour-separable: when a skill in the same scope, `global`, or `agent-skills/` fires on an overlapping moment, the line holds one exclusion sentence naming the case that does not fire it ("Not for questions or discussion").
 - Bounded: one quoted line within the glossary's Learned skill cap.
 
 ## File boundaries
