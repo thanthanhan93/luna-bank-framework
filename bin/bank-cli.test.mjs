@@ -11,7 +11,7 @@ const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
-const signals = b => existsSync(join(b, 'work')) ? readdirSync(join(b, 'work'), { recursive: true }).filter(f => String(f).endsWith('.jsonl')) : [];
+const signals = b => existsSync(join(b, '.cache', 'guards')) ? readdirSync(join(b, '.cache', 'guards'), { recursive: true }).filter(f => String(f).endsWith('.jsonl')) : [];
 const blockBank = () => { const b = mkbank(); const d = 'guards/global/no-rm/'; put(b, d + 'GUARD.md', `---\nid: no-rm\nbehaviour: never rm -rf\nfact: the shell command\nparent: user order\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nKhông chạy rm -rf "x"\nthứ hai é\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const PRE = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-0001', cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'rm -rf x' } });
 const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id>\n';

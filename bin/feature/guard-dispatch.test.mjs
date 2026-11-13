@@ -124,7 +124,7 @@ T('dispatch: several inject guards join into one reply with every id', async () 
 T('dispatch: a relay effect guard is an unknown effect and is not dispatched', async () => {
   const bank = mkbank();
   addGuard(bank, 'r', { event: 'prompt-submit', effect: 'relay' }, 'queued msg', TRUE);
-  const r = await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } });
+  await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } });
   assert.ok(kinds(bank).includes('r:error:unknown-effect'));
   assert.ok(!kinds(bank).some(k => k.startsWith('r:fire')));
 });
