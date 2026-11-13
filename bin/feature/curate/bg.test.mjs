@@ -192,7 +192,6 @@ test('--bg-run without --project prints bg-run: no --project and exits 1', async
 
 // Chain: the detached child runs the next qualifying project after a ready run.
 const { runChain } = await import('./bg.mjs');
-const { READY_CAP } = await import('../../entity/run-state.mjs');
 const { writeJson } = await import('../../infra/util.mjs');
 const mkready = (id, project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
@@ -234,17 +233,16 @@ test('chain: the lock is taken again between runs (second takeLock true after re
   releaseLock(cache);
 });
 
-test('chain with the real gate: stops at the cap mid-way; a cooling project is skipped; hyphenated names run', async () => {
+test('chain with the real gate: stops when a ready run exists; a cooling project is skipped; hyphenated names run', async () => {
   reset();
-  for (const p of ['a-1', 'b-2', 'c-3', 'd-4', 'e-5', 'f-6']) for (let i = 0; i < 5; i++) put(bank, `work/${p}/log/2025-0${'abcdef'.indexOf(p[0]) + 1}-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
+  for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 5; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
   mkready('old', 'b-2', 'failed'); // b-2 in cooldown
   assert.ok(takeLock(cache));
   const ran = [];
   const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; }; // a real run holds the logs it curates
   const gateImpl = o => gate({ ...o, which: () => true, env, ping: async () => true });
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
-  assert.deepEqual(ran, ['a-1', 'c-3', 'd-4', 'e-5', 'f-6']); // READY_CAP runs; the later qualifying project (demo) waits
-  assert.equal(READY_CAP, 5);
+  assert.deepEqual(ran, ['a-1']); // stops after 1st run leaves a ready run; later qualifying projects wait
   reset(); rmSync(join(bank, 'work'), { recursive: true, force: true });
   for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 });
@@ -265,7 +263,7 @@ test('chain: once stops after the explicit project even when it ends ready', asy
   assert.deepEqual(f.ran, ['aa']);
 });
 
-test('chain: a machine-wide gate refusal mid-chain writes bg-skip.json (no-router); the cap, below-threshold and running write none', async () => {
+test('chain: a machine-wide gate refusal mid-chain writes bg-skip.json (no-router); unreviewed, below-threshold and running write none', async () => {
   for (const reason of ['no-claude', 'no-key', 'no-router']) {
     const f = chainFx([], ['b']);
     await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: refuse(reason) });

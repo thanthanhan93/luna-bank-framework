@@ -10,7 +10,7 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
 const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
-const { FAILED_COOLDOWN_MS, RUN_STALE_MS, READY_CAP, appendRunEnd } = await import('../../entity/run-state.mjs');
+const { FAILED_COOLDOWN_MS, RUN_STALE_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
@@ -71,7 +71,7 @@ test('gate: a running run of any project blocks; ping not called', async () => {
   }
 });
 
-test('gate: a ready run (any age) of the project or of another project does not block an explicit project with enough logs outside the run', async () => {
+test('gate: a ready run (any age) of the project or of another project refuses an explicit project (unreviewed); ping not called, no lock', async () => {
   logs('g4', 5);
   const now = Date.now();
   for (const o of [
@@ -79,9 +79,11 @@ test('gate: a ready run (any age) of the project or of another project does not 
     { project: 'g4', status: { state: 'ready', at: now - 8 * D } },
     { project: 'other', status: { state: 'ready', at: now } },
   ]) {
-    const c = tmp();
+    const c = tmp(), ping = spy();
     mkrun(c, 'r', o);
-    assert.deepEqual(await run('g4', c, { now }), { ok: true, project: 'g4' });
+    assert.deepEqual(await run('g4', c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 1 });
+    assert.equal(ping.calls.length, 0);
+    assert.equal(existsSync(join(c, 'bg.lock')), false);
   }
 });
 
@@ -204,61 +206,35 @@ test('gate (all projects): a running run of any project blocks before the pick; 
 });
 
 const readyRun = (c, id, project, now) => mkrun(c, id, { project, status: { state: 'ready', at: now } });
+const reviewedRun = (c, id, project, now) => writeFileSync(join(mkrun(c, id, { project, status: { state: 'ready', at: now } }), 'committed.txt'), 'abc\n');
 
-test('gate (all projects): ready runs of A and B hold all their logs, C qualifies -> picks C; a ready run holding all of its project\'s logs does not re-pick it', async () => {
-  fresh(); logsOn('a', five('01')); logsOn('b', five('02')); logsOn('c', five('03'));
-  const now = Date.now(), c = tmp(), held = start => Array.from({ length: 5 }, (_, i) => `2025-${start}-0${i + 1}-1000-l${i}.md`);
-  mkrun(c, 'r1', { project: 'a', files: held('01'), status: { state: 'ready', at: now } });
-  mkrun(c, 'r2', { project: 'b', files: held('02'), status: { state: 'ready', at: now } });
-  assert.deepEqual(await any(c, { now }), { ok: true, project: 'c' });
-  fresh(); logsOn('a', five('01'));
-  const c2 = tmp(); mkrun(c2, 'r1', { project: 'a', files: held('01'), status: { state: 'ready', at: now } });
-  assert.deepEqual(await any(c2, { now }), { ok: false, reason: 'below-threshold' });
-});
-
-// 7 settled logs; the ready run holds the first `held` of them.
-const heldRun = (c, project, held, now) => {
-  const dates = Array.from({ length: 7 }, (_, i) => `2025-01-0${i + 1}`);
-  logsOn(project, dates);
-  mkrun(c, 'r', { project, files: dates.slice(0, held).map((d, i) => `${d}-1000-l${i}.md`), status: { state: 'ready', at: now } });
-};
-
-test('gate: a project with a ready run and CURATE_AT settled logs outside it is picked, explicit or not', async () => {
-  fresh();
-  const now = Date.now(), c = tmp();
-  heldRun(c, 'again', 2, now);
-  assert.deepEqual(await run('again', c, { now }), { ok: true, project: 'again' });
-  const c2 = tmp(); mkrun(c2, 'r', { project: 'again', files: ['2025-01-01-1000-l0.md', '2025-01-02-1000-l1.md'], status: { state: 'ready', at: now } });
-  assert.deepEqual(await any(c2, { now }), { ok: true, project: 'again' });
-});
-
-test('gate: logs held by the ready run do not count toward CURATE_AT -> below-threshold', async () => {
-  fresh();
-  const now = Date.now(), c = tmp(), ping = spy();
-  heldRun(c, 'again', 3, now);
-  assert.deepEqual(await run('again', c, { now, ping }), { ok: false, reason: 'below-threshold' });
-  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'below-threshold' });
-  assert.equal(ping.calls.length, 0);
-});
-
-test('gate: READY_CAP ready runs refuse an explicit project that has enough logs outside them', async () => {
+test('gate (all projects): one ready run -> unreviewed with the count; two -> count 2; ping not called, no lock', async () => {
   fresh(); logsOn('d', five('01'));
   const now = Date.now(), c = tmp(), ping = spy();
-  Array.from({ length: READY_CAP }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c, `r${i}`, p, now));
-  assert.deepEqual(await run('d', c, { now, ping }), { ok: false, reason: 'unreviewed', ready: READY_CAP });
-  assert.equal(ping.calls.length, 0);
-});
-
-test('gate (all projects): READY_CAP ready runs -> unreviewed with the count, ping not called; one fewer picks the next', async () => {
-  assert.equal(READY_CAP, 5);
-  fresh(); logsOn('d', five('01'));
-  const now = Date.now(), c = tmp(), ping = spy();
-  Array.from({ length: READY_CAP }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c, `r${i}`, p, now));
-  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: READY_CAP });
+  readyRun(c, 'r0', 'p0', now);
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 1 });
+  readyRun(c, 'r1', 'p1', now);
+  assert.deepEqual(await any(c, { now, ping }), { ok: false, reason: 'unreviewed', ready: 2 });
   assert.equal(ping.calls.length, 0);
   assert.equal(existsSync(join(c, 'bg.lock')), false);
-  const c2 = tmp(); Array.from({ length: READY_CAP - 1 }, (_, i) => `p${i}`).forEach((p, i) => readyRun(c2, `r${i}`, p, now));
-  assert.deepEqual(await any(c2, { now }), { ok: true, project: 'd' });
+});
+
+test('gate: a reviewed run (committed.txt) does not block, explicit or not', async () => {
+  fresh(); logsOn('d', five('01'));
+  const now = Date.now(), c = tmp();
+  reviewedRun(c, 'r0', 'd', now); reviewedRun(c, 'r1', 'other', now);
+  assert.deepEqual(await run('d', c, { now }), { ok: true, project: 'd' });
+  releaseLock(c);
+  assert.deepEqual(await any(c, { now }), { ok: true, project: 'd' });
+});
+
+test('gate: reviewing the only ready run reopens the gate', async () => {
+  fresh(); logsOn('d', five('01'));
+  const now = Date.now(), c = tmp();
+  const dir = readyRun(c, 'r0', 'd', now);
+  assert.deepEqual(await any(c, { now }), { ok: false, reason: 'unreviewed', ready: 1 });
+  writeFileSync(join(dir, 'committed.txt'), 'abc\n');
+  assert.deepEqual(await any(c, { now }), { ok: true, project: 'd' });
 });
 
 test('gate (all projects): pick skips a project holding a running run, and a hyphenated project name is picked', async () => {

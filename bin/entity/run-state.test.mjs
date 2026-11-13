@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, READY_CAP, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, spentWithin, infraBreaker } from './run-state.mjs';
+import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, spentWithin, infraBreaker } from './run-state.mjs';
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -204,7 +204,6 @@ test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 
 test('readyRuns: ready runs oldest first with their project; failed, running, reviewed and none give nothing', () => {
   const c = tmp(), now = Date.now();
   assert.deepEqual(readyRuns(c, now), []);
-  assert.equal(READY_CAP, 5);
   mkrun(c, '20261108-100000-b', { project: 'my-b', status: { state: 'ready', at: now } });
   mkrun(c, '20261107-100000-a', { project: 'a', status: { state: 'ready', at: now } });
   mkrun(c, '20261106-100000-f', { project: 'f', status: { state: 'failed', at: now } });
