@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync 
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
+import { repair } from './repair.mjs';
 import { put, g, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
@@ -655,6 +656,24 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   ]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, new RegExp(`claim ${lid.replace(/\./g, '\\.')} in more than one draft`));
+
+  // duplicate target in drafts is rejected by verify
+  const lid2 = '2026-01-01-0100-a.md:5:1';
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify([{ id: lid }, { id: lid2 }]));
+  wDrafts(d, [
+    { target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: [lid] },
+    { target, summary: 's2', quote: 'user 2026-01-01 "y"', decline_hint: 'h', claims: [lid2] },
+  ]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, new RegExp(`duplicate draft target ${target.replace(/\./g, '\\.')}`));
+  // repair leaves the duplicate untouched, so verify still rejects it
+  const before = readFileSync(join(d, 'drafts.json'), 'utf8'), log = console.log;
+  console.log = () => {};
+  try { repair({ dir: d, staged: false }); } finally { console.log = log; }
+  assert.equal(readFileSync(join(d, 'drafts.json'), 'utf8'), before);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /duplicate draft target/);
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify([{ id: lid }]));
 
   // full valid set passes
   wDrafts(d, [

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
-import { repair, mergeDraftTargets } from './repair.mjs';
+import { repair } from './repair.mjs';
 
 const run = (manifest, notes, drafts) => {
   const dir = tmp();
@@ -37,27 +37,10 @@ test('repair: an unstaged run is left alone', () => {
   assert.ok(has(R, 'global/a'));
 });
 
-test('repair: repeated draft target merges claims; the non-skip entry wins over a skip entry', () => {
-  const d = [
-    { target: 'skills/p/s/SKILL.md', skip: 'no-evidence', reason: 'r', claims: ['c1'] },
-    { target: 'rules/p/x.md', claims: ['c2'], quote: 'q' },
-    { target: 'skills/p/s/SKILL.md', claims: ['c3'], quote: 'user 2026-01-01 "x"', description: 'd' },
-  ];
-  const { drafts, merged } = mergeDraftTargets(d);
-  assert.deepEqual(merged, ['skills/p/s/SKILL.md']);
-  assert.equal(drafts.length, 2);
-  assert.deepEqual(drafts[0], { target: 'skills/p/s/SKILL.md', claims: ['c1', 'c3'], quote: 'user 2026-01-01 "x"', description: 'd' });
-});
-
-test('repair: two skip entries for one target stay a skip; malformed entries pass through', () => {
-  const bad = { nope: 1 };
-  const { drafts } = mergeDraftTargets([{ target: 't', skip: 'a', reason: 'r', claims: ['1'] }, bad, { target: 't', skip: 'b', reason: 'r2', claims: ['2'] }]);
-  assert.deepEqual(drafts, [{ target: 't', skip: 'a', reason: 'r', claims: ['1', '2'] }, bad]);
-});
-
-test('repair: writes the merged drafts.json once and prints one line per target', () => {
-  const R = run([], [], [{ target: 't', claims: ['1'] }, { target: 't', claims: ['2'] }, { target: 't', claims: ['3'] }]);
-  const out = quiet(() => repair(R));
-  assert.deepEqual(out, ['repaired: merged repeated draft target t']);
-  assert.deepEqual(JSON.parse(readFileSync(join(R.dir, 'drafts.json'), 'utf8')), [{ target: 't', claims: ['1', '2', '3'] }]);
+test('repair: repeated draft targets are left for verify to reject; drafts.json is not rewritten', () => {
+  const d = [{ target: 't', claims: ['1'], quote: 'q' }, { target: 't', claims: ['2'], quote: 'q' }];
+  const R = run([], [], d);
+  const before = readFileSync(join(R.dir, 'drafts.json'), 'utf8');
+  assert.deepEqual(quiet(() => repair(R)), []);
+  assert.equal(readFileSync(join(R.dir, 'drafts.json'), 'utf8'), before);
 });
