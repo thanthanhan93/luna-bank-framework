@@ -24,14 +24,14 @@ Skill only:
 
 ## Description
 
-A skill's `description:` line (at most 250 characters) carries the moment of use only; the body carries the procedure.
-- The trigger opens the line, verb first ("Editing a CLAUDE.md", "Before merging a pipeline change", "The user asks for a Top-N list"), never a topic noun phrase.
-- An index sentence may follow: the outcome, or one boundary sentence when another skill's trigger is adjacent.
-- Never the remedy: steps, commands and reasons live in the body; naming them in the description duplicates the body and spends the budget that triggering needs.
-- The body never restates the description: a one-line skill whose body only echoes the description moves its detail to the body, or loses the echo.
-- A concrete value appears in the description only when it is itself the trigger cue (an error string, a literal token), not something the procedure prints.
-- Name the user's own words or cue phrase when one exists ("whenever the user mentions dashboards"); a missed trigger kills the skill, a wrong one is dropped by the body.
-- Quote the line when it holds a colon: an unquoted `: ` parses as a nested mapping and the loader drops the skill.
+A skill's `description:` line routes: it is the only skill text always in context, so it carries the moment of use and nothing else. Good iff all hold:
+- Moment-first: the trigger opens the line, verb first ("Editing a CLAUDE.md", "Before merging a pipeline change"), never a topic noun phrase.
+- Cue-naming: when the moment has a cue — the user's own words, an error string, a literal token — the line names one; a missed trigger kills the skill, a wrong one is dropped by the body.
+- Remedy-free: steps, commands, paths and reasons live in the body; a concrete value appears only as the cue itself.
+- Echo-free: the body never restates the line and the line never previews the body; a one-line skill whose body only echoes moves its detail to the body.
+- Neighbour-separable: a case belonging to an adjacent skill fails this line's opening clause; adjacent triggers get one boundary sentence.
+- Bounded: one line, at most 250 characters; quote the line when it holds a colon — an unquoted `: ` parses as a nested mapping and the loader drops the skill.
+- Avoid: "how to", a topic label, restating what the `name` already says.
 
 ## File boundaries
 - One triggered behavior per file: one triggering situation, one observable outcome; every line serves it.
